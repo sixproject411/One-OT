@@ -7,14 +7,14 @@ static bool hasBufferedWarn = false;
 
 static uint8_t detectRouterChannel() {
   WiFi.mode(WIFI_STA);
-  WiFi.begin(STATION_SSID, STATION_PASSWORD);
+  WiFi.begin(stationSsid.c_str(), stationPassword.c_str());
   int attempts = 0;
   while (WiFi.status() != WL_CONNECTED && attempts < 20) {
     delay(500);
     attempts++;
   }
   uint8_t ch = WiFi.channel();
-  if (ch == 0) ch = MESH_CHANNEL;
+  if (ch == 0) ch = meshChannel;
   WiFi.disconnect(true);
   WiFi.mode(WIFI_OFF);
   delay(100);

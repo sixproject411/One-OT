@@ -17,7 +17,13 @@ TwoWire I2C_B = TwoWire(1);
 VL53L0X distanceSensor1;
 VL53L0X distanceSensor2;
 Preferences configPrefs;
+Preferences meshPrefs;
 UPAMesh mesh;
+String meshPrefix = "";
+String meshPassword = "";
+uint16_t meshPort = 0;
+uint8_t meshChannel = DEFAULT_MESH_CHANNEL;
+String serialInputBuffer = "";
 
 volatile float currentTemperature = 0.0;
 volatile float currentHumidity = 0.0;
@@ -98,6 +104,7 @@ void setup() {
   lastResetReason = esp_reset_reason();
   printResetReason();
   initConfig();
+  initMeshPrefs();
   bootCount++;
   saveBootCount();
   Serial.printf("[NODE] bootCount=%lu reason=%u\n", bootCount, lastResetReason);
@@ -112,10 +119,11 @@ void setup() {
     meshDropped = true;
   });
   mesh.setDebugMsgTypes(ERROR | STARTUP | MESH_STATUS);
-  mesh.begin(UPA_MESH_NODE, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, MESH_CHANNEL, 1);
+  mesh.begin(UPA_MESH_NODE, meshPrefix.c_str(), meshPassword.c_str(), meshPort, meshChannel, 1);
 }
 
 void loop() {
+  handleSerialInput();
   mesh.loop();
 
   const unsigned long now = millis();

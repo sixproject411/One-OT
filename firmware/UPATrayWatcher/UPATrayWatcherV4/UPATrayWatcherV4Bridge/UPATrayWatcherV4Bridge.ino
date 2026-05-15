@@ -33,6 +33,14 @@ struct DeviceEntry {
 
 UPAMesh mesh;
 Preferences bridgePrefs;
+Preferences meshPrefs;
+String meshPrefix = "";
+String meshPassword = "";
+uint16_t meshPort = 0;
+uint8_t meshChannel = DEFAULT_MESH_CHANNEL;
+String stationSsid = "";
+String stationPassword = "";
+String serialInputBuffer = "";
 
 SSL_CLIENT ssl_client;
 using FirebaseAsyncClient = AsyncClientClass;
@@ -57,14 +65,16 @@ unsigned long lastBridgeCommandPollMs = 0;
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
+  initMeshPrefs();
   uint8_t channel = detectRouterChannel();
-  mesh.setStationConfig(STATION_SSID, STATION_PASSWORD);
+  mesh.setStationConfig(stationSsid.c_str(), stationPassword.c_str());
   mesh.onReceive(handleReceive);
   mesh.setDebugMsgTypes(ERROR | STARTUP | MESH_STATUS);
-  mesh.begin(UPA_MESH_BRIDGE, MESH_PREFIX, MESH_PASSWORD, MESH_PORT, channel, 1);
+  mesh.begin(UPA_MESH_BRIDGE, meshPrefix.c_str(), meshPassword.c_str(), meshPort, channel, 1);
 }
 
 void loop() {
+  handleSerialInput();
   mesh.loop();
   handleFirebaseTasks();
 

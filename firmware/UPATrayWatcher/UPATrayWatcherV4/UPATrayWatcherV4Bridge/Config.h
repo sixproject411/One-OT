@@ -1,17 +1,13 @@
 #ifndef CONFIG_H
 #define CONFIG_H
 
-#define MESH_PREFIX "UPA-TrayWatcher2"
-#define MESH_PASSWORD "12345678"
-#define MESH_PORT 5555
-#define MESH_CHANNEL 11
+#define DEFAULT_MESH_PREFIX "UPA-TrayWatcher2"
+#define DEFAULT_MESH_PASSWORD "12345678"
+#define DEFAULT_MESH_PORT 5555
+#define DEFAULT_MESH_CHANNEL 11
 
-// #define STATION_SSID "TP_Link_552"
-// #define STATION_PASSWORD "56329889"
-// #define STATION_SSID "A71"
-// #define STATION_PASSWORD "00000000"
-#define STATION_SSID "S22"
-#define STATION_PASSWORD "00000000"
+#define DEFAULT_STATION_SSID "S22"
+#define DEFAULT_STATION_PASSWORD "00000000"
 
 #define FIREBASE_API_KEY "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0"
 #define FIREBASE_DATABASE_URL "https://ot-upa-insight-default-rtdb.firebaseio.com/"

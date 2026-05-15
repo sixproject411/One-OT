@@ -135,6 +135,18 @@ void processControlResult(AsyncResult &aResult) {
     return;
   }
   requestedAt = data.to<int64_t>();
+
+  if (device->lastAckedRequestedAt == 0) {
+    int64_t rtdbAckedAt = 0;
+    if (json.get(data, "lastAckedAt") && data.success) {
+      rtdbAckedAt = data.to<int64_t>();
+      if (rtdbAckedAt > 0) {
+        device->lastAckedRequestedAt = static_cast<uint64_t>(rtdbAckedAt);
+        Serial.printf("CFG recovered lastAckedAt=%lld for %s\n", rtdbAckedAt, device->deviceId.c_str());
+      }
+    }
+  }
+
   if (requestedAt <= 0 || static_cast<uint64_t>(requestedAt) <= device->lastAckedRequestedAt) {
     return;
   }

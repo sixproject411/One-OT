@@ -101,6 +101,7 @@ volatile unsigned long warningThresholds[WARN_STAGE_COUNT] = {
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
+  disableCore1WDT();
   lastResetReason = esp_reset_reason();
   printResetReason();
   initConfig();

@@ -313,6 +313,8 @@ void vl53l0xTask(void *pvParameters) {
       sensor2FaultStartedAt = now;
     }
 
+    vTaskDelay(1);
+
     updateI2CRecovery(now);
 
     sensorDataUpdated = true;

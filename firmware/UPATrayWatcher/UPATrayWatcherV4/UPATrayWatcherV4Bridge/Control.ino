@@ -114,6 +114,7 @@ void processControlResult(AsyncResult &aResult) {
     return;
   }
 
+  pendingControlSinceMs = 0;
   DeviceEntry *device = getDeviceById(pendingControlDeviceId);
   pendingControlDeviceId = "";
   if (device == nullptr) {
@@ -244,11 +245,20 @@ void processControlResult(AsyncResult &aResult) {
 }
 
 void pollControlIfDue() {
-  if (!canEnqueue() || pendingControlDeviceId.length() > 0) {
+  unsigned long now = millis();
+
+  if (pendingControlDeviceId.length() > 0) {
+    if (now - pendingControlSinceMs >= 10000) {
+      pendingControlDeviceId = "";
+      pendingControlSinceMs = 0;
+    }
     return;
   }
 
-  unsigned long now = millis();
+  if (!canEnqueue()) {
+    return;
+  }
+
   for (size_t i = 0; i < deviceCount; i++) {
     DeviceEntry &device = devices[i];
     if (!device.active || device.nodeId == 0) {
@@ -263,6 +273,7 @@ void pollControlIfDue() {
 
     device.lastControlPollMs = now;
     pendingControlDeviceId = device.deviceId;
+    pendingControlSinceMs = now;
     Database.get(aClient, getDeviceControlPath(device.deviceId), controlResult);
     break;
   }

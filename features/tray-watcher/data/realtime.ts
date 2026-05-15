@@ -329,44 +329,44 @@ export async function deleteTrayWatcherDevice(nodeId: string): Promise<void> {
   await remove(deviceRef)
 }
 
+async function sendWithRetry(
+  deviceId: string,
+  payload: Record<string, unknown>,
+  retries = 3,
+  delayMs = 1000
+): Promise<number> {
+  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
+  const lastRequestedAt = Date.now()
+
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    try {
+      await update(controlRef, { ...payload, lastRequestedAt })
+      return lastRequestedAt
+    } catch (error) {
+      if (attempt === retries) throw error
+      await new Promise((resolve) => setTimeout(resolve, delayMs))
+    }
+  }
+
+  throw new Error("sendWithRetry exhausted")
+}
+
 export async function sendTrayWatcherConfig(
   deviceId: string,
   config: Omit<TrayWatcherControlPayload, "lastRequestedAt" | "lastAckedAt">
 ): Promise<number> {
-  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
-  const lastRequestedAt = Date.now()
-  await update(controlRef, {
-    ...config,
-    mute: null,
-    reboot: null,
-    lastRequestedAt,
-  })
-  return lastRequestedAt
+  return sendWithRetry(deviceId, { ...config, mute: null, reboot: null })
 }
 
 export async function sendTrayWatcherReboot(deviceId: string): Promise<number> {
-  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
-  const lastRequestedAt = Date.now()
-  await update(controlRef, {
-    mute: null,
-    reboot: 1,
-    lastRequestedAt,
-  })
-  return lastRequestedAt
+  return sendWithRetry(deviceId, { mute: null, reboot: 1 })
 }
 
 export async function sendTrayWatcherMute(
   deviceId: string,
   durationMs: number
 ): Promise<number> {
-  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
-  const lastRequestedAt = Date.now()
-  await update(controlRef, {
-    mute: durationMs,
-    reboot: null,
-    lastRequestedAt,
-  })
-  return lastRequestedAt
+  return sendWithRetry(deviceId, { mute: durationMs, reboot: null })
 }
 
 export async function sendTrayWatcherResetBridgeHistoryPrefs(): Promise<number> {

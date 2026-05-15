@@ -60,6 +60,7 @@ size_t deviceAlarmStateCount = 0;
 DeviceEntry devices[FIREBASE_ASYNC_QUEUE_LIMIT];
 size_t deviceCount = 0;
 String pendingControlDeviceId = "";
+unsigned long pendingControlSinceMs = 0;
 uint64_t lastBridgeHistoryResetAckedAt = 0;
 unsigned long lastBridgeCommandPollMs = 0;
 

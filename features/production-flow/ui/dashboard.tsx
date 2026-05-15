@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useSharedMonth } from "@/hooks/use-shared-month"
+import { useItemUnmatchedCounts } from "@/features/production-flow/hooks/use-item-unmatched-counts"
 import { useMasterLines } from "@/features/production-flow/hooks/use-master-lines"
 import { subscribeBpRekapBsMonthKeys } from "@/features/production-flow/data/bp-rekap-bs-firestore"
 import { subscribeAttendanceMonthKeys } from "@/features/production-flow/data/attendance-firestore"
@@ -64,6 +65,8 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
   const [reportMonthOptions, setReportMonthOptions] = useState<string[]>([])
   const { month: reportMonthKey, setMonth: setReportMonthKey } = useSharedMonth(projectId)
   const [reportMonthsLoading, setReportMonthsLoading] = useState(true)
+  const { notMatched, loading: countsLoading, rpUnmatched, rpAwalUnmatched, lhpUnmatched } =
+    useItemUnmatchedCounts(projectId, reportMonthKey)
   const [mountedMasterViews, setMountedMasterViews] = useState({ line: true, item: false, mesin: false })
   const [mountedReportViews, setMountedReportViews] = useState({
     database: true,
@@ -422,7 +425,9 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                 {reportItems.map((item) => {
                   const Icon = item.icon
                   const active = reportView === item.value
-                  return (
+                  const isItemTab = item.value === "item-database"
+                  const showBadge = isItemTab && !countsLoading && notMatched > 0
+                  const button = (
                     <Button
                       key={item.value}
                       type="button"
@@ -433,7 +438,30 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                     >
                       <Icon className="h-3.5 w-3.5" />
                       {item.label}
+                      {showBadge && (
+                        <Badge variant="destructive" className="ml-0.5 h-4 px-1 text-[10px]">
+                          {notMatched}
+                        </Badge>
+                      )}
                     </Button>
+                  )
+                  if (!showBadge) return button
+                  return (
+                    <TooltipProvider key={item.value}>
+                      <Tooltip delayDuration={300}>
+                        <TooltipTrigger asChild>
+                          {button}
+                        </TooltipTrigger>
+                        <TooltipContent side="bottom" className="text-xs">
+                          <p>{notMatched} item belum match</p>
+                          {(rpUnmatched > 0 || rpAwalUnmatched > 0 || lhpUnmatched > 0) && (
+                            <p className="text-muted-foreground">
+                              RP {rpUnmatched} · Awal {rpAwalUnmatched} · LHP {lhpUnmatched}
+                            </p>
+                          )}
+                        </TooltipContent>
+                      </Tooltip>
+                    </TooltipProvider>
                   )
                 })}
               </div>

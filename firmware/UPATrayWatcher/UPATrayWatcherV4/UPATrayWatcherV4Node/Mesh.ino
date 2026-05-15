@@ -1,4 +1,5 @@
 static String lastConfigMsgId = "";
+#define FOREVER_SENTINEL 2147483647UL
 
 static bool getJsonString(FirebaseJson &json, const String &path, String &out) {
   FirebaseJsonData data;
@@ -78,7 +79,11 @@ void handleMeshReceive(uint32_t from, const String &msg) {
       return;
     }
 
-    mutedUntil = durationMs > 0 ? millis() + durationMs : 0;
+    if (durationMs >= FOREVER_SENTINEL) {
+      mutedUntil = UINT32_MAX;
+    } else {
+      mutedUntil = durationMs > 0 ? millis() + durationMs : 0;
+    }
     setBuzzer(false);
     setIndicatorRelay(false);
     setRelayLamp1(false);

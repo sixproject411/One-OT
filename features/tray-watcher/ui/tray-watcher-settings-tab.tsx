@@ -252,6 +252,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
     if (durationMs === 15 * 60_000) return "15 menit"
     if (durationMs === 30 * 60_000) return "30 menit"
     if (durationMs === 60 * 60_000) return "1 jam"
+    if (durationMs >= 2_147_483_647) return "permanen (sampai unmute manual)"
     return formatTimer(Math.round(durationMs / 1000))
   }
 
@@ -524,16 +525,21 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
           <div className="rounded-2xl bg-muted/30 p-3">
             <p className="text-[10px] uppercase tracking-[0.22em] text-muted-foreground">Status</p>
             <p className="mt-1 text-sm font-semibold text-foreground">
-              {(status?.mu ?? 0) > 0 ? `Muted · sisa ${formatTimer(status?.mu ?? 0)}` : "Active"}
+              {(status?.mu ?? 0) >= 999999
+                ? "Permanently muted"
+                : (status?.mu ?? 0) > 0
+                  ? `Muted · sisa ${formatTimer(status?.mu ?? 0)}`
+                  : "Active"}
             </p>
           </div>
 
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-5">
+          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-6">
             {[
               { label: "5 menit", value: 5 * 60_000 },
               { label: "15 menit", value: 15 * 60_000 },
               { label: "30 menit", value: 30 * 60_000 },
               { label: "1 jam", value: 60 * 60_000 },
+              { label: "Forever", value: 2_147_483_647 },
               { label: "Unmute", value: 0 },
             ].map((option) => (
               <Button

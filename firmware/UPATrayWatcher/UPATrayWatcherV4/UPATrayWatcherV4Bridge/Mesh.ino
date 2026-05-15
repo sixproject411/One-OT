@@ -4,6 +4,14 @@ static unsigned long bufferedHoldMs = 0;
 static bool hasBufferedHoldMs = false;
 static unsigned long bufferedWarn[5] = { 0 };
 static bool hasBufferedWarn = false;
+static unsigned long bufferedSendIvl = 0;
+static bool hasBufferedSendIvl = false;
+static unsigned long bufferedDhtIvl = 0;
+static bool hasBufferedDhtIvl = false;
+static unsigned long bufferedDetThr = 0;
+static bool hasBufferedDetThr = false;
+static unsigned long bufferedDebMs = 0;
+static bool hasBufferedDebMs = false;
 
 static uint8_t detectRouterChannel() {
   WiFi.mode(WIFI_STA);
@@ -94,6 +102,22 @@ void handleReceive(uint32_t from, const String &msg) {
   if (fJson.get(fData, "w5") && fData.success) {
     bufferedWarn[4] = fData.to<int>();
   }
+  if (fJson.get(fData, "sendIvl") && fData.success) {
+    bufferedSendIvl = fData.to<int>();
+    hasBufferedSendIvl = true;
+  }
+  if (fJson.get(fData, "dhtIvl") && fData.success) {
+    bufferedDhtIvl = fData.to<int>();
+    hasBufferedDhtIvl = true;
+  }
+  if (fJson.get(fData, "detThr") && fData.success) {
+    bufferedDetThr = fData.to<int>();
+    hasBufferedDetThr = true;
+  }
+  if (fJson.get(fData, "debMs") && fData.success) {
+    bufferedDebMs = fData.to<int>();
+    hasBufferedDebMs = true;
+  }
 
   int alarmValue = 0;
   uint32_t bootCount = 0;
@@ -175,6 +199,22 @@ void handleReceive(uint32_t from, const String &msg) {
     json += bufferedWarn[3];
     json += ",\"w5\":";
     json += bufferedWarn[4];
+  }
+  if (hasBufferedSendIvl && msg.indexOf("\"sendIvl\"") < 0) {
+    json += ",\"sendIvl\":";
+    json += bufferedSendIvl;
+  }
+  if (hasBufferedDhtIvl && msg.indexOf("\"dhtIvl\"") < 0) {
+    json += ",\"dhtIvl\":";
+    json += bufferedDhtIvl;
+  }
+  if (hasBufferedDetThr && msg.indexOf("\"detThr\"") < 0) {
+    json += ",\"detThr\":";
+    json += bufferedDetThr;
+  }
+  if (hasBufferedDebMs && msg.indexOf("\"debMs\"") < 0) {
+    json += ",\"debMs\":";
+    json += bufferedDebMs;
   }
 
   json += ",\"ts\":{\".sv\":\"timestamp\"}}";

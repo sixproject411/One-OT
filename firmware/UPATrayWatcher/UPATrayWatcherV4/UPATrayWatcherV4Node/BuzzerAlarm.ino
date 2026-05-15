@@ -296,7 +296,7 @@ void updateDebouncedSensor(bool rawDetected, bool &stableDetected, bool &candida
     return;
   }
 
-  if (now - debounceStartedAt >= SENSOR_DEBOUNCE_MS) {
+  if (now - debounceStartedAt >= sensorDebounceMs) {
     stableDetected = candidateDetected;
     debouncing = false;
     debounceStartedAt = 0;
@@ -322,7 +322,7 @@ bool getRawTrayDetected(
   unsigned long faultStartedAt,
   unsigned long now) {
   if (sensorOk && readOk && !timedOut && !outOfRange) {
-    return distanceMm < TRAY_DETECT_THRESHOLD_MM;
+    return distanceMm < trayDetectThresholdMm;
   }
 
   if (sensorOk && !timedOut && outOfRange) {

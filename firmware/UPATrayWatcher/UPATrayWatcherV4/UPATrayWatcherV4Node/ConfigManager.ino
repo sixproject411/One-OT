@@ -51,6 +51,43 @@ void applyTimerConfig(unsigned long holdMs, unsigned long warn1Ms, unsigned long
   warningThresholds[4] = warn5Ms;
 }
 
+bool isSensorConfigValid(unsigned long sendIntervalMs, unsigned long dhtReadIntervalMs, uint16_t detectThresholdMm, unsigned long debounceMs, String &error) {
+  if (sendIntervalMs < 500UL || sendIntervalMs > 60000UL) {
+    error = "sendIntervalMs must be 500-60000";
+    return false;
+  }
+  if (dhtReadIntervalMs < 1000UL || dhtReadIntervalMs > 60000UL) {
+    error = "dhtReadIntervalMs must be 1000-60000";
+    return false;
+  }
+  if (detectThresholdMm < 50 || detectThresholdMm > 1000) {
+    error = "detectThresholdMm must be 50-1000";
+    return false;
+  }
+  if (debounceMs < 10UL || debounceMs > 5000UL) {
+    error = "debounceMs must be 10-5000";
+    return false;
+  }
+  error = "";
+  return true;
+}
+
+void applySensorConfig(unsigned long sendIvl, unsigned long dhtIvl, uint16_t detThr, unsigned long debMs) {
+  nodeSendIntervalMs = sendIvl;
+  dhtReadIntervalMs = dhtIvl;
+  trayDetectThresholdMm = detThr;
+  sensorDebounceMs = debMs;
+}
+
+void saveSensorConfig() {
+  configPrefs.begin("upa-config", false);
+  configPrefs.putULong("sendIvl", nodeSendIntervalMs);
+  configPrefs.putULong("dhtIvl", dhtReadIntervalMs);
+  configPrefs.putULong("detThr", trayDetectThresholdMm);
+  configPrefs.putULong("debMs", sensorDebounceMs);
+  configPrefs.end();
+}
+
 void saveTimerConfig() {
   configPrefs.begin("upa-config", false);
   configPrefs.putULong("holdMs", trayHoldMs);
@@ -84,11 +121,27 @@ void initConfig() {
   warningThresholds[2] = configPrefs.getULong("warn3Ms", DEFAULT_WARN_THRESHOLD_3_MS);
   warningThresholds[3] = configPrefs.getULong("warn4Ms", DEFAULT_WARN_THRESHOLD_4_MS);
   warningThresholds[4] = configPrefs.getULong("warn5Ms", DEFAULT_WARN_THRESHOLD_5_MS);
+  nodeSendIntervalMs = configPrefs.getULong("sendIvl", NODE_SEND_INTERVAL_MS);
+  dhtReadIntervalMs = configPrefs.getULong("dhtIvl", DHT_READ_INTERVAL_MS);
+  trayDetectThresholdMm = static_cast<uint16_t>(configPrefs.getULong("detThr", TRAY_DETECT_THRESHOLD_MM));
+  sensorDebounceMs = configPrefs.getULong("debMs", SENSOR_DEBOUNCE_MS);
   configPrefs.end();
 
-  String error;
-  if (!isTimerConfigValid(trayHoldMs, warningThresholds[0], warningThresholds[1], warningThresholds[2], warningThresholds[3], warningThresholds[4], error)) {
-    resetTimerConfigToDefaults();
+  {
+    String error;
+    if (!isTimerConfigValid(trayHoldMs, warningThresholds[0], warningThresholds[1], warningThresholds[2], warningThresholds[3], warningThresholds[4], error)) {
+      resetTimerConfigToDefaults();
+    }
+  }
+
+  {
+    String error;
+    if (!isSensorConfigValid(nodeSendIntervalMs, dhtReadIntervalMs, trayDetectThresholdMm, sensorDebounceMs, error)) {
+      nodeSendIntervalMs = NODE_SEND_INTERVAL_MS;
+      dhtReadIntervalMs = DHT_READ_INTERVAL_MS;
+      trayDetectThresholdMm = TRAY_DETECT_THRESHOLD_MM;
+      sensorDebounceMs = SENSOR_DEBOUNCE_MS;
+    }
   }
 }
 

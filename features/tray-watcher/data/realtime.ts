@@ -33,6 +33,10 @@ export interface TrayWatcherNodeStatus {
   w3?: number
   w4?: number
   w5?: number
+  sendIvl?: number
+  dhtIvl?: number
+  detThr?: number
+  debMs?: number
 }
 
 export interface TrayWatcherNodeSnapshot {
@@ -49,6 +53,10 @@ export interface TrayWatcherControlPayload {
   w3?: number
   w4?: number
   w5?: number
+  sendIvl?: number
+  dhtIvl?: number
+  detThr?: number
+  debMs?: number
   mute?: number | null
   reboot?: number
   lastRequestedAt: number
@@ -148,6 +156,10 @@ function normalizeNodeStatus(rawStatus: unknown, fallbackId: string): TrayWatche
     w3: status.w3 === undefined ? undefined : toFiniteNumber(status.w3),
     w4: status.w4 === undefined ? undefined : toFiniteNumber(status.w4),
     w5: status.w5 === undefined ? undefined : toFiniteNumber(status.w5),
+    sendIvl: status.sendIvl === undefined ? undefined : toFiniteNumber(status.sendIvl),
+    dhtIvl: status.dhtIvl === undefined ? undefined : toFiniteNumber(status.dhtIvl),
+    detThr: status.detThr === undefined ? undefined : toFiniteNumber(status.detThr),
+    debMs: status.debMs === undefined ? undefined : toFiniteNumber(status.debMs),
   }
 }
 
@@ -170,6 +182,10 @@ function normalizeControlPayload(rawControl: unknown): TrayWatcherControlPayload
     w3: control.w3 === undefined ? undefined : toFiniteNumber(control.w3),
     w4: control.w4 === undefined ? undefined : toFiniteNumber(control.w4),
     w5: control.w5 === undefined ? undefined : toFiniteNumber(control.w5),
+    sendIvl: control.sendIvl === undefined ? undefined : toFiniteNumber(control.sendIvl),
+    dhtIvl: control.dhtIvl === undefined ? undefined : toFiniteNumber(control.dhtIvl),
+    detThr: control.detThr === undefined ? undefined : toFiniteNumber(control.detThr),
+    debMs: control.debMs === undefined ? undefined : toFiniteNumber(control.debMs),
     mute: control.mute === undefined || control.mute === null ? null : toFiniteNumber(control.mute),
     reboot: control.reboot === undefined ? undefined : toFiniteNumber(control.reboot),
     lastRequestedAt,

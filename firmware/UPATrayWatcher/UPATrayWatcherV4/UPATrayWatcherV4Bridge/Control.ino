@@ -196,25 +196,12 @@ void processControlResult(AsyncResult &aResult) {
     return;
   }
 
-  int holdMs = 0;
-  int w1 = 0;
-  int w2 = 0;
-  int w3 = 0;
-  int w4 = 0;
-  int w5 = 0;
+  bool hasTimerConfig = json.get(data, "holdMs") && data.success;
+  bool hasSensorConfig = json.get(data, "sendIvl") && data.success;
 
-  if (!(json.get(data, "holdMs") && data.success)) return;
-  holdMs = data.to<int>();
-  if (!(json.get(data, "w1") && data.success)) return;
-  w1 = data.to<int>();
-  if (!(json.get(data, "w2") && data.success)) return;
-  w2 = data.to<int>();
-  if (!(json.get(data, "w3") && data.success)) return;
-  w3 = data.to<int>();
-  if (!(json.get(data, "w4") && data.success)) return;
-  w4 = data.to<int>();
-  if (!(json.get(data, "w5") && data.success)) return;
-  w5 = data.to<int>();
+  if (!hasTimerConfig && !hasSensorConfig) {
+    return;
+  }
 
   if (device->pendingActive && device->pendingRequestedAt == static_cast<uint64_t>(requestedAt)) {
     return;
@@ -225,12 +212,48 @@ void processControlResult(AsyncResult &aResult) {
   out.set("did", device->deviceId);
   String msgId = createRequestId();
   out.set("msgId", msgId);
-  out.set("holdMs", holdMs);
-  out.set("w1", w1);
-  out.set("w2", w2);
-  out.set("w3", w3);
-  out.set("w4", w4);
-  out.set("w5", w5);
+
+  if (hasTimerConfig) {
+    int holdMs = 0, w1 = 0, w2 = 0, w3 = 0, w4 = 0, w5 = 0;
+
+    if (!(json.get(data, "holdMs") && data.success)) return;
+    holdMs = data.to<int>();
+    if (!(json.get(data, "w1") && data.success)) return;
+    w1 = data.to<int>();
+    if (!(json.get(data, "w2") && data.success)) return;
+    w2 = data.to<int>();
+    if (!(json.get(data, "w3") && data.success)) return;
+    w3 = data.to<int>();
+    if (!(json.get(data, "w4") && data.success)) return;
+    w4 = data.to<int>();
+    if (!(json.get(data, "w5") && data.success)) return;
+    w5 = data.to<int>();
+
+    out.set("holdMs", holdMs);
+    out.set("w1", w1);
+    out.set("w2", w2);
+    out.set("w3", w3);
+    out.set("w4", w4);
+    out.set("w5", w5);
+  }
+
+  if (hasSensorConfig) {
+    int sendIvl = 0, dhtIvl = 0, detThr = 0, debMs = 0;
+
+    if (!(json.get(data, "sendIvl") && data.success)) return;
+    sendIvl = data.to<int>();
+    if (!(json.get(data, "dhtIvl") && data.success)) return;
+    dhtIvl = data.to<int>();
+    if (!(json.get(data, "detThr") && data.success)) return;
+    detThr = data.to<int>();
+    if (!(json.get(data, "debMs") && data.success)) return;
+    debMs = data.to<int>();
+
+    out.set("sendIvl", sendIvl);
+    out.set("dhtIvl", dhtIvl);
+    out.set("detThr", detThr);
+    out.set("debMs", debMs);
+  }
 
   String msg;
   out.toString(msg, false);

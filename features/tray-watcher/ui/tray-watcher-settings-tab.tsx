@@ -49,8 +49,10 @@ import {
   type TrayWatcherResetEvent,
 } from "@/features/tray-watcher/data/history"
 import {
+  sendTrayWatcherConfig,
   sendTrayWatcherMute,
   sendTrayWatcherReboot,
+  subscribeTrayWatcherControl,
   updateTrayWatcherInfo,
   type TrayWatcherDeviceInfo,
   type TrayWatcherNodeSnapshot,
@@ -87,10 +89,51 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
   const [deletingAllReset, setDeletingAllReset] = useState(false)
   const { isAdmin } = useRole()
   const status = node.status
+  const [sendIntervalMs, setSendIntervalMs] = useState(String(status?.sendIvl ?? ""))
+  const [dhtReadIntervalMs, setDhtReadIntervalMs] = useState(String(status?.dhtIvl ?? ""))
+  const [detectThresholdMm, setDetectThresholdMm] = useState(String(status?.detThr ?? ""))
+  const [sensorDebounceMs, setSensorDebounceMs] = useState(String(status?.debMs ?? ""))
+  const [sensorSaving, setSensorSaving] = useState(false)
+  const [pendingSensorRequestedAt, setPendingSensorRequestedAt] = useState<number | null>(null)
   const pendingRebootBootCountRef = useRef<number | null>(null)
   const rebootConfirmedRef = useRef(false)
   const rebootWentOfflineRef = useRef(false)
   const rebootWasOnlineRef = useRef(false)
+
+  useEffect(() => {
+    if (pendingSensorRequestedAt === null) {
+      return
+    }
+
+    const unsubscribe = subscribeTrayWatcherControl(
+      nodeId,
+      (control) => {
+        if (!control?.lastAckedAt) {
+          return
+        }
+
+        if (control.lastAckedAt >= pendingSensorRequestedAt) {
+          toast.success("Sensor config berhasil di-apply ke node")
+          setPendingSensorRequestedAt(null)
+          setSensorSaving(false)
+        }
+      },
+      (error) => {
+        console.error(error)
+      }
+    )
+
+    const timeout = window.setTimeout(() => {
+      toast.error("Node belum memberi konfirmasi sensor config")
+      setPendingSensorRequestedAt(null)
+      setSensorSaving(false)
+    }, 15_000)
+
+    return () => {
+      unsubscribe()
+      window.clearTimeout(timeout)
+    }
+  }, [nodeId, pendingSensorRequestedAt])
 
   useEffect(() => {
     const unsubscribe = subscribeTrayWatcherResetHistory(
@@ -120,6 +163,43 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
       console.error(err)
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function handleSensorSave() {
+    let waitingForAck = false
+    try {
+      setSensorSaving(true)
+
+      const sendIvl = Number(sendIntervalMs)
+      const dhtIvl = Number(dhtReadIntervalMs)
+      const detThr = Number(detectThresholdMm)
+      const debMs = Number(sensorDebounceMs)
+
+      if (!Number.isFinite(sendIvl) || sendIvl < 500 || sendIvl > 60000) {
+        throw new Error("Send interval harus 500-60000 ms")
+      }
+      if (!Number.isFinite(dhtIvl) || dhtIvl < 1000 || dhtIvl > 60000) {
+        throw new Error("DHT read interval harus 1000-60000 ms")
+      }
+      if (!Number.isFinite(detThr) || detThr < 50 || detThr > 1000) {
+        throw new Error("Detect threshold harus 50-1000 mm")
+      }
+      if (!Number.isFinite(debMs) || debMs < 10 || debMs > 5000) {
+        throw new Error("Sensor debounce harus 10-5000 ms")
+      }
+
+      const requestedAt = await sendTrayWatcherConfig(nodeId, { sendIvl, dhtIvl, detThr, debMs })
+      setPendingSensorRequestedAt(requestedAt)
+      waitingForAck = true
+      toast.success("Sensor config dikirim, menunggu konfirmasi node...")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal menyimpan sensor config")
+      setPendingSensorRequestedAt(null)
+    } finally {
+      if (!waitingForAck) {
+        setSensorSaving(false)
+      }
     }
   }
 
@@ -298,6 +378,99 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
           )}
         </CardContent>
       </Card>
+
+      {(status?.sendIvl !== undefined || status?.dhtIvl !== undefined) && (
+        <Card className="border-border/60">
+          <CardContent className="space-y-2 py-2 px-3">
+            <div className="flex items-center gap-2 text-foreground">
+              <Settings className="h-4 w-4 text-primary" />
+              <p className="font-medium">Sensor Configuration</p>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-2">
+                <Label htmlFor="sendIntervalMs" className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+                  Node Send Interval (ms)
+                </Label>
+                <Input
+                  id="sendIntervalMs"
+                  type="number"
+                  min={500}
+                  max={60000}
+                  value={sendIntervalMs}
+                  onChange={(e) => setSendIntervalMs(e.target.value)}
+                  disabled={!isAdmin || sensorSaving}
+                  className="h-9"
+                />
+                <p className="text-xs text-muted-foreground">500 - 60.000 ms</p>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="dhtReadIntervalMs" className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+                  DHT Read Interval (ms)
+                </Label>
+                <Input
+                  id="dhtReadIntervalMs"
+                  type="number"
+                  min={1000}
+                  max={60000}
+                  value={dhtReadIntervalMs}
+                  onChange={(e) => setDhtReadIntervalMs(e.target.value)}
+                  disabled={!isAdmin || sensorSaving}
+                  className="h-9"
+                />
+                <p className="text-xs text-muted-foreground">1.000 - 60.000 ms</p>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="detectThresholdMm" className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+                  Tray Detect Threshold (mm)
+                </Label>
+                <Input
+                  id="detectThresholdMm"
+                  type="number"
+                  min={50}
+                  max={1000}
+                  value={detectThresholdMm}
+                  onChange={(e) => setDetectThresholdMm(e.target.value)}
+                  disabled={!isAdmin || sensorSaving}
+                  className="h-9"
+                />
+                <p className="text-xs text-muted-foreground">50 - 1.000 mm</p>
+              </div>
+              <div className="grid gap-2">
+                <Label htmlFor="sensorDebounceMs" className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+                  Sensor Debounce (ms)
+                </Label>
+                <Input
+                  id="sensorDebounceMs"
+                  type="number"
+                  min={10}
+                  max={5000}
+                  value={sensorDebounceMs}
+                  onChange={(e) => setSensorDebounceMs(e.target.value)}
+                  disabled={!isAdmin || sensorSaving}
+                  className="h-9"
+                />
+                <p className="text-xs text-muted-foreground">10 - 5.000 ms</p>
+              </div>
+            </div>
+
+            <Button
+              onClick={handleSensorSave}
+              disabled={sensorSaving || !isAdmin}
+              className="h-9"
+            >
+              <Save className="mr-2 h-4 w-4" />
+              {sensorSaving ? "Menunggu ACK..." : "Save Sensor Config"}
+            </Button>
+
+            {!isAdmin && (
+              <p className="text-xs text-muted-foreground">
+                Hanya admin yang bisa mengubah konfigurasi sensor.
+              </p>
+            )}
+          </CardContent>
+        </Card>
+      )}
 
       {status?.holdMs !== undefined && (
         <Card className="border-border/60">

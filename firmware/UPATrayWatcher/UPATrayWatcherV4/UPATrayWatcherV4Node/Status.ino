@@ -24,7 +24,7 @@ void sendNodeStatus() {
   const unsigned long now = millis();
   const unsigned long muteRemainingSeconds = mutedUntil > now ? ((mutedUntil - now) + 999UL) / 1000UL : 0UL;
   String json;
-  json.reserve(350);
+  json.reserve(450);
   json += "{\"id\":";
   json += mesh.getNodeId();
   json += ",\"did\":\"";
@@ -50,6 +50,14 @@ void sendNodeStatus() {
     json += warningThresholds[3];
     json += ",\"w5\":";
     json += warningThresholds[4];
+    json += ",\"sendIvl\":";
+    json += nodeSendIntervalMs;
+    json += ",\"dhtIvl\":";
+    json += dhtReadIntervalMs;
+    json += ",\"detThr\":";
+    json += trayDetectThresholdMm;
+    json += ",\"debMs\":";
+    json += sensorDebounceMs;
     configSent = true;
   }
   json += ",\"t\":";

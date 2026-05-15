@@ -25,6 +25,11 @@ uint16_t meshPort = 0;
 uint8_t meshChannel = DEFAULT_MESH_CHANNEL;
 String serialInputBuffer = "";
 
+volatile unsigned long nodeSendIntervalMs = NODE_SEND_INTERVAL_MS;
+volatile unsigned long dhtReadIntervalMs = DHT_READ_INTERVAL_MS;
+volatile uint16_t trayDetectThresholdMm = TRAY_DETECT_THRESHOLD_MM;
+volatile unsigned long sensorDebounceMs = SENSOR_DEBOUNCE_MS;
+
 volatile float currentTemperature = 0.0;
 volatile float currentHumidity = 0.0;
 volatile uint16_t currentDistance1Mm = 0;
@@ -130,7 +135,7 @@ void loop() {
   const unsigned long now = millis();
   bool shouldPrint = false;
 
-  if (now - lastDHTReadAt >= DHT_READ_INTERVAL_MS) {
+  if (now - lastDHTReadAt >= dhtReadIntervalMs) {
     lastDHTReadAt = now;
     float temp, hum;
     dhtReadOk = readDHT22(temp, hum);
@@ -177,7 +182,7 @@ void loop() {
     lastSentAlarm = activeAlarmPattern;
     lastNodeSendAt = millis();
   }
-  if (meshFirstConnected && now - lastNodeSendAt >= NODE_SEND_INTERVAL_MS) {
+  if (meshFirstConnected && now - lastNodeSendAt >= nodeSendIntervalMs) {
     sendNodeStatus();
     lastNodeSendAt = now;
   }

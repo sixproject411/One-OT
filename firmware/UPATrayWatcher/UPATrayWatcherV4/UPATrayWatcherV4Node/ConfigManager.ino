@@ -111,5 +111,3 @@ String getResetReasonString(uint8_t reason) {
     default: return "UNKNOWN";
   }
 }
-
-

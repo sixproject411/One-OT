@@ -61,8 +61,26 @@ static void resetMeshConfig() {
 }
 
 static void processSerialCommand(const String &command) {
+  if (command == "HELP") {
+    Serial.println(F("Available commands:"));
+    Serial.println(F("  SHOW CONFIG              - lihat credential saat ini"));
+    Serial.println(F("  SET CONFIG <key> <value>  - ubah satu nilai NVS (reboot to apply)"));
+    Serial.println(F("  RESET CONFIG              - hapus NVS mesh-cfg + reboot from Config.h"));
+    Serial.println(F("  REBOOT                    - restart ESP32 tanpa ubah config"));
+    Serial.println(F("  HELP                      - tampilkan ini"));
+    Serial.println(F("Keys: prefix, pass, port, chan"));
+    return;
+  }
+
   if (command == "SHOW CONFIG") {
     showConfig();
+    return;
+  }
+
+  if (command == "REBOOT") {
+    Serial.println(F("[CFG] rebooting..."));
+    delay(100);
+    ESP.restart();
     return;
   }
 

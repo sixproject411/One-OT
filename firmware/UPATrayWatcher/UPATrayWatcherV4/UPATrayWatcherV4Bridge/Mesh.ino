@@ -177,7 +177,7 @@ void handleReceive(uint32_t from, const String &msg) {
   }
 
   String json;
-  json.reserve(msg.length() + 128);
+  json.reserve(msg.length() + 256);
   json += msg.substring(0, msg.length() - 1);
 
   if (hasBufferedRR && msg.indexOf("\"rr\":") < 0) {

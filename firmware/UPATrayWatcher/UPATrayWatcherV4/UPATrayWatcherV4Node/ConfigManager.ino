@@ -106,10 +106,8 @@ void saveBootCount() {
 }
 
 void resetTimerConfigToDefaults() {
-  configPrefs.begin("upa-config", false);
-  configPrefs.clear();
-  configPrefs.end();
   setDefaultTimerConfig();
+  saveTimerConfig();
 }
 
 void initConfig() {

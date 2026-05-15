@@ -31,8 +31,8 @@ export function TrayWatcherNodeSelector({
         {nodes.map((node) => {
           const isOnline = isNodeOnline(node, now)
           const hasDhtError = node.status?.t === null && node.status?.h === null
-          const hasSensor1Error = Boolean(node.status?.d1Err)
-          const hasSensor2Error = Boolean(node.status?.d2Err)
+          const hasSensor1Error = Boolean(node.status?.d1Err && node.status?.d1Err !== "OOL")
+          const hasSensor2Error = Boolean(node.status?.d2Err && node.status?.d2Err !== "OOL")
 
           return (
             <Link
@@ -49,7 +49,19 @@ export function TrayWatcherNodeSelector({
                   <div className="flex items-start justify-between gap-2">
                     <div className="space-y-0.5">
                       <p className="text-base font-semibold text-foreground">{node.id}</p>
-                      {node.info?.location && (
+                      {node.info?.location && node.info?.line && (
+                        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          {node.info.line} · {node.info.location}
+                        </p>
+                      )}
+                      {node.info?.line && !node.info?.location && (
+                        <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
+                          <MapPin className="h-3.5 w-3.5 shrink-0" />
+                          {node.info.line}
+                        </p>
+                      )}
+                      {node.info?.location && !node.info?.line && (
                         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                           <MapPin className="h-3.5 w-3.5 shrink-0" />
                           {node.info.location}

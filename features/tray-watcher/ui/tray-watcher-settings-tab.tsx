@@ -70,6 +70,7 @@ interface TrayWatcherSettingsTabProps {
 }
 
 export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherSettingsTabProps) {
+  const [line, setLine] = useState(node.info?.line ?? "")
   const [location, setLocation] = useState(node.info?.location ?? "")
   const [saving, setSaving] = useState(false)
   const [rebooting, setRebooting] = useState(false)
@@ -111,7 +112,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
   async function handleSave() {
     setSaving(true)
     try {
-      const info: TrayWatcherDeviceInfo = { location }
+      const info: TrayWatcherDeviceInfo = { line, location }
       await updateTrayWatcherInfo(nodeId, info)
       toast.success("Device info saved")
     } catch (err) {
@@ -251,6 +252,20 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
           </div>
 
           <div className="grid max-w-sm gap-2">
+            <Label htmlFor="line" className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
+              Line
+            </Label>
+            <Input
+              id="line"
+              value={line}
+              onChange={(e) => setLine(e.target.value)}
+              placeholder="Line A"
+              disabled={!isAdmin}
+              className="h-9"
+            />
+          </div>
+
+          <div className="grid max-w-sm gap-2">
             <Label htmlFor="location" className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
               Location
             </Label>
@@ -258,7 +273,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
               id="location"
               value={location}
               onChange={(e) => setLocation(e.target.value)}
-              placeholder="Line A - Rack 3"
+              placeholder="Rack 3"
               disabled={!isAdmin}
               className="h-9"
             />

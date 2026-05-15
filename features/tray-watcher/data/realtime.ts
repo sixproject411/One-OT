@@ -3,6 +3,7 @@ import { onValue, ref, remove, set, update } from "firebase/database"
 import { rtdb } from "@/lib/firebase/rtdb"
 
 export interface TrayWatcherDeviceInfo {
+  line: string
   location: string
 }
 

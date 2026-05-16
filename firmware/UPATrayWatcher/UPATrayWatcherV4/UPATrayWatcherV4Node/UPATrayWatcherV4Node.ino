@@ -6,8 +6,7 @@
 #include "Config.h"
 #include <Wire.h>
 #include <VL53L0X.h>
-#include "esp_private/periph_ctrl.h"
-#include "soc/periph_defs.h"
+
 #include <UPAMesh.h>
 #include <FirebaseJson.h>
 
@@ -46,9 +45,7 @@ volatile bool distance1OutOfRange = false;
 volatile bool distance2OutOfRange = false;
 bool temperatureReadOk = false;
 bool humidityReadOk = false;
-volatile bool i2cBus1Irrecoverable = false;
-volatile bool i2cBus2Irrecoverable = false;
-volatile bool i2cBusIrrecoverable = false;
+
 bool sensor1StableDetected = false;
 bool sensor2StableDetected = false;
 bool slotS1Occupied = false;
@@ -117,8 +114,6 @@ void setup() {
   initRelay();
   initAlarm();
   initDHT22();
-
-  preClearI2CBuses();
 
   xTaskCreatePinnedToCore(vl53l0xTask, "vl53l0x", 4096, NULL, 2, &vl53l0xTaskHandle, 1);
 

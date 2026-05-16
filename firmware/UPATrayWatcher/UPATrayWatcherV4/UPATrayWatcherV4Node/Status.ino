@@ -66,8 +66,7 @@ void sendNodeStatus() {
   json += formatJsonFloat(currentTemperature, 1);
   json += ",\"h\":";
   json += formatJsonFloat(currentHumidity, 1);
-  json += ",\"dhf\":";
-  json += dhtConsecutiveFails;
+
   json += ",\"d1\":";
   json += currentDistance1Mm;
   json += ",\"d1Ok\":";
@@ -102,8 +101,7 @@ void sendNodeStatus() {
   json += slotS2Occupied ? (now - slotS2StartedAt) / 1000UL : 0UL;
   json += ",\"al\":";
   json += activeAlarmPattern;
-  json += ",\"i2c\":";
-  json += i2cBusIrrecoverable ? "true" : "false";
+
   json += ",\"mu\":";
   json += muteRemainingSeconds;
   json += ",\"up\":";

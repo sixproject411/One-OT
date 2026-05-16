@@ -15,9 +15,7 @@ void printAlarmState() {
   const unsigned long now = millis();
   Serial.print(" [");
 
-  if (i2cBusIrrecoverable) {
-    Serial.print("I2C DEAD");
-  } else if (activeAlarmPattern == ALARM_PATTERN_S1) {
+  if (activeAlarmPattern == ALARM_PATTERN_S1) {
     Serial.print("S1");
   } else if (activeAlarmPattern == ALARM_PATTERN_S2) {
     Serial.print("S2");

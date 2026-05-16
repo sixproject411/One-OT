@@ -66,6 +66,8 @@ void sendNodeStatus() {
   json += formatJsonFloat(currentTemperature, 1);
   json += ",\"h\":";
   json += formatJsonFloat(currentHumidity, 1);
+  json += ",\"dhf\":";
+  json += dhtConsecutiveFails;
   json += ",\"d1\":";
   json += currentDistance1Mm;
   json += ",\"d1Ok\":";

@@ -1,12 +1,24 @@
 #include "soc/i2c_struct.h"
 #include "driver/i2c.h"
 
+enum VL53L0XReadState : uint8_t {
+  VL53L0X_READ_IDLE = 0,
+  VL53L0X_READ_BUSY = 1,
+};
+
 unsigned long lastI2cRecoveryAt = 0;
 
 uint8_t consecutiveI2cFailCount1 = 0;
 uint8_t consecutiveI2cFailCount2 = 0;
 uint8_t consecutiveI2cRecoveryAttempts1 = 0;
 uint8_t consecutiveI2cRecoveryAttempts2 = 0;
+
+uint8_t savedStopVar1 = 0;
+uint8_t savedStopVar2 = 0;
+VL53L0XReadState vl53l0xState1 = VL53L0X_READ_IDLE;
+VL53L0XReadState vl53l0xState2 = VL53L0X_READ_IDLE;
+unsigned long vl53l0xStartedAt1 = 0;
+unsigned long vl53l0xStartedAt2 = 0;
 
 void clearI2CBusWithCount(uint8_t sda, uint8_t scl, uint16_t clockCount) {
   pinMode(sda, INPUT_PULLUP);
@@ -147,22 +159,66 @@ bool initVL53L0X(VL53L0X &sensor, TwoWire &bus, uint8_t sda, uint8_t scl, uint8_
   return false;
 }
 
-bool readVL53L0X(VL53L0X &sensor, uint16_t &distanceMm, uint8_t sda, uint8_t scl) {
+void saveStopVariable(VL53L0X &sensor, uint8_t &savedStopVar) {
+  savedStopVar = sensor.readReg(0x91);
+}
+
+void startVL53L0XMeasurement(VL53L0X &sensor, uint8_t savedStopVar) {
+  sensor.writeReg(0x80, 0x01);
+  sensor.writeReg(0xFF, 0x01);
+  sensor.writeReg(0x00, 0x00);
+  sensor.writeReg(0x91, savedStopVar);
+  sensor.writeReg(0x00, 0x01);
+  sensor.writeReg(0xFF, 0x00);
+  sensor.writeReg(0x80, 0x00);
+  sensor.writeReg(VL53L0X::SYSRANGE_START, 0x01);
+}
+
+bool isVL53L0XDataReady(VL53L0X &sensor) {
+  return (sensor.readReg(VL53L0X::RESULT_INTERRUPT_STATUS) & 0x07) != 0;
+}
+
+uint16_t readVL53L0XResult(VL53L0X &sensor) {
+  uint16_t range = sensor.readReg16Bit(VL53L0X::RESULT_RANGE_STATUS + 10);
+  sensor.writeReg(VL53L0X::SYSTEM_INTERRUPT_CLEAR, 0x01);
+  return range;
+}
+
+bool processNonBlockingMeasurement(
+  unsigned long now,
+  VL53L0X &sensor,
+  VL53L0XReadState &state,
+  unsigned long &startedAt,
+  uint8_t savedStopVar,
+  uint8_t sda,
+  uint8_t scl,
+  uint16_t &distanceMm,
+  bool &timedOut) {
+  if (state == VL53L0X_READ_IDLE) {
+    if (isI2CBusIdle(sda, scl)) {
+      startVL53L0XMeasurement(sensor, savedStopVar);
+      state = VL53L0X_READ_BUSY;
+      startedAt = now;
+    }
+    return false;
+  }
+
+  if (now - startedAt >= VL53L0X_TIMEOUT_MS) {
+    state = VL53L0X_READ_IDLE;
+    timedOut = true;
+    return false;
+  }
+
   if (!isI2CBusIdle(sda, scl)) {
     return false;
   }
 
-  distanceMm = sensor.readRangeSingleMillimeters();
-
-  if (sensor.timeoutOccurred()) {
+  if (!isVL53L0XDataReady(sensor)) {
     return false;
   }
 
-  uint8_t rangeStatus = sensor.readReg(0x20);
-  if (rangeStatus != 0) {
-    return false;
-  }
-
+  distanceMm = readVL53L0XResult(sensor);
+  state = VL53L0X_READ_IDLE;
   return true;
 }
 
@@ -170,7 +226,14 @@ bool recoverVL53L0X(VL53L0X &sensor, TwoWire &bus, uint8_t sda, uint8_t scl, uin
   bus.end();
   delay(I2C_RECOVERY_DELAY_MS);
   safeResetI2CPeripheral(busIndex);
-  return initVL53L0X(sensor, bus, sda, scl, busIndex);
+  bool ok = initVL53L0X(sensor, bus, sda, scl, busIndex);
+  if (ok) {
+    uint8_t &sv = (busIndex == 0) ? savedStopVar1 : savedStopVar2;
+    sv = sensor.readReg(0x91);
+    VL53L0XReadState &st = (busIndex == 0) ? vl53l0xState1 : vl53l0xState2;
+    st = VL53L0X_READ_IDLE;
+  }
+  return ok;
 }
 
 void recoverI2CBus(
@@ -277,7 +340,15 @@ void updateI2CRecovery(unsigned long now) {
 
 void vl53l0xTask(void *pvParameters) {
   distanceSensor1Ok = initVL53L0X(distanceSensor1, I2C_A, PIN_SDA_1, PIN_SCL_1, 0);
+  if (distanceSensor1Ok) {
+    saveStopVariable(distanceSensor1, savedStopVar1);
+  }
+
   distanceSensor2Ok = initVL53L0X(distanceSensor2, I2C_B, PIN_SDA_2, PIN_SCL_2, 1);
+  if (distanceSensor2Ok) {
+    saveStopVariable(distanceSensor2, savedStopVar2);
+  }
+
   performPOST();
 
   TickType_t xLastWakeTime = xTaskGetTickCount();
@@ -296,19 +367,23 @@ void vl53l0xTask(void *pvParameters) {
 
     if (distanceSensor1Ok) {
       uint16_t dist1;
-      distance1ReadOk = readVL53L0X(distanceSensor1, dist1, PIN_SDA_1, PIN_SCL_1);
-      distance1TimedOut = !distance1ReadOk;
+      bool sensor1TimedOut = false;
+      bool got1 = processNonBlockingMeasurement(
+        now, distanceSensor1, vl53l0xState1, vl53l0xStartedAt1,
+        savedStopVar1, PIN_SDA_1, PIN_SCL_1, dist1, sensor1TimedOut);
 
-      if (distance1ReadOk) {
+      distance1ReadOk = got1;
+      distance1TimedOut = sensor1TimedOut;
+
+      if (got1) {
         currentDistance1Mm = dist1;
 
-        if (dist1 <= VL53L0X_MIN_SIGNAL_MM || dist1 >= VL53L0X_MAX_SIGNAL_MM) {
+        uint8_t rangeStatus = distanceSensor1.readReg(0x20);
+        if (rangeStatus != 0 || dist1 <= VL53L0X_MIN_SIGNAL_MM || dist1 >= VL53L0X_MAX_SIGNAL_MM) {
           distance1OutOfRange = true;
           distance1ReadOk = false;
         }
       }
-    } else {
-      distance1ReadOk = false;
     }
 
     if (distanceSensor1Ok && !distance1TimedOut) {
@@ -319,19 +394,23 @@ void vl53l0xTask(void *pvParameters) {
 
     if (distanceSensor2Ok) {
       uint16_t dist2;
-      distance2ReadOk = readVL53L0X(distanceSensor2, dist2, PIN_SDA_2, PIN_SCL_2);
-      distance2TimedOut = !distance2ReadOk;
+      bool sensor2TimedOut = false;
+      bool got2 = processNonBlockingMeasurement(
+        now, distanceSensor2, vl53l0xState2, vl53l0xStartedAt2,
+        savedStopVar2, PIN_SDA_2, PIN_SCL_2, dist2, sensor2TimedOut);
 
-      if (distance2ReadOk) {
+      distance2ReadOk = got2;
+      distance2TimedOut = sensor2TimedOut;
+
+      if (got2) {
         currentDistance2Mm = dist2;
 
-        if (dist2 <= VL53L0X_MIN_SIGNAL_MM || dist2 >= VL53L0X_MAX_SIGNAL_MM) {
+        uint8_t rangeStatus = distanceSensor2.readReg(0x20);
+        if (rangeStatus != 0 || dist2 <= VL53L0X_MIN_SIGNAL_MM || dist2 >= VL53L0X_MAX_SIGNAL_MM) {
           distance2OutOfRange = true;
           distance2ReadOk = false;
         }
       }
-    } else {
-      distance2ReadOk = false;
     }
 
     if (distanceSensor2Ok && !distance2TimedOut) {

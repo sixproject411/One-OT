@@ -1,3 +1,5 @@
+#include "soc/i2c_struct.h"
+
 unsigned long lastI2cRecoveryAt = 0;
 
 uint8_t consecutiveI2cFailCount1 = 0;
@@ -63,23 +65,45 @@ void disableI2CBus(bool &busIrrecoverable, bool &sensorOk, bool &readOk, bool &t
   i2cBusIrrecoverable = i2cBus1Irrecoverable && i2cBus2Irrecoverable;
 }
 
+void safeResetI2CPeripheral(uint8_t busIndex) {
+  if (busIndex == 0) {
+    I2C0.int_ena.val = 0;
+    I2C0.int_clr.val = 0x1FFF;
+  } else {
+    I2C1.int_ena.val = 0;
+    I2C1.int_clr.val = 0x1FFF;
+  }
 
-
-void forceResetI2CPeripheral(uint8_t busIndex) {
   if (busIndex == 0) {
     periph_module_disable(PERIPH_I2C0_MODULE);
     delay(I2C_RECOVERY_DELAY_MS);
     periph_module_enable(PERIPH_I2C0_MODULE);
-    return;
+  } else {
+    periph_module_disable(PERIPH_I2C1_MODULE);
+    delay(I2C_RECOVERY_DELAY_MS);
+    periph_module_enable(PERIPH_I2C1_MODULE);
   }
+}
 
-  periph_module_disable(PERIPH_I2C1_MODULE);
-  delay(I2C_RECOVERY_DELAY_MS);
-  periph_module_enable(PERIPH_I2C1_MODULE);
+void preClearI2CBuses() {
+  clearI2CBusWithCount(PIN_SDA_1, PIN_SCL_1, I2C_CLEAR_CLOCK_COUNT * 2);
+  clearI2CBusWithCount(PIN_SDA_2, PIN_SCL_2, I2C_CLEAR_CLOCK_COUNT * 2);
+  delay(I2C_INIT_SETTLE_DELAY_MS);
 }
 
 bool beginI2CBus(TwoWire &bus, uint8_t sda, uint8_t scl, uint8_t busIndex) {
   delay(I2C_INIT_SETTLE_DELAY_MS);
+
+  if (!clearI2CBusForInit(sda, scl)) {
+    if (busIndex == 0) {
+      periph_module_disable(PERIPH_I2C0_MODULE);
+      periph_module_enable(PERIPH_I2C0_MODULE);
+    } else {
+      periph_module_disable(PERIPH_I2C1_MODULE);
+      periph_module_enable(PERIPH_I2C1_MODULE);
+    }
+    return false;
+  }
 
   if (busIndex == 0) {
     periph_module_disable(PERIPH_I2C0_MODULE);
@@ -87,7 +111,7 @@ bool beginI2CBus(TwoWire &bus, uint8_t sda, uint8_t scl, uint8_t busIndex) {
     periph_module_disable(PERIPH_I2C1_MODULE);
   }
 
-  if (!clearI2CBusForInit(sda, scl)) {
+  if (!bus.begin(sda, scl, I2C_FREQUENCY)) {
     if (busIndex == 0) {
       periph_module_enable(PERIPH_I2C0_MODULE);
     } else {
@@ -142,7 +166,7 @@ bool readVL53L0X(VL53L0X &sensor, uint16_t &distanceMm, uint8_t sda, uint8_t scl
 bool recoverVL53L0X(VL53L0X &sensor, TwoWire &bus, uint8_t sda, uint8_t scl, uint8_t busIndex) {
   bus.end();
   delay(I2C_RECOVERY_DELAY_MS);
-  forceResetI2CPeripheral(busIndex);
+  safeResetI2CPeripheral(busIndex);
   return initVL53L0X(sensor, bus, sda, scl, busIndex);
 }
 

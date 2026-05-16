@@ -1,0 +1,8 @@
+#
+# ESP32 Arduino SDK config overrides
+# Mencegah IWDT reset saat I2C ISR hang karena bus stuck
+#
+# Default 300ms terlalu pendek untuk I2C recovery.
+# 3000ms memberi waktu recovery code berjalan sebelum watchdog trigger.
+#
+CONFIG_ESP_INT_WDT_TIMEOUT_MS=3000

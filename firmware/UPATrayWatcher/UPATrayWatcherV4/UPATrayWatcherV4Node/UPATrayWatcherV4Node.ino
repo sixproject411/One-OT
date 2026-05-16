@@ -118,6 +118,8 @@ void setup() {
   initAlarm();
   initDHT22();
 
+  preClearI2CBuses();
+
   xTaskCreatePinnedToCore(vl53l0xTask, "vl53l0x", 4096, NULL, 2, &vl53l0xTaskHandle, 1);
 
   mesh.onReceive(handleMeshReceive);

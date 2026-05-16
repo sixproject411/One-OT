@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { MapPin, MoreHorizontal, Pencil, RotateCcw, Save, Settings, Trash2 } from "lucide-react"
+import { ChevronLeft, ChevronRight, MapPin, MoreHorizontal, Pencil, RotateCcw, Save, Settings, Trash2 } from "lucide-react"
+import { type DocumentSnapshot } from "firebase/firestore"
 import { toast } from "sonner"
 
 import {
@@ -34,6 +35,13 @@ import {
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
+  Pagination,
+  PaginationContent,
+  PaginationItem,
+  PaginationNext,
+  PaginationPrevious,
+} from "@/components/ui/pagination"
+import {
   Table,
   TableBody,
   TableCell,
@@ -44,7 +52,8 @@ import {
 import { useRole } from "@/lib/hooks/use-role"
 import {
   deleteTrayWatcherResetEvent,
-  subscribeTrayWatcherResetHistory,
+  getResetHistoryPage,
+  getResetHistoryPageCount,
   updateTrayWatcherResetEvent,
   type TrayWatcherResetEvent,
 } from "@/features/tray-watcher/data/history"
@@ -80,6 +89,9 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
   const [resetEvents, setResetEvents] = useState<TrayWatcherResetEvent[]>([])
   const [resetHistoryLoading, setResetHistoryLoading] = useState(true)
   const [resetHistoryError, setResetHistoryError] = useState<string | null>(null)
+  const [resetHistoryPage, setResetHistoryPage] = useState(0)
+  const [resetHistoryTotalCount, setResetHistoryTotalCount] = useState<number | null>(null)
+  const cursorsRef = useRef<DocumentSnapshot[]>([])
   const [showMuteConfirm, setShowMuteConfirm] = useState(false)
   const [pendingMuteDuration, setPendingMuteDuration] = useState<number | null>(null)
   const [editingResetEvent, setEditingResetEvent] = useState<TrayWatcherResetEvent | null>(null)
@@ -135,22 +147,44 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
     }
   }, [nodeId, pendingSensorRequestedAt])
 
-  useEffect(() => {
-    const unsubscribe = subscribeTrayWatcherResetHistory(
-      projectId,
-      nodeId,
-      (events) => {
-        setResetEvents(events.slice(0, 20))
-        setResetHistoryLoading(false)
-      },
-      (error) => {
-        setResetHistoryError(error.message)
-        setResetHistoryLoading(false)
-      }
-    )
+  const totalResetHistoryPages = resetHistoryTotalCount !== null
+    ? Math.max(1, Math.ceil(resetHistoryTotalCount / 20))
+    : 0
 
-    return () => unsubscribe()
+  async function loadResetHistoryPage(page: number) {
+    setResetHistoryLoading(true)
+    setResetHistoryError(null)
+    try {
+      const cursor = page > 0 ? cursorsRef.current[page - 1] : undefined
+      const result = await getResetHistoryPage(projectId, nodeId, 20, cursor)
+      setResetEvents(result.events)
+
+      if (result.lastDoc) {
+        cursorsRef.current[page] = result.lastDoc
+      }
+
+      if (resetHistoryTotalCount === null) {
+        const count = await getResetHistoryPageCount(projectId, nodeId)
+        setResetHistoryTotalCount(count)
+      }
+
+      setResetHistoryPage(page)
+    } catch (err) {
+      setResetHistoryError(err instanceof Error ? err.message : "Gagal memuat history reset")
+    } finally {
+      setResetHistoryLoading(false)
+    }
+  }
+
+  useEffect(() => {
+    cursorsRef.current = []
+    setResetHistoryPage(0)
+    setResetHistoryTotalCount(null)
+    loadResetHistoryPage(0)
   }, [nodeId, projectId])
+
+  const hasNextPage = resetEvents.length === 20
+  const hasPrevPage = resetHistoryPage > 0
 
   async function handleSave() {
     setSaving(true)
@@ -222,6 +256,12 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
       await deleteTrayWatcherResetEvent(projectId, deletingResetEvent.id)
       toast.success("Event berhasil dihapus")
       setDeletingResetEvent(null)
+      const prevPage = resetEvents.length <= 1 && resetHistoryPage > 0
+        ? resetHistoryPage - 1
+        : resetHistoryPage
+      cursorsRef.current = cursorsRef.current.slice(0, prevPage)
+      setResetHistoryTotalCount((prev) => (prev !== null ? prev - 1 : null))
+      loadResetHistoryPage(prevPage)
     } catch (err) {
       toast.error("Gagal menghapus event")
       console.error(err)
@@ -636,7 +676,9 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
             <div className="space-y-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <p className="text-sm text-muted-foreground">
-                  {resetEvents.length} event tercatat
+                  {resetHistoryTotalCount !== null
+                    ? `${resetHistoryTotalCount} event tercatat`
+                    : "Memuat..."}
                 </p>
                 {isAdmin && (
                   <AlertDialog open={showDeleteAllReset} onOpenChange={setShowDeleteAllReset}>
@@ -663,6 +705,10 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
                               await Promise.all(resetEvents.map((ev) => deleteTrayWatcherResetEvent(projectId, ev.id)))
                               toast.success("Semua history reset berhasil dihapus")
                               setShowDeleteAllReset(false)
+                              cursorsRef.current = []
+                              setResetHistoryPage(0)
+                              setResetHistoryTotalCount(null)
+                              loadResetHistoryPage(0)
                             } catch (err) {
                               toast.error("Gagal menghapus history reset")
                               console.error(err)
@@ -739,6 +785,38 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
                   </TableBody>
                 </Table>
               </div>
+
+              {resetHistoryTotalCount !== null && resetHistoryTotalCount > 20 && (
+                <Pagination className="justify-end">
+                  <PaginationContent>
+                    <PaginationItem>
+                      <PaginationPrevious
+                        href="#"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          if (hasPrevPage) loadResetHistoryPage(resetHistoryPage - 1)
+                        }}
+                        className={!hasPrevPage ? "pointer-events-none opacity-50" : ""}
+                      />
+                    </PaginationItem>
+                    <PaginationItem>
+                      <span className="flex h-9 items-center px-4 text-sm text-muted-foreground whitespace-nowrap">
+                        Page {resetHistoryPage + 1} of {totalResetHistoryPages}
+                      </span>
+                    </PaginationItem>
+                    <PaginationItem>
+                      <PaginationNext
+                        href="#"
+                        onClick={(e) => {
+                          e.preventDefault()
+                          if (hasNextPage) loadResetHistoryPage(resetHistoryPage + 1)
+                        }}
+                        className={!hasNextPage ? "pointer-events-none opacity-50" : ""}
+                      />
+                    </PaginationItem>
+                  </PaginationContent>
+                </Pagination>
+              )}
             </div>
           )}
 

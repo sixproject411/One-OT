@@ -2,12 +2,17 @@ import {
   collection,
   deleteDoc,
   doc,
+  getCountFromServer,
   getDocs,
+  limit,
   onSnapshot,
   orderBy,
   query,
+  startAfter,
   Timestamp,
   updateDoc,
+  where,
+  type DocumentSnapshot,
   type Unsubscribe,
 } from "firebase/firestore"
 
@@ -112,6 +117,51 @@ export async function updateTrayWatcherAlarmEvent(
   data: Partial<Pick<TrayWatcherAlarmEvent, "notes">>
 ): Promise<void> {
   await updateDoc(doc(db, "projects", projectId, "alarmHistory", eventId), data)
+}
+
+export async function getResetHistoryPageCount(
+  projectId: string,
+  deviceId: string
+): Promise<number> {
+  const countQuery = query(
+    collection(db, "projects", projectId, "resetHistory"),
+    where("deviceId", "==", deviceId),
+  )
+  const snapshot = await getCountFromServer(countQuery)
+  return snapshot.data().count
+}
+
+export async function getResetHistoryPage(
+  projectId: string,
+  deviceId: string,
+  pageSize: number,
+  cursor?: DocumentSnapshot
+): Promise<{
+  events: TrayWatcherResetEvent[]
+  lastDoc: DocumentSnapshot | null
+}> {
+  const constraints = [
+    where("deviceId", "==", deviceId),
+    orderBy("eventAt", "desc"),
+    ...(cursor ? [startAfter(cursor)] : []),
+    limit(pageSize),
+  ] as const
+
+  const q = query(
+    collection(db, "projects", projectId, "resetHistory"),
+    ...constraints,
+  )
+
+  const snapshot = await getDocs(q)
+  const events = snapshot.docs.map((docSnapshot) => ({
+    ...(docSnapshot.data() as Omit<TrayWatcherResetEvent, "id">),
+    id: docSnapshot.id,
+  }))
+
+  return {
+    events,
+    lastDoc: snapshot.docs[snapshot.docs.length - 1] ?? null,
+  }
 }
 
 export async function deleteTrayWatcherResetEvent(

@@ -121,14 +121,7 @@ bool beginI2CBus(TwoWire &bus, uint8_t sda, uint8_t scl, uint8_t busIndex) {
     return false;
   }
 
-  if (!bus.begin(sda, scl, I2C_FREQUENCY)) {
-    if (busIndex == 0) {
-      periph_module_enable(PERIPH_I2C0_MODULE);
-    } else {
-      periph_module_enable(PERIPH_I2C1_MODULE);
-    }
-    return false;
-  }
+  i2c_set_timeout(busIndex == 0 ? I2C_NUM_0 : I2C_NUM_1, 1048575);
 
   bus.setTimeOut(I2C_WIRE_TIMEOUT_MS);
   return true;
@@ -145,7 +138,6 @@ bool initVL53L0X(VL53L0X &sensor, TwoWire &bus, uint8_t sda, uint8_t scl, uint8_
   for (uint8_t attempt = 0; attempt < 2; attempt++) {
     if (sensor.init() && sensor.setMeasurementTimingBudget(VL53L0X_TIMING_BUDGET_US)) {
       sensor.setTimeout(VL53L0X_TIMEOUT_MS);
-      sensor.startContinuous(VL53L0X_CONTINUOUS_PERIOD_MS);
       return true;
     }
 
@@ -160,8 +152,18 @@ bool readVL53L0X(VL53L0X &sensor, uint16_t &distanceMm, uint8_t sda, uint8_t scl
     return false;
   }
 
-  distanceMm = sensor.readRangeContinuousMillimeters();
-  return !sensor.timeoutOccurred();
+  distanceMm = sensor.readRangeSingleMillimeters();
+
+  if (sensor.timeoutOccurred()) {
+    return false;
+  }
+
+  uint8_t rangeStatus = sensor.readReg(0x20);
+  if (rangeStatus != 0) {
+    return false;
+  }
+
+  return true;
 }
 
 bool recoverVL53L0X(VL53L0X &sensor, TwoWire &bus, uint8_t sda, uint8_t scl, uint8_t busIndex) {
@@ -338,7 +340,7 @@ void vl53l0xTask(void *pvParameters) {
       sensor2FaultStartedAt = now;
     }
 
-    vTaskDelay(1);
+    vTaskDelay(50);
 
     updateI2CRecovery(now);
 

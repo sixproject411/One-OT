@@ -121,7 +121,14 @@ bool beginI2CBus(TwoWire &bus, uint8_t sda, uint8_t scl, uint8_t busIndex) {
     return false;
   }
 
-  i2c_set_timeout(busIndex == 0 ? I2C_NUM_0 : I2C_NUM_1, 1048575);
+  if (!bus.begin(sda, scl, I2C_FREQUENCY)) {
+    if (busIndex == 0) {
+      periph_module_enable(PERIPH_I2C0_MODULE);
+    } else {
+      periph_module_enable(PERIPH_I2C1_MODULE);
+    }
+    return false;
+  }
 
   bus.setTimeOut(I2C_WIRE_TIMEOUT_MS);
   return true;

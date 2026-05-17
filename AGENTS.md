@@ -7,6 +7,39 @@
 - **Package manager**: `pnpm` only
 - **Root redirect**: `/` → `/projects`
 
+## Codebase Index Policy
+
+This project uses `opencode-codebase-index`. For unfamiliar code, feature tracing, architecture understanding, bug investigation, domain logic discovery, or refactor preparation, use codebase index tools before broad grep/read exploration.
+
+### Preferred investigation flow
+
+1. `codebase_peek` — low-token location discovery
+2. `codebase_search` — conceptual or behavior-based queries
+3. `implementation_lookup` — authoritative implementations
+4. `call_graph` — trace callers/callees after identifying a function
+5. Read only the top relevant files after retrieval
+6. Use `grep`/ripgrep for exact identifiers, strings, constants, route names, table names, and exhaustive confirmation
+
+### Good vs vague semantic queries
+
+| Good (behavior-based) | Avoid (keyword-only) |
+|---|---|
+| `"function that validates shift attendance before saving"` | `"attendance"` |
+| `"flow that submits production worker activity report"` | `"submit"` |
+| `"handler that calculates attendance summary per shift"` | `"service"` |
+| `"where production report activities are persisted"` | `"error"` |
+| `"authorization logic before accessing dashboard route"` | — |
+
+### Re-index triggers
+
+Check `index_status` or run `index_codebase` after:
+- Branch switches
+- Large pulls or rebases
+- Directory moves / renames
+- Many generated files
+
+Use `index_codebase` with `force: true` only after changing embedding provider/model or when search results are clearly stale.
+
 ## Subtree Agent Guides
 
 Only two exist — check before editing those areas:

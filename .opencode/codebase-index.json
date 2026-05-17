@@ -1,0 +1,23 @@
+{
+    "embeddingProvider": "ollama",
+    "scope": "project",
+    "indexing": {
+        "autoIndex": true,
+        "watchFiles": true,
+        "maxFileSize": 1048576,
+        "maxChunksPerFile": 100,
+        "requireProjectMarker": true,
+        "maxDepth": 8
+    },
+    "search": {
+        "maxResults": 12,
+        "minScore": 0.1,
+        "hybridWeight": 0.5,
+        "fusionStrategy": "rrf",
+        "contextLines": 0,
+        "routingHints": true
+    },
+    "debug": {
+        "enabled": false
+    }
+}

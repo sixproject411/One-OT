@@ -68,15 +68,13 @@ export class OeePortalClient {
 
     await this.page.goto(
       `${this.config.baseUrl}/OEE/FORM/DowntimeEntryForm.aspx`,
-      { waitUntil: "domcontentloaded", timeout: 30000 },
+      { waitUntil: "load", timeout: 60000 },
     )
-    await this.page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {})
-    await this.page.waitForTimeout(1000)
+    await this.page.waitForTimeout(2000)
 
     await this.page.locator("#InBody_JadwalDt").fill(date)
-    await this.page.locator("#InBody_btnCek").click()
-    await this.page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {})
-    await this.page.waitForTimeout(1000)
+    await this.page.locator("#InBody_btnCek").click({ noWaitAfter: true })
+    await this.page.waitForTimeout(3000)
   }
 
   async openDowntimeFormForLine(line: number) {
@@ -91,11 +89,11 @@ export class OeePortalClient {
       const row = rows.nth(i)
       const rowText = await row.innerText().catch(() => "")
       if (rowText.includes(lineLabel)) {
-        const detailsLink = row.locator('[id*="Details"]:not([id*="EditDetails"])').first()
+        // Find the "+" link (Details) by role
+        const detailsLink = row.getByRole("link", { name: "+" }).first()
         if (await detailsLink.isVisible().catch(() => false)) {
-          await detailsLink.click()
-          await this.page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {})
-          await this.page.waitForTimeout(1000)
+          await detailsLink.click({ noWaitAfter: true })
+          await this.page.waitForTimeout(2000)
           return
         }
       }
@@ -112,9 +110,13 @@ export class OeePortalClient {
     // Step 1: Fill non-category fields first (they survive postbacks)
     if (shiftValue) {
       await this.page.selectOption("#InBody_ddlShift", { value: shiftValue })
+      await this.page.waitForLoadState("load", { timeout: 15000 }).catch(() => {})
+      await this.page.waitForTimeout(500)
     }
 
     await this.page.selectOption("#InBody_ddlRegu", { value: String(entry.regu) })
+    await this.page.waitForLoadState("load", { timeout: 15000 }).catch(() => {})
+    await this.page.waitForTimeout(500)
 
     await this.selectItemProduk(entry.itemDescription)
 
@@ -204,9 +206,8 @@ export class OeePortalClient {
   async goBack() {
     if (!this.page) throw new Error("Browser not initialized")
 
-    await this.page.locator("#InBody_btnBack").click()
-    await this.page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {})
-    await this.page.waitForTimeout(1000)
+    await this.page.locator("#InBody_btnBack").click({ noWaitAfter: true })
+    await this.page.waitForTimeout(2000)
   }
 
   private async selectItemProduk(description: string) {
@@ -223,7 +224,6 @@ export class OeePortalClient {
 
     if (matchingOption) {
       await this.page.selectOption("#InBody_ddlItem", { label: matchingOption })
-      await this.page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {})
       await this.page.waitForTimeout(500)
     } else {
       console.warn(`  ⚠ Product not found in options: ${description}`)
@@ -254,15 +254,16 @@ export class OeePortalClient {
       const optLabel = await opt.textContent().catch(() => "")
       if (optValue === value || optLabel === value) {
         await this.page.selectOption(selector, { value: optValue })
-        await this.page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {})
-        await this.page.waitForTimeout(1500)
+        // Wait for ASP.NET postback to complete
+        await this.page.waitForLoadState("load", { timeout: 15000 }).catch(() => {})
+        await this.page.waitForTimeout(500)
         return
       }
     }
 
     // Fallback: try selecting by value directly
     await this.page.selectOption(selector, { value })
-    await this.page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {})
-    await this.page.waitForTimeout(1500)
+    await this.page.waitForLoadState("load", { timeout: 15000 }).catch(() => {})
+    await this.page.waitForTimeout(500)
   }
 }

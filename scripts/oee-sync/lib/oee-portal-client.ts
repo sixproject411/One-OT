@@ -144,7 +144,7 @@ export class OeePortalClient {
 
     await this.page.locator("#InBody_JadwalDt").fill(date)
 
-    await this.page.locator("#InBody_btnCek").click({ noWaitAfter: true })
+    await this.page.locator("#InBody_btnCek").click()
     await this.page.waitForLoadState("load", { timeout: 60000 })
 
     await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
@@ -230,7 +230,7 @@ export class OeePortalClient {
 
         // Re-apply date filter — navigating back clears the date field
         await this.page.locator("#InBody_JadwalDt").fill(dateKey)
-        await this.page.locator("#InBody_btnCek").click({ noWaitAfter: true })
+        await this.page.locator("#InBody_btnCek").click()
         await this.page.waitForLoadState("load", { timeout: 60000 })
         await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
 
@@ -322,7 +322,7 @@ export class OeePortalClient {
 
           // Re-apply date filter
           await this.page.locator("#InBody_JadwalDt").fill(dateKey)
-          await this.page.locator("#InBody_btnCek").click({ noWaitAfter: true })
+          await this.page.locator("#InBody_btnCek").click()
           await this.page.waitForLoadState("load", { timeout: 60000 })
           await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
 
@@ -442,7 +442,7 @@ export class OeePortalClient {
     if (!this.page) throw new Error("Browser not initialized")
 
     console.log(`    [submit] Clicking Save button...`)
-    await this.page.locator("#InBody_btnSimpan").click({ noWaitAfter: true })
+    await this.page.locator("#InBody_btnSimpan").click()
 
     // Wait for confirmation dialog to appear (postback completes)
     console.log(`    [submit] Waiting for confirmation dialog...`)
@@ -451,8 +451,8 @@ export class OeePortalClient {
 
     // Click "Tidak" — use Playwright native click (bypasses Cloudflare Rocket Loader)
     // page.evaluate().click() does NOT work because Rocket Loader blocks programmatic clicks
-    console.log(`    [submit] Dialog appeared, clicking "Tidak"...`)
-    await this.page.locator("#InBody_btnRtrn").click({ noWaitAfter: true })
+    console.log(`    [submit] Clicking "Tidak" button...`)
+    await this.page.locator("#InBody_btnRtrn").click()
 
     // Wait for navigation back to list page (full page postback + redirect)
     // Use URL polling — ASP.NET redirect chains fire commit on initial postback, not final redirect
@@ -506,7 +506,7 @@ export class OeePortalClient {
 
     // "Kembali" triggers full page postback back to list page
     console.log(`    [goBack] Clicking Kembali button...`)
-    await this.page.locator("#InBody_btnBack").click({ noWaitAfter: true })
+    await this.page.locator("#InBody_btnBack").click()
 
     try {
       await this.page.waitForFunction(

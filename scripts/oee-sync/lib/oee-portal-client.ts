@@ -427,8 +427,14 @@ export class OeePortalClient {
     })
 
     // Wait for navigation back to list page (full page postback + redirect)
-    await this.page.waitForURL('**/DowntimeEntryForm.aspx', { waitUntil: 'commit', timeout: 60000 })
-    await this.page.waitForLoadState('load', { timeout: 60000 })
+    // Use URL polling instead of waitForURL('commit') because ASP.NET redirect chains
+    // fire commit on the initial postback (same URL), not the final redirect
+    await this.page.waitForFunction(
+      () => window.location.href.includes("DowntimeEntryForm.aspx") &&
+            !window.location.href.includes("DowntimeEntryFormSub.aspx"),
+      { timeout: 60000, polling: 500 }
+    )
+    await this.page.waitForLoadState("load", { timeout: 30000 })
 
     // Verify we're on the list page (success)
     const currentUrl = this.page.url()
@@ -460,12 +466,13 @@ export class OeePortalClient {
     if (!this.page) throw new Error("Browser not initialized")
 
     // "Kembali" triggers full page postback back to list page
-    await Promise.all([
-      this.page.waitForURL('**/DowntimeEntryForm.aspx', { waitUntil: 'commit', timeout: 60000 }),
-      this.page.locator("#InBody_btnBack").click(),
-    ])
-
-    await this.page.waitForLoadState('load', { timeout: 60000 })
+    await this.page.locator("#InBody_btnBack").click()
+    await this.page.waitForFunction(
+      () => window.location.href.includes("DowntimeEntryForm.aspx") &&
+            !window.location.href.includes("DowntimeEntryFormSub.aspx"),
+      { timeout: 60000, polling: 500 }
+    )
+    await this.page.waitForLoadState("load", { timeout: 30000 })
 
     // Wait for table to be visible again
     await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })

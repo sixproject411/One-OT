@@ -31,6 +31,70 @@ const SHIFT_VALUES: Record<number, string> = {
   3: "SHF0007",
 }
 
+/**
+ * Wait for ASP.NET UpdatePanel async postback to complete.
+ * Uses Sys.WebForms.PageRequestManager.get_isInAsyncPostBack() which returns
+ * true while postback is in progress, false when complete.
+ * Falls back to network idle detection if PageRequestManager is not available.
+ */
+async function waitForUpdatePanel(page: Page, timeout = 30000) {
+  // Primary: wait for ASP.NET postback to finish
+  const hasPageRequestManager = await page.evaluate(() =>
+    typeof (window as any).Sys !== "undefined" &&
+    (window as any).Sys.WebForms &&
+    typeof (window as any).Sys.WebForms.PageRequestManager.getInstance === "function"
+  )
+
+  if (hasPageRequestManager) {
+    // Wait until isInAsyncPostBack becomes false
+    await page.waitForFunction(
+      () => {
+        const prm = (window as any).Sys.WebForms.PageRequestManager.getInstance()
+        return prm && !prm.get_isInAsyncPostBack()
+      },
+      { timeout, polling: 100 }
+    )
+    return
+  }
+
+  // Fallback: wait for network to be idle (no requests for 500ms)
+  await page.waitForLoadState("networkidle", { timeout })
+}
+
+/**
+ * Wait for any visible loading indicator (spinner, overlay, progress) to disappear.
+ * Checks common ASP.NET UpdateProgress and generic loading patterns.
+ */
+async function waitForLoadingGone(page: Page, timeout = 15000) {
+  const selectors = [
+    ".update-progress",
+    ".loading",
+    ".spinner",
+    ".loader",
+    "[class*='loading']",
+    "[class*='spinner']",
+    "[class*='overlay']",
+  ]
+
+  for (const selector of selectors) {
+    const locator = page.locator(selector)
+    const isVisible = await locator.isVisible().catch(() => false)
+    if (isVisible) {
+      await locator.waitFor({ state: "hidden", timeout }).catch(() => {})
+    }
+  }
+}
+
+/**
+ * Combined wait: ensures both UpdatePanel postback is done AND no loading indicators remain.
+ */
+async function waitForPageReady(page: Page, timeout = 30000) {
+  await Promise.all([
+    waitForUpdatePanel(page, timeout),
+    waitForLoadingGone(page, timeout),
+  ])
+}
+
 export class OeePortalClient {
   private browser: Browser | null = null
   private page: Page | null = null
@@ -52,15 +116,14 @@ export class OeePortalClient {
     if (!this.page) throw new Error("Browser not initialized")
 
     await this.page.goto(`${this.config.baseUrl}/OEE/`, {
-      waitUntil: "domcontentloaded",
-      timeout: 30000,
+      waitUntil: "load",
+      timeout: 60000,
     })
-    await this.page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {})
 
     await this.page.getByRole("textbox", { name: "Employee NIK" }).fill(this.config.nik)
     await this.page.getByRole("textbox", { name: "Password" }).fill(this.config.password)
     await this.page.getByRole("button", { name: "Sign In" }).click()
-    await this.page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {})
+    await this.page.waitForLoadState("load", { timeout: 60000 })
   }
 
   async navigateToDowntimeEntry(date: string) {
@@ -70,11 +133,29 @@ export class OeePortalClient {
       `${this.config.baseUrl}/OEE/FORM/DowntimeEntryForm.aspx`,
       { waitUntil: "load", timeout: 60000 },
     )
-    await this.page.waitForTimeout(2000)
 
+    // Wait for the date input to be ready
+    await this.page.locator("#InBody_JadwalDt").waitFor({ state: "visible", timeout: 30000 })
+
+    // Fill date (type="date" requires YYYY-MM-DD)
     await this.page.locator("#InBody_JadwalDt").fill(date)
-    await this.page.locator("#InBody_btnCek").click({ noWaitAfter: true })
-    await this.page.waitForTimeout(3000)
+
+    // Wait for UpdatePanel postback + loading to finish after clicking "Cek Mesin"
+    await Promise.all([
+      this.page.waitForResponse(
+        (res) =>
+          res.url().includes("DowntimeEntryForm.aspx") &&
+          res.request().method() === "POST" &&
+          res.status() === 200,
+        { timeout: 60000 }
+      ),
+      this.page.locator("#InBody_btnCek").click(),
+    ])
+
+    await waitForPageReady(this.page, 30000)
+
+    // Wait for the table to have at least 2 rows (header + at least 1 data row)
+    await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
   }
 
   async openDowntimeFormForLine(line: number) {
@@ -82,6 +163,7 @@ export class OeePortalClient {
 
     const lineLabel = line === 9 ? "Line 9" : `Line ${line}`
 
+    // Find the row containing the line label
     const rows = this.page.locator("#InBody_DowntimeTrxGv tr")
     const rowCount = await rows.count()
 
@@ -89,13 +171,27 @@ export class OeePortalClient {
       const row = rows.nth(i)
       const rowText = await row.innerText().catch(() => "")
       if (rowText.includes(lineLabel)) {
-        // Find the "+" link (Details) by role
-        const detailsLink = row.getByRole("link", { name: "+" }).first()
-        if (await detailsLink.isVisible().catch(() => false)) {
-          await detailsLink.click({ noWaitAfter: true })
-          await this.page.waitForTimeout(2000)
-          return
-        }
+        // Click the first link in the Action cell (the "+" Details link)
+        const detailsLink = row.locator("a").first()
+        await detailsLink.waitFor({ state: "visible", timeout: 10000 })
+
+        // Wait for navigation to form page
+        await Promise.all([
+          this.page.waitForResponse(
+            (res) =>
+              res.url().includes("DowntimeEntryFormSub.aspx") &&
+              res.request().method() === "POST" &&
+              res.status() === 200,
+            { timeout: 60000 }
+          ),
+          detailsLink.click(),
+        ])
+
+        await waitForPageReady(this.page, 30000)
+
+        // Wait for form to be ready
+        await this.page.locator("#InBody_ddlShift").waitFor({ state: "visible", timeout: 30000 })
+        return
       }
     }
 
@@ -107,16 +203,12 @@ export class OeePortalClient {
 
     const shiftValue = SHIFT_VALUES[entry.shift]
 
-    // Step 1: Fill non-category fields first (they survive postbacks)
+    // Step 1: Fill non-category fields first
     if (shiftValue) {
       await this.page.selectOption("#InBody_ddlShift", { value: shiftValue })
-      await this.page.waitForLoadState("load", { timeout: 15000 }).catch(() => {})
-      await this.page.waitForTimeout(500)
     }
 
     await this.page.selectOption("#InBody_ddlRegu", { value: String(entry.regu) })
-    await this.page.waitForLoadState("load", { timeout: 15000 }).catch(() => {})
-    await this.page.waitForTimeout(500)
 
     await this.selectItemProduk(entry.itemDescription)
 
@@ -133,8 +225,7 @@ export class OeePortalClient {
 
     await this.page.locator("#InBody_txtKeterangan").fill(entry.keterangan)
 
-    // Step 2: Category chain — each triggers postback, wait between each
-    // Level 0 → wait → Level 1 → wait → Level 2 → wait → Level 3
+    // Step 2: Category chain — each triggers UpdatePanel postback
     await this.selectDropdown("#InBody_ddlKat0", entry.kategori.level0)
 
     if (entry.kategori.level1) {
@@ -145,7 +236,7 @@ export class OeePortalClient {
     const level2Value = entry.kategori.level2 ?? ""
     await this.selectDropdown("#InBody_ddlKat2", level2Value)
 
-    // Level 3 — select first available non -1 option (populated after Level 2 postback)
+    // Level 3 — select first available non -1 option
     const level3Value = entry.kategori.level3
     if (level3Value) {
       await this.selectDropdown("#InBody_ddlKat3", level3Value)
@@ -159,23 +250,28 @@ export class OeePortalClient {
 
     // Click Simpan Data
     await this.page.locator("#InBody_btnSimpan").click()
-    await this.page.waitForTimeout(2000)
 
-    // Check if confirmation dialog appeared
-    const dialogVisible = await this.page.evaluate(() => {
+    // Wait for confirmation dialog to appear (button "Tidak" becomes visible)
+    await this.page.locator("#InBody_btnRtrn").waitFor({ state: "visible", timeout: 10000 })
+
+    // Click "Tidak" to confirm submission via evaluate (Cloudflare Rocket Loader blocks programmatic clicks)
+    await this.page.evaluate(() => {
       const btn = document.getElementById("InBody_btnRtrn")
-      return btn ? (btn as HTMLElement).offsetParent !== null : false
+      if (btn) (btn as HTMLElement).click()
     })
 
-    if (dialogVisible) {
-      // Click "Tidak" to confirm submission
-      await this.page.evaluate(() => {
-        const btn = document.getElementById("InBody_btnRtrn")
-        if (btn) (btn as HTMLElement).click()
-      })
-      await this.page.waitForLoadState("networkidle", { timeout: 15000 }).catch(() => {})
-      await this.page.waitForTimeout(3000)
-    }
+    // Wait for UpdatePanel postback + navigation to list page
+    await Promise.all([
+      this.page.waitForResponse(
+        (res) =>
+          res.url().includes("DowntimeEntryForm.aspx") &&
+          !res.url().includes("DowntimeEntryFormSub.aspx") &&
+          res.request().method() === "POST" &&
+          res.status() === 200,
+        { timeout: 60000 }
+      ),
+      waitForPageReady(this.page, 30000),
+    ])
 
     // Check if we were redirected to list page (success)
     const currentUrl = this.page.url()
@@ -206,8 +302,21 @@ export class OeePortalClient {
   async goBack() {
     if (!this.page) throw new Error("Browser not initialized")
 
-    await this.page.locator("#InBody_btnBack").click({ noWaitAfter: true })
-    await this.page.waitForTimeout(2000)
+    await Promise.all([
+      this.page.waitForResponse(
+        (res) =>
+          res.url().includes("DowntimeEntryForm.aspx") &&
+          res.request().method() === "POST" &&
+          res.status() === 200,
+        { timeout: 60000 }
+      ),
+      this.page.locator("#InBody_btnBack").click(),
+    ])
+
+    await waitForPageReady(this.page, 30000)
+
+    // Wait for table to be visible again
+    await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
   }
 
   private async selectItemProduk(description: string) {
@@ -224,7 +333,6 @@ export class OeePortalClient {
 
     if (matchingOption) {
       await this.page.selectOption("#InBody_ddlItem", { label: matchingOption })
-      await this.page.waitForTimeout(500)
     } else {
       console.warn(`  ⚠ Product not found in options: ${description}`)
       console.log(`    Available options (first 5): ${JSON.stringify(options.slice(0, 5))}`)
@@ -238,8 +346,8 @@ export class OeePortalClient {
     for (const opt of options) {
       const val = await opt.getAttribute("value")
       if (val && val !== "-1") {
-        await this.page.selectOption(selector, { value: val })
-        await this.page.waitForTimeout(500)
+        await this.page.selectOption(selector, val)
+        await waitForUpdatePanel(this.page, 15000)
         return
       }
     }
@@ -250,20 +358,18 @@ export class OeePortalClient {
 
     const options = await this.page.locator(`${selector} option`).all()
     for (const opt of options) {
-      const optValue = await opt.getAttribute("value").catch(() => "")
-      const optLabel = await opt.textContent().catch(() => "")
+      const optValue = (await opt.getAttribute("value")) ?? ""
+      const optLabel = (await opt.textContent()) ?? ""
       if (optValue === value || optLabel === value) {
-        await this.page.selectOption(selector, { value: optValue })
-        // Wait for ASP.NET postback to complete
-        await this.page.waitForLoadState("load", { timeout: 15000 }).catch(() => {})
-        await this.page.waitForTimeout(500)
+        await this.page.selectOption(selector, optValue)
+        // Wait for UpdatePanel postback to complete (no hardcoded timeout)
+        await waitForUpdatePanel(this.page, 15000)
         return
       }
     }
 
     // Fallback: try selecting by value directly
-    await this.page.selectOption(selector, { value })
-    await this.page.waitForLoadState("load", { timeout: 15000 }).catch(() => {})
-    await this.page.waitForTimeout(500)
+    await this.page.selectOption(selector, value)
+    await waitForUpdatePanel(this.page, 15000)
   }
 }

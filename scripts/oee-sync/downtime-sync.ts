@@ -304,6 +304,21 @@ async function runLiveSync(
       console.log(`\n--- Processing date: ${date} ---`)
       await client.navigateToDowntimeEntry(date)
 
+      // Get line counts to know which lines have existing entries
+      const lineCounts = await client.getLineCounts()
+      const linesWithEntries = Array.from(lineCounts.entries())
+        .filter(([, count]) => count > 0)
+        .map(([line]) => line)
+
+      // Cache existing entries for lines that have data
+      const existingCache = new Map<number, { shift: number; keterangan: string; durasi: number }[]>()
+      for (const line of linesWithEntries) {
+        console.log(`  Checking existing entries for Line ${line}...`)
+        const entries = await client.getExistingEntries(line)
+        existingCache.set(line, entries)
+        console.log(`    Found ${entries.length} existing entries`)
+      }
+
       const dateRecords = records.filter((r) => r.dateKey === date)
 
       for (const record of dateRecords) {
@@ -313,6 +328,21 @@ async function runLiveSync(
 
         if (!enriched.canSubmit) {
           console.log(`  ❌ SKIP: ${enriched.skipReason}`)
+          skipCount++
+          continue
+        }
+
+        // Check if entry already exists in portal
+        const existing = existingCache.get(record.line) || []
+        const alreadyExists = existing.some(
+          (e) =>
+            e.shift === record.shift &&
+            e.keterangan.toLowerCase() === record.keterangan.toLowerCase() &&
+            e.durasi === record.lineStopMinutes
+        )
+
+        if (alreadyExists) {
+          console.log(`  ⏭ SKIP: Already exists (${record.keterangan}, ${record.lineStopMinutes} min)`)
           skipCount++
           continue
         }

@@ -57,6 +57,13 @@ async function waitForUpdatePanel(page: Page, timeout = 30000) {
   await page.waitForLoadState("networkidle", { timeout })
 }
 
+export interface ExistingDowntimeEntry {
+  line: number
+  shift: number
+  keterangan: string
+  durasi: number
+}
+
 export class OeePortalClient {
   private browser: Browser | null = null
   private page: Page | null = null
@@ -100,14 +107,95 @@ export class OeePortalClient {
 
     await this.page.locator("#InBody_JadwalDt").fill(date)
 
-    // "Cek Mesin" triggers a FULL page postback (WebForm_DoPostBackWithOptions, async:false).
-    // Use noWaitAfter to prevent Playwright from waiting for a navigation it doesn't understand,
-    // then waitForLoadState('load') for the full page reload.
     await this.page.locator("#InBody_btnCek").click({ noWaitAfter: true })
     await this.page.waitForLoadState("load", { timeout: 60000 })
 
-    // Wait for the table to have at least 2 rows (header + at least 1 data row)
     await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
+  }
+
+  async getLineCounts(): Promise<Map<number, number>> {
+    if (!this.page) throw new Error("Browser not initialized")
+
+    const rows = await this.page.locator("#InBody_DowntimeTrxGv tr").all()
+    const counts = new Map<number, number>()
+
+    for (let i = 1; i < rows.length; i++) {
+      const cells = await rows[i].locator("td").allTextContents()
+      const lineText = cells[0]?.trim()
+      const countText = cells[1]?.trim()
+      const lineMatch = lineText.match(/Line\s+(\d+)/i)
+      if (lineMatch) {
+        const line = parseInt(lineMatch[1], 10)
+        const count = parseInt(countText, 10)
+        if (!isNaN(line) && !isNaN(count)) {
+          counts.set(line, count)
+        }
+      }
+    }
+
+    return counts
+  }
+
+  async getExistingEntries(line: number): Promise<ExistingDowntimeEntry[]> {
+    if (!this.page) throw new Error("Browser not initialized")
+
+    const lineLabel = line === 9 ? "Line 9" : `Line ${line}`
+
+    // Find the row and click the edit link (second link in the Action cell)
+    const rows = this.page.locator("#InBody_DowntimeTrxGv tr")
+    const rowCount = await rows.count()
+
+    for (let i = 0; i < rowCount; i++) {
+      const row = rows.nth(i)
+      const rowText = await row.innerText().catch(() => "")
+      if (rowText.includes(lineLabel)) {
+        const links = await row.locator("a").all()
+        if (links.length < 2) return []
+
+        // Click the edit link (second link)
+        await Promise.all([
+          this.page.waitForURL('**/DowntimeEntryFormDetail.aspx', { waitUntil: 'commit', timeout: 60000 }),
+          links[1].click(),
+        ])
+
+        await this.page.waitForLoadState('load', { timeout: 60000 })
+        await this.page.waitForTimeout(1000)
+
+        // Parse existing entries from the detail table
+        const detailRows = await this.page.locator("#InBody_DowntimeTrxGv tr").all()
+        const entries: ExistingDowntimeEntry[] = []
+
+        for (let j = 1; j < detailRows.length; j++) {
+          const cells = await detailRows[j].locator("td").allTextContents()
+          const shiftText = cells[1]?.trim()
+          const keterangan = cells[6]?.trim()
+          const durasiText = cells[5]?.trim()
+
+          const shiftMatch = shiftText.match(/Shift\s+(\d+)/i)
+          const durasiMatch = durasiText?.match(/([\d.]+)\s*menit/)
+
+          if (shiftMatch && durasiMatch) {
+            entries.push({
+              line,
+              shift: parseInt(shiftMatch[1], 10),
+              keterangan: keterangan || "",
+              durasi: Math.round(parseFloat(durasiMatch[1])),
+            })
+          }
+        }
+
+        // Go back to list page
+        await this.page.goto(
+          `${this.config.baseUrl}/OEE/FORM/DowntimeEntryForm.aspx`,
+          { waitUntil: "load", timeout: 60000 },
+        )
+        await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
+
+        return entries
+      }
+    }
+
+    return []
   }
 
   async openDowntimeFormForLine(line: number) {

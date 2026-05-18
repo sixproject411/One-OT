@@ -32,13 +32,11 @@ const SHIFT_VALUES: Record<number, string> = {
 }
 
 /**
- * Wait for ASP.NET UpdatePanel async postback to complete.
- * Uses Sys.WebForms.PageRequestManager.get_isInAsyncPostBack() which returns
- * true while postback is in progress, false when complete.
- * Falls back to network idle detection if PageRequestManager is not available.
+ * Wait for ASP.NET UpdatePanel async partial postback to complete.
+ * ONLY for dropdown cascades that trigger UpdatePanel — NOT for full page postbacks.
+ * Uses Sys.WebForms.PageRequestManager.get_isInAsyncPostBack().
  */
 async function waitForUpdatePanel(page: Page, timeout = 30000) {
-  // Primary: wait for ASP.NET postback to finish
   const hasPageRequestManager = await page.evaluate(() =>
     typeof (window as any).Sys !== "undefined" &&
     (window as any).Sys.WebForms &&
@@ -46,7 +44,6 @@ async function waitForUpdatePanel(page: Page, timeout = 30000) {
   )
 
   if (hasPageRequestManager) {
-    // Wait until isInAsyncPostBack becomes false
     await page.waitForFunction(
       () => {
         const prm = (window as any).Sys.WebForms.PageRequestManager.getInstance()
@@ -57,42 +54,7 @@ async function waitForUpdatePanel(page: Page, timeout = 30000) {
     return
   }
 
-  // Fallback: wait for network to be idle (no requests for 500ms)
   await page.waitForLoadState("networkidle", { timeout })
-}
-
-/**
- * Wait for any visible loading indicator (spinner, overlay, progress) to disappear.
- * Checks common ASP.NET UpdateProgress and generic loading patterns.
- */
-async function waitForLoadingGone(page: Page, timeout = 15000) {
-  const selectors = [
-    ".update-progress",
-    ".loading",
-    ".spinner",
-    ".loader",
-    "[class*='loading']",
-    "[class*='spinner']",
-    "[class*='overlay']",
-  ]
-
-  for (const selector of selectors) {
-    const locator = page.locator(selector)
-    const isVisible = await locator.isVisible().catch(() => false)
-    if (isVisible) {
-      await locator.waitFor({ state: "hidden", timeout }).catch(() => {})
-    }
-  }
-}
-
-/**
- * Combined wait: ensures both UpdatePanel postback is done AND no loading indicators remain.
- */
-async function waitForPageReady(page: Page, timeout = 30000) {
-  await Promise.all([
-    waitForUpdatePanel(page, timeout),
-    waitForLoadingGone(page, timeout),
-  ])
 }
 
 export class OeePortalClient {
@@ -134,25 +96,15 @@ export class OeePortalClient {
       { waitUntil: "load", timeout: 60000 },
     )
 
-    // Wait for the date input to be ready
     await this.page.locator("#InBody_JadwalDt").waitFor({ state: "visible", timeout: 30000 })
 
-    // Fill date (type="date" requires YYYY-MM-DD)
     await this.page.locator("#InBody_JadwalDt").fill(date)
 
-    // Wait for UpdatePanel postback + loading to finish after clicking "Cek Mesin"
-    await Promise.all([
-      this.page.waitForResponse(
-        (res) =>
-          res.url().includes("DowntimeEntryForm.aspx") &&
-          res.request().method() === "POST" &&
-          res.status() === 200,
-        { timeout: 60000 }
-      ),
-      this.page.locator("#InBody_btnCek").click(),
-    ])
-
-    await waitForPageReady(this.page, 30000)
+    // "Cek Mesin" triggers a FULL page postback (WebForm_DoPostBackWithOptions, async:false).
+    // Use noWaitAfter to prevent Playwright from waiting for a navigation it doesn't understand,
+    // then waitForLoadState('load') for the full page reload.
+    await this.page.locator("#InBody_btnCek").click({ noWaitAfter: true })
+    await this.page.waitForLoadState("load", { timeout: 60000 })
 
     // Wait for the table to have at least 2 rows (header + at least 1 data row)
     await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
@@ -163,7 +115,6 @@ export class OeePortalClient {
 
     const lineLabel = line === 9 ? "Line 9" : `Line ${line}`
 
-    // Find the row containing the line label
     const rows = this.page.locator("#InBody_DowntimeTrxGv tr")
     const rowCount = await rows.count()
 
@@ -171,25 +122,20 @@ export class OeePortalClient {
       const row = rows.nth(i)
       const rowText = await row.innerText().catch(() => "")
       if (rowText.includes(lineLabel)) {
-        // Click the first link in the Action cell (the "+" Details link)
         const detailsLink = row.locator("a").first()
         await detailsLink.waitFor({ state: "visible", timeout: 10000 })
 
-        // Wait for navigation to form page
+        // "+" link triggers: POST current page → 302 → GET DowntimeEntryFormSub.aspx
+        // Use waitForURL with waitUntil:'commit' to catch the navigation,
+        // then waitForLoadState('load') for full page resources.
         await Promise.all([
-          this.page.waitForResponse(
-            (res) =>
-              res.url().includes("DowntimeEntryFormSub.aspx") &&
-              res.request().method() === "POST" &&
-              res.status() === 200,
-            { timeout: 60000 }
-          ),
+          this.page.waitForURL('**/DowntimeEntryFormSub.aspx', { waitUntil: 'commit', timeout: 60000 }),
           detailsLink.click(),
         ])
 
-        await waitForPageReady(this.page, 30000)
+        await this.page.waitForLoadState('load', { timeout: 60000 })
 
-        // Wait for form to be ready
+        // Wait for form to be ready — definitive signal that page is fully interactive
         await this.page.locator("#InBody_ddlShift").waitFor({ state: "visible", timeout: 30000 })
         return
       }
@@ -203,7 +149,6 @@ export class OeePortalClient {
 
     const shiftValue = SHIFT_VALUES[entry.shift]
 
-    // Step 1: Fill non-category fields first
     if (shiftValue) {
       await this.page.selectOption("#InBody_ddlShift", { value: shiftValue })
     }
@@ -225,18 +170,16 @@ export class OeePortalClient {
 
     await this.page.locator("#InBody_txtKeterangan").fill(entry.keterangan)
 
-    // Step 2: Category chain — each triggers UpdatePanel postback
+    // Category chain — each triggers UpdatePanel partial postback
     await this.selectDropdown("#InBody_ddlKat0", entry.kategori.level0)
 
     if (entry.kategori.level1) {
       await this.selectDropdown("#InBody_ddlKat1", entry.kategori.level1)
     }
 
-    // Level 2 selection triggers postback that populates Level 3 options
     const level2Value = entry.kategori.level2 ?? ""
     await this.selectDropdown("#InBody_ddlKat2", level2Value)
 
-    // Level 3 — select first available non -1 option
     const level3Value = entry.kategori.level3
     if (level3Value) {
       await this.selectDropdown("#InBody_ddlKat3", level3Value)
@@ -248,32 +191,22 @@ export class OeePortalClient {
   async submitForm() {
     if (!this.page) throw new Error("Browser not initialized")
 
-    // Click Simpan Data
     await this.page.locator("#InBody_btnSimpan").click()
 
-    // Wait for confirmation dialog to appear (button "Tidak" becomes visible)
+    // Wait for confirmation dialog to appear
     await this.page.locator("#InBody_btnRtrn").waitFor({ state: "visible", timeout: 10000 })
 
-    // Click "Tidak" to confirm submission via evaluate (Cloudflare Rocket Loader blocks programmatic clicks)
+    // Click "Tidak" via evaluate (Cloudflare Rocket Loader blocks programmatic clicks)
     await this.page.evaluate(() => {
       const btn = document.getElementById("InBody_btnRtrn")
       if (btn) (btn as HTMLElement).click()
     })
 
-    // Wait for UpdatePanel postback + navigation to list page
-    await Promise.all([
-      this.page.waitForResponse(
-        (res) =>
-          res.url().includes("DowntimeEntryForm.aspx") &&
-          !res.url().includes("DowntimeEntryFormSub.aspx") &&
-          res.request().method() === "POST" &&
-          res.status() === 200,
-        { timeout: 60000 }
-      ),
-      waitForPageReady(this.page, 30000),
-    ])
+    // Wait for navigation back to list page (full page postback + redirect)
+    await this.page.waitForURL('**/DowntimeEntryForm.aspx', { waitUntil: 'commit', timeout: 60000 })
+    await this.page.waitForLoadState('load', { timeout: 60000 })
 
-    // Check if we were redirected to list page (success)
+    // Verify we're on the list page (success)
     const currentUrl = this.page.url()
     if (currentUrl.includes("DowntimeEntryForm.aspx") && !currentUrl.includes("DowntimeEntryFormSub.aspx")) {
       return { success: true, message: "Submitted successfully" }
@@ -302,18 +235,13 @@ export class OeePortalClient {
   async goBack() {
     if (!this.page) throw new Error("Browser not initialized")
 
+    // "Kembali" triggers full page postback back to list page
     await Promise.all([
-      this.page.waitForResponse(
-        (res) =>
-          res.url().includes("DowntimeEntryForm.aspx") &&
-          res.request().method() === "POST" &&
-          res.status() === 200,
-        { timeout: 60000 }
-      ),
+      this.page.waitForURL('**/DowntimeEntryForm.aspx', { waitUntil: 'commit', timeout: 60000 }),
       this.page.locator("#InBody_btnBack").click(),
     ])
 
-    await waitForPageReady(this.page, 30000)
+    await this.page.waitForLoadState('load', { timeout: 60000 })
 
     // Wait for table to be visible again
     await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
@@ -362,13 +290,11 @@ export class OeePortalClient {
       const optLabel = (await opt.textContent()) ?? ""
       if (optValue === value || optLabel === value) {
         await this.page.selectOption(selector, optValue)
-        // Wait for UpdatePanel postback to complete (no hardcoded timeout)
         await waitForUpdatePanel(this.page, 15000)
         return
       }
     }
 
-    // Fallback: try selecting by value directly
     await this.page.selectOption(selector, value)
     await waitForUpdatePanel(this.page, 15000)
   }

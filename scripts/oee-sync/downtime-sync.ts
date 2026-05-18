@@ -345,14 +345,18 @@ async function runLiveSync(
           if (result.success) {
             console.log(`  ✓ Submitted: ${enriched.kategori.path}`)
             successCount++
-            await client.navigateToDowntimeEntry(date)
+            // submitForm() already redirects to list page — no need to re-navigate
           } else {
             console.log(`  ❌ Failed: ${result.message}`)
             failCount++
+            // Still on form page — go back to list page for next record
+            await client.goBack()
           }
         } catch (error) {
           console.log(`  ❌ Error: ${(error as Error).message}`)
           failCount++
+          // May still be on form page — go back to list page for next record
+          await client.goBack()
         }
       }
     }

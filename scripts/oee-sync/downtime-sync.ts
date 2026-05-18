@@ -27,6 +27,31 @@ interface OeeEntryRow {
   description: string
 }
 
+interface RawCsvRow {
+  dateKey: string
+  lineNumber: number
+  shift: number
+  itemNo: string
+  description: string
+  cols: string[]
+}
+
+const SHIFT_START_TIMES: Record<number, string> = {
+  1: "06:00",
+  2: "14:00",
+  3: "22:00",
+}
+
+const DOWNTIME_COLUMNS: { colIndex: number; keyword: string; label: string }[] = [
+  { colIndex: 14, keyword: "setup", label: "Set Up" },
+  { colIndex: 15, keyword: "change over", label: "Change Over" },
+  { colIndex: 16, keyword: "shutdown", label: "Shutdown" },
+  { colIndex: 17, keyword: "machine downtime", label: "Machine Downtime" },
+  { colIndex: 18, keyword: "production downtime", label: "Production Downtime" },
+  { colIndex: 19, keyword: "material downtime", label: "Material Downtime" },
+  { colIndex: 20, keyword: "other downtime", label: "Other Downtime" },
+]
+
 function parseArgs() {
   const args = process.argv.slice(2)
   const parsed: Record<string, string> = {}
@@ -51,37 +76,6 @@ function parseArgs() {
     password: process.env.OEE_PORTAL_PASSWORD || "",
     lines,
   }
-}
-
-function parseOeeEntryCsv(filePath: string): OeeEntryRow[] {
-  const content = readFileSync(filePath, "utf-8")
-  const lines = content.split("\n")
-
-  const rows: OeeEntryRow[] = []
-  for (let i = 5; i < lines.length; i++) {
-    const line = lines[i].trim()
-    if (!line) continue
-
-    const cols = parseCsvLine(line)
-    if (cols.length < 8) continue
-
-    const tanggal = cols[1]?.trim()
-    const lineStr = cols[2]?.trim()
-    const shift = parseInt(cols[6]?.trim(), 10)
-    const regu = cols[7]?.trim() ?? ""
-    const itemNo = cols[3]?.trim() ?? "None"
-    const description = cols[4]?.trim() ?? "None"
-
-    if (!tanggal || !lineStr || isNaN(shift)) continue
-
-    const dateKey = formatDateKey(tanggal)
-    const lineNumber = parseInt(lineStr.replace("LINE", ""), 10)
-    if (isNaN(lineNumber)) continue
-
-    rows.push({ dateKey, lineNumber, shift, regu, itemNo, description })
-  }
-
-  return rows
 }
 
 function parseCsvLine(line: string): string[] {
@@ -124,125 +118,113 @@ function formatDateKey(ddmmyyyy: string): string {
   return `${yyyy}-${mm}-${dd}`
 }
 
-function generateTestDowntimeRecords(
+function parseOeeEntryCsv(filePath: string): OeeEntryRow[] {
+  const content = readFileSync(filePath, "utf-8")
+  const lines = content.split("\n")
+
+  const rows: OeeEntryRow[] = []
+  for (let i = 5; i < lines.length; i++) {
+    const line = lines[i].trim()
+    if (!line) continue
+
+    const cols = parseCsvLine(line)
+    if (cols.length < 8) continue
+
+    const tanggal = cols[1]?.trim()
+    const lineStr = cols[2]?.trim()
+    const shift = parseInt(cols[6]?.trim(), 10)
+    const regu = cols[7]?.trim() ?? ""
+    const itemNo = cols[3]?.trim() ?? "None"
+    const description = cols[4]?.trim() ?? "None"
+
+    if (!tanggal || !lineStr || isNaN(shift)) continue
+
+    const dateKey = formatDateKey(tanggal)
+    const lineNumber = parseInt(lineStr.replace("LINE", ""), 10)
+    if (isNaN(lineNumber)) continue
+
+    rows.push({ dateKey, lineNumber, shift, regu, itemNo, description })
+  }
+
+  return rows
+}
+
+function parseRawCsv(filePath: string): RawCsvRow[] {
+  const content = readFileSync(filePath, "utf-8")
+  const lines = content.split("\n")
+
+  const rows: RawCsvRow[] = []
+  for (let i = 5; i < lines.length; i++) {
+    const line = lines[i].trim()
+    if (!line) continue
+
+    const cols = parseCsvLine(line)
+    if (cols.length < 8) continue
+
+    const tanggal = cols[1]?.trim()
+    const lineStr = cols[2]?.trim()
+    const shift = parseInt(cols[6]?.trim(), 10)
+    const itemNo = cols[3]?.trim() ?? "None"
+    const description = cols[4]?.trim() ?? "None"
+
+    if (!tanggal || !lineStr || isNaN(shift)) continue
+
+    const dateKey = formatDateKey(tanggal)
+    const lineNumber = parseInt(lineStr.replace("LINE", ""), 10)
+    if (isNaN(lineNumber)) continue
+
+    rows.push({ dateKey, lineNumber, shift, itemNo, description, cols })
+  }
+
+  return rows
+}
+
+function addMinutes(time: string, minutes: number): string {
+  const [h, m] = time.split(":").map(Number)
+  const totalMinutes = h * 60 + m + minutes
+  const newH = Math.floor(totalMinutes / 60) % 24
+  const newM = totalMinutes % 60
+  return `${String(newH).padStart(2, "0")}:${String(newM).padStart(2, "0")}`
+}
+
+function parseDowntimeFromCsv(
+  filePath: string,
   dateFrom: string,
   dateTo: string,
   lines?: number[],
 ): DowntimeRecord[] {
-  return [
-    {
-      dateKey: "2026-05-04",
-      line: 20,
-      shift: 1,
-      keterangan: "Tunggu bahan baku wafer habis",
-      stopKarena: "Material tidak tersedia",
-      noMesin: "LINE20",
-      jamMulai: "08:30",
-      jamSelesai: "09:00",
-      lineStopMinutes: 30,
-    },
-    {
-      dateKey: "2026-05-04",
-      line: 19,
-      shift: 2,
-      keterangan: "RH ruang packing diatas 55%",
-      stopKarena: "Kelembaban tinggi",
-      noMesin: "LINE19",
-      jamMulai: "14:00",
-      jamSelesai: "14:30",
-      lineStopMinutes: 30,
-    },
-    {
-      dateKey: "2026-05-05",
-      line: 23,
-      shift: 1,
-      keterangan: "Ganti produk dari CH ke VA",
-      stopKarena: "Change over item",
-      noMesin: "LINE23",
-      jamMulai: "08:00",
-      jamSelesai: "08:45",
-      lineStopMinutes: 45,
-    },
-    {
-      dateKey: "2026-05-05",
-      line: 20,
-      shift: 2,
-      keterangan: "PLN mati 30 menit",
-      stopKarena: "Pemadaman listrik",
-      noMesin: "LINE20",
-      jamMulai: "14:15",
-      jamSelesai: "14:45",
-      lineStopMinutes: 30,
-    },
-    {
-      dateKey: "2026-05-05",
-      line: 21,
-      shift: 3,
-      keterangan: "Setup mesin untuk produksi baru",
-      stopKarena: "Persiapan",
-      noMesin: "LINE21",
-      jamMulai: "22:00",
-      jamSelesai: "22:50",
-      lineStopMinutes: 50,
-    },
-    {
-      dateKey: "2026-05-01",
-      line: 9,
-      shift: 1,
-      keterangan: "Tidak ada produksi",
-      stopKarena: "",
-      noMesin: "LINE09",
-      jamMulai: "08:00",
-      jamSelesai: "08:30",
-      lineStopMinutes: 30,
-    },
-    {
-      dateKey: "2026-05-06",
-      line: 21,
-      shift: 2,
-      keterangan: "Mesin breakdown conveyor macet",
-      stopKarena: "Kerusakan mesin",
-      noMesin: "LINE21",
-      jamMulai: "10:00",
-      jamSelesai: "11:00",
-      lineStopMinutes: 60,
-    },
-    {
-      dateKey: "2026-05-13",
-      line: 9,
-      shift: 1,
-      keterangan: "Proses issue quality check gagal",
-      stopKarena: "Quality issue",
-      noMesin: "LINE09",
-      jamMulai: "08:00",
-      jamSelesai: "08:20",
-      lineStopMinutes: 20,
-    },
-    {
-      dateKey: "2026-05-13",
-      line: 23,
-      shift: 3,
-      keterangan: "Ganti produk dari CH ke VA",
-      stopKarena: "Change over item",
-      noMesin: "LINE23",
-      jamMulai: "22:00",
-      jamSelesai: "22:10",
-      lineStopMinutes: 10,
-    },
-    {
-      dateKey: "2026-05-13",
-      line: 24,
-      shift: 3,
-      keterangan: "RH ruang packing tinggi",
-      stopKarena: "Kelembaban",
-      noMesin: "LINE24",
-      jamMulai: "22:30",
-      jamSelesai: "22:40",
-      lineStopMinutes: 10,
-    },
-  ]
-    .filter((r) => r.dateKey >= dateFrom && r.dateKey <= dateTo)
-    .filter((r) => !lines || lines.includes(r.line))
+  const rawRows = parseRawCsv(filePath)
+  const records: DowntimeRecord[] = []
+
+  for (const row of rawRows) {
+    if (row.dateKey < dateFrom || row.dateKey > dateTo) continue
+    if (lines && !lines.includes(row.lineNumber)) continue
+
+    const shiftStart = SHIFT_START_TIMES[row.shift]
+    if (!shiftStart) continue
+
+    for (const col of DOWNTIME_COLUMNS) {
+      const rawValue = row.cols[col.colIndex]?.trim() ?? ""
+      if (!rawValue || rawValue === "0") continue
+
+      const minutes = parseFloat(rawValue)
+      if (isNaN(minutes) || minutes <= 0) continue
+
+      records.push({
+        dateKey: row.dateKey,
+        line: row.lineNumber,
+        shift: row.shift,
+        keterangan: col.label,
+        stopKarena: col.keyword,
+        noMesin: `LINE${String(row.lineNumber).padStart(2, "0")}`,
+        jamMulai: shiftStart,
+        jamSelesai: addMinutes(shiftStart, minutes),
+        lineStopMinutes: minutes,
+      })
+    }
+  }
+
+  return records
 }
 
 async function runDryRun(
@@ -345,17 +327,14 @@ async function runLiveSync(
           if (result.success) {
             console.log(`  ✓ Submitted: ${enriched.kategori.path}`)
             successCount++
-            // submitForm() already redirects to list page — no need to re-navigate
           } else {
             console.log(`  ❌ Failed: ${result.message}`)
             failCount++
-            // Still on form page — go back to list page for next record
             await client.goBack()
           }
         } catch (error) {
           console.log(`  ❌ Error: ${(error as Error).message}`)
           failCount++
-          // May still be on form page — go back to list page for next record
           await client.goBack()
         }
       }
@@ -395,8 +374,8 @@ async function main() {
   console.log(`Regu lookup: ${reguLookup.size} entries`)
   console.log(`Product lookup: ${productLookup.size} entries`)
 
-  const records = generateTestDowntimeRecords(args.dateFrom, args.dateTo, args.lines)
-  console.log(`\nDowntime records to process: ${records.length}`)
+  const records = parseDowntimeFromCsv(csvPath, args.dateFrom, args.dateTo, args.lines)
+  console.log(`\nDowntime records parsed from CSV: ${records.length}`)
 
   if (args.dryRun) {
     await runDryRun(records, reguLookup, productLookup)

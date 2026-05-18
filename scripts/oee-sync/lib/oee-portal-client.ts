@@ -65,6 +65,20 @@ export interface ExistingDowntimeEntry {
   durasi: number
 }
 
+export interface PortalDowntimeEntry {
+  line: number
+  dateKey: string
+  shift: number
+  itemDescription: string
+  downtimeCategory: string
+  spanWaktu: string
+  durasi: number
+  keterangan: string
+  termasukHitunganDt: boolean
+  lastUpdateDate: string
+  lastUpdateBy: string
+}
+
 export class OeePortalClient {
   private browser: Browser | null = null
   private page: Page | null = null
@@ -203,6 +217,102 @@ export class OeePortalClient {
     }
 
     return []
+  }
+
+  async getAllEntriesForDate(dateKey: string): Promise<Map<number, PortalDowntimeEntry[]>> {
+    if (!this.page) throw new Error("Browser not initialized")
+
+    const result = new Map<number, PortalDowntimeEntry[]>()
+
+    const lineCounts = await this.getLineCounts()
+    const linesWithEntries = Array.from(lineCounts.entries())
+      .filter(([, count]) => count > 0)
+      .map(([line]) => line)
+
+    for (const line of linesWithEntries) {
+      const lineLabel = line === 9 ? "Line 9" : `Line ${line}`
+
+      const rows = this.page.locator("#InBody_DowntimeTrxGv tr")
+      const rowCount = await rows.count()
+
+      let foundRow = false
+      for (let i = 0; i < rowCount; i++) {
+        const row = rows.nth(i)
+        const rowText = await row.innerText().catch(() => "")
+        if (rowText.includes(lineLabel)) {
+          const links = await row.locator("a").all()
+          if (links.length < 2) break
+
+          await Promise.all([
+            this.page.waitForURL('**/DowntimeEntryFormDetail.aspx', { waitUntil: 'commit', timeout: 60000 }),
+            links[1].click(),
+          ])
+
+          await this.page.waitForLoadState('load', { timeout: 60000 })
+          await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
+
+          const detailRows = await this.page.locator("#InBody_DowntimeTrxGv tr").all()
+          const entries: PortalDowntimeEntry[] = []
+
+          for (let j = 1; j < detailRows.length; j++) {
+            const cells = await detailRows[j].locator("td").allTextContents()
+            const _mesinText = cells[0]?.trim() || ""
+            const shiftText = cells[1]?.trim() || ""
+            const itemText = cells[2]?.trim() || ""
+            const downtimeText = cells[3]?.trim() || ""
+            const spanText = cells[4]?.trim() || ""
+            const durasiText = cells[5]?.trim() || ""
+            const keteranganText = cells[6]?.trim() || ""
+            const termasukText = cells[7]?.trim() || ""
+            const updateDateText = cells[8]?.trim() || ""
+            const updateByText = cells[9]?.trim() || ""
+
+            const shiftMatch = shiftText.match(/Shift\s+(\d+)/i)
+            const durasiMatch = durasiText?.match(/([\d.]+)\s*menit/)
+
+            if (shiftMatch && durasiMatch) {
+              entries.push({
+                line,
+                dateKey: dateKey,
+                shift: parseInt(shiftMatch[1], 10),
+                itemDescription: itemText,
+                downtimeCategory: downtimeText,
+                spanWaktu: spanText,
+                durasi: Math.round(parseFloat(durasiMatch[1])),
+                keterangan: keteranganText,
+                termasukHitunganDt: termasukText.toLowerCase() === "ya",
+                lastUpdateDate: updateDateText,
+                lastUpdateBy: updateByText,
+              })
+            }
+          }
+
+          if (entries.length > 0) {
+            result.set(line, entries)
+          }
+
+          // Go back to list page
+          await this.page.goto(
+            `${this.config.baseUrl}/OEE/FORM/DowntimeEntryForm.aspx`,
+            { waitUntil: "load", timeout: 60000 },
+          )
+          await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
+
+          // Re-apply date filter
+          await this.page.locator("#InBody_JadwalDt").fill(dateKey)
+          await this.page.locator("#InBody_btnCek").click({ noWaitAfter: true })
+          await this.page.waitForLoadState("load", { timeout: 60000 })
+          await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
+
+          foundRow = true
+          break
+        }
+      }
+
+      if (!foundRow) break
+    }
+
+    return result
   }
 
   async openDowntimeFormForLine(line: number) {

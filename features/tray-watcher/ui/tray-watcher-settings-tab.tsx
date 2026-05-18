@@ -1,7 +1,7 @@
 "use client"
 
-import { useEffect, useRef, useState } from "react"
-import { ChevronLeft, ChevronRight, MapPin, MoreHorizontal, Pencil, RotateCcw, Save, Settings, Trash2 } from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { MapPin, MoreHorizontal, Pencil, RotateCcw, Save, Settings, Trash2 } from "lucide-react"
 import { type DocumentSnapshot } from "firebase/firestore"
 import { toast } from "sonner"
 
@@ -151,7 +151,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
     ? Math.max(1, Math.ceil(resetHistoryTotalCount / 20))
     : 0
 
-  async function loadResetHistoryPage(page: number) {
+  const loadResetHistoryPage = useCallback(async (page: number) => {
     setResetHistoryLoading(true)
     setResetHistoryError(null)
     try {
@@ -163,25 +163,21 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
         cursorsRef.current[page] = result.lastDoc
       }
 
-      if (resetHistoryTotalCount === null) {
-        const count = await getResetHistoryPageCount(projectId, nodeId)
-        setResetHistoryTotalCount(count)
-      }
-
       setResetHistoryPage(page)
     } catch (err) {
       setResetHistoryError(err instanceof Error ? err.message : "Gagal memuat history reset")
     } finally {
       setResetHistoryLoading(false)
     }
-  }
+  }, [projectId, nodeId])
 
   useEffect(() => {
     cursorsRef.current = []
     setResetHistoryPage(0)
     setResetHistoryTotalCount(null)
     loadResetHistoryPage(0)
-  }, [nodeId, projectId])
+    getResetHistoryPageCount(projectId, nodeId).then(setResetHistoryTotalCount)
+  }, [nodeId, projectId, loadResetHistoryPage])
 
   const hasNextPage = resetEvents.length === 20
   const hasPrevPage = resetHistoryPage > 0

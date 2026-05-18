@@ -1,5 +1,19 @@
 import { Browser, Page, chromium } from "playwright"
 
+declare global {
+  interface Window {
+    Sys?: {
+      WebForms?: {
+        PageRequestManager: {
+          getInstance(): {
+            get_isInAsyncPostBack(): boolean
+          }
+        }
+      }
+    }
+  }
+}
+
 export interface OeePortalConfig {
   baseUrl: string
   nik: string
@@ -38,15 +52,15 @@ const SHIFT_VALUES: Record<number, string> = {
  */
 async function waitForUpdatePanel(page: Page, timeout = 30000) {
   const hasPageRequestManager = await page.evaluate(() =>
-    typeof (window as any).Sys !== "undefined" &&
-    (window as any).Sys.WebForms &&
-    typeof (window as any).Sys.WebForms.PageRequestManager.getInstance === "function"
+    typeof window.Sys !== "undefined" &&
+    window.Sys?.WebForms &&
+    typeof window.Sys.WebForms.PageRequestManager.getInstance === "function"
   )
 
   if (hasPageRequestManager) {
     await page.waitForFunction(
       () => {
-        const prm = (window as any).Sys.WebForms.PageRequestManager.getInstance()
+        const prm = window.Sys?.WebForms?.PageRequestManager.getInstance()
         return prm && !prm.get_isInAsyncPostBack()
       },
       { timeout, polling: 100 }

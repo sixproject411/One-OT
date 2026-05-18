@@ -4,7 +4,7 @@ import * as React from "react"
 import { format } from "date-fns"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { ArrowDown, ArrowUp, Loader2, RotateCcw, Save } from "lucide-react"
-import { useForm, useFormState } from "react-hook-form"
+import { useForm, useFormState, type Resolver } from "react-hook-form"
 import { toast } from "sonner"
 import { type ZodIssue } from "zod"
 
@@ -223,7 +223,7 @@ export function ProductionDailyReportDashboard({
   const historyTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null)
   const isMobile = useIsMobile()
   const form = useForm<ReportFormValues>({
-    resolver: zodResolver(reportFormSchema),
+    resolver: zodResolver(reportFormSchema) as Resolver<ReportFormValues>,
     defaultValues: createDefaultReportValues(),
     mode: "onChange",
   })

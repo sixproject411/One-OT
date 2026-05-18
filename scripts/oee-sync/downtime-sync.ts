@@ -1,5 +1,5 @@
 import { config } from "dotenv"
-import { readFileSync } from "fs"
+import { readFileSync, writeFileSync } from "fs"
 import { resolve } from "path"
 
 config({ path: resolve(__dirname, "../../.env.local") })
@@ -34,6 +34,35 @@ interface RawCsvRow {
   itemNo: string
   description: string
   cols: string[]
+}
+
+interface SyncResultEntry {
+  dateKey: string
+  line: number
+  shift: number
+  status: string
+  reason?: string
+  item?: string
+  kategori?: string
+  durasi: number
+  mulaiJam: string
+  selesaiJam: string
+  regu?: number
+  masukOee?: boolean
+}
+
+interface SyncOutput {
+  syncDate: string
+  dateFrom: string
+  dateTo: string
+  mode: "DRY_RUN" | "LIVE_SYNC"
+  summary: {
+    submitted: number
+    skipped: number
+    failed: number
+    total: number
+  }
+  entries: SyncResultEntry[]
 }
 
 const SHIFT_START_TIMES: Record<number, string> = {
@@ -75,6 +104,7 @@ function parseArgs() {
     nik: process.env.OEE_PORTAL_NIK || "",
     password: process.env.OEE_PORTAL_PASSWORD || "",
     lines,
+    output: parsed["output"] || "",
   }
 }
 
@@ -227,10 +257,32 @@ function parseDowntimeFromCsv(
   return records
 }
 
+function makeBaseEntry(record: DowntimeRecord, enriched: ReturnType<typeof enrichDowntimeRecord>): SyncResultEntry {
+  return {
+    dateKey: record.dateKey,
+    line: record.line,
+    shift: record.shift,
+    item: enriched.product?.description ?? "N/A",
+    kategori: enriched.kategori.path,
+    durasi: record.lineStopMinutes,
+    mulaiJam: record.jamMulai,
+    selesaiJam: record.jamSelesai,
+    regu: enriched.regu ?? undefined,
+    masukOee: enriched.kategori.masukOee,
+  }
+}
+
+function saveOutput(output: SyncOutput, outputFile: string) {
+  const outputPath = resolve(process.cwd(), outputFile)
+  writeFileSync(outputPath, JSON.stringify(output, null, 2), "utf-8")
+  console.log(`\n📄 Output saved to: ${outputPath}`)
+}
+
 async function runDryRun(
   records: DowntimeRecord[],
   reguLookup: ReturnType<typeof buildReguLookupTable>,
   productLookup: ReturnType<typeof buildProductLookupTable>,
+  outputFile?: string,
 ) {
   console.log("\n" + "=".repeat(70))
   console.log("DRY RUN — Preview entries that would be submitted")
@@ -238,9 +290,11 @@ async function runDryRun(
 
   let successCount = 0
   let skipCount = 0
+  const entries: SyncResultEntry[] = []
 
   for (const record of records) {
     const enriched = enrichDowntimeRecord(record, reguLookup, productLookup)
+    const base = makeBaseEntry(record, enriched)
 
     console.log(`\n--- LINE ${record.line} | ${record.dateKey} | Shift ${record.shift} ---`)
     console.log(`  Keterangan: "${record.keterangan}"`)
@@ -249,6 +303,7 @@ async function runDryRun(
 
     if (!enriched.canSubmit) {
       console.log(`  ❌ SKIP: ${enriched.skipReason}`)
+      entries.push({ ...base, status: "skipped", reason: enriched.skipReason })
       skipCount++
       continue
     }
@@ -258,11 +313,29 @@ async function runDryRun(
     console.log(`  ✓ Product: ${portalEntry.itemDescription}`)
     console.log(`  ✓ Category: ${enriched.kategori.path}`)
     console.log(`  ✓ Masuk OEE: ${portalEntry.masukOee ? "Ya" : "Tidak"}`)
+    entries.push({ ...base, status: "would_submit" })
     successCount++
   }
 
   console.log("\n" + "-".repeat(70))
   console.log(`SUMMARY: ${successCount} would submit, ${skipCount} would skip`)
+
+  if (outputFile) {
+    const output: SyncOutput = {
+      syncDate: new Date().toISOString(),
+      dateFrom: records[0]?.dateKey ?? "",
+      dateTo: records[records.length - 1]?.dateKey ?? "",
+      mode: "DRY_RUN",
+      summary: {
+        submitted: successCount,
+        skipped: skipCount,
+        failed: 0,
+        total: records.length,
+      },
+      entries,
+    }
+    saveOutput(output, outputFile)
+  }
 }
 
 async function runLiveSync(
@@ -272,6 +345,7 @@ async function runLiveSync(
   nik: string,
   password: string,
   linesFilter?: number[],
+  outputFile?: string,
 ) {
   if (!nik || !password) {
     console.error("Error: OEE_PORTAL_NIK and OEE_PORTAL_PASSWORD env vars required")
@@ -298,6 +372,7 @@ async function runLiveSync(
     let successCount = 0
     let skipCount = 0
     let failCount = 0
+    const entries: SyncResultEntry[] = []
 
     const uniqueDates = Array.from(new Set(records.map((r) => r.dateKey))).sort()
 
@@ -305,18 +380,15 @@ async function runLiveSync(
       console.log(`\n--- Processing date: ${date} ---`)
       await client.navigateToDowntimeEntry(date)
 
-      // Get line counts to know which lines have existing entries
       const lineCounts = await client.getLineCounts()
       let linesWithEntries = Array.from(lineCounts.entries())
         .filter(([, count]) => count > 0)
         .map(([line]) => line)
 
-      // Respect --lines filter if provided
       if (linesFilter) {
         linesWithEntries = linesWithEntries.filter((line) => linesFilter.includes(line))
       }
 
-      // Cache existing entries for lines that have data
       const existingCache = new Map<number, { dateKey: string; shift: number; keterangan: string; durasi: number }[]>()
       for (const line of linesWithEntries) {
         console.log(`  Checking existing entries for Line ${line}...`)
@@ -329,16 +401,17 @@ async function runLiveSync(
 
       for (const record of dateRecords) {
         const enriched = enrichDowntimeRecord(record, reguLookup, productLookup)
+        const base = makeBaseEntry(record, enriched)
 
         console.log(`\n  LINE ${record.line} | Shift ${record.shift}`)
 
         if (!enriched.canSubmit) {
           console.log(`  ❌ SKIP: ${enriched.skipReason}`)
+          entries.push({ ...base, status: "skipped", reason: enriched.skipReason })
           skipCount++
           continue
         }
 
-        // Check if entry already exists in portal
         const existing = existingCache.get(record.line) || []
         const alreadyExists = existing.some(
           (e) =>
@@ -349,6 +422,7 @@ async function runLiveSync(
 
         if (alreadyExists) {
           console.log(`  ⏭ SKIP: Already exists (${record.keterangan}, ${record.lineStopMinutes} min)`)
+          entries.push({ ...base, status: "skipped", reason: `Already exists (${record.keterangan}, ${record.lineStopMinutes} min)` })
           skipCount++
           continue
         }
@@ -362,6 +436,7 @@ async function runLiveSync(
           if (!fillResult.success) {
             console.log(`  ⏭ SKIP: ${fillResult.reason}`)
             console.log(`    → Admin OT Link perlu menambahkan item ini di OEE Portal`)
+            entries.push({ ...base, status: "skipped", reason: fillResult.reason })
             skipCount++
             await client.goBack()
             continue
@@ -371,14 +446,17 @@ async function runLiveSync(
 
           if (result.success) {
             console.log(`  ✓ Submitted: ${enriched.kategori.path}`)
+            entries.push({ ...base, status: "submitted" })
             successCount++
           } else {
             console.log(`  ❌ Failed: ${result.message}`)
+            entries.push({ ...base, status: "failed", reason: result.message })
             failCount++
             await client.goBack()
           }
         } catch (error) {
           console.log(`  ❌ Error: ${(error as Error).message}`)
+          entries.push({ ...base, status: "failed", reason: (error as Error).message })
           failCount++
           await client.goBack()
         }
@@ -387,6 +465,23 @@ async function runLiveSync(
 
     console.log("\n" + "=".repeat(70))
     console.log(`SYNC COMPLETE: ${successCount} submitted, ${skipCount} skipped, ${failCount} failed`)
+
+    if (outputFile) {
+      const output: SyncOutput = {
+        syncDate: new Date().toISOString(),
+        dateFrom: records[0]?.dateKey ?? "",
+        dateTo: records[records.length - 1]?.dateKey ?? "",
+        mode: "LIVE_SYNC",
+        summary: {
+          submitted: successCount,
+          skipped: skipCount,
+          failed: failCount,
+          total: records.length,
+        },
+        entries,
+      }
+      saveOutput(output, outputFile)
+    }
   } finally {
     await client.close()
   }
@@ -402,6 +497,9 @@ async function main() {
   console.log(`Mode: ${args.dryRun ? "DRY RUN" : "LIVE SYNC"}`)
   if (args.lines) {
     console.log(`Lines filter: ${args.lines.join(", ")}`)
+  }
+  if (args.output) {
+    console.log(`Output file: ${args.output}`)
   }
 
   const csvPath = resolve(
@@ -423,9 +521,9 @@ async function main() {
   console.log(`\nDowntime records parsed from CSV: ${records.length}`)
 
   if (args.dryRun) {
-    await runDryRun(records, reguLookup, productLookup)
+    await runDryRun(records, reguLookup, productLookup, args.output || undefined)
   } else {
-    await runLiveSync(records, reguLookup, productLookup, args.nik, args.password, args.lines)
+    await runLiveSync(records, reguLookup, productLookup, args.nik, args.password, args.lines, args.output || undefined)
   }
 }
 

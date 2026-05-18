@@ -1,12 +1,12 @@
 {
-  "syncDate": "2026-05-18T13:04:12.279Z",
+  "syncDate": "2026-05-18T19:47:07.111Z",
   "dateFrom": "2026-05-04",
   "dateTo": "2026-05-14",
   "mode": "LIVE_SYNC",
   "summary": {
     "submitted": 0,
-    "skipped": 95,
-    "failed": 1,
+    "skipped": 96,
+    "failed": 0,
     "total": 96
   },
   "entries": [
@@ -1337,8 +1337,8 @@
       "selesaiJam": "03:05",
       "regu": 2,
       "masukOee": true,
-      "status": "failed",
-      "reason": "page.waitForFunction: Timeout 30000ms exceeded."
+      "status": "skipped",
+      "reason": "Already exists (Shutdown, 305 min)"
     },
     {
       "dateKey": "2026-05-14",

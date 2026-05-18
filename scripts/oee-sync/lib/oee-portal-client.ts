@@ -449,11 +449,10 @@ export class OeePortalClient {
     await this.page.locator("#InBody_btnRtrn").waitFor({ state: "visible", timeout: 30000 })
     console.log(`    [submit] Dialog appeared, clicking "Tidak"...`)
 
-    // Click "Tidak" via evaluate (Cloudflare Rocket Loader blocks programmatic clicks)
-    await this.page.evaluate(() => {
-      const btn = document.getElementById("InBody_btnRtrn")
-      if (btn) (btn as HTMLElement).click()
-    })
+    // Click "Tidak" — use Playwright native click (bypasses Cloudflare Rocket Loader)
+    // page.evaluate().click() does NOT work because Rocket Loader blocks programmatic clicks
+    console.log(`    [submit] Dialog appeared, clicking "Tidak"...`)
+    await this.page.locator("#InBody_btnRtrn").click({ noWaitAfter: true })
 
     // Wait for navigation back to list page (full page postback + redirect)
     // Use URL polling — ASP.NET redirect chains fire commit on initial postback, not final redirect

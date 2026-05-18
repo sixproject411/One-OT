@@ -353,10 +353,10 @@ async function runAudit(
 
       const linesInCsv = Array.from(new Set(dateRecords.map((r) => r.line))).sort((a, b) => a - b)
       const linesInPortal = Array.from(portalEntries.keys()).sort((a, b) => a - b)
-      const allLines = Array.from(new Set([...linesInCsv, ...linesInPortal])).sort((a, b) => a - b)
+      let allLines = Array.from(new Set([...linesInCsv, ...linesInPortal])).sort((a, b) => a - b)
 
       if (linesFilter) {
-        allLines.filter((line) => linesFilter!.includes(line))
+        allLines = allLines.filter((line) => linesFilter.includes(line))
       }
 
       for (const line of allLines) {

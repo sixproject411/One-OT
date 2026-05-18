@@ -363,7 +363,7 @@ export class OeePortalClient {
     throw new Error(`No Details link found for ${lineLabel}`)
   }
 
-  async fillDowntimeForm(entry: DowntimeEntry) {
+  async fillDowntimeForm(entry: DowntimeEntry): Promise<{ success: boolean; reason?: string }> {
     if (!this.page) throw new Error("Browser not initialized")
 
     const shiftValue = SHIFT_VALUES[entry.shift]
@@ -374,7 +374,10 @@ export class OeePortalClient {
 
     await this.page.selectOption("#InBody_ddlRegu", { value: String(entry.regu) })
 
-    await this.selectItemProduk(entry.itemDescription)
+    const itemFound = await this.selectItemProduk(entry.itemDescription)
+    if (!itemFound) {
+      return { success: false, reason: `Item not found in portal dropdown — "${entry.itemDescription}"` }
+    }
 
     await this.page.locator("#InBody_txtDateStart").fill(entry.mulaiTanggal)
     await this.page.locator("#InBody_txtTimeStart").fill(entry.mulaiJam)
@@ -405,6 +408,8 @@ export class OeePortalClient {
     } else {
       await this.selectFirstNonDefault("#InBody_ddlKat3")
     }
+
+    return { success: true }
   }
 
   async submitForm() {
@@ -466,7 +471,7 @@ export class OeePortalClient {
     await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
   }
 
-  private async selectItemProduk(description: string) {
+  private async selectItemProduk(description: string): Promise<boolean> {
     if (!this.page) throw new Error("Browser not initialized")
 
     const ddlItem = this.page.locator("#InBody_ddlItem")
@@ -480,10 +485,10 @@ export class OeePortalClient {
 
     if (matchingOption) {
       await this.page.selectOption("#InBody_ddlItem", { label: matchingOption })
-    } else {
-      console.warn(`  ⚠ Product not found in options: ${description}`)
-      console.log(`    Available options (first 5): ${JSON.stringify(options.slice(0, 5))}`)
+      return true
     }
+
+    return false
   }
 
   private async selectFirstNonDefault(selector: string) {

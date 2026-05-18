@@ -344,7 +344,6 @@ async function runLiveSync(
           (e) =>
             e.dateKey === record.dateKey &&
             e.shift === record.shift &&
-            e.keterangan.toLowerCase() === record.keterangan.toLowerCase() &&
             e.durasi === record.lineStopMinutes
         )
 
@@ -358,7 +357,16 @@ async function runLiveSync(
           await client.openDowntimeFormForLine(record.line)
 
           const portalEntry = toPortalEntry(enriched)
-          await client.fillDowntimeForm(portalEntry)
+          const fillResult = await client.fillDowntimeForm(portalEntry)
+
+          if (!fillResult.success) {
+            console.log(`  ⏭ SKIP: ${fillResult.reason}`)
+            console.log(`    → Admin OT Link perlu menambahkan item ini di OEE Portal`)
+            skipCount++
+            await client.goBack()
+            continue
+          }
+
           const result = await client.submitForm()
 
           if (result.success) {

@@ -399,7 +399,6 @@ async function runAudit(
           const matchingPortal = linePortalEntries.find(
             (pe) =>
               pe.shift === record.shift &&
-              pe.keterangan.toLowerCase() === record.keterangan.toLowerCase() &&
               pe.durasi === Math.round(record.lineStopMinutes),
           )
 

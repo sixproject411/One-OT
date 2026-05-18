@@ -1,6 +1,0 @@
-Command: static detection wiring inspection
-Evidence:
-- `features/production-flow/model/presets/preset-registry.ts:36` imports `isMppWorkbook`
-- `features/production-flow/model/presets/preset-registry.ts:193-194` returns `"mpp"` when the workbook matches
-- `features/production-flow/model/presets/mpp-preset.ts:184-279` ignores helper sheets and selects month-matching monthly sheets by structure
-Note: existing `scripts/production-flow/verify-mpp-detection.ts` currently exercises the negative fixtures only, so positive routing evidence is captured statically from registry wiring.

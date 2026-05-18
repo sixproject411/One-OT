@@ -1,8 +1,0 @@
-Command: static inspection of `features/production-flow/input/config.ts`
-Findings:
-- preset key registered: line 16 includes `"mpp"`
-- bundle slot id registered once: lines 241-246
-- upload policy registered: line 106
-- pivot schema registered: line 123
-- display text registered: lines 308-310
-Conclusion: one MPP preset path is configured and describes one upload producing `MPP Rencana` and `MPP Real`.

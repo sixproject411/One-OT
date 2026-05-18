@@ -1,6 +1,0 @@
-Determinism check for first contiguous month span
-firstSpanPass=true
-determinismPass=true
-run1={"rowCount":4,"dateKeys":["2026-01-01","2026-01-02"],"valuesByDataset":{"MPP Rencana":[{"dateKey":"2026-01-01","value":10},{"dateKey":"2026-01-02","value":20}],"MPP Real":[{"dateKey":"2026-01-01","value":11},{"dateKey":"2026-01-02","value":21}]},"maxValue":21}
-run2={"rowCount":4,"dateKeys":["2026-01-01","2026-01-02"],"valuesByDataset":{"MPP Rencana":[{"dateKey":"2026-01-01","value":10},{"dateKey":"2026-01-02","value":20}],"MPP Real":[{"dateKey":"2026-01-01","value":11},{"dateKey":"2026-01-02","value":21}]},"maxValue":21}
-run3={"rowCount":4,"dateKeys":["2026-01-01","2026-01-02"],"valuesByDataset":{"MPP Rencana":[{"dateKey":"2026-01-01","value":10},{"dateKey":"2026-01-02","value":20}],"MPP Real":[{"dateKey":"2026-01-01","value":11},{"dateKey":"2026-01-02","value":21}]},"maxValue":21}

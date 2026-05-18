@@ -1,6 +1,0 @@
-Command: static delete wiring inspection
-Evidence:
-- `MPP Rencana` delete action uses `deleteMppRencanaByMonth(projectId, reportMonthKey)` at `features/production-flow/ui/components/rencana-produksi-database-tab.tsx:617-620`
-- `MPP Real` delete action uses `deleteMppRealByMonth(projectId, reportMonthKey)` at `rencana-produksi-database-tab.tsx:627-630`
-- each dataset subscribes through separate helpers (`subscribeMppRencanaByMonth` / `subscribeMppRealByMonth`) at lines `260-279`
-Result: deleting one MPP recap dataset is wired independently from the other.

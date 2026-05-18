@@ -1,5 +1,0 @@
-Command: `pnpm exec tsx scripts/production-flow/verify-mpp-detection.ts`
-Output:
-PASS features/production-flow/input/fixtures/mpp-missing-month-sheet.xlsx
-PASS features/production-flow/input/fixtures/mpp-broken-date-headers.xlsx
-Result: negative MPP detection fixtures are rejected as expected.

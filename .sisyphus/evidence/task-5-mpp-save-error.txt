@@ -1,6 +1,0 @@
-Command: static inspection of MPP save failure surfacing
-Evidence:
-- bundle path raises a consolidated actionable failure at `features/production-flow/ui/components/rencana-produksi-tab.tsx:2031-2032`
-- preview path shows one consolidated error toast with the failing persistence message at `features/production-flow/ui/components/rencana-produksi-preview-pane.tsx:1062-1065`
-- month mismatch is surfaced before save at `rencana-produksi-preview-pane.tsx:1010-1013`
-Result: the MPP save path does not silently report success when one persistence branch fails.

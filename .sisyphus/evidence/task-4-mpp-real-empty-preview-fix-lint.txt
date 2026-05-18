@@ -1,4 +1,0 @@
-
-> ot-upa-insight@0.1.0 lint /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight
-> eslint features/production-flow/model/presets/mpp-preset.ts features/production-flow/ui/components/rencana-produksi-tab.tsx features/production-flow/ui/components/rencana-produksi-preview-pane.tsx
-

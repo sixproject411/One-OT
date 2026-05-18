@@ -1,6 +1,0 @@
-Command: static recap registration inspection
-Evidence:
-- independent month subscriptions exist at `features/production-flow/ui/components/rencana-produksi-database-tab.tsx:260-279`
-- separate recap entries/cards are registered at `rencana-produksi-database-tab.tsx:614-632`
-- labels are distinct: `MPP Rencana` and `MPP Real`
-Result: both MPP datasets render as separate Recap Data entries following the existing recap-card pattern.

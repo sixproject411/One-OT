@@ -1,7 +1,0 @@
-Command: static inspection of MPP save orchestration
-Evidence:
-- preview path communicates one source producing two outputs in `features/production-flow/ui/components/rencana-produksi-preview-pane.tsx:353-360`
-- preview save handler uses one action to call both persistence targets at `rencana-produksi-preview-pane.tsx:1037-1060`
-- bundle save path now supports the configured MPP slot at `features/production-flow/ui/components/rencana-produksi-tab.tsx:1974-2042`
-- bundle branch saves both `saveMppRencanaByMonth(...)` and `saveMppRealByMonth(...)` from one extracted month key (`lines 2005-2029`)
-Result: one MPP import/save flow persists both outputs without requiring a second upload branch.

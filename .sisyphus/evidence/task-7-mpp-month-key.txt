@@ -1,7 +1,0 @@
-Command: static month-key consistency inspection
-Evidence:
-- extraction path updates the verified UI month from the extractor at `features/production-flow/ui/components/rencana-produksi-tab.tsx:2357`
-- bundle MPP path rejects drift with `extracted.monthKey !== reportMonth` at `rencana-produksi-tab.tsx:1995-1996`
-- preview save path derives its save key from `mppExtractionResult.monthKey` at `features/production-flow/ui/components/rencana-produksi-preview-pane.tsx:1003`
-- preview save path rejects drift with `Month MPP tidak sinkron dengan bulan verifikasi` at `rencana-produksi-preview-pane.tsx:1011`
-Result: preview and save logic use the same normalized `YYYY-MM` month key for MPP.

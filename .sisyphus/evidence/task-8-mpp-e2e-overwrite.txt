@@ -1,6 +1,0 @@
-Command: static overwrite inspection
-Evidence:
-- `features/production-flow/data/mpp-rencana-firestore.ts:136-145` normalizes `YYYY-MM` then writes to the month document via `setDoc(monthlyDocRef(projectId, normalizedMonthKey), docData)`
-- `features/production-flow/data/mpp-real-firestore.ts:123-132` applies the same month-scoped overwrite path for `MPP Real`
-- month-key extraction is locked to the extractor result in `features/production-flow/ui/components/rencana-produksi-preview-pane.tsx:1003-1060`
-Conclusion: repeated saves for the same `2026-04` key overwrite the same snapshot document rather than appending duplicate month entries by code path.

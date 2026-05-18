@@ -1,9 +1,0 @@
-Command: `pnpm eslint features/production-flow/model/presets/mpp-preset.ts features/production-flow/ui/components/rencana-produksi-tab.tsx`
-Result: PASS (exit code 0, no ESLint output)
-
-Static end-to-end wiring evidence:
-- import/extract path for MPP in `features/production-flow/ui/components/rencana-produksi-tab.tsx:2269-2298`
-- bundle save path for configured MPP slot in `rencana-produksi-tab.tsx:1974-2042`
-- preview save path fans one import into both MPP datasets in `features/production-flow/ui/components/rencana-produksi-preview-pane.tsx:1037-1069`
-- recap registration shows both `MPP Rencana` and `MPP Real` in `features/production-flow/ui/components/rencana-produksi-database-tab.tsx:614-632`
-Conclusion: static code inspection confirms one MPP import flow can produce, persist, and register both month-scoped recap datasets.

@@ -59,6 +59,7 @@ async function waitForUpdatePanel(page: Page, timeout = 30000) {
 
 export interface ExistingDowntimeEntry {
   line: number
+  dateKey: string
   shift: number
   keterangan: string
   durasi: number
@@ -136,12 +137,11 @@ export class OeePortalClient {
     return counts
   }
 
-  async getExistingEntries(line: number): Promise<ExistingDowntimeEntry[]> {
+  async getExistingEntries(line: number, dateKey: string): Promise<ExistingDowntimeEntry[]> {
     if (!this.page) throw new Error("Browser not initialized")
 
     const lineLabel = line === 9 ? "Line 9" : `Line ${line}`
 
-    // Find the row and click the edit link (second link in the Action cell)
     const rows = this.page.locator("#InBody_DowntimeTrxGv tr")
     const rowCount = await rows.count()
 
@@ -152,16 +152,16 @@ export class OeePortalClient {
         const links = await row.locator("a").all()
         if (links.length < 2) return []
 
-        // Click the edit link (second link)
         await Promise.all([
           this.page.waitForURL('**/DowntimeEntryFormDetail.aspx', { waitUntil: 'commit', timeout: 60000 }),
           links[1].click(),
         ])
 
         await this.page.waitForLoadState('load', { timeout: 60000 })
-        await this.page.waitForTimeout(1000)
 
-        // Parse existing entries from the detail table
+        // Wait for detail table to be visible instead of hardcoded timeout
+        await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
+
         const detailRows = await this.page.locator("#InBody_DowntimeTrxGv tr").all()
         const entries: ExistingDowntimeEntry[] = []
 
@@ -177,6 +177,7 @@ export class OeePortalClient {
           if (shiftMatch && durasiMatch) {
             entries.push({
               line,
+              dateKey: dateKey,
               shift: parseInt(shiftMatch[1], 10),
               keterangan: keterangan || "",
               durasi: Math.round(parseFloat(durasiMatch[1])),
@@ -189,6 +190,12 @@ export class OeePortalClient {
           `${this.config.baseUrl}/OEE/FORM/DowntimeEntryForm.aspx`,
           { waitUntil: "load", timeout: 60000 },
         )
+        await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
+
+        // Re-apply date filter — navigating back clears the date field
+        await this.page.locator("#InBody_JadwalDt").fill(dateKey)
+        await this.page.locator("#InBody_btnCek").click({ noWaitAfter: true })
+        await this.page.waitForLoadState("load", { timeout: 60000 })
         await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })
 
         return entries

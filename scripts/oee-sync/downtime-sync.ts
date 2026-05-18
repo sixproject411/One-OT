@@ -4,7 +4,7 @@ import { resolve } from "path"
 
 config({ path: resolve(__dirname, "../../.env.local") })
 
-import { OeePortalClient, DowntimeEntry } from "./lib/oee-portal-client"
+import { OeePortalClient } from "./lib/oee-portal-client"
 import { buildReguLookupTable } from "./lib/regu-resolver"
 import { buildProductLookupTable } from "./lib/product-resolver"
 import {
@@ -271,6 +271,7 @@ async function runLiveSync(
   productLookup: ReturnType<typeof buildProductLookupTable>,
   nik: string,
   password: string,
+  linesFilter?: number[],
 ) {
   if (!nik || !password) {
     console.error("Error: OEE_PORTAL_NIK and OEE_PORTAL_PASSWORD env vars required")
@@ -306,15 +307,20 @@ async function runLiveSync(
 
       // Get line counts to know which lines have existing entries
       const lineCounts = await client.getLineCounts()
-      const linesWithEntries = Array.from(lineCounts.entries())
+      let linesWithEntries = Array.from(lineCounts.entries())
         .filter(([, count]) => count > 0)
         .map(([line]) => line)
 
+      // Respect --lines filter if provided
+      if (linesFilter) {
+        linesWithEntries = linesWithEntries.filter((line) => linesFilter.includes(line))
+      }
+
       // Cache existing entries for lines that have data
-      const existingCache = new Map<number, { shift: number; keterangan: string; durasi: number }[]>()
+      const existingCache = new Map<number, { dateKey: string; shift: number; keterangan: string; durasi: number }[]>()
       for (const line of linesWithEntries) {
         console.log(`  Checking existing entries for Line ${line}...`)
-        const entries = await client.getExistingEntries(line)
+        const entries = await client.getExistingEntries(line, date)
         existingCache.set(line, entries)
         console.log(`    Found ${entries.length} existing entries`)
       }
@@ -336,6 +342,7 @@ async function runLiveSync(
         const existing = existingCache.get(record.line) || []
         const alreadyExists = existing.some(
           (e) =>
+            e.dateKey === record.dateKey &&
             e.shift === record.shift &&
             e.keterangan.toLowerCase() === record.keterangan.toLowerCase() &&
             e.durasi === record.lineStopMinutes
@@ -410,7 +417,7 @@ async function main() {
   if (args.dryRun) {
     await runDryRun(records, reguLookup, productLookup)
   } else {
-    await runLiveSync(records, reguLookup, productLookup, args.nik, args.password)
+    await runLiveSync(records, reguLookup, productLookup, args.nik, args.password, args.lines)
   }
 }
 

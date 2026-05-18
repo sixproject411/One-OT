@@ -81,6 +81,15 @@ export function toPortalEntry(enriched: EnrichedEntry): DowntimeEntry {
   const [year, month, day] = enriched.record.dateKey.split("-")
   const formattedDate = `${year}-${month}-${day}`
 
+  // Calculate selesaiTanggal — add 1 day if end time crosses midnight
+  const crossesMidnight = enriched.record.jamSelesai < enriched.record.jamMulai
+  let selesaiDate = formattedDate
+  if (crossesMidnight) {
+    const d = new Date(`${year}-${month}-${day}T00:00:00`)
+    d.setDate(d.getDate() + 1)
+    selesaiDate = d.toISOString().split("T")[0]
+  }
+
   return {
     line: enriched.record.line,
     shift: enriched.record.shift,
@@ -88,7 +97,7 @@ export function toPortalEntry(enriched: EnrichedEntry): DowntimeEntry {
     itemDescription: enriched.product!.description,
     mulaiTanggal: formattedDate,
     mulaiJam: enriched.record.jamMulai,
-    selesaiTanggal: formattedDate,
+    selesaiTanggal: selesaiDate,
     selesaiJam: enriched.record.jamSelesai,
     kategori: {
       level0: enriched.kategori.level0,

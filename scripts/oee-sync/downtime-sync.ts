@@ -185,6 +185,17 @@ function generateTestDowntimeRecords(
       jamSelesai: "08:30",
       lineStopMinutes: 30,
     },
+    {
+      dateKey: "2026-05-06",
+      line: 21,
+      shift: 2,
+      keterangan: "Mesin breakdown conveyor macet",
+      stopKarena: "Kerusakan mesin",
+      noMesin: "LINE21",
+      jamMulai: "10:00",
+      jamSelesai: "11:00",
+      lineStopMinutes: 60,
+    },
   ].filter((r) => r.dateKey >= dateFrom && r.dateKey <= dateTo)
 }
 
@@ -259,7 +270,7 @@ async function runLiveSync(
     let skipCount = 0
     let failCount = 0
 
-    const uniqueDates = [...new Set(records.map((r) => r.dateKey))].sort()
+    const uniqueDates = Array.from(new Set(records.map((r) => r.dateKey))).sort()
 
     for (const date of uniqueDates) {
       const [year, month, day] = date.split("-")

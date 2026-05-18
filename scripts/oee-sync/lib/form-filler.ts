@@ -51,11 +51,13 @@ export function enrichDowntimeRecord(
   const mapped = mapCategory(record.keterangan, record.stopKarena)
   const path = getCategoryPath(mapped)
 
-  const canSubmit = regu !== null && product !== null
+  const canSubmit = regu !== null && product !== null && mapped.masukOee
   const skipReason = !canSubmit
     ? regu === null
       ? "Regu not found"
-      : "Product not found"
+      : product === null
+        ? "Product not found"
+        : "Machine downtime excluded"
     : undefined
 
   return {

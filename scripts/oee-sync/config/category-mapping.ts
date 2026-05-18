@@ -33,7 +33,7 @@ export const CATEGORY_MAPPINGS: CategoryMapping[] = [
     masukOee: true,
   },
   {
-    keywords: ["suhu ruang", "temperature", "suhu tidak", "ac", "pendingin"],
+    keywords: ["suhu ruang", "temperature", "suhu tidak", "ac ruangan", "pendingin"],
     level0: "UnPlanned Downtime",
     level1: "Facility/Infrastructur",
     level2: "Ruang packing",
@@ -94,7 +94,7 @@ export const CATEGORY_MAPPINGS: CategoryMapping[] = [
     level1: "Process Failure",
     level2: "",
     level3: "",
-    masukOee: true,
+    masukOee: false,
   },
   {
     keywords: ["cleaning", "bersih", "cuci", "sanitasi", "hygiene"],

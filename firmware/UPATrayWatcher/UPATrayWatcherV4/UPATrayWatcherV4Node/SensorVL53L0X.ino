@@ -1,5 +1,4 @@
 #include "soc/i2c_struct.h"
-#include "driver/i2c.h"
 
 unsigned long lastI2cRecoveryAt = 0;
 

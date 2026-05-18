@@ -1,5 +1,9 @@
+import { config } from "dotenv"
 import { readFileSync } from "fs"
 import { resolve } from "path"
+
+config({ path: resolve(__dirname, "../../.env.local") })
+
 import { OeePortalClient, DowntimeEntry } from "./lib/oee-portal-client"
 import { buildReguLookupTable } from "./lib/regu-resolver"
 import { buildProductLookupTable } from "./lib/product-resolver"
@@ -34,12 +38,18 @@ function parseArgs() {
     }
   }
 
+  const linesStr = parsed["lines"] || ""
+  const lines = linesStr
+    ? linesStr.split(",").map((s) => parseInt(s.trim(), 10)).filter((n) => !isNaN(n))
+    : undefined
+
   return {
     dateFrom: parsed["date-from"] || "2026-05-01",
     dateTo: parsed["date-to"] || "2026-05-14",
     dryRun: parsed["dry-run"] !== undefined,
     nik: process.env.OEE_PORTAL_NIK || "",
     password: process.env.OEE_PORTAL_PASSWORD || "",
+    lines,
   }
 }
 
@@ -117,6 +127,7 @@ function formatDateKey(ddmmyyyy: string): string {
 function generateTestDowntimeRecords(
   dateFrom: string,
   dateTo: string,
+  lines?: number[],
 ): DowntimeRecord[] {
   return [
     {
@@ -196,7 +207,42 @@ function generateTestDowntimeRecords(
       jamSelesai: "11:00",
       lineStopMinutes: 60,
     },
-  ].filter((r) => r.dateKey >= dateFrom && r.dateKey <= dateTo)
+    {
+      dateKey: "2026-05-13",
+      line: 9,
+      shift: 1,
+      keterangan: "Proses issue quality check gagal",
+      stopKarena: "Quality issue",
+      noMesin: "LINE09",
+      jamMulai: "08:00",
+      jamSelesai: "08:20",
+      lineStopMinutes: 20,
+    },
+    {
+      dateKey: "2026-05-13",
+      line: 23,
+      shift: 3,
+      keterangan: "Ganti produk dari CH ke VA",
+      stopKarena: "Change over item",
+      noMesin: "LINE23",
+      jamMulai: "22:00",
+      jamSelesai: "22:10",
+      lineStopMinutes: 10,
+    },
+    {
+      dateKey: "2026-05-13",
+      line: 24,
+      shift: 3,
+      keterangan: "RH ruang packing tinggi",
+      stopKarena: "Kelembaban",
+      noMesin: "LINE24",
+      jamMulai: "22:30",
+      jamSelesai: "22:40",
+      lineStopMinutes: 10,
+    },
+  ]
+    .filter((r) => r.dateKey >= dateFrom && r.dateKey <= dateTo)
+    .filter((r) => !lines || lines.includes(r.line))
 }
 
 async function runDryRun(
@@ -273,11 +319,8 @@ async function runLiveSync(
     const uniqueDates = Array.from(new Set(records.map((r) => r.dateKey))).sort()
 
     for (const date of uniqueDates) {
-      const [year, month, day] = date.split("-")
-      const formattedDate = `${day}/${month}/${year}`
-
-      console.log(`\n--- Processing date: ${formattedDate} ---`)
-      await client.navigateToDowntimeEntry(formattedDate)
+      console.log(`\n--- Processing date: ${date} ---`)
+      await client.navigateToDowntimeEntry(date)
 
       const dateRecords = records.filter((r) => r.dateKey === date)
 
@@ -297,14 +340,18 @@ async function runLiveSync(
 
           const portalEntry = toPortalEntry(enriched)
           await client.fillDowntimeForm(portalEntry)
-          await client.submitForm()
+          const result = await client.submitForm()
 
-          console.log(`  ✓ Submitted: ${enriched.kategori.path}`)
-          successCount++
-
-          await client.goBack()
+          if (result.success) {
+            console.log(`  ✓ Submitted: ${enriched.kategori.path}`)
+            successCount++
+            await client.navigateToDowntimeEntry(date)
+          } else {
+            console.log(`  ❌ Failed: ${result.message}`)
+            failCount++
+          }
         } catch (error) {
-          console.log(`  ❌ Failed: ${(error as Error).message}`)
+          console.log(`  ❌ Error: ${(error as Error).message}`)
           failCount++
         }
       }
@@ -325,6 +372,9 @@ async function main() {
   console.log("=".repeat(70))
   console.log(`Date range: ${args.dateFrom} to ${args.dateTo}`)
   console.log(`Mode: ${args.dryRun ? "DRY RUN" : "LIVE SYNC"}`)
+  if (args.lines) {
+    console.log(`Lines filter: ${args.lines.join(", ")}`)
+  }
 
   const csvPath = resolve(
     INPUT_DIR,
@@ -341,7 +391,7 @@ async function main() {
   console.log(`Regu lookup: ${reguLookup.size} entries`)
   console.log(`Product lookup: ${productLookup.size} entries`)
 
-  const records = generateTestDowntimeRecords(args.dateFrom, args.dateTo)
+  const records = generateTestDowntimeRecords(args.dateFrom, args.dateTo, args.lines)
   console.log(`\nDowntime records to process: ${records.length}`)
 
   if (args.dryRun) {

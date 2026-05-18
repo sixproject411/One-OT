@@ -78,9 +78,8 @@ export function enrichDowntimeRecord(
 }
 
 export function toPortalEntry(enriched: EnrichedEntry): DowntimeEntry {
-  const [tanggalStr] = enriched.record.dateKey.split("-")
   const [year, month, day] = enriched.record.dateKey.split("-")
-  const formattedDate = `${day}/${month}/${year}`
+  const formattedDate = `${year}-${month}-${day}`
 
   return {
     line: enriched.record.line,

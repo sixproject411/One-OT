@@ -1,0 +1,42 @@
+{
+  "syncDate": "2026-05-18T19:00:59.224Z",
+  "dateFrom": "2026-05-14",
+  "dateTo": "2026-05-14",
+  "mode": "LIVE_SYNC",
+  "summary": {
+    "submitted": 0,
+    "skipped": 1,
+    "failed": 1,
+    "total": 2
+  },
+  "entries": [
+    {
+      "dateKey": "2026-05-14",
+      "line": 22,
+      "shift": 2,
+      "item": "WF Premium Hazelnut 33 g (4 kotak x 10 pcs) PND",
+      "kategori": "UnPlanned Downtime > Machine Breakdown",
+      "durasi": 30,
+      "mulaiJam": "14:00",
+      "selesaiJam": "14:30",
+      "regu": 1,
+      "masukOee": false,
+      "status": "skipped",
+      "reason": "Machine downtime excluded"
+    },
+    {
+      "dateKey": "2026-05-14",
+      "line": 22,
+      "shift": 3,
+      "item": "WF Premium Hazelnut 33 g (4 kotak x 10 pcs) PND",
+      "kategori": "Planned Downtime > Shutdown > General > Stop lebih awal",
+      "durasi": 305,
+      "mulaiJam": "22:00",
+      "selesaiJam": "03:05",
+      "regu": 2,
+      "masukOee": true,
+      "status": "failed",
+      "reason": "page.waitForFunction: Timeout 30000ms exceeded."
+    }
+  ]
+}

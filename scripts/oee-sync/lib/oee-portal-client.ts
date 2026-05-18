@@ -49,8 +49,9 @@ const SHIFT_VALUES: Record<number, string> = {
  * Wait for ASP.NET UpdatePanel async partial postback to complete.
  * ONLY for dropdown cascades that trigger UpdatePanel — NOT for full page postbacks.
  * Uses Sys.WebForms.PageRequestManager.get_isInAsyncPostBack().
+ * Pre-checks if postback already finished to avoid waiting for completed requests.
  */
-async function waitForUpdatePanel(page: Page, timeout = 30000) {
+async function waitForUpdatePanel(page: Page, timeout = 20000) {
   const hasPageRequestManager = await page.evaluate(() =>
     typeof window.Sys !== "undefined" &&
     window.Sys?.WebForms &&
@@ -58,6 +59,13 @@ async function waitForUpdatePanel(page: Page, timeout = 30000) {
   )
 
   if (hasPageRequestManager) {
+    // Pre-check: if postback is already done, skip waiting entirely
+    const isAlreadyIdle = await page.evaluate(() => {
+      const prm = window.Sys?.WebForms?.PageRequestManager.getInstance()
+      return !prm || !prm.get_isInAsyncPostBack()
+    })
+    if (isAlreadyIdle) return
+
     await page.waitForFunction(
       () => {
         const prm = window.Sys?.WebForms?.PageRequestManager.getInstance()
@@ -393,20 +401,38 @@ export class OeePortalClient {
     await this.page.locator("#InBody_txtKeterangan").fill(entry.keterangan)
 
     // Category chain — each triggers UpdatePanel partial postback
-    await this.selectDropdown("#InBody_ddlKat0", entry.kategori.level0)
+    // Log each step for diagnostics
+    const steps: string[] = []
+
+    const selectAndLog = async (selector: string, value: string, label: string) => {
+      const start = Date.now()
+      steps.push(`[START] ${label}: "${value}"`)
+      await this.selectDropdown(selector, value)
+      steps.push(`[DONE] ${label} in ${Date.now() - start}ms`)
+    }
+
+    await selectAndLog("#InBody_ddlKat0", entry.kategori.level0, "Level 0")
 
     if (entry.kategori.level1) {
-      await this.selectDropdown("#InBody_ddlKat1", entry.kategori.level1)
+      await selectAndLog("#InBody_ddlKat1", entry.kategori.level1, "Level 1")
     }
 
     const level2Value = entry.kategori.level2 ?? ""
-    await this.selectDropdown("#InBody_ddlKat2", level2Value)
+    await selectAndLog("#InBody_ddlKat2", level2Value, "Level 2")
 
     const level3Value = entry.kategori.level3
     if (level3Value) {
-      await this.selectDropdown("#InBody_ddlKat3", level3Value)
+      await selectAndLog("#InBody_ddlKat3", level3Value, "Level 3")
     } else {
+      const start = Date.now()
+      steps.push(`[START] Level 3: first non-default`)
       await this.selectFirstNonDefault("#InBody_ddlKat3")
+      steps.push(`[DONE] Level 3 in ${Date.now() - start}ms`)
+    }
+
+    if (steps.length > 0) {
+      console.log(`    [form] Category chain steps:`)
+      steps.forEach((s) => console.log(`      ${s}`))
     }
 
     return { success: true }
@@ -415,10 +441,13 @@ export class OeePortalClient {
   async submitForm() {
     if (!this.page) throw new Error("Browser not initialized")
 
-    await this.page.locator("#InBody_btnSimpan").click()
+    console.log(`    [submit] Clicking Save button...`)
+    await this.page.locator("#InBody_btnSimpan").click({ noWaitAfter: true })
 
-    // Wait for confirmation dialog to appear
-    await this.page.locator("#InBody_btnRtrn").waitFor({ state: "visible", timeout: 10000 })
+    // Wait for confirmation dialog to appear (postback completes)
+    console.log(`    [submit] Waiting for confirmation dialog...`)
+    await this.page.locator("#InBody_btnRtrn").waitFor({ state: "visible", timeout: 30000 })
+    console.log(`    [submit] Dialog appeared, clicking "Tidak"...`)
 
     // Click "Tidak" via evaluate (Cloudflare Rocket Loader blocks programmatic clicks)
     await this.page.evaluate(() => {
@@ -427,17 +456,28 @@ export class OeePortalClient {
     })
 
     // Wait for navigation back to list page (full page postback + redirect)
-    // Use URL polling instead of waitForURL('commit') because ASP.NET redirect chains
-    // fire commit on the initial postback (same URL), not the final redirect
-    await this.page.waitForFunction(
-      () => window.location.href.includes("DowntimeEntryForm.aspx") &&
-            !window.location.href.includes("DowntimeEntryFormSub.aspx"),
-      { timeout: 60000, polling: 500 }
-    )
+    // Use URL polling — ASP.NET redirect chains fire commit on initial postback, not final redirect
+    console.log(`    [submit] Waiting for navigation back to list page...`)
+    const beforeUrl = this.page.url()
+    console.log(`    [submit] Current URL before wait: ${beforeUrl}`)
+
+    try {
+      await this.page.waitForFunction(
+        () => window.location.href.includes("DowntimeEntryForm.aspx") &&
+              !window.location.href.includes("DowntimeEntryFormSub.aspx"),
+        { timeout: 90000, polling: 500 }
+      )
+    } catch (_error) {
+      const currentUrl = this.page.url()
+      console.log(`    [submit] Navigation wait failed. Current URL: ${currentUrl}`)
+      throw new Error(`Navigation timeout — stuck at ${currentUrl}`)
+    }
+
     await this.page.waitForLoadState("load", { timeout: 30000 })
 
     // Verify we're on the list page (success)
     const currentUrl = this.page.url()
+    console.log(`    [submit] Navigation complete. URL: ${currentUrl}`)
     if (currentUrl.includes("DowntimeEntryForm.aspx") && !currentUrl.includes("DowntimeEntryFormSub.aspx")) {
       return { success: true, message: "Submitted successfully" }
     }
@@ -466,13 +506,24 @@ export class OeePortalClient {
     if (!this.page) throw new Error("Browser not initialized")
 
     // "Kembali" triggers full page postback back to list page
-    await this.page.locator("#InBody_btnBack").click()
-    await this.page.waitForFunction(
-      () => window.location.href.includes("DowntimeEntryForm.aspx") &&
-            !window.location.href.includes("DowntimeEntryFormSub.aspx"),
-      { timeout: 60000, polling: 500 }
-    )
-    await this.page.waitForLoadState("load", { timeout: 30000 })
+    console.log(`    [goBack] Clicking Kembali button...`)
+    await this.page.locator("#InBody_btnBack").click({ noWaitAfter: true })
+
+    try {
+      await this.page.waitForFunction(
+        () => window.location.href.includes("DowntimeEntryForm.aspx") &&
+              !window.location.href.includes("DowntimeEntryFormSub.aspx"),
+        { timeout: 90000, polling: 500 }
+      )
+      await this.page.waitForLoadState("load", { timeout: 30000 })
+    } catch (_error) {
+      // Recovery: if navigation wait fails, force navigate to list page
+      console.log(`    [goBack] Navigation wait failed, forcing navigation to list page...`)
+      await this.page.goto(
+        `${this.config.baseUrl}/OEE/FORM/DowntimeEntryForm.aspx`,
+        { waitUntil: "load", timeout: 60000 }
+      )
+    }
 
     // Wait for table to be visible again
     await this.page.locator("#InBody_DowntimeTrxGv tr").nth(1).waitFor({ state: "visible", timeout: 30000 })

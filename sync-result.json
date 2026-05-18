@@ -1,12 +1,12 @@
 {
-  "syncDate": "2026-05-18T12:23:37.975Z",
+  "syncDate": "2026-05-18T13:04:12.279Z",
   "dateFrom": "2026-05-04",
   "dateTo": "2026-05-14",
   "mode": "LIVE_SYNC",
   "summary": {
     "submitted": 0,
-    "skipped": 94,
-    "failed": 2,
+    "skipped": 95,
+    "failed": 1,
     "total": 96
   },
   "entries": [
@@ -609,8 +609,8 @@
       "selesaiJam": "00:10",
       "regu": 1,
       "masukOee": true,
-      "status": "failed",
-      "reason": "page.waitForURL: Timeout 60000ms exceeded.\n=========================== logs ===========================\nwaiting for navigation to \"**/DowntimeEntryForm.aspx\" until \"commit\"\n  navigated to \"https://otlink.ot.id/OEE/FORM/DowntimeEntryFormSub.aspx\"\n============================================================"
+      "status": "skipped",
+      "reason": "Already exists (Shutdown, 130 min)"
     },
     {
       "dateKey": "2026-05-09",
@@ -1338,7 +1338,7 @@
       "regu": 2,
       "masukOee": true,
       "status": "failed",
-      "reason": "page.waitForURL: Timeout 60000ms exceeded.\n=========================== logs ===========================\nwaiting for navigation to \"**/DowntimeEntryForm.aspx\" until \"commit\"\n  navigated to \"https://otlink.ot.id/OEE/FORM/DowntimeEntryFormSub.aspx\"\n============================================================"
+      "reason": "page.waitForFunction: Timeout 30000ms exceeded."
     },
     {
       "dateKey": "2026-05-14",

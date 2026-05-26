@@ -1,0 +1,37 @@
+// ============================================
+// WiFi Credentials
+// ============================================
+#define WIFI_SSID "TP_Link_552"
+#define WIFI_PASSWORD "56329889"
+
+// ============================================
+// Test Targets
+// ============================================
+#define TARGET_DNS_1 "google.com"
+#define TARGET_DNS_2 "ot-upa-insight-default-rtdb.firebaseio.com"
+#define TARGET_HTTP "http://clients3.google.com/generate_204"
+#define TARGET_FIREBASE "https://ot-upa-insight-default-rtdb.firebaseio.com/.json?shallow=true"
+
+// ============================================
+// Test Parameters
+// ============================================
+#define WIFI_CONNECT_TIMEOUT_MS 30000
+#define HTTP_TIMEOUT_MS 5000
+#define LATENCY_SAMPLE_COUNT 5
+#define SCAN_INTERVAL_MS 200
+
+// ============================================
+// Globals
+// ============================================
+unsigned long wifiConnectStartMs = 0;
+unsigned long wifiConnectDurationMs = 0;
+bool wifiConnected = false;
+String wifiIP = "";
+int wifiRSSI = 0;
+uint8_t wifiChannel = 0;
+
+int scanResultCount = 0;
+float httpLatencies[LATENCY_SAMPLE_COUNT];
+int httpSampleCount = 0;
+bool internetReachable = false;
+bool firebaseReachable = false;

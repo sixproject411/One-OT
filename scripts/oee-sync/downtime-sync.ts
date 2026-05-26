@@ -257,7 +257,7 @@ function parseDowntimeFromCsv(
   return records
 }
 
-function makeBaseEntry(record: DowntimeRecord, enriched: ReturnType<typeof enrichDowntimeRecord>): SyncResultEntry {
+function makeBaseEntry(record: DowntimeRecord, enriched: ReturnType<typeof enrichDowntimeRecord>): Omit<SyncResultEntry, 'status'> {
   return {
     dateKey: record.dateKey,
     line: record.line,

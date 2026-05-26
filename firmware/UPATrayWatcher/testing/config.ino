@@ -1,8 +1,8 @@
 // ============================================
 // WiFi Credentials
 // ============================================
-#define WIFI_SSID "TP_Link_552"
-#define WIFI_PASSWORD "56329889"
+#define WIFI_SSID "Project OT Pandaan"
+#define WIFI_PASSWORD "qwertyuiop"
 
 // ============================================
 // Test Targets

@@ -1,4 +1,5 @@
 import Link from "next/link"
+import { format } from "date-fns"
 import { Dot, MapPin, Radio } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
@@ -6,6 +7,24 @@ import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import type { TrayWatcherNodeSnapshot } from "@/features/tray-watcher/data/realtime"
 import { formatTimer, isNodeOnline } from "@/features/tray-watcher/ui/tray-watcher-dashboard-utils"
+
+function formatLastSeen(receivedAt: number, now: number): string {
+  const diffSec = Math.floor((now - receivedAt) / 1000)
+
+  if (diffSec < 60) return "just now"
+
+  const diffMin = Math.floor(diffSec / 60)
+  if (diffMin < 60) return `${diffMin}m ago`
+
+  const diffHour = Math.floor(diffMin / 60)
+  if (diffHour < 24) return `${diffHour}h ago`
+
+  const diffDay = Math.floor(diffHour / 24)
+  if (diffDay === 1) return "yesterday"
+  if (diffDay < 7) return `${diffDay}d ago`
+
+  return format(receivedAt, "MMM d, yyyy")
+}
 
 interface TrayWatcherNodeSelectorProps {
   nodes: TrayWatcherNodeSnapshot[]
@@ -46,9 +65,9 @@ export function TrayWatcherNodeSelector({
                 )}
               >
                 <CardContent className="flex h-full flex-col gap-2 p-3">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="space-y-0.5">
-                      <p className="text-base font-semibold text-foreground">{node.id}</p>
+                    <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="truncate text-base font-semibold text-foreground">{node.id}</p>
                       {node.info?.location && node.info?.line && (
                         <p className="flex items-center gap-1.5 text-sm text-muted-foreground">
                           <MapPin className="h-3.5 w-3.5 shrink-0" />
@@ -68,9 +87,16 @@ export function TrayWatcherNodeSelector({
                         </p>
                       )}
                     </div>
-                    <Badge variant={isOnline ? "secondary" : "outline"}>
-                      {isOnline ? "LIVE" : "STALE"}
-                    </Badge>
+                    <div className="flex shrink-0 flex-col items-end gap-0.5 sm:flex-row sm:items-center sm:gap-2">
+                      {!isOnline && node.receivedAt && (
+                        <span className="whitespace-nowrap text-[11px] text-muted-foreground sm:text-xs">
+                          last seen {formatLastSeen(node.receivedAt, now)}
+                        </span>
+                      )}
+                      <Badge variant={isOnline ? "secondary" : "outline"}>
+                        {isOnline ? "LIVE" : "STALE"}
+                      </Badge>
+                    </div>
                   </div>
 
                   <div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">

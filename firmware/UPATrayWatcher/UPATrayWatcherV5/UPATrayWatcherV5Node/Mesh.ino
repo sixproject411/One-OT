@@ -1,0 +1,200 @@
+static String lastConfigMsgId = "";
+#define FOREVER_SENTINEL 2147483647UL
+
+static bool getJsonString(FirebaseJson &json, const String &path, String &out) {
+  FirebaseJsonData data;
+  if (json.get(data, path) && data.success) {
+    out = data.to<String>();
+    return true;
+  }
+  return false;
+}
+
+static bool getJsonULong(FirebaseJson &json, const String &path, unsigned long &out) {
+  FirebaseJsonData data;
+  if (json.get(data, path) && data.success) {
+    int64_t value = data.to<int64_t>();
+    if (value >= 0) {
+      out = static_cast<unsigned long>(value);
+      return true;
+    }
+  }
+  return false;
+}
+
+static void sendConfigAck(uint32_t targetNodeId, const String &msgId, const String &statusText) {
+  if (msgId.length() == 0) {
+    return;
+  }
+
+  FirebaseJson ack;
+  ack.set("type", "ack");
+  ack.set("did", DEVICE_ID);
+  ack.set("msgId", msgId);
+  ack.set("status", statusText);
+
+  String payload;
+  ack.toString(payload, false);
+  mesh.sendSingle(targetNodeId, payload);
+}
+
+void handleMeshReceive(uint32_t from, const String &msg) {
+  Serial.printf("[NODE] from %u: %s\n", from, msg.c_str());
+
+  FirebaseJson json(msg);
+  String type;
+  if (!getJsonString(json, "type", type)) {
+    return;
+  }
+
+  if (type == "reboot") {
+    String targetDeviceId;
+    if (getJsonString(json, "did", targetDeviceId) && targetDeviceId != DEVICE_ID) {
+      return;
+    }
+
+    String msgId;
+    if (getJsonString(json, "msgId", msgId)) {
+      sendConfigAck(from, msgId, "ok");
+    }
+
+    Serial.println("[NODE] reboot command accepted");
+    delay(100);
+    ESP.restart();
+    return;
+  }
+
+  if (type == "mute") {
+    String targetDeviceId;
+    if (getJsonString(json, "did", targetDeviceId) && targetDeviceId != DEVICE_ID) {
+      return;
+    }
+
+    String msgId;
+    bool hasMsgId = getJsonString(json, "msgId", msgId);
+
+    unsigned long durationMs = 0;
+    if (!getJsonULong(json, "durationMs", durationMs)) {
+      sendConfigAck(from, msgId, "invalid");
+      return;
+    }
+
+    if (durationMs >= FOREVER_SENTINEL) {
+      mutedUntil = UINT32_MAX;
+    } else {
+      mutedUntil = durationMs > 0 ? millis() + durationMs : 0;
+    }
+    setBuzzer(false);
+    setIndicatorRelay(false);
+    setRelayLamp1(false);
+    setRelayLamp2(false);
+    sendNodeStatus();
+
+    if (hasMsgId) {
+      sendConfigAck(from, msgId, "ok");
+    }
+
+    Serial.printf("[NODE] mute applied durationMs=%lu mutedUntil=%lu\n", durationMs, mutedUntil);
+    return;
+  }
+
+  if (type != "config") {
+    return;
+  }
+
+  String targetDeviceId;
+  if (getJsonString(json, "did", targetDeviceId) && targetDeviceId != DEVICE_ID) {
+    return;
+  }
+
+  String msgId;
+  bool hasMsgId = getJsonString(json, "msgId", msgId);
+  if (hasMsgId && msgId == lastConfigMsgId) {
+    sendConfigAck(from, msgId, "duplicate");
+    return;
+  }
+
+  FirebaseJsonData fieldCheck;
+
+  bool hasTimerConfig = json.get(fieldCheck, "holdMs") && fieldCheck.success;
+  bool hasSensorConfig = json.get(fieldCheck, "sendIvl") && fieldCheck.success;
+
+  if (!hasTimerConfig && !hasSensorConfig) {
+    sendConfigAck(from, msgId, "invalid");
+    return;
+  }
+
+  bool applied = false;
+
+  if (hasTimerConfig) {
+    unsigned long nextHoldMs = 0;
+    unsigned long nextWarn1 = 0;
+    unsigned long nextWarn2 = 0;
+    unsigned long nextWarn3 = 0;
+    unsigned long nextWarn4 = 0;
+    unsigned long nextWarn5 = 0;
+
+    if (!getJsonULong(json, "holdMs", nextHoldMs) || !getJsonULong(json, "w1", nextWarn1) || !getJsonULong(json, "w2", nextWarn2) || !getJsonULong(json, "w3", nextWarn3) || !getJsonULong(json, "w4", nextWarn4) || !getJsonULong(json, "w5", nextWarn5)) {
+      sendConfigAck(from, msgId, "invalid");
+      return;
+    }
+
+    String error;
+    if (!isTimerConfigValid(nextHoldMs, nextWarn1, nextWarn2, nextWarn3, nextWarn4, nextWarn5, error)) {
+      Serial.printf("[NODE] config rejected: %s\n", error.c_str());
+      sendConfigAck(from, msgId, "invalid");
+      return;
+    }
+
+    applyTimerConfig(nextHoldMs, nextWarn1, nextWarn2, nextWarn3, nextWarn4, nextWarn5);
+    saveTimerConfig();
+    applied = true;
+
+    Serial.printf("[NODE] timer config applied hold=%lu w1=%lu w2=%lu w3=%lu w4=%lu w5=%lu\n",
+                  trayHoldMs,
+                  warningThresholds[0],
+                  warningThresholds[1],
+                  warningThresholds[2],
+                  warningThresholds[3],
+                  warningThresholds[4]);
+  }
+
+  if (hasSensorConfig) {
+    unsigned long nextSendIvl = 0;
+    unsigned long nextDhtIvl = 0;
+    unsigned long nextDetThr = 0;
+    unsigned long nextDebMs = 0;
+
+    if (!getJsonULong(json, "sendIvl", nextSendIvl) || !getJsonULong(json, "dhtIvl", nextDhtIvl) || !getJsonULong(json, "detThr", nextDetThr) || !getJsonULong(json, "debMs", nextDebMs)) {
+      sendConfigAck(from, msgId, "invalid");
+      return;
+    }
+
+    String error;
+    if (!isSensorConfigValid(nextSendIvl, nextDhtIvl, static_cast<uint16_t>(nextDetThr), nextDebMs, error)) {
+      Serial.printf("[NODE] sensor config rejected: %s\n", error.c_str());
+      sendConfigAck(from, msgId, "invalid");
+      return;
+    }
+
+    applySensorConfig(nextSendIvl, nextDhtIvl, static_cast<uint16_t>(nextDetThr), nextDebMs);
+    saveSensorConfig();
+    applied = true;
+
+    Serial.printf("[NODE] sensor config applied sendIvl=%lu dhtIvl=%lu detThr=%u debMs=%lu\n",
+                  nodeSendIntervalMs, dhtReadIntervalMs, trayDetectThresholdMm, sensorDebounceMs);
+  }
+
+  if (!applied) {
+    sendConfigAck(from, msgId, "invalid");
+    return;
+  }
+
+  resetNodeStatusFlags();
+  sendNodeStatus();
+
+  if (hasMsgId) {
+    lastConfigMsgId = msgId;
+    sendConfigAck(from, msgId, "ok");
+  }
+}

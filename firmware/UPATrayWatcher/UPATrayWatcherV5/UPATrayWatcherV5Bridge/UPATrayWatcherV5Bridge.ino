@@ -85,11 +85,7 @@ unsigned long lastBridgeCommandPollMs = 0;
 void setup() {
   Serial.begin(SERIAL_BAUD);
   initMeshPrefs();
-#ifdef BRIDGE_CHANNEL_FROM_ROUTER
-  uint8_t channel = detectRouterChannel();
-#else
   uint8_t channel = meshChannel;
-#endif
   mesh.setStationConfig(stationSsid.c_str(), stationPassword.c_str());
   mesh.onReceive(handleReceive);
   mesh.setDebugMsgTypes(ERROR | STARTUP | MESH_STATUS);

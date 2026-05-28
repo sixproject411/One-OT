@@ -1,4 +1,11 @@
 static uint8_t detectRouterChannel() {
+  if (WiFi.status() == WL_CONNECTED) {
+    uint8_t ch = WiFi.channel();
+    if (ch == 0) ch = meshChannel;
+    Serial.printf("[BRIDGE] Router channel: %u (already connected)\n", ch);
+    return ch;
+  }
+
   WiFi.mode(WIFI_STA);
   WiFi.begin(stationSsid.c_str(), stationPassword.c_str());
   int attempts = 0;
@@ -6,11 +13,9 @@ static uint8_t detectRouterChannel() {
     delay(500);
     attempts++;
   }
+
   uint8_t ch = WiFi.channel();
   if (ch == 0) ch = meshChannel;
-  WiFi.disconnect(true);
-  WiFi.mode(WIFI_OFF);
-  delay(100);
   Serial.printf("[BRIDGE] Router channel: %u\n", ch);
   return ch;
 }

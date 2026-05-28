@@ -125,7 +125,7 @@ function EmptyState() {
         <p>
           Pastikan bridge sudah meneruskan payload mesh ke path
           <code className="mx-1 rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">
-            /projects/UPATrayWatcher/devices/&lt;nodeId&gt;/status
+            /projects/tray-watcher/devices/&lt;nodeId&gt;/status
           </code>
         </p>
       </CardContent>

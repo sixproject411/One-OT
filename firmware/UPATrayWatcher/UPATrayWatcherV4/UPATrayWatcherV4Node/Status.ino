@@ -23,8 +23,8 @@ void resetNodeStatusFlags() {
 void sendNodeStatus() {
   const unsigned long now = millis();
   const unsigned long muteRemainingSeconds = mutedUntil == UINT32_MAX
-    ? 999999UL
-    : (mutedUntil > now ? ((mutedUntil - now) + 999UL) / 1000UL : 0UL);
+                                               ? 999999UL
+                                               : (mutedUntil > now ? ((mutedUntil - now) + 999UL) / 1000UL : 0UL);
   String json;
   json.reserve(450);
   json += "{\"id\":";

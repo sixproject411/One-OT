@@ -75,48 +75,55 @@ bool resetReasonSent = false;
 bool meshDropped = false;
 
 static uint8_t scanBridgeChannel() {
-  WiFi.mode(WIFI_STA);
-  WiFi.disconnect();
-  delay(100);
+  for (uint8_t attempt = 1; attempt <= MESH_SCAN_RETRY_COUNT; attempt++) {
+    WiFi.mode(WIFI_STA);
+    WiFi.disconnect();
+    delay(MESH_SCAN_PREPARE_DELAY_MS);
 
-  int n = WiFi.scanNetworks(false, true, false, 300, 0);
-  if (n == WIFI_SCAN_FAILED) {
-    Serial.println("[SCAN] failed");
-    WiFi.scanDelete();
-    return 0;
-  }
+    int n = WiFi.scanNetworks(false, true, false, 300, 0);
+    if (n == WIFI_SCAN_FAILED) {
+      Serial.printf("[SCAN] failed attempt %u/%u\n", attempt, MESH_SCAN_RETRY_COUNT);
+      WiFi.scanDelete();
+    } else {
+      uint8_t bestChannel = 0;
+      int bestRssi = -1000;
 
-  uint8_t bestChannel = 0;
-  int bestRssi = -1000;
+      for (int i = 0; i < n; i++) {
+        String ssid = WiFi.SSID(i);
+        if (!ssid.startsWith(meshPrefix)) {
+          continue;
+        }
 
-  for (int i = 0; i < n; i++) {
-    String ssid = WiFi.SSID(i);
-    if (!ssid.startsWith(meshPrefix)) {
-      continue;
+        uint8_t channel = WiFi.channel(i);
+        int rssi = WiFi.RSSI(i);
+        Serial.printf("[SCAN] found mesh AP ch=%u rssi=%d\n", channel, rssi);
+
+        if (rssi > bestRssi) {
+          bestRssi = rssi;
+          bestChannel = channel;
+        }
+      }
+
+      WiFi.scanDelete();
+
+      if (bestChannel > 0) {
+        Serial.printf("[SCAN] using channel %u on attempt %u/%u\n", bestChannel, attempt, MESH_SCAN_RETRY_COUNT);
+        meshPrefs.begin("mesh-cfg", false);
+        meshPrefs.putUChar("chan", bestChannel);
+        meshPrefs.end();
+        return bestChannel;
+      }
     }
 
-    uint8_t channel = WiFi.channel(i);
-    int rssi = WiFi.RSSI(i);
-    Serial.printf("[SCAN] found mesh AP ch=%u rssi=%d\n", channel, rssi);
-
-    if (rssi > bestRssi) {
-      bestRssi = rssi;
-      bestChannel = channel;
+    if (attempt < MESH_SCAN_RETRY_COUNT) {
+      Serial.printf("[SCAN] no mesh AP on attempt %u/%u, retrying in %lums\n", attempt, MESH_SCAN_RETRY_COUNT, MESH_SCAN_RETRY_DELAY_MS);
+      WiFi.mode(WIFI_OFF);
+      delay(MESH_SCAN_RETRY_DELAY_MS);
     }
   }
 
-  WiFi.scanDelete();
-
-  if (bestChannel == 0) {
-    Serial.printf("[SCAN] no mesh AP, keeping NVS channel %u\n", meshChannel);
-    return 0;
-  }
-
-  Serial.printf("[SCAN] using channel %u\n", bestChannel);
-  meshPrefs.begin("mesh-cfg", false);
-  meshPrefs.putUChar("chan", bestChannel);
-  meshPrefs.end();
-  return bestChannel;
+  Serial.printf("[SCAN] no mesh AP after %u attempts, keeping NVS channel %u\n", MESH_SCAN_RETRY_COUNT, meshChannel);
+  return 0;
 }
 
 const unsigned long buzzerPatternS1[BUZZER_PATTERN_S1_LEN] = {

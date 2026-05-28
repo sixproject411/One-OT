@@ -1,7 +1,5 @@
-String getDistanceErr(bool sensorOk, bool readOk, bool timedOut, bool outOfRange) {
+String getSensorErr(bool sensorOk, bool readOk) {
   if (!sensorOk) return "SENSOR";
-  if (outOfRange) return "OOL";
-  if (timedOut) return "TIMEOUT";
   if (!readOk) return "ERROR";
   return "";
 }
@@ -32,6 +30,7 @@ void sendNodeStatus() {
   json += ",\"did\":\"";
   json += DEVICE_ID;
   json += "\"";
+  json += ",\"hw\":\"v5\"";
   json += ",\"b\":";
   json += bootCount;
   if (!resetReasonSent) {
@@ -57,7 +56,7 @@ void sendNodeStatus() {
     json += ",\"dhtIvl\":";
     json += dhtReadIntervalMs;
     json += ",\"detThr\":";
-    json += trayDetectThresholdMm;
+    json += trayDetectThresholdRaw;
     json += ",\"debMs\":";
     json += sensorDebounceMs;
     configSent = true;
@@ -67,11 +66,11 @@ void sendNodeStatus() {
   json += ",\"h\":";
   json += formatJsonFloat(currentHumidity, 1);
   json += ",\"d1\":";
-  json += currentDistance1Mm;
+  json += currentSensor1Raw;
   json += ",\"d1Ok\":";
-  json += distanceSensor1Ok && distance1ReadOk && !distance1TimedOut && !distance1OutOfRange ? "true" : "false";
+  json += sensor1Ok && sensor1ReadOk ? "true" : "false";
   {
-    String err = getDistanceErr(distanceSensor1Ok, distance1ReadOk, distance1TimedOut, distance1OutOfRange);
+    String err = getSensorErr(sensor1Ok, sensor1ReadOk);
     if (err.length() > 0) {
       json += ",\"d1Err\":\"";
       json += err;
@@ -79,11 +78,11 @@ void sendNodeStatus() {
     }
   }
   json += ",\"d2\":";
-  json += currentDistance2Mm;
+  json += currentSensor2Raw;
   json += ",\"d2Ok\":";
-  json += distanceSensor2Ok && distance2ReadOk && !distance2TimedOut && !distance2OutOfRange ? "true" : "false";
+  json += sensor2Ok && sensor2ReadOk ? "true" : "false";
   {
-    String err = getDistanceErr(distanceSensor2Ok, distance2ReadOk, distance2TimedOut, distance2OutOfRange);
+    String err = getSensorErr(sensor2Ok, sensor2ReadOk);
     if (err.length() > 0) {
       json += ",\"d2Err\":\"";
       json += err;
@@ -101,7 +100,7 @@ void sendNodeStatus() {
   json += ",\"al\":";
   json += activeAlarmPattern;
   json += ",\"i2c\":";
-  json += i2cBusIrrecoverable ? "true" : "false";
+  json += sensorSubsystemFault ? "true" : "false";
   json += ",\"mu\":";
   json += muteRemainingSeconds;
   json += ",\"up\":";

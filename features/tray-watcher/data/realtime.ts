@@ -7,8 +7,11 @@ export interface TrayWatcherDeviceInfo {
   location: string
 }
 
+export type TrayWatcherNodeHardware = "v4" | "v5"
+
 export interface TrayWatcherNodeStatus {
   id: number
+  hw?: TrayWatcherNodeHardware
   b: number
   rr?: number
   t: number | null
@@ -132,6 +135,7 @@ function normalizeNodeStatus(rawStatus: unknown, fallbackId: string): TrayWatche
 
   return {
     id: toFiniteNumber(status.id, Number(fallbackId) || 0),
+    hw: status.hw === "v5" ? "v5" : "v4",
     b: toFiniteNumber(status.b),
     rr: status.rr === undefined ? undefined : toFiniteNumber(status.rr),
     t: toNullableFiniteNumber(status.t),

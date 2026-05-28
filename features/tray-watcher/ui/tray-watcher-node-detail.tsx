@@ -31,7 +31,9 @@ import {
   formatMetric,
   formatTimer,
   getAlarmPatternLabel,
+  getNodeHardware,
   getResetReasonLabel,
+  getSystemHealthValue,
   isNodeOnline,
 } from "@/features/tray-watcher/ui/tray-watcher-dashboard-utils"
 import { TrayWatcherDetailSheet } from "@/features/tray-watcher/ui/tray-watcher-detail-sheet"
@@ -254,8 +256,9 @@ function HeroInfoBar({
   const items = [
     { label: "Temperature", value: formatMetric(status.t, "°C", 1) },
     { label: "Humidity", value: formatMetric(status.h, "%", 1) },
-    { label: "System", value: status.i2c ? "I2C Warning" : "Healthy" },
+    { label: "System", value: getSystemHealthValue(status) },
   ]
+  const systemKind = getNodeHardware(status) === "v5" ? "ADC" : "I2C"
 
   return (
     <Card className="border-border/60 bg-muted/10">
@@ -269,7 +272,7 @@ function HeroInfoBar({
             {(status.mu ?? 0) > 0 && (status.mu ?? 0) < 999999 && <Badge variant="destructive">Muted</Badge>}
           </div>
           <p className="text-sm text-muted-foreground">
-            Uptime {formatTimer(status.up)} &middot; I2C {status.i2c ? "DEAD" : "OK"}
+            Uptime {formatTimer(status.up)} &middot; {systemKind} {status.i2c ? "DEGRADED" : "OK"}
             {(status.mu ?? 0) >= 999999 ? " · Permanently muted" : (status.mu ?? 0) > 0 ? ` · Mute ${formatTimer(status.mu ?? 0)} left` : ""}
           </p>
         </div>

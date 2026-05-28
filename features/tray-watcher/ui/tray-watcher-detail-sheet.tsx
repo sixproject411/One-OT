@@ -33,6 +33,9 @@ import {
   getAlarmPatternLabel,
   getAlarmToneClasses,
   getResetReasonLabel,
+  getSensorValueLabel,
+  getSystemHealthLabel,
+  getSystemHealthValue,
   isNodeOnline,
 } from "@/features/tray-watcher/ui/tray-watcher-dashboard-utils"
 import { useRole } from "@/lib/hooks/use-role"
@@ -46,6 +49,8 @@ export function TrayWatcherDetailSheet({ node, now }: TrayWatcherDetailSheetProp
   const status = node.status
   const online = isNodeOnline(node, now)
   const { isAdmin } = useRole()
+  const sensorValueLabel = getSensorValueLabel(status)
+  const systemHealthLabel = getSystemHealthLabel(status)
 
   return (
     <Sheet>
@@ -92,8 +97,8 @@ export function TrayWatcherDetailSheet({ node, now }: TrayWatcherDetailSheetProp
             title="Sensors"
             icon={<Gauge className="h-4 w-4" />}
             items={[
-              { label: "Sensor 1", value: formatDistance(status?.d1 ?? 0, status?.d1Ok ?? false, status?.d1Err) },
-              { label: "Sensor 2", value: formatDistance(status?.d2 ?? 0, status?.d2Ok ?? false, status?.d2Err) },
+              { label: `Sensor 1 (${sensorValueLabel})`, value: formatDistance(status, status?.d1 ?? 0, status?.d1Ok ?? false, status?.d1Err) },
+              { label: `Sensor 2 (${sensorValueLabel})`, value: formatDistance(status, status?.d2 ?? 0, status?.d2Ok ?? false, status?.d2Err) },
               { label: "Slot 1 Timer", value: formatTimer(status?.s1t ?? 0) },
               { label: "Slot 2 Timer", value: formatTimer(status?.s2t ?? 0) },
             ]}
@@ -103,7 +108,7 @@ export function TrayWatcherDetailSheet({ node, now }: TrayWatcherDetailSheetProp
             title="System"
             icon={<HardDrive className="h-4 w-4" />}
             items={[
-              { label: "I2C Bus", value: status?.i2c ? "Warning" : "Healthy" },
+              { label: systemHealthLabel, value: getSystemHealthValue(status) },
               { label: "Slot 1", value: status?.s1 ? "Occupied" : "Empty" },
               { label: "Slot 2", value: status?.s2 ? "Occupied" : "Empty" },
               {
@@ -138,7 +143,7 @@ export function TrayWatcherDetailSheet({ node, now }: TrayWatcherDetailSheetProp
               <div className="space-y-2 rounded-2xl bg-muted/30 p-4 text-muted-foreground">
                 <p>Node ini mengirim snapshot mesh langsung ke Firebase RTDB melalui bridge.</p>
                 <p>
-                  Kalau dua slot aktif bersamaan atau I2C warning muncul, validasi tray transfer secara
+                  Kalau dua slot aktif bersamaan atau pembacaan sensor terlihat tidak wajar, validasi tray transfer secara
                   manual di meja produksi.
                 </p>
               </div>
@@ -152,7 +157,7 @@ export function TrayWatcherDetailSheet({ node, now }: TrayWatcherDetailSheetProp
                 <div>
                   <p className="font-medium">Perlu perhatian operator</p>
                   <p className="mt-1 text-amber-700/80 dark:text-amber-300/80">
-                    Alarm atau gangguan I2C sedang aktif. Buka tray table utama untuk memantau tahap
+                    Alarm aktif atau status sensor perlu dicek. Buka tray table utama untuk memantau tahap
                     proses secara langsung.
                   </p>
                 </div>

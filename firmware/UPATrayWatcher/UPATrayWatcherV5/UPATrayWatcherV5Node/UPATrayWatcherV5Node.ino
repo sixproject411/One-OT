@@ -1,21 +1,11 @@
 #include <DHT.h>
 #include <Preferences.h>
 #include "esp_system.h"
-#include <freertos/FreeRTOS.h>
-#include <freertos/task.h>
 #include "Config.h"
-#include <Wire.h>
-#include <VL53L0X.h>
-#include "esp_private/periph_ctrl.h"
-#include "soc/periph_defs.h"
 #include <UPAMesh.h>
 #include <FirebaseJson.h>
 
 DHT dht(PIN_DHT, DHT_TYPE);
-TwoWire I2C_A = TwoWire(0);
-TwoWire I2C_B = TwoWire(1);
-VL53L0X distanceSensor1;
-VL53L0X distanceSensor2;
 Preferences configPrefs;
 Preferences meshPrefs;
 UPAMesh mesh;
@@ -27,28 +17,22 @@ String serialInputBuffer = "";
 
 volatile unsigned long nodeSendIntervalMs = NODE_SEND_INTERVAL_MS;
 volatile unsigned long dhtReadIntervalMs = DHT_READ_INTERVAL_MS;
-volatile uint16_t trayDetectThresholdMm = TRAY_DETECT_THRESHOLD_MM;
+volatile uint16_t trayDetectThresholdRaw = TRAY_DETECT_THRESHOLD_RAW;
 volatile unsigned long sensorDebounceMs = SENSOR_DEBOUNCE_MS;
 
 volatile float currentTemperature = 0.0;
 volatile float currentHumidity = 0.0;
-volatile uint16_t currentDistance1Mm = 0;
-volatile uint16_t currentDistance2Mm = 0;
+volatile uint16_t currentSensor1Raw = 0;
+volatile uint16_t currentSensor2Raw = 0;
 
 bool dhtReadOk = false;
-volatile bool distanceSensor1Ok = false;
-volatile bool distanceSensor2Ok = false;
-volatile bool distance1ReadOk = false;
-volatile bool distance2ReadOk = false;
-volatile bool distance1TimedOut = false;
-volatile bool distance2TimedOut = false;
-volatile bool distance1OutOfRange = false;
-volatile bool distance2OutOfRange = false;
+volatile bool sensor1Ok = false;
+volatile bool sensor2Ok = false;
+volatile bool sensor1ReadOk = false;
+volatile bool sensor2ReadOk = false;
 bool temperatureReadOk = false;
 bool humidityReadOk = false;
-volatile bool i2cBus1Irrecoverable = false;
-volatile bool i2cBus2Irrecoverable = false;
-volatile bool i2cBusIrrecoverable = false;
+bool sensorSubsystemFault = false;
 bool sensor1StableDetected = false;
 bool sensor2StableDetected = false;
 bool slotS1Occupied = false;
@@ -64,9 +48,6 @@ volatile unsigned long mutedUntil = 0;
 volatile unsigned long trayHoldMs = DEFAULT_TRAY_HOLD_MS;
 
 volatile uint8_t activeAlarmPattern = ALARM_PATTERN_NONE;
-
-volatile bool sensorDataUpdated = false;
-TaskHandle_t vl53l0xTaskHandle = NULL;
 
 uint8_t lastResetReason = ESP_RST_POWERON;
 uint32_t bootCount = 0;
@@ -168,10 +149,7 @@ void setup() {
   initRelay();
   initAlarm();
   initDHT22();
-
-  preClearI2CBuses();
-
-  xTaskCreatePinnedToCore(vl53l0xTask, "vl53l0x", 4096, NULL, 2, &vl53l0xTaskHandle, 1);
+  initAnalogSensors();
 
   mesh.onReceive(handleMeshReceive);
   mesh.onDroppedConnection([](uint32_t) {
@@ -212,8 +190,7 @@ void loop() {
     shouldPrint = true;
   }
 
-  if (sensorDataUpdated) {
-    sensorDataUpdated = false;
+  if (updateAnalogSensorsIfDue(now)) {
     shouldPrint = true;
   }
 

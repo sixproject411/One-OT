@@ -15,8 +15,8 @@ void printAlarmState() {
   const unsigned long now = millis();
   Serial.print(" [");
 
-  if (i2cBusIrrecoverable) {
-    Serial.print("I2C DEAD");
+  if (sensorSubsystemFault) {
+    Serial.print("ADC FAULT");
   } else if (activeAlarmPattern == ALARM_PATTERN_S1) {
     Serial.print("S1");
   } else if (activeAlarmPattern == ALARM_PATTERN_S2) {
@@ -62,34 +62,22 @@ void printSensorLine() {
     Serial.print("ERROR");
   }
 
-  Serial.print("| distance1: ");
+  Serial.print("| adc1: ");
 
-  if (!distanceSensor1Ok) {
+  if (!sensor1Ok || !sensor1ReadOk) {
     Serial.print("ERROR");
-  } else if (distance1OutOfRange) {
-    Serial.print("NO TRAY");
-  } else if (distance1TimedOut) {
-    Serial.print("TIMEOUT");
-  } else if (distance1ReadOk) {
-    Serial.print(currentDistance1Mm);
-    Serial.print(" mm");
   } else {
-    Serial.print("ERROR");
+    Serial.print(currentSensor1Raw);
+    Serial.print(" raw");
   }
 
-  Serial.print("| distance2: ");
+  Serial.print("| adc2: ");
 
-  if (!distanceSensor2Ok) {
+  if (!sensor2Ok || !sensor2ReadOk) {
     Serial.print("ERROR");
-  } else if (distance2OutOfRange) {
-    Serial.print("NO TRAY");
-  } else if (distance2TimedOut) {
-    Serial.print("TIMEOUT");
-  } else if (distance2ReadOk) {
-    Serial.print(currentDistance2Mm);
-    Serial.print(" mm");
   } else {
-    Serial.print("ERROR");
+    Serial.print(currentSensor2Raw);
+    Serial.print(" raw");
   }
 
   printSlotState("S1", slotS1Occupied, slotS1StartedAt, now);

@@ -182,7 +182,7 @@ void handleMeshReceive(uint32_t from, const String &msg) {
     applied = true;
 
     Serial.printf("[NODE] sensor config applied sendIvl=%lu dhtIvl=%lu detThr=%u debMs=%lu\n",
-                  nodeSendIntervalMs, dhtReadIntervalMs, trayDetectThresholdMm, sensorDebounceMs);
+                  nodeSendIntervalMs, dhtReadIntervalMs, trayDetectThresholdRaw, sensorDebounceMs);
   }
 
   if (!applied) {

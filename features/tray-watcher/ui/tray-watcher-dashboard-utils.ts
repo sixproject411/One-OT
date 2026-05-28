@@ -1,4 +1,8 @@
-import type { TrayWatcherNodeSnapshot, TrayWatcherNodeStatus } from "@/features/tray-watcher/data/realtime"
+import type {
+  TrayWatcherNodeHardware,
+  TrayWatcherNodeSnapshot,
+  TrayWatcherNodeStatus,
+} from "@/features/tray-watcher/data/realtime"
 
 export const NODE_ONLINE_THRESHOLD_MS = 20_000
 
@@ -53,7 +57,41 @@ export function formatTimer(seconds: number): string {
   return `${remainingSeconds}s`
 }
 
-export function formatDistance(distance: number, ok: boolean, err?: string): string {
+export function getNodeHardware(status: Pick<TrayWatcherNodeStatus, "hw"> | null | undefined): TrayWatcherNodeHardware {
+  return status?.hw === "v5" ? "v5" : "v4"
+}
+
+export function getSensorValueLabel(status: Pick<TrayWatcherNodeStatus, "hw"> | null | undefined): string {
+  return getNodeHardware(status) === "v5" ? "ADC Raw" : "Distance"
+}
+
+export function getSystemHealthLabel(status: Pick<TrayWatcherNodeStatus, "hw"> | null | undefined): string {
+  return getNodeHardware(status) === "v5" ? "ADC Input" : "I2C Bus"
+}
+
+export function getSystemHealthValue(status: TrayWatcherNodeStatus | null | undefined): string {
+  if (getNodeHardware(status) === "v5") {
+    return "Direct Read"
+  }
+
+  return status?.i2c ? "Warning" : "Healthy"
+}
+
+export function formatDistance(
+  status: Pick<TrayWatcherNodeStatus, "hw"> | null | undefined,
+  distance: number,
+  ok: boolean,
+  err?: string
+): string {
+  if (getNodeHardware(status) === "v5") {
+    if (!ok) {
+      if (err === "SENSOR" || err === "ERROR") return "ERROR"
+      return "--"
+    }
+
+    return `${distance} ADC`
+  }
+
   if (ok) return `${distance} mm`
   if (err === "OOL") return "NO TRAY"
   if (err === "TIMEOUT") return "TIMEOUT"
@@ -138,7 +176,7 @@ export function getJourneyCaption(status: TrayWatcherNodeStatus | null): string 
     return "Kedua slot terdeteksi aktif. Cek urutan transfer manual di lapangan"
   }
 
-  if (status.i2c) {
+  if (getNodeHardware(status) === "v4" && status.i2c) {
     return "I2C bus dilaporkan bermasalah. Validasi sensor sebelum melanjutkan produksi"
   }
 

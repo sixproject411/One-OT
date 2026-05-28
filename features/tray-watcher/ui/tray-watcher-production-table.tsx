@@ -15,6 +15,7 @@ import {
   getJourneyHeadline,
   getJourneyProgress,
   getJourneyStage,
+  getSensorValueLabel,
 } from "@/features/tray-watcher/ui/tray-watcher-dashboard-utils"
 
 interface TrayWatcherProductionTableProps {
@@ -28,6 +29,7 @@ export function TrayWatcherProductionTable({ node }: TrayWatcherProductionTableP
   const slot1Active = status?.s1 ?? false
   const slot2Active = status?.s2 ?? false
   const alarmActive = (status?.al ?? 0) > 0
+  const sensorLabel = getSensorValueLabel(status)
 
   return (
     <Card className="overflow-hidden border-border/60 bg-[radial-gradient(circle_at_top,_rgba(59,130,246,0.08),_transparent_45%),linear-gradient(180deg,rgba(255,255,255,0.03),transparent)]">
@@ -65,18 +67,20 @@ export function TrayWatcherProductionTable({ node }: TrayWatcherProductionTableP
             title="Slot 1"
             subtitle="Lift pertama"
             active={slot1Active}
-            distance={formatDistance(status?.d1 ?? 0, status?.d1Ok ?? false, status?.d1Err)}
+            distance={formatDistance(status, status?.d1 ?? 0, status?.d1Ok ?? false, status?.d1Err)}
             timer={formatTimer(status?.s1t ?? 0)}
             accent="blue"
+            sensorLabel={sensorLabel}
           />
           <VerticalConnector />
           <SlotStageCard
             title="Slot 2"
             subtitle="Lift kedua"
             active={slot2Active}
-            distance={formatDistance(status?.d2 ?? 0, status?.d2Ok ?? false, status?.d2Err)}
+            distance={formatDistance(status, status?.d2 ?? 0, status?.d2Ok ?? false, status?.d2Err)}
             timer={formatTimer(status?.s2t ?? 0)}
             accent="violet"
+            sensorLabel={sensorLabel}
           />
           <VerticalConnector />
           <FlowMarker label="Tray Out" icon={<PackageCheck className="h-4 w-4" />} align="end" active={slot2Active} />
@@ -89,18 +93,20 @@ export function TrayWatcherProductionTable({ node }: TrayWatcherProductionTableP
             title="Slot 1"
             subtitle="Manual lift station"
             active={slot1Active}
-            distance={formatDistance(status?.d1 ?? 0, status?.d1Ok ?? false, status?.d1Err)}
+            distance={formatDistance(status, status?.d1 ?? 0, status?.d1Ok ?? false, status?.d1Err)}
             timer={formatTimer(status?.s1t ?? 0)}
             accent="blue"
+            sensorLabel={sensorLabel}
           />
           <HorizontalConnector />
           <SlotStageCard
             title="Slot 2"
             subtitle="Final tray handoff"
             active={slot2Active}
-            distance={formatDistance(status?.d2 ?? 0, status?.d2Ok ?? false, status?.d2Err)}
+            distance={formatDistance(status, status?.d2 ?? 0, status?.d2Ok ?? false, status?.d2Err)}
             timer={formatTimer(status?.s2t ?? 0)}
             accent="violet"
+            sensorLabel={sensorLabel}
           />
           <HorizontalConnector />
           <FlowMarker label="Tray Out" icon={<PackageCheck className="h-4 w-4" />} align="end" active={slot2Active} />
@@ -176,6 +182,7 @@ function SlotStageCard({
   distance,
   timer,
   accent,
+  sensorLabel,
 }: {
   title: string
   subtitle: string
@@ -183,6 +190,7 @@ function SlotStageCard({
   distance: string
   timer: string
   accent: "blue" | "violet"
+  sensorLabel: string
 }) {
   return (
       <div
@@ -217,7 +225,7 @@ function SlotStageCard({
 
         <div className="mt-3 grid grid-cols-2 divide-x divide-border/60 rounded-2xl bg-background/70">
           <div className="p-3 text-center">
-            <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">Distance</p>
+            <p className="text-[10px] uppercase tracking-[0.2em] text-muted-foreground">{sensorLabel}</p>
             <p className="mt-0.5 text-base font-semibold text-foreground">{distance}</p>
           </div>
           <div className="p-3 text-center">

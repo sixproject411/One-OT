@@ -70,6 +70,7 @@ import { TrayWatcherConfigDialog } from "@/features/tray-watcher/ui/tray-watcher
 import {
   formatConfigMs,
   formatTimer,
+  getNodeHardware,
   getResetReasonLabel,
   isNodeOnline,
 } from "@/features/tray-watcher/ui/tray-watcher-dashboard-utils"
@@ -101,6 +102,11 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
   const [deletingAllReset, setDeletingAllReset] = useState(false)
   const { isAdmin } = useRole()
   const status = node.status
+  const isV5Node = getNodeHardware(status) === "v5"
+  const thresholdMin = isV5Node ? 0 : 50
+  const thresholdMax = isV5Node ? 4095 : 1000
+  const thresholdLabel = isV5Node ? "Tray Detect Threshold (ADC)" : "Tray Detect Threshold (mm)"
+  const thresholdHint = isV5Node ? "0 - 4.095 raw ADC" : "50 - 1.000 mm"
   const [sendIntervalMs, setSendIntervalMs] = useState(String(status?.sendIvl ?? ""))
   const [dhtReadIntervalMs, setDhtReadIntervalMs] = useState(String(status?.dhtIvl ?? ""))
   const [detectThresholdMm, setDetectThresholdMm] = useState(String(status?.detThr ?? ""))
@@ -111,6 +117,13 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
   const rebootConfirmedRef = useRef(false)
   const rebootWentOfflineRef = useRef(false)
   const rebootWasOnlineRef = useRef(false)
+
+  useEffect(() => {
+    setSendIntervalMs(String(status?.sendIvl ?? ""))
+    setDhtReadIntervalMs(String(status?.dhtIvl ?? ""))
+    setDetectThresholdMm(String(status?.detThr ?? ""))
+    setSensorDebounceMs(String(status?.debMs ?? ""))
+  }, [nodeId, status?.sendIvl, status?.dhtIvl, status?.detThr, status?.debMs])
 
   useEffect(() => {
     if (pendingSensorRequestedAt === null) {
@@ -212,8 +225,8 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
       if (!Number.isFinite(dhtIvl) || dhtIvl < 1000 || dhtIvl > 60000) {
         throw new Error("DHT read interval harus 1000-60000 ms")
       }
-      if (!Number.isFinite(detThr) || detThr < 50 || detThr > 1000) {
-        throw new Error("Detect threshold harus 50-1000 mm")
+      if (!Number.isFinite(detThr) || detThr < thresholdMin || detThr > thresholdMax) {
+        throw new Error(isV5Node ? "Detect threshold harus 0-4095 ADC raw" : "Detect threshold harus 50-1000 mm")
       }
       if (!Number.isFinite(debMs) || debMs < 10 || debMs > 5000) {
         throw new Error("Sensor debounce harus 10-5000 ms")
@@ -459,19 +472,19 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="detectThresholdMm" className="text-xs uppercase tracking-[0.2em] text-muted-foreground">
-                  Tray Detect Threshold (mm)
+                  {thresholdLabel}
                 </Label>
                 <Input
                   id="detectThresholdMm"
                   type="number"
-                  min={50}
-                  max={1000}
+                  min={thresholdMin}
+                  max={thresholdMax}
                   value={detectThresholdMm}
                   onChange={(e) => setDetectThresholdMm(e.target.value)}
                   disabled={!isAdmin || sensorSaving}
                   className="h-9"
                 />
-                <p className="text-xs text-muted-foreground">50 - 1.000 mm</p>
+                <p className="text-xs text-muted-foreground">{thresholdHint}</p>
               </div>
               <div className="grid gap-2">
                 <Label htmlFor="sensorDebounceMs" className="text-xs uppercase tracking-[0.2em] text-muted-foreground">

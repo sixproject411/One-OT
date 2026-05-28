@@ -188,7 +188,7 @@ void updateAlarm() {
 }
 
 void performPOST() {
-  const uint8_t beepCount = distanceSensor1Ok && distanceSensor2Ok ? 1 : 3;
+  const uint8_t beepCount = sensor1Ok && sensor2Ok ? 1 : 3;
 
   Serial.print("POST: ");
 
@@ -314,19 +314,17 @@ bool shouldKeepTrayDetectedOnFault(bool slotOccupied, bool stableDetected, unsig
 bool getRawTrayDetected(
   bool sensorOk,
   bool readOk,
-  bool timedOut,
-  bool outOfRange,
-  uint16_t distanceMm,
+  uint16_t sensorRaw,
   bool slotOccupied,
   bool stableDetected,
   unsigned long faultStartedAt,
   unsigned long now) {
-  if (sensorOk && readOk && !timedOut && !outOfRange) {
-    return distanceMm < trayDetectThresholdMm;
-  }
-
-  if (sensorOk && !timedOut && outOfRange) {
-    return false;
+  if (sensorOk && readOk) {
+#if ANALOG_DETECTED_ABOVE_THRESHOLD
+    return sensorRaw >= trayDetectThresholdRaw;
+#else
+    return sensorRaw <= trayDetectThresholdRaw;
+#endif
   }
 
   return shouldKeepTrayDetectedOnFault(slotOccupied, stableDetected, faultStartedAt, now);
@@ -334,21 +332,17 @@ bool getRawTrayDetected(
 
 void updateDebouncedSensors(unsigned long now) {
   sensor1RawDetected = getRawTrayDetected(
-    distanceSensor1Ok,
-    distance1ReadOk,
-    distance1TimedOut,
-    distance1OutOfRange,
-    currentDistance1Mm,
+    sensor1Ok,
+    sensor1ReadOk,
+    currentSensor1Raw,
     slotS1Occupied,
     sensor1StableDetected,
     sensor1FaultStartedAt,
     now);
   sensor2RawDetected = getRawTrayDetected(
-    distanceSensor2Ok,
-    distance2ReadOk,
-    distance2TimedOut,
-    distance2OutOfRange,
-    currentDistance2Mm,
+    sensor2Ok,
+    sensor2ReadOk,
+    currentSensor2Raw,
     slotS2Occupied,
     sensor2StableDetected,
     sensor2FaultStartedAt,

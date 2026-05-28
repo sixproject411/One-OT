@@ -26,7 +26,7 @@ void sendNodeStatus() {
                                                ? 999999UL
                                                : (mutedUntil > now ? ((mutedUntil - now) + 999UL) / 1000UL : 0UL);
   String json;
-  json.reserve(450);
+  json.reserve(640);
   json += "{\"id\":";
   json += mesh.getNodeId();
   json += ",\"did\":\"";

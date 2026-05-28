@@ -29,6 +29,9 @@
 
 #define FIRESTORE_PROJECT_PREFIX "tray-watcher"
 
+#define DEFAULT_SENSOR_INVERT_1 true
+#define DEFAULT_SENSOR_INVERT_2 true
+
 #define ACK_TIMEOUT_MS 5000UL
 #define ACK_MAX_RETRY 2
 

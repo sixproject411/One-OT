@@ -193,6 +193,7 @@ void processControlResult(AsyncResult &aResult) {
   }
 
   bool hasReboot = json.get(data, "reboot") && data.success && data.to<int>() == 1;
+  bool hasLocate = json.get(data, "locate") && data.success && data.to<int>() == 1;
   bool hasMute = json.get(data, "mute") && data.success && data.to<int>() >= 0;
 
   if (hasReboot) {
@@ -218,6 +219,32 @@ void processControlResult(AsyncResult &aResult) {
       Database.set<number_t>(aClient, getDeviceControlAckedAtPath(device->deviceId), number_t(device->lastAckedRequestedAt), fbResult);
     }
     Serial.printf("REBOOT sent %s req=%llu done\n", device->deviceId.c_str(), device->lastAckedRequestedAt);
+    return;
+  }
+
+  if (hasLocate) {
+    FirebaseJson out;
+    out.set("type", "locate");
+    out.set("did", device->deviceId);
+    out.set("msgId", createRequestId());
+
+    String msg;
+    out.toString(msg, false);
+
+    if (device->nodeId == 0 || !mesh.isConnected(device->nodeId)) {
+      return;
+    }
+
+    if (!mesh.sendSingle(device->nodeId, msg)) {
+      return;
+    }
+
+    device->lastAckedRequestedAt = static_cast<uint64_t>(requestedAt);
+    clearPendingControl(device);
+    if (canEnqueue()) {
+      Database.set<number_t>(aClient, getDeviceControlAckedAtPath(device->deviceId), number_t(device->lastAckedRequestedAt), fbResult);
+    }
+    Serial.printf("LOCATE sent %s req=%llu done\n", device->deviceId.c_str(), device->lastAckedRequestedAt);
     return;
   }
 

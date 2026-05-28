@@ -44,11 +44,19 @@ void setBuzzer(bool on) {
   digitalWrite(PIN_RELAY_BUZZER, on ? RELAY_ACTIVE_LEVEL : RELAY_INACTIVE_LEVEL);
 }
 
+void setBuzzerForced(bool on) {
+  digitalWrite(PIN_RELAY_BUZZER, on ? RELAY_ACTIVE_LEVEL : RELAY_INACTIVE_LEVEL);
+}
+
 void setIndicatorRelay(bool on) {
   if (on && millis() < mutedUntil) {
     digitalWrite(PIN_RELAY_INDICATOR, RELAY_INACTIVE_LEVEL);
     return;
   }
+  digitalWrite(PIN_RELAY_INDICATOR, on ? RELAY_ACTIVE_LEVEL : RELAY_INACTIVE_LEVEL);
+}
+
+void setIndicatorRelayForced(bool on) {
   digitalWrite(PIN_RELAY_INDICATOR, on ? RELAY_ACTIVE_LEVEL : RELAY_INACTIVE_LEVEL);
 }
 
@@ -60,11 +68,19 @@ void setRelayLamp1(bool on) {
   digitalWrite(PIN_RELAY_LAMP_1, on ? RELAY_ACTIVE_LEVEL : RELAY_INACTIVE_LEVEL);
 }
 
+void setRelayLamp1Forced(bool on) {
+  digitalWrite(PIN_RELAY_LAMP_1, on ? RELAY_ACTIVE_LEVEL : RELAY_INACTIVE_LEVEL);
+}
+
 void setRelayLamp2(bool on) {
   if (on && millis() < mutedUntil) {
     digitalWrite(PIN_RELAY_LAMP_2, RELAY_INACTIVE_LEVEL);
     return;
   }
+  digitalWrite(PIN_RELAY_LAMP_2, on ? RELAY_ACTIVE_LEVEL : RELAY_INACTIVE_LEVEL);
+}
+
+void setRelayLamp2Forced(bool on) {
   digitalWrite(PIN_RELAY_LAMP_2, on ? RELAY_ACTIVE_LEVEL : RELAY_INACTIVE_LEVEL);
 }
 

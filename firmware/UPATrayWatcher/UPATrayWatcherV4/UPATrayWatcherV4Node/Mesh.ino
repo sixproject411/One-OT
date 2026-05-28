@@ -84,6 +84,7 @@ void handleMeshReceive(uint32_t from, const String &msg) {
     } else {
       mutedUntil = durationMs > 0 ? millis() + durationMs : 0;
     }
+    stopLocateSignal();
     setBuzzer(false);
     setIndicatorRelay(false);
     setRelayLamp1(false);
@@ -95,6 +96,24 @@ void handleMeshReceive(uint32_t from, const String &msg) {
     }
 
     Serial.printf("[NODE] mute applied durationMs=%lu mutedUntil=%lu\n", durationMs, mutedUntil);
+    return;
+  }
+
+  if (type == "locate") {
+    String targetDeviceId;
+    if (getJsonString(json, "did", targetDeviceId) && targetDeviceId != currentDeviceId) {
+      return;
+    }
+
+    String msgId;
+    bool hasMsgId = getJsonString(json, "msgId", msgId);
+    startLocateSignal();
+
+    if (hasMsgId) {
+      sendConfigAck(from, msgId, "ok");
+    }
+
+    Serial.println("[NODE] locate signal triggered");
     return;
   }
 

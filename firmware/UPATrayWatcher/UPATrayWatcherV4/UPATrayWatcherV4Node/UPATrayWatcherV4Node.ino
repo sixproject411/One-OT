@@ -228,6 +228,7 @@ void loop() {
 
   updateAlarm();
   updateIndicator();
+  updateLocate(now);
 
   static unsigned long lastNodeSendAt = 0;
   static uint8_t lastSentAlarm = ALARM_PATTERN_NONE;

@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Package2, Trash2 } from "lucide-react"
+import { ArrowLeft, LocateFixed, Package2, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -24,6 +24,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useRole } from "@/lib/hooks/use-role"
 import {
   deleteTrayWatcherDevice,
+  sendTrayWatcherLocate,
   subscribeTrayWatcherNode,
   type TrayWatcherNodeSnapshot,
 } from "@/features/tray-watcher/data/realtime"
@@ -67,6 +68,7 @@ export function TrayWatcherNodeDetail({
   const [now, setNow] = useState(() => Date.now())
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
   const [deleting, setDeleting] = useState(false)
+  const [locating, setLocating] = useState(false)
   const { isAdmin } = useRole()
   const router = useRouter()
   const accent = getAccentClasses(accentColor)
@@ -107,6 +109,19 @@ export function TrayWatcherNodeDetail({
     } finally {
       setDeleting(false)
       setShowDeleteConfirm(false)
+    }
+  }
+
+  async function handleLocateDevice() {
+    setLocating(true)
+    try {
+      await sendTrayWatcherLocate(nodeId)
+      toast.success(`Locate signal sent to ${nodeId}`)
+    } catch (err) {
+      toast.error("Gagal mengirim locate signal")
+      console.error(err)
+    } finally {
+      setLocating(false)
     }
   }
 
@@ -172,6 +187,16 @@ export function TrayWatcherNodeDetail({
                 <HeroInfoBar status={status} online={online} />
                 <TrayWatcherProductionTable node={node} />
                 <div className="flex flex-wrap items-center justify-end gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-9 rounded-full px-4 text-muted-foreground"
+                    onClick={handleLocateDevice}
+                    disabled={locating}
+                  >
+                    <LocateFixed className="mr-1.5 h-4 w-4" />
+                    {locating ? "Sending..." : "Locate Device"}
+                  </Button>
                   <AlertDialog open={showDeleteConfirm} onOpenChange={setShowDeleteConfirm}>
                     <AlertDialogTrigger asChild>
                       <Button

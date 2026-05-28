@@ -65,6 +65,7 @@ export interface TrayWatcherControlPayload {
   inv1?: boolean
   inv2?: boolean
   mute?: number | null
+  locate?: number | null
   reboot?: number
   lastRequestedAt: number
   lastAckedAt?: number
@@ -199,6 +200,8 @@ function normalizeControlPayload(rawControl: unknown): TrayWatcherControlPayload
     inv1: control.inv1 === undefined ? undefined : toBoolean(control.inv1),
     inv2: control.inv2 === undefined ? undefined : toBoolean(control.inv2),
     mute: control.mute === undefined || control.mute === null ? null : toFiniteNumber(control.mute),
+    locate:
+      control.locate === undefined || control.locate === null ? null : toFiniteNumber(control.locate),
     reboot: control.reboot === undefined ? undefined : toFiniteNumber(control.reboot),
     lastRequestedAt,
     lastAckedAt:
@@ -384,18 +387,22 @@ export async function sendTrayWatcherConfig(
   deviceId: string,
   config: Omit<TrayWatcherControlPayload, "lastRequestedAt" | "lastAckedAt">
 ): Promise<number> {
-  return sendWithRetry(deviceId, { ...config, mute: null, reboot: null })
+  return sendWithRetry(deviceId, { ...config, mute: null, locate: null, reboot: null })
 }
 
 export async function sendTrayWatcherReboot(deviceId: string): Promise<number> {
-  return sendWithRetry(deviceId, { mute: null, reboot: 1 })
+  return sendWithRetry(deviceId, { mute: null, locate: null, reboot: 1 })
 }
 
 export async function sendTrayWatcherMute(
   deviceId: string,
   durationMs: number
 ): Promise<number> {
-  return sendWithRetry(deviceId, { mute: durationMs, reboot: null })
+  return sendWithRetry(deviceId, { mute: durationMs, locate: null, reboot: null })
+}
+
+export async function sendTrayWatcherLocate(deviceId: string): Promise<number> {
+  return sendWithRetry(deviceId, { mute: null, locate: 1, reboot: null })
 }
 
 export async function sendTrayWatcherResetBridgeHistoryPrefs(): Promise<number> {

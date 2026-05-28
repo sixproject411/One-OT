@@ -72,4 +72,17 @@ void setup() {
 void loop() {
   handleSerialInput();
   mesh.loop();
+
+  const unsigned long now = millis();
+  static unsigned long bridgeLostAt = 0;
+
+  if (mesh.isBridgeConnected()) {
+    bridgeLostAt = 0;
+  } else if (bridgeLostAt == 0) {
+    bridgeLostAt = now;
+  } else if (now > 10000UL && now - bridgeLostAt >= BRIDGE_LOST_TIMEOUT_MS) {
+    Serial.printf("[REPEATER] bridge lost %lums, rebooting\n", BRIDGE_LOST_TIMEOUT_MS);
+    delay(100);
+    ESP.restart();
+  }
 }

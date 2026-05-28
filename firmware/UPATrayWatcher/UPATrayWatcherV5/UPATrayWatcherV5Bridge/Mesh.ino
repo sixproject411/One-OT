@@ -1,18 +1,3 @@
-static int bufferedRR = 0;
-static bool hasBufferedRR = false;
-static unsigned long bufferedHoldMs = 0;
-static bool hasBufferedHoldMs = false;
-static unsigned long bufferedWarn[5] = { 0 };
-static bool hasBufferedWarn = false;
-static unsigned long bufferedSendIvl = 0;
-static bool hasBufferedSendIvl = false;
-static unsigned long bufferedDhtIvl = 0;
-static bool hasBufferedDhtIvl = false;
-static unsigned long bufferedDetThr = 0;
-static bool hasBufferedDetThr = false;
-static unsigned long bufferedDebMs = 0;
-static bool hasBufferedDebMs = false;
-
 static uint8_t detectRouterChannel() {
   WiFi.mode(WIFI_STA);
   WiFi.begin(stationSsid.c_str(), stationPassword.c_str());
@@ -79,44 +64,44 @@ void handleReceive(uint32_t from, const String &msg) {
   }
 
   if (fJson.get(fData, "rr") && fData.success) {
-    bufferedRR = fData.to<int>();
-    hasBufferedRR = true;
+    device->bufferedRR = fData.to<int>();
+    device->hasBufferedRR = true;
   }
   if (fJson.get(fData, "holdMs") && fData.success) {
-    bufferedHoldMs = fData.to<int>();
-    hasBufferedHoldMs = true;
+    device->bufferedHoldMs = fData.to<int>();
+    device->hasBufferedHoldMs = true;
   }
   if (fJson.get(fData, "w1") && fData.success) {
-    bufferedWarn[0] = fData.to<int>();
-    hasBufferedWarn = true;
+    device->bufferedWarn[0] = fData.to<int>();
+    device->hasBufferedWarn = true;
   }
   if (fJson.get(fData, "w2") && fData.success) {
-    bufferedWarn[1] = fData.to<int>();
+    device->bufferedWarn[1] = fData.to<int>();
   }
   if (fJson.get(fData, "w3") && fData.success) {
-    bufferedWarn[2] = fData.to<int>();
+    device->bufferedWarn[2] = fData.to<int>();
   }
   if (fJson.get(fData, "w4") && fData.success) {
-    bufferedWarn[3] = fData.to<int>();
+    device->bufferedWarn[3] = fData.to<int>();
   }
   if (fJson.get(fData, "w5") && fData.success) {
-    bufferedWarn[4] = fData.to<int>();
+    device->bufferedWarn[4] = fData.to<int>();
   }
   if (fJson.get(fData, "sendIvl") && fData.success) {
-    bufferedSendIvl = fData.to<int>();
-    hasBufferedSendIvl = true;
+    device->bufferedSendIvl = fData.to<int>();
+    device->hasBufferedSendIvl = true;
   }
   if (fJson.get(fData, "dhtIvl") && fData.success) {
-    bufferedDhtIvl = fData.to<int>();
-    hasBufferedDhtIvl = true;
+    device->bufferedDhtIvl = fData.to<int>();
+    device->hasBufferedDhtIvl = true;
   }
   if (fJson.get(fData, "detThr") && fData.success) {
-    bufferedDetThr = fData.to<int>();
-    hasBufferedDetThr = true;
+    device->bufferedDetThr = fData.to<int>();
+    device->hasBufferedDetThr = true;
   }
   if (fJson.get(fData, "debMs") && fData.success) {
-    bufferedDebMs = fData.to<int>();
-    hasBufferedDebMs = true;
+    device->bufferedDebMs = fData.to<int>();
+    device->hasBufferedDebMs = true;
   }
 
   int alarmValue = 0;
@@ -166,8 +151,8 @@ void handleReceive(uint32_t from, const String &msg) {
     createAlarmHistoryEntry(deviceId, static_cast<uint8_t>(alarmValue), slot1Timer, slot2Timer, temperature, humidity);
   }
 
-  if (alarmState != nullptr && hasBufferedRR && bootCount > 0 && bootCount > alarmState->lastLoggedBootCount) {
-    createResetHistoryEntry(deviceId, static_cast<uint8_t>(bufferedRR), bootCount);
+  if (alarmState != nullptr && device->hasBufferedRR && bootCount > 0 && bootCount > alarmState->lastLoggedBootCount) {
+    createResetHistoryEntry(deviceId, static_cast<uint8_t>(device->bufferedRR), bootCount);
     alarmState->lastLoggedBootCount = bootCount;
     saveLoggedBootCount(deviceId, bootCount);
   }
@@ -180,41 +165,41 @@ void handleReceive(uint32_t from, const String &msg) {
   json.reserve(msg.length() + 256);
   json += msg.substring(0, msg.length() - 1);
 
-  if (hasBufferedRR && msg.indexOf("\"rr\":") < 0) {
+  if (device->hasBufferedRR && msg.indexOf("\"rr\":") < 0) {
     json += ",\"rr\":";
-    json += bufferedRR;
+    json += device->bufferedRR;
   }
-  if (hasBufferedHoldMs && msg.indexOf("\"holdMs\"") < 0) {
+  if (device->hasBufferedHoldMs && msg.indexOf("\"holdMs\"") < 0) {
     json += ",\"holdMs\":";
-    json += bufferedHoldMs;
+    json += device->bufferedHoldMs;
   }
-  if (hasBufferedWarn && msg.indexOf("\"w1\"") < 0) {
+  if (device->hasBufferedWarn && msg.indexOf("\"w1\"") < 0) {
     json += ",\"w1\":";
-    json += bufferedWarn[0];
+    json += device->bufferedWarn[0];
     json += ",\"w2\":";
-    json += bufferedWarn[1];
+    json += device->bufferedWarn[1];
     json += ",\"w3\":";
-    json += bufferedWarn[2];
+    json += device->bufferedWarn[2];
     json += ",\"w4\":";
-    json += bufferedWarn[3];
+    json += device->bufferedWarn[3];
     json += ",\"w5\":";
-    json += bufferedWarn[4];
+    json += device->bufferedWarn[4];
   }
-  if (hasBufferedSendIvl && msg.indexOf("\"sendIvl\"") < 0) {
+  if (device->hasBufferedSendIvl && msg.indexOf("\"sendIvl\"") < 0) {
     json += ",\"sendIvl\":";
-    json += bufferedSendIvl;
+    json += device->bufferedSendIvl;
   }
-  if (hasBufferedDhtIvl && msg.indexOf("\"dhtIvl\"") < 0) {
+  if (device->hasBufferedDhtIvl && msg.indexOf("\"dhtIvl\"") < 0) {
     json += ",\"dhtIvl\":";
-    json += bufferedDhtIvl;
+    json += device->bufferedDhtIvl;
   }
-  if (hasBufferedDetThr && msg.indexOf("\"detThr\"") < 0) {
+  if (device->hasBufferedDetThr && msg.indexOf("\"detThr\"") < 0) {
     json += ",\"detThr\":";
-    json += bufferedDetThr;
+    json += device->bufferedDetThr;
   }
-  if (hasBufferedDebMs && msg.indexOf("\"debMs\"") < 0) {
+  if (device->hasBufferedDebMs && msg.indexOf("\"debMs\"") < 0) {
     json += ",\"debMs\":";
-    json += bufferedDebMs;
+    json += device->bufferedDebMs;
   }
 
   json += ",\"ts\":{\".sv\":\"timestamp\"}}";

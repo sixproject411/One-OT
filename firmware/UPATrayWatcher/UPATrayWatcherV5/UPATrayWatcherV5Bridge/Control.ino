@@ -31,6 +31,22 @@ DeviceEntry *getOrCreateDevice(const String &deviceId, uint32_t nodeId) {
   next.active = true;
   next.deviceId = deviceId;
   next.nodeId = nodeId;
+  next.bufferedRR = 0;
+  next.hasBufferedRR = false;
+  next.bufferedHoldMs = 0;
+  next.hasBufferedHoldMs = false;
+  for (uint8_t index = 0; index < 5; index++) {
+    next.bufferedWarn[index] = 0;
+  }
+  next.hasBufferedWarn = false;
+  next.bufferedSendIvl = 0;
+  next.hasBufferedSendIvl = false;
+  next.bufferedDhtIvl = 0;
+  next.hasBufferedDhtIvl = false;
+  next.bufferedDetThr = 0;
+  next.hasBufferedDetThr = false;
+  next.bufferedDebMs = 0;
+  next.hasBufferedDebMs = false;
   next.lastControlPollMs = 0;
   next.lastAckedRequestedAt = 0;
   next.pendingRequestedAt = 0;

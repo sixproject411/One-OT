@@ -30,7 +30,7 @@ void sendNodeStatus() {
   json += "{\"id\":";
   json += mesh.getNodeId();
   json += ",\"did\":\"";
-  json += DEVICE_ID;
+  json += currentDeviceId;
   json += "\"";
   json += ",\"b\":";
   json += bootCount;

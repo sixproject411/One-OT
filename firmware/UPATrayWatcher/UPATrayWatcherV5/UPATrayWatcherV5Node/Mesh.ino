@@ -29,7 +29,7 @@ static void sendConfigAck(uint32_t targetNodeId, const String &msgId, const Stri
 
   FirebaseJson ack;
   ack.set("type", "ack");
-  ack.set("did", DEVICE_ID);
+  ack.set("did", currentDeviceId);
   ack.set("msgId", msgId);
   ack.set("status", statusText);
 
@@ -49,7 +49,7 @@ void handleMeshReceive(uint32_t from, const String &msg) {
 
   if (type == "reboot") {
     String targetDeviceId;
-    if (getJsonString(json, "did", targetDeviceId) && targetDeviceId != DEVICE_ID) {
+    if (getJsonString(json, "did", targetDeviceId) && targetDeviceId != currentDeviceId) {
       return;
     }
 
@@ -66,7 +66,7 @@ void handleMeshReceive(uint32_t from, const String &msg) {
 
   if (type == "mute") {
     String targetDeviceId;
-    if (getJsonString(json, "did", targetDeviceId) && targetDeviceId != DEVICE_ID) {
+    if (getJsonString(json, "did", targetDeviceId) && targetDeviceId != currentDeviceId) {
       return;
     }
 
@@ -103,7 +103,7 @@ void handleMeshReceive(uint32_t from, const String &msg) {
   }
 
   String targetDeviceId;
-  if (getJsonString(json, "did", targetDeviceId) && targetDeviceId != DEVICE_ID) {
+  if (getJsonString(json, "did", targetDeviceId) && targetDeviceId != currentDeviceId) {
     return;
   }
 

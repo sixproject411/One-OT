@@ -5,6 +5,14 @@ static void loadMeshPrefs() {
   meshChannel = meshPrefs.getUChar("chan", DEFAULT_MESH_CHANNEL);
 }
 
+static void loadDeviceId() {
+  currentDeviceId = meshPrefs.getString("devId", DEVICE_ID);
+  currentDeviceId.trim();
+  if (currentDeviceId.length() == 0) {
+    currentDeviceId = DEVICE_ID;
+  }
+}
+
 void initMeshPrefs() {
   meshPrefs.begin("mesh-cfg", false);
   if (!meshPrefs.isKey("prefix")) {
@@ -24,16 +32,28 @@ void initMeshPrefs() {
 }
 
 static void showConfig() {
+  Serial.printf("[CFG] did=%s\n", currentDeviceId.c_str());
   Serial.printf("[CFG] prefix=%s\n", meshPrefix.c_str());
   Serial.printf("[CFG] pass=%s\n", meshPassword.c_str());
   Serial.printf("[CFG] port=%u\n", meshPort);
   Serial.printf("[CFG] chan=%u\n", meshChannel);
 }
 
+void initDeviceId() {
+  meshPrefs.begin("mesh-cfg", false);
+  if (!meshPrefs.isKey("devId")) {
+    meshPrefs.putString("devId", DEVICE_ID);
+  }
+  loadDeviceId();
+  meshPrefs.end();
+}
+
 static bool setConfigValue(const String &key, const String &value) {
   meshPrefs.begin("mesh-cfg", false);
   bool updated = true;
-  if (key == "prefix") {
+  if (key == "did") {
+    meshPrefs.putString("devId", value);
+  } else if (key == "prefix") {
     meshPrefs.putString("prefix", value);
   } else if (key == "pass") {
     meshPrefs.putString("pass", value);
@@ -46,6 +66,7 @@ static bool setConfigValue(const String &key, const String &value) {
   }
   if (updated) {
     loadMeshPrefs();
+    loadDeviceId();
   }
   meshPrefs.end();
   return updated;
@@ -68,7 +89,7 @@ static void processSerialCommand(const String &command) {
     Serial.println(F("  RESET CONFIG              - hapus NVS mesh-cfg + reboot from Config.h"));
     Serial.println(F("  REBOOT                    - restart ESP32 tanpa ubah config"));
     Serial.println(F("  HELP                      - tampilkan ini"));
-    Serial.println(F("Keys: prefix, pass, port, chan"));
+    Serial.println(F("Keys: did, prefix, pass, port, chan"));
     return;
   }
 

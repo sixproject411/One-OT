@@ -13,6 +13,7 @@ String meshPrefix = "";
 String meshPassword = "";
 uint16_t meshPort = 0;
 uint8_t meshChannel = DEFAULT_MESH_CHANNEL;
+String currentDeviceId = DEVICE_ID;
 String serialInputBuffer = "";
 
 volatile unsigned long nodeSendIntervalMs = NODE_SEND_INTERVAL_MS;
@@ -137,6 +138,7 @@ void setup() {
   printResetReason();
   initConfig();
   initMeshPrefs();
+  initDeviceId();
   {
     uint8_t detectedMeshChannel = scanBridgeChannel();
     if (detectedMeshChannel > 0) {

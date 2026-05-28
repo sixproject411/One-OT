@@ -28,7 +28,7 @@ void sendNodeStatus() {
   json += "{\"id\":";
   json += mesh.getNodeId();
   json += ",\"did\":\"";
-  json += DEVICE_ID;
+  json += currentDeviceId;
   json += "\"";
   json += ",\"hw\":\"v5\"";
   json += ",\"b\":";

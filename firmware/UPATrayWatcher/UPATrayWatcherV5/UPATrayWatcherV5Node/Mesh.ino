@@ -22,6 +22,27 @@ static bool getJsonULong(FirebaseJson &json, const String &path, unsigned long &
   return false;
 }
 
+static bool getJsonBool(FirebaseJson &json, const String &path, bool &out) {
+  FirebaseJsonData data;
+  if (!(json.get(data, path) && data.success)) {
+    return false;
+  }
+
+  String raw = data.to<String>();
+  raw.trim();
+  raw.toLowerCase();
+  if (raw == "true" || raw == "1") {
+    out = true;
+    return true;
+  }
+  if (raw == "false" || raw == "0") {
+    out = false;
+    return true;
+  }
+
+  return false;
+}
+
 static void sendConfigAck(uint32_t targetNodeId, const String &msgId, const String &statusText) {
   if (msgId.length() == 0) {
     return;
@@ -164,25 +185,34 @@ void handleMeshReceive(uint32_t from, const String &msg) {
     unsigned long nextDhtIvl = 0;
     unsigned long nextDetThr = 0;
     unsigned long nextDebMs = 0;
+    bool nextInv1 = sensorInvert1;
+    bool nextInv2 = sensorInvert2;
+    bool inv1Present = json.get(fieldCheck, "inv1") && fieldCheck.success;
+    bool inv2Present = json.get(fieldCheck, "inv2") && fieldCheck.success;
 
     if (!getJsonULong(json, "sendIvl", nextSendIvl) || !getJsonULong(json, "dhtIvl", nextDhtIvl) || !getJsonULong(json, "detThr", nextDetThr) || !getJsonULong(json, "debMs", nextDebMs)) {
       sendConfigAck(from, msgId, "invalid");
       return;
     }
 
+    if ((inv1Present && !getJsonBool(json, "inv1", nextInv1)) || (inv2Present && !getJsonBool(json, "inv2", nextInv2))) {
+      sendConfigAck(from, msgId, "invalid");
+      return;
+    }
+
     String error;
-    if (!isSensorConfigValid(nextSendIvl, nextDhtIvl, static_cast<uint16_t>(nextDetThr), nextDebMs, error)) {
+    if (!isSensorConfigValid(nextSendIvl, nextDhtIvl, static_cast<uint16_t>(nextDetThr), nextDebMs, nextInv1, nextInv2, error)) {
       Serial.printf("[NODE] sensor config rejected: %s\n", error.c_str());
       sendConfigAck(from, msgId, "invalid");
       return;
     }
 
-    applySensorConfig(nextSendIvl, nextDhtIvl, static_cast<uint16_t>(nextDetThr), nextDebMs);
+    applySensorConfig(nextSendIvl, nextDhtIvl, static_cast<uint16_t>(nextDetThr), nextDebMs, nextInv1, nextInv2);
     saveSensorConfig();
     applied = true;
 
-    Serial.printf("[NODE] sensor config applied sendIvl=%lu dhtIvl=%lu detThr=%u debMs=%lu\n",
-                  nodeSendIntervalMs, dhtReadIntervalMs, trayDetectThresholdRaw, sensorDebounceMs);
+    Serial.printf("[NODE] sensor config applied sendIvl=%lu dhtIvl=%lu detThr=%u debMs=%lu inv1=%s inv2=%s\n",
+                  nodeSendIntervalMs, dhtReadIntervalMs, trayDetectThresholdRaw, sensorDebounceMs, sensorInvert1 ? "true" : "false", sensorInvert2 ? "true" : "false");
   }
 
   if (!applied) {

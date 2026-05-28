@@ -49,6 +49,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { Switch } from "@/components/ui/switch"
 import { useRole } from "@/lib/hooks/use-role"
 import {
   deleteTrayWatcherResetEvent,
@@ -111,6 +112,8 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
   const [dhtReadIntervalMs, setDhtReadIntervalMs] = useState(String(status?.dhtIvl ?? ""))
   const [detectThresholdMm, setDetectThresholdMm] = useState(String(status?.detThr ?? ""))
   const [sensorDebounceMs, setSensorDebounceMs] = useState(String(status?.debMs ?? ""))
+  const [sensorInvert1, setSensorInvert1] = useState(status?.inv1 ?? true)
+  const [sensorInvert2, setSensorInvert2] = useState(status?.inv2 ?? true)
   const [sensorSaving, setSensorSaving] = useState(false)
   const [pendingSensorRequestedAt, setPendingSensorRequestedAt] = useState<number | null>(null)
   const pendingRebootBootCountRef = useRef<number | null>(null)
@@ -123,7 +126,9 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
     setDhtReadIntervalMs(String(status?.dhtIvl ?? ""))
     setDetectThresholdMm(String(status?.detThr ?? ""))
     setSensorDebounceMs(String(status?.debMs ?? ""))
-  }, [nodeId, status?.sendIvl, status?.dhtIvl, status?.detThr, status?.debMs])
+    setSensorInvert1(status?.inv1 ?? true)
+    setSensorInvert2(status?.inv2 ?? true)
+  }, [nodeId, status?.sendIvl, status?.dhtIvl, status?.detThr, status?.debMs, status?.inv1, status?.inv2])
 
   useEffect(() => {
     if (pendingSensorRequestedAt === null) {
@@ -232,7 +237,13 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
         throw new Error("Sensor debounce harus 10-5000 ms")
       }
 
-      const requestedAt = await sendTrayWatcherConfig(nodeId, { sendIvl, dhtIvl, detThr, debMs })
+      const requestedAt = await sendTrayWatcherConfig(nodeId, {
+        sendIvl,
+        dhtIvl,
+        detThr,
+        debMs,
+        ...(isV5Node ? { inv1: sensorInvert1, inv2: sensorInvert2 } : {}),
+      })
       setPendingSensorRequestedAt(requestedAt)
       waitingForAck = true
       toast.success("Sensor config dikirim, menunggu konfirmasi node...")
@@ -502,6 +513,36 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
                 />
                 <p className="text-xs text-muted-foreground">10 - 5.000 ms</p>
               </div>
+              {isV5Node && (
+                <div className="rounded-2xl border border-border/60 bg-muted/20 px-3 py-2 sm:col-span-2">
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="flex items-center justify-between gap-3 rounded-xl bg-background/70 px-3 py-2">
+                      <div>
+                        <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Sensor 1 Invert</p>
+                        <p className="text-xs text-muted-foreground">ON: tray terdeteksi saat ADC di atas threshold</p>
+                      </div>
+                      <Switch
+                        checked={sensorInvert1}
+                        onCheckedChange={setSensorInvert1}
+                        disabled={!isAdmin || sensorSaving}
+                        aria-label="Toggle sensor 1 invert"
+                      />
+                    </div>
+                    <div className="flex items-center justify-between gap-3 rounded-xl bg-background/70 px-3 py-2">
+                      <div>
+                        <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Sensor 2 Invert</p>
+                        <p className="text-xs text-muted-foreground">ON: tray terdeteksi saat ADC di atas threshold</p>
+                      </div>
+                      <Switch
+                        checked={sensorInvert2}
+                        onCheckedChange={setSensorInvert2}
+                        disabled={!isAdmin || sensorSaving}
+                        aria-label="Toggle sensor 2 invert"
+                      />
+                    </div>
+                  </div>
+                </div>
+              )}
             </div>
 
             <Button

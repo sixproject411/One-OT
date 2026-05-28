@@ -53,14 +53,18 @@ void sendNodeStatus() {
     json += warningThresholds[4];
     json += ",\"sendIvl\":";
     json += nodeSendIntervalMs;
-    json += ",\"dhtIvl\":";
-    json += dhtReadIntervalMs;
-    json += ",\"detThr\":";
-    json += trayDetectThresholdRaw;
-    json += ",\"debMs\":";
-    json += sensorDebounceMs;
-    configSent = true;
-  }
+     json += ",\"dhtIvl\":";
+     json += dhtReadIntervalMs;
+     json += ",\"detThr\":";
+     json += trayDetectThresholdRaw;
+     json += ",\"debMs\":";
+     json += sensorDebounceMs;
+     json += ",\"inv1\":";
+     json += sensorInvert1 ? "true" : "false";
+     json += ",\"inv2\":";
+     json += sensorInvert2 ? "true" : "false";
+     configSent = true;
+   }
   json += ",\"t\":";
   json += formatJsonFloat(currentTemperature, 1);
   json += ",\"h\":";

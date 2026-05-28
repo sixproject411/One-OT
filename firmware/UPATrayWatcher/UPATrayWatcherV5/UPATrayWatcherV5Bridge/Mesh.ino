@@ -103,6 +103,24 @@ void handleReceive(uint32_t from, const String &msg) {
     device->bufferedDebMs = fData.to<int>();
     device->hasBufferedDebMs = true;
   }
+  if (fJson.get(fData, "inv1") && fData.success) {
+    String rawInv1 = fData.to<String>();
+    rawInv1.trim();
+    rawInv1.toLowerCase();
+    if (rawInv1 == "true" || rawInv1 == "1" || rawInv1 == "false" || rawInv1 == "0") {
+      device->bufferedInv1 = rawInv1 == "true" || rawInv1 == "1";
+      device->hasBufferedInv1 = true;
+    }
+  }
+  if (fJson.get(fData, "inv2") && fData.success) {
+    String rawInv2 = fData.to<String>();
+    rawInv2.trim();
+    rawInv2.toLowerCase();
+    if (rawInv2 == "true" || rawInv2 == "1" || rawInv2 == "false" || rawInv2 == "0") {
+      device->bufferedInv2 = rawInv2 == "true" || rawInv2 == "1";
+      device->hasBufferedInv2 = true;
+    }
+  }
 
   int alarmValue = 0;
   uint32_t bootCount = 0;
@@ -200,6 +218,14 @@ void handleReceive(uint32_t from, const String &msg) {
   if (device->hasBufferedDebMs && msg.indexOf("\"debMs\"") < 0) {
     json += ",\"debMs\":";
     json += device->bufferedDebMs;
+  }
+  if (device->hasBufferedInv1 && msg.indexOf("\"inv1\"") < 0) {
+    json += ",\"inv1\":";
+    json += device->bufferedInv1 ? "true" : "false";
+  }
+  if (device->hasBufferedInv2 && msg.indexOf("\"inv2\"") < 0) {
+    json += ",\"inv2\":";
+    json += device->bufferedInv2 ? "true" : "false";
   }
 
   json += ",\"ts\":{\".sv\":\"timestamp\"}}";

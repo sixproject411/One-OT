@@ -40,6 +40,8 @@ export interface TrayWatcherNodeStatus {
   dhtIvl?: number
   detThr?: number
   debMs?: number
+  inv1?: boolean
+  inv2?: boolean
 }
 
 export interface TrayWatcherNodeSnapshot {
@@ -60,6 +62,8 @@ export interface TrayWatcherControlPayload {
   dhtIvl?: number
   detThr?: number
   debMs?: number
+  inv1?: boolean
+  inv2?: boolean
   mute?: number | null
   reboot?: number
   lastRequestedAt: number
@@ -123,7 +127,7 @@ function toNullableFiniteNumber(value: unknown): number | null {
 }
 
 function toBoolean(value: unknown): boolean {
-  return value === true || value === "true"
+  return value === true || value === "true" || value === 1 || value === "1"
 }
 
 function normalizeNodeStatus(rawStatus: unknown, fallbackId: string): TrayWatcherNodeStatus | null {
@@ -164,6 +168,8 @@ function normalizeNodeStatus(rawStatus: unknown, fallbackId: string): TrayWatche
     dhtIvl: status.dhtIvl === undefined ? undefined : toFiniteNumber(status.dhtIvl),
     detThr: status.detThr === undefined ? undefined : toFiniteNumber(status.detThr),
     debMs: status.debMs === undefined ? undefined : toFiniteNumber(status.debMs),
+    inv1: status.inv1 === undefined ? undefined : toBoolean(status.inv1),
+    inv2: status.inv2 === undefined ? undefined : toBoolean(status.inv2),
   }
 }
 
@@ -190,6 +196,8 @@ function normalizeControlPayload(rawControl: unknown): TrayWatcherControlPayload
     dhtIvl: control.dhtIvl === undefined ? undefined : toFiniteNumber(control.dhtIvl),
     detThr: control.detThr === undefined ? undefined : toFiniteNumber(control.detThr),
     debMs: control.debMs === undefined ? undefined : toFiniteNumber(control.debMs),
+    inv1: control.inv1 === undefined ? undefined : toBoolean(control.inv1),
+    inv2: control.inv2 === undefined ? undefined : toBoolean(control.inv2),
     mute: control.mute === undefined || control.mute === null ? null : toFiniteNumber(control.mute),
     reboot: control.reboot === undefined ? undefined : toFiniteNumber(control.reboot),
     lastRequestedAt,

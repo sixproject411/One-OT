@@ -6,6 +6,27 @@ String getDeviceControlAckedAtPath(const String &deviceId) {
   return getDeviceControlPath(deviceId) + "/lastAckedAt";
 }
 
+static bool getJsonBool(FirebaseJson &json, const String &path, bool &out) {
+  FirebaseJsonData data;
+  if (!(json.get(data, path) && data.success)) {
+    return false;
+  }
+
+  String raw = data.to<String>();
+  raw.trim();
+  raw.toLowerCase();
+  if (raw == "true" || raw == "1") {
+    out = true;
+    return true;
+  }
+  if (raw == "false" || raw == "0") {
+    out = false;
+    return true;
+  }
+
+  return false;
+}
+
 DeviceEntry *getDeviceById(const String &deviceId) {
   for (size_t i = 0; i < deviceCount; i++) {
     if (devices[i].active && devices[i].deviceId == deviceId) {
@@ -47,6 +68,10 @@ DeviceEntry *getOrCreateDevice(const String &deviceId, uint32_t nodeId) {
   next.hasBufferedDetThr = false;
   next.bufferedDebMs = 0;
   next.hasBufferedDebMs = false;
+  next.bufferedInv1 = false;
+  next.hasBufferedInv1 = false;
+  next.bufferedInv2 = false;
+  next.hasBufferedInv2 = false;
   next.lastControlPollMs = 0;
   next.lastAckedRequestedAt = 0;
   next.pendingRequestedAt = 0;
@@ -267,6 +292,8 @@ void processControlResult(AsyncResult &aResult) {
 
   if (hasSensorConfig) {
     int sendIvl = 0, dhtIvl = 0, detThr = 0, debMs = 0;
+    bool inv1 = device->hasBufferedInv1 ? device->bufferedInv1 : DEFAULT_SENSOR_INVERT_1;
+    bool inv2 = device->hasBufferedInv2 ? device->bufferedInv2 : DEFAULT_SENSOR_INVERT_2;
 
     if (!(json.get(data, "sendIvl") && data.success)) return;
     sendIvl = data.to<int>();
@@ -277,10 +304,16 @@ void processControlResult(AsyncResult &aResult) {
     if (!(json.get(data, "debMs") && data.success)) return;
     debMs = data.to<int>();
 
+    bool inv1Present = json.get(data, "inv1") && data.success;
+    bool inv2Present = json.get(data, "inv2") && data.success;
+    if ((inv1Present && !getJsonBool(json, "inv1", inv1)) || (inv2Present && !getJsonBool(json, "inv2", inv2))) return;
+
     out.set("sendIvl", sendIvl);
     out.set("dhtIvl", dhtIvl);
     out.set("detThr", detThr);
     out.set("debMs", debMs);
+    out.set("inv1", inv1);
+    out.set("inv2", inv2);
   }
 
   String msg;

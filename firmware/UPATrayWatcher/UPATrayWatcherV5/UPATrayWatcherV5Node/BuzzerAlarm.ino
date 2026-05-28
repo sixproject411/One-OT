@@ -311,20 +311,21 @@ bool shouldKeepTrayDetectedOnFault(bool slotOccupied, bool stableDetected, unsig
   return now - faultStartedAt <= SENSOR_FAULT_HOLD_MS;
 }
 
+bool isAnalogTrayDetected(uint16_t sensorRaw, bool invert) {
+  return invert ? sensorRaw >= trayDetectThresholdRaw : sensorRaw <= trayDetectThresholdRaw;
+}
+
 bool getRawTrayDetected(
   bool sensorOk,
   bool readOk,
   uint16_t sensorRaw,
+  bool invert,
   bool slotOccupied,
   bool stableDetected,
   unsigned long faultStartedAt,
   unsigned long now) {
   if (sensorOk && readOk) {
-#if ANALOG_DETECTED_ABOVE_THRESHOLD
-    return sensorRaw >= trayDetectThresholdRaw;
-#else
-    return sensorRaw <= trayDetectThresholdRaw;
-#endif
+    return isAnalogTrayDetected(sensorRaw, invert);
   }
 
   return shouldKeepTrayDetectedOnFault(slotOccupied, stableDetected, faultStartedAt, now);
@@ -335,6 +336,7 @@ void updateDebouncedSensors(unsigned long now) {
     sensor1Ok,
     sensor1ReadOk,
     currentSensor1Raw,
+    sensorInvert1,
     slotS1Occupied,
     sensor1StableDetected,
     sensor1FaultStartedAt,
@@ -343,6 +345,7 @@ void updateDebouncedSensors(unsigned long now) {
     sensor2Ok,
     sensor2ReadOk,
     currentSensor2Raw,
+    sensorInvert2,
     slotS2Occupied,
     sensor2StableDetected,
     sensor2FaultStartedAt,

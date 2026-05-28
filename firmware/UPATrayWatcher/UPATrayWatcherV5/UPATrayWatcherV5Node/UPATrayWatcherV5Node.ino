@@ -20,6 +20,8 @@ volatile unsigned long nodeSendIntervalMs = NODE_SEND_INTERVAL_MS;
 volatile unsigned long dhtReadIntervalMs = DHT_READ_INTERVAL_MS;
 volatile uint16_t trayDetectThresholdRaw = TRAY_DETECT_THRESHOLD_RAW;
 volatile unsigned long sensorDebounceMs = SENSOR_DEBOUNCE_MS;
+volatile bool sensorInvert1 = DEFAULT_SENSOR_INVERT_1;
+volatile bool sensorInvert2 = DEFAULT_SENSOR_INVERT_2;
 
 volatile float currentTemperature = 0.0;
 volatile float currentHumidity = 0.0;

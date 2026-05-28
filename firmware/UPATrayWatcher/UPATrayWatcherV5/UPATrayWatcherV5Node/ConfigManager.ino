@@ -51,7 +51,7 @@ void applyTimerConfig(unsigned long holdMs, unsigned long warn1Ms, unsigned long
   warningThresholds[4] = warn5Ms;
 }
 
-bool isSensorConfigValid(unsigned long sendIntervalMs, unsigned long dhtReadIntervalMs, uint16_t detectThresholdRaw, unsigned long debounceMs, String &error) {
+bool isSensorConfigValid(unsigned long sendIntervalMs, unsigned long dhtReadIntervalMs, uint16_t detectThresholdRaw, unsigned long debounceMs, bool invert1, bool invert2, String &error) {
   if (sendIntervalMs < 500UL || sendIntervalMs > 60000UL) {
     error = "sendIntervalMs must be 500-60000";
     return false;
@@ -68,15 +68,19 @@ bool isSensorConfigValid(unsigned long sendIntervalMs, unsigned long dhtReadInte
     error = "debounceMs must be 10-5000";
     return false;
   }
+  (void) invert1;
+  (void) invert2;
   error = "";
   return true;
 }
 
-void applySensorConfig(unsigned long sendIvl, unsigned long dhtIvl, uint16_t detThr, unsigned long debMs) {
+void applySensorConfig(unsigned long sendIvl, unsigned long dhtIvl, uint16_t detThr, unsigned long debMs, bool invert1, bool invert2) {
   nodeSendIntervalMs = sendIvl;
   dhtReadIntervalMs = dhtIvl;
   trayDetectThresholdRaw = detThr;
   sensorDebounceMs = debMs;
+  sensorInvert1 = invert1;
+  sensorInvert2 = invert2;
 }
 
 void saveSensorConfig() {
@@ -85,6 +89,8 @@ void saveSensorConfig() {
   configPrefs.putULong("dhtIvl", dhtReadIntervalMs);
   configPrefs.putULong("detThr", trayDetectThresholdRaw);
   configPrefs.putULong("debMs", sensorDebounceMs);
+  configPrefs.putBool("inv1", sensorInvert1);
+  configPrefs.putBool("inv2", sensorInvert2);
   configPrefs.end();
 }
 
@@ -123,6 +129,8 @@ void initConfig() {
   dhtReadIntervalMs = configPrefs.getULong("dhtIvl", DHT_READ_INTERVAL_MS);
   trayDetectThresholdRaw = static_cast<uint16_t>(configPrefs.getULong("detThr", TRAY_DETECT_THRESHOLD_RAW));
   sensorDebounceMs = configPrefs.getULong("debMs", SENSOR_DEBOUNCE_MS);
+  sensorInvert1 = configPrefs.getBool("inv1", DEFAULT_SENSOR_INVERT_1);
+  sensorInvert2 = configPrefs.getBool("inv2", DEFAULT_SENSOR_INVERT_2);
   configPrefs.end();
 
   {
@@ -134,11 +142,13 @@ void initConfig() {
 
   {
     String error;
-    if (!isSensorConfigValid(nodeSendIntervalMs, dhtReadIntervalMs, trayDetectThresholdRaw, sensorDebounceMs, error)) {
+    if (!isSensorConfigValid(nodeSendIntervalMs, dhtReadIntervalMs, trayDetectThresholdRaw, sensorDebounceMs, sensorInvert1, sensorInvert2, error)) {
       nodeSendIntervalMs = NODE_SEND_INTERVAL_MS;
       dhtReadIntervalMs = DHT_READ_INTERVAL_MS;
       trayDetectThresholdRaw = TRAY_DETECT_THRESHOLD_RAW;
       sensorDebounceMs = SENSOR_DEBOUNCE_MS;
+      sensorInvert1 = DEFAULT_SENSOR_INVERT_1;
+      sensorInvert2 = DEFAULT_SENSOR_INVERT_2;
     }
   }
 }

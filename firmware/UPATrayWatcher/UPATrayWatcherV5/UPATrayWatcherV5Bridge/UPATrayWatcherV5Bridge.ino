@@ -35,6 +35,10 @@ struct DeviceEntry {
   bool hasBufferedDetThr;
   unsigned long bufferedDebMs;
   bool hasBufferedDebMs;
+  bool bufferedInv1;
+  bool hasBufferedInv1;
+  bool bufferedInv2;
+  bool hasBufferedInv2;
   unsigned long lastControlPollMs;
   uint64_t lastAckedRequestedAt;
   uint64_t pendingRequestedAt;

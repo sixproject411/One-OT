@@ -79,7 +79,7 @@ static uint8_t scanBridgeChannel() {
   WiFi.disconnect();
   delay(100);
 
-  int n = WiFi.scanNetworks(false, true, false, 300, 0, meshPrefix.c_str(), nullptr);
+  int n = WiFi.scanNetworks(false, true, false, 300, 0);
   if (n == WIFI_SCAN_FAILED) {
     Serial.println("[SCAN] failed");
     WiFi.scanDelete();

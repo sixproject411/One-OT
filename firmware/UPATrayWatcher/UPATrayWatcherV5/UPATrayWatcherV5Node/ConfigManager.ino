@@ -68,8 +68,8 @@ bool isSensorConfigValid(unsigned long sendIntervalMs, unsigned long dhtReadInte
     error = "debounceMs must be 10-5000";
     return false;
   }
-  (void) invert1;
-  (void) invert2;
+  (void)invert1;
+  (void)invert2;
   error = "";
   return true;
 }

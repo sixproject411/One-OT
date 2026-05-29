@@ -198,7 +198,12 @@ static void setupBridgeConfigRoutes() {
     [](AsyncWebServerRequest *request, const String &filename, size_t index, uint8_t *data, size_t len, bool final) {
       if (index == 0) {
         Serial.printf("[OTA] start filesystem %s\n", filename.c_str());
-        if (!Update.begin(LittleFS.totalBytes(), U_SPIFFS)) {
+        size_t totalSize = request->contentLength();
+        if (totalSize == 0) {
+          totalSize = LittleFS.totalBytes();
+        }
+        Serial.printf("[OTA] filesystem size=%u partition=%u\n", static_cast<unsigned>(totalSize), static_cast<unsigned>(LittleFS.totalBytes()));
+        if (!Update.begin(totalSize, U_SPIFFS)) {
           Update.printError(Serial);
         }
       }

@@ -3,7 +3,7 @@
 import * as XLSX from "xlsx-js-style"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { AlertTriangle, ArrowLeftRight, CheckCircle2, FileSpreadsheet, Filter, GitCompareArrows, Loader2, Search, Users, X } from "lucide-react"
+import { AlertTriangle, ArrowLeftRight, CheckCircle2, FileSpreadsheet, Filter, GitCompareArrows, Loader2, Search, UserX, Users, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -29,6 +29,7 @@ import {
   type AttendanceBaselineDetailRow,
   type AttendanceBaselineResultType,
   type AttendanceBaselineStatusClass,
+  type AttendanceBaselineSystemRow,
   type AttendanceEmployeeRegistryRow,
 } from "@/features/production-flow/ui/lib/attendance-comparison"
 import {
@@ -43,6 +44,11 @@ import {
   buildEmployeeSelisihSummary,
   type AttendanceEmployeeSelisihRow,
 } from "@/features/production-flow/ui/lib/attendance-selisih"
+import {
+  buildSystemNotInMasterSummary,
+  buildSystemNotInMasterDetailRows,
+  type SystemNotInMasterRow,
+} from "@/features/production-flow/ui/lib/attendance-system-not-in-master"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 
@@ -304,6 +310,12 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const [selisihSearch, setSelisihSearch] = useState("")
   const [selisihSortBy, setSelisihSortBy] = useState<SelisihSortOption>("selisih-desc")
   const [selectedSelisihEmployeeId, setSelectedSelisihEmployeeId] = useState("")
+  const [systemNotInMasterSearch, setSystemNotInMasterSearch] = useState("")
+  const [selectedNotInMasterId, setSelectedNotInMasterId] = useState("")
+  const [isExportingSelisihCsv, setIsExportingSelisihCsv] = useState(false)
+  const [isExportingSelisihExcel, setIsExportingSelisihExcel] = useState(false)
+  const [isExportingSystemNotInMasterCsv, setIsExportingSystemNotInMasterCsv] = useState(false)
+  const [isExportingSystemNotInMasterExcel, setIsExportingSystemNotInMasterExcel] = useState(false)
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -612,6 +624,108 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     )
   }, [sortedEmployeeSelisihRows])
 
+  const systemNotInMasterRows = useMemo(
+    () => buildSystemNotInMasterSummary(employeeDbData?.aoa ?? null, scopedAttendance?.aoa ?? null),
+    [employeeDbData?.aoa, scopedAttendance?.aoa],
+  )
+
+  const filteredSystemNotInMasterRows = useMemo(() => {
+    if (!systemNotInMasterSearch.trim()) return systemNotInMasterRows
+    const query = systemNotInMasterSearch.toLowerCase()
+    return systemNotInMasterRows.filter((row) => {
+      return (
+        row.employeeId.toLowerCase().includes(query) ||
+        row.employeeName.toLowerCase().includes(query) ||
+        row.workGroupName.toLowerCase().includes(query)
+      )
+    })
+  }, [systemNotInMasterRows, systemNotInMasterSearch])
+
+  const selectedNotInMasterRow = useMemo(
+    () => filteredSystemNotInMasterRows.find((row) => row.employeeId === selectedNotInMasterId) ?? null,
+    [filteredSystemNotInMasterRows, selectedNotInMasterId],
+  )
+
+  const selectedNotInMasterDetailRows = useMemo(() => {
+    if (!selectedNotInMasterId) return []
+    return buildSystemNotInMasterDetailRows(employeeDbData?.aoa ?? null, scopedAttendance?.aoa ?? null, selectedNotInMasterId)
+  }, [employeeDbData?.aoa, scopedAttendance?.aoa, selectedNotInMasterId])
+
+  const systemNotInMasterTotals = useMemo(() => {
+    return filteredSystemNotInMasterRows.reduce(
+      (acc, row) => {
+        acc.employeeCount += 1
+        acc.totalDates += row.totalDates
+        acc.presentDates += row.presentDates
+        return acc
+      },
+      { employeeCount: 0, totalDates: 0, presentDates: 0 },
+    )
+  }, [filteredSystemNotInMasterRows])
+
+  const selisihExportAoa = useMemo<CellValue[][]>(() => {
+    const header: CellValue[] = [
+      "Employee ID", "Employee Name", "Source Type", "Employment Status",
+      "Work Group", "Section", "Regu", "Line",
+      "System Present", "Manual Present", "Selisih",
+    ]
+    const rows = sortedEmployeeSelisihRows.map((row) => [
+      row.employeeId, row.employeeName, row.sourceType, row.employmentStatus,
+      row.workGroup,
+      row.manualSection || "-", row.manualRegu || "-", row.manualLine || "-",
+      row.systemPresentDays, row.manualPresentDays, row.selisihDays,
+    ])
+    return [header, ...rows]
+  }, [sortedEmployeeSelisihRows])
+
+  const systemNotInMasterExportAoa = useMemo<CellValue[][]>(() => {
+    const header: CellValue[] = [
+      "Employee ID", "Employee Name", "Work Group", "Employment Status",
+      "Shift", "Total Records", "Present Records", "Earliest Date", "Latest Date",
+    ]
+    const rows = filteredSystemNotInMasterRows.map((row) => [
+      row.employeeId, row.employeeName, row.workGroupName, row.employmentStatus,
+      row.shiftName, row.totalDates, row.presentDates, row.earliestDate, row.latestDate,
+    ])
+    return [header, ...rows]
+  }, [filteredSystemNotInMasterRows])
+
+  async function handleExportSelisihCsv() {
+    if (selisihExportAoa.length <= 1 || isExportingSelisihCsv) return
+    setIsExportingSelisihCsv(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportCsv(selisihExportAoa, buildExportBaseFilename(exportSourceFileName, "Selisih Karyawan"))
+    setIsExportingSelisihCsv(false)
+    toast.success("CSV Selisih Karyawan berhasil di-export")
+  }
+
+  async function handleExportSelisihExcel() {
+    if (selisihExportAoa.length <= 1 || isExportingSelisihExcel) return
+    setIsExportingSelisihExcel(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportExcel(selisihExportAoa, buildExportBaseFilename(exportSourceFileName, "Selisih Karyawan"), "Selisih Karyawan")
+    setIsExportingSelisihExcel(false)
+    toast.success("Excel Selisih Karyawan berhasil di-export")
+  }
+
+  async function handleExportSystemNotInMasterCsv() {
+    if (systemNotInMasterExportAoa.length <= 1 || isExportingSystemNotInMasterCsv) return
+    setIsExportingSystemNotInMasterCsv(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportCsv(systemNotInMasterExportAoa, buildExportBaseFilename(exportSourceFileName, "System Belum Terdaftar"))
+    setIsExportingSystemNotInMasterCsv(false)
+    toast.success("CSV System Belum Terdaftar berhasil di-export")
+  }
+
+  async function handleExportSystemNotInMasterExcel() {
+    if (systemNotInMasterExportAoa.length <= 1 || isExportingSystemNotInMasterExcel) return
+    setIsExportingSystemNotInMasterExcel(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportExcel(systemNotInMasterExportAoa, buildExportBaseFilename(exportSourceFileName, "System Belum Terdaftar"), "System Belum Terdaftar")
+    setIsExportingSystemNotInMasterExcel(false)
+    toast.success("Excel System Belum Terdaftar berhasil di-export")
+  }
+
   async function handleExportSummaryCsv() {
     if (summaryExportAoa.length <= 1 || isExportingSummaryCsv) return
     setIsExportingSummaryCsv(true)
@@ -699,6 +813,9 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           </TabsTrigger>
           <TabsTrigger value="selisih-karyawan" className="gap-1.5 text-xs sm:text-sm">
             <ArrowLeftRight className="h-3.5 w-3.5" /> Selisih Karyawan
+          </TabsTrigger>
+          <TabsTrigger value="system-not-in-master" className="gap-1.5 text-xs sm:text-sm">
+            <UserX className="h-3.5 w-3.5" /> System Belum Terdaftar
           </TabsTrigger>
           <TabsTrigger value="employee-database" className="gap-1.5 text-xs sm:text-sm">
             <Users className="h-3.5 w-3.5" /> Employee Database
@@ -1067,6 +1184,16 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
               <CardDescription>
                 {sortedEmployeeSelisihRows.length} karyawan dengan minimal satu status present pada {effectiveSelisihDateKey === "all" ? "semua tanggal" : formatDateLabel(effectiveSelisihDateKey)}.
               </CardDescription>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={handleExportSelisihCsv} disabled={isExportingSelisihCsv || selisihExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                  {isExportingSelisihCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                  <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={handleExportSelisihExcel} disabled={isExportingSelisihExcel || selisihExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                  {isExportingSelisihExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                  <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
+                </Button>
+              </div>
             </CardHeader>
             <CardContent>
               <div className="overflow-hidden rounded-md border bg-background h-[56vh] min-h-[320px] max-h-[680px] sm:h-[58vh] lg:h-[540px]">
@@ -1130,6 +1257,136 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           ) : null}
         </TabsContent>
 
+        <TabsContent value="system-not-in-master" className="mt-0 space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <UserX className="h-5 w-5 text-amber-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Karyawan Belum Terdaftar</p>
+                  <p className="text-lg font-semibold">{systemNotInMasterTotals.employeeCount}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <FileSpreadsheet className="h-5 w-5 text-sky-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Total System Records</p>
+                  <p className="text-lg font-semibold">{systemNotInMasterTotals.totalDates}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Present Records</p>
+                  <p className="text-lg font-semibold">{systemNotInMasterTotals.presentDates}</p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Cari Karyawan</CardTitle>
+              <CardDescription>
+                Karyawan yang tercatat di absen fingerprint (System) tetapi belum masuk di Work Group Members (Master).
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="relative max-w-md">
+                <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={systemNotInMasterSearch}
+                  onChange={(event) => setSystemNotInMasterSearch(event.target.value)}
+                  placeholder="Cari ID, nama, atau work group..."
+                  className="h-9 pl-8 text-xs"
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Daftar Karyawan</CardTitle>
+              <CardDescription>
+                {filteredSystemNotInMasterRows.length} karyawan dari {systemNotInMasterRows.length} total.
+              </CardDescription>
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" variant="outline" size="sm" onClick={handleExportSystemNotInMasterCsv} disabled={isExportingSystemNotInMasterCsv || systemNotInMasterExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                  {isExportingSystemNotInMasterCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                  <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
+                </Button>
+                <Button type="button" variant="outline" size="sm" onClick={handleExportSystemNotInMasterExcel} disabled={isExportingSystemNotInMasterExcel || systemNotInMasterExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                  {isExportingSystemNotInMasterExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                  <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-hidden rounded-md border bg-background h-[56vh] min-h-[320px] max-h-[680px] sm:h-[58vh] lg:h-[540px]">
+                <SystemNotInMasterTable
+                  rows={filteredSystemNotInMasterRows}
+                  selectedEmployeeId={selectedNotInMasterId}
+                  isMobile={isMobile}
+                  onSelect={setSelectedNotInMasterId}
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          {!isMobile && selectedNotInMasterRow ? (
+            <Card>
+              <CardHeader>
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                  <div>
+                    <CardTitle className="text-base">Detail Per Tanggal</CardTitle>
+                    <CardDescription>
+                      {selectedNotInMasterRow.employeeName} ({selectedNotInMasterRow.employeeId})
+                    </CardDescription>
+                  </div>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setSelectedNotInMasterId("")}>Tutup detail</Button>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+                  <Card>
+                    <CardContent className="space-y-1 p-4 text-sm">
+                      <p className="text-xs text-muted-foreground">Karyawan</p>
+                      <p className="font-medium">{selectedNotInMasterRow.employeeName}</p>
+                      <p className="text-xs text-muted-foreground">{selectedNotInMasterRow.employeeId}</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="space-y-1 p-4 text-sm">
+                      <p className="text-xs text-muted-foreground">Work Group</p>
+                      <p className="font-medium">{selectedNotInMasterRow.workGroupName || "-"}</p>
+                      <p className="text-xs text-muted-foreground">{selectedNotInMasterRow.employmentStatus || "-"}</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="space-y-1 p-4 text-sm">
+                      <p className="text-xs text-muted-foreground">Total Records</p>
+                      <p className="font-medium">{selectedNotInMasterRow.totalDates} hari</p>
+                      <p className="text-xs text-muted-foreground">{selectedNotInMasterRow.presentDates} present</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="space-y-1 p-4 text-sm">
+                      <p className="text-xs text-muted-foreground">Rentang</p>
+                      <p className="font-medium">{formatDateLabel(selectedNotInMasterRow.earliestDate)}</p>
+                      <p className="text-xs text-muted-foreground">s/d {formatDateLabel(selectedNotInMasterRow.latestDate)}</p>
+                    </CardContent>
+                  </Card>
+                </div>
+                <SystemNotInMasterDetailTable rows={selectedNotInMasterDetailRows} />
+              </CardContent>
+            </Card>
+          ) : null}
+        </TabsContent>
+
         <TabsContent value="employee-database" className="mt-0 space-y-4">
           <Card>
             <CardHeader>
@@ -1163,6 +1420,14 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
         open={isMobile && selectedSelisihSummaryRow !== null}
         onOpenChange={(open) => {
           if (!open) setSelectedSelisihEmployeeId("")
+        }}
+      />
+      <SystemNotInMasterDetailSheet
+        row={selectedNotInMasterRow}
+        rows={selectedNotInMasterDetailRows}
+        open={isMobile && selectedNotInMasterRow !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedNotInMasterId("")
         }}
       />
     </div>
@@ -2294,5 +2559,247 @@ function EmployeeDatabaseDetailModal({
         <ScrollArea className="max-h-[70svh] pr-3">{content}</ScrollArea>
       </DialogContent>
     </Dialog>
+  )
+}
+
+function SystemNotInMasterTable({
+  rows,
+  selectedEmployeeId,
+  isMobile,
+  onSelect,
+}: {
+  rows: SystemNotInMasterRow[]
+  selectedEmployeeId: string
+  isMobile: boolean
+  onSelect: (employeeId: string) => void
+}) {
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  const widthOwnerStyle = useMemo(
+    () => ({ width: "max-content", minWidth: "max(100%, 980px)" }),
+    [],
+  )
+  const sharedGridStyle = useMemo(
+    () => ({ gridTemplateColumns: "120px 220px 200px 160px 90px 90px", width: "100%" }),
+    [],
+  )
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => (isMobile ? 96 : 56),
+    overscan: 8,
+  })
+
+  if (rows.length === 0) {
+    return (
+      <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">
+        <span className="inline-flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-500" /> Semua karyawan system sudah terdaftar di Master.</span>
+      </div>
+    )
+  }
+
+  return (
+    <div ref={parentRef} className="h-full overflow-auto" style={{ contain: "strict" }}>
+      {isMobile ? (
+        <div className="relative px-3 py-3" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+          {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+            const row = rows[virtualRow.index]
+            return (
+              <button
+                key={row.employeeId}
+                type="button"
+                className={cn(
+                  "absolute left-3 right-3 top-0 rounded-lg border bg-card p-3 text-left transition-colors hover:bg-muted/50",
+                  selectedEmployeeId === row.employeeId ? "border-amber-300 bg-amber-50/60" : "border-border",
+                )}
+                style={{ transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size - 8}px` }}
+                onClick={() => onSelect(row.employeeId)}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <p className="truncate text-sm font-medium">{row.employeeName}</p>
+                    <p className="text-xs text-muted-foreground">{row.employeeId}</p>
+                    <p className="text-xs text-muted-foreground">{row.workGroupName || "-"}</p>
+                  </div>
+                  <div className="shrink-0 text-right">
+                    <p className="text-sm font-semibold tabular-nums">{row.totalDates}</p>
+                    <p className="text-[11px] text-muted-foreground">records</p>
+                  </div>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-md bg-muted/60 px-2 py-1.5">
+                    <p className="text-muted-foreground">Present</p>
+                    <p className="font-medium">{row.presentDates} hari</p>
+                  </div>
+                  <div className="rounded-md bg-muted/60 px-2 py-1.5">
+                    <p className="text-muted-foreground">Rentang</p>
+                    <p className="font-medium">{row.earliestDate} - {row.latestDate}</p>
+                  </div>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      ) : (
+        <div style={widthOwnerStyle}>
+          <div className="sticky top-0 z-10 grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={sharedGridStyle}>
+            <div className="border-r px-3 py-2">Employee ID</div>
+            <div className="border-r px-3 py-2">Employee</div>
+            <div className="border-r px-3 py-2">Work Group</div>
+            <div className="border-r px-3 py-2">Employment</div>
+            <div className="border-r px-3 py-2 text-right">Total</div>
+            <div className="px-3 py-2 text-right">Present</div>
+          </div>
+          <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+            {rowVirtualizer.getVirtualItems().map((virtualRow) => {
+              const row = rows[virtualRow.index]
+              return (
+                <button
+                  key={row.employeeId}
+                  type="button"
+                  className={cn(
+                    "absolute left-0 right-0 top-0 grid border-b text-left text-xs transition-colors hover:bg-muted/50",
+                    selectedEmployeeId === row.employeeId ? "bg-amber-50/60" : "bg-background",
+                  )}
+                  style={{ ...sharedGridStyle, transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size}px` }}
+                  onClick={() => onSelect(row.employeeId)}
+                >
+                  <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.employeeId}</div>
+                  <div className="border-r px-3 py-2">
+                    <p className="truncate font-medium">{row.employeeName}</p>
+                    <p className="truncate text-[11px] text-muted-foreground">{row.shiftName || "-"}</p>
+                  </div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{row.workGroupName || "-"}</div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{row.employmentStatus || "-"}</div>
+                  <div className="border-r px-3 py-2 text-right tabular-nums">{row.totalDates}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.presentDates}</div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SystemNotInMasterDetailTable({ rows }: { rows: AttendanceBaselineSystemRow[] }) {
+  if (rows.length === 0) {
+    return (
+      <div className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+        Tidak ada record system untuk karyawan ini.
+      </div>
+    )
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-md border bg-background">
+      <div style={{ minWidth: "700px" }}>
+        <div className="grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={{ gridTemplateColumns: "140px 120px 140px 100px 100px 100px" }}>
+          <div className="border-r px-3 py-2">Tanggal</div>
+          <div className="border-r px-3 py-2">Status</div>
+          <div className="border-r px-3 py-2">Shift</div>
+          <div className="border-r px-3 py-2 text-right">Clock In</div>
+          <div className="border-r px-3 py-2 text-right">Clock Out</div>
+          <div className="px-3 py-2 text-right">Total Jam</div>
+        </div>
+        {rows.map((row) => (
+          <div key={`${row.dateKey}:${row.employeeId}`} className="grid border-b text-xs" style={{ gridTemplateColumns: "140px 120px 140px 100px 100px 100px" }}>
+            <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{formatDateLabel(row.dateKey)}</div>
+            <div className="border-r px-3 py-2">
+              <Badge variant="outline" className={cn("text-[10px]", getPresenceBadgeClassName(row.statusClass))}>
+                {getStatusClassLabel(row.statusClass)}
+              </Badge>
+            </div>
+            <div className="border-r px-3 py-2 text-muted-foreground">{row.shiftName || "-"}</div>
+            <div className="border-r px-3 py-2 text-right tabular-nums text-muted-foreground">-</div>
+            <div className="border-r px-3 py-2 text-right tabular-nums text-muted-foreground">-</div>
+            <div className="px-3 py-2 text-right tabular-nums">{row.totalWorkHours || "-"}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function SystemNotInMasterDetailSheet({
+  row,
+  rows,
+  open,
+  onOpenChange,
+}: {
+  row: SystemNotInMasterRow | null
+  rows: AttendanceBaselineSystemRow[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  if (!row) return null
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" className="h-[82vh] rounded-t-2xl px-0">
+        <SheetHeader className="px-4 text-left">
+          <SheetTitle>Detail System Record</SheetTitle>
+          <SheetDescription>
+            {row.employeeName} ({row.employeeId})
+          </SheetDescription>
+        </SheetHeader>
+        <div className="mt-4 space-y-4 overflow-y-auto px-4 pb-6">
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <div className="rounded-lg border bg-muted/40 p-3">
+              <p className="text-xs text-muted-foreground">Total Records</p>
+              <p className="font-medium">{row.totalDates} hari</p>
+            </div>
+            <div className="rounded-lg border bg-muted/40 p-3">
+              <p className="text-xs text-muted-foreground">Present</p>
+              <p className="font-medium">{row.presentDates} hari</p>
+            </div>
+            <div className="rounded-lg border bg-muted/40 p-3">
+              <p className="text-xs text-muted-foreground">Work Group</p>
+              <p className="font-medium">{row.workGroupName || "-"}</p>
+            </div>
+            <div className="rounded-lg border bg-muted/40 p-3">
+              <p className="text-xs text-muted-foreground">Status</p>
+              <p className="font-medium">{row.employmentStatus || "-"}</p>
+            </div>
+          </div>
+          <div className="space-y-3">
+            {rows.length === 0 ? (
+              <div className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+                Tidak ada record system untuk karyawan ini.
+              </div>
+            ) : (
+              rows.map((detail) => (
+                <div key={`${detail.dateKey}:${detail.employeeId}`} className="rounded-lg border p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-medium">{formatDateLabel(detail.dateKey)}</p>
+                      <p className="text-xs text-muted-foreground">{detail.shiftName || detail.workGroupName || "-"}</p>
+                    </div>
+                    <Badge variant="outline" className={cn("text-[10px]", getPresenceBadgeClassName(detail.statusClass))}>
+                      {getStatusClassLabel(detail.statusClass)}
+                    </Badge>
+                  </div>
+                  <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+                    <div className="rounded-md bg-muted/40 p-2">
+                      <p className="text-muted-foreground">Status</p>
+                      <p className="font-medium">{detail.attendanceStatus || "-"}</p>
+                    </div>
+                    <div className="rounded-md bg-muted/40 p-2">
+                      <p className="text-muted-foreground">Shift</p>
+                      <p className="font-medium">{detail.shiftName || "-"}</p>
+                    </div>
+                    <div className="rounded-md bg-muted/40 p-2">
+                      <p className="text-muted-foreground">Total Jam</p>
+                      <p className="font-medium">{detail.totalWorkHours || "-"}</p>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
   )
 }

@@ -36,8 +36,11 @@ def main():
         sys.exit(1)
 
     name, desc, fs_size, has_ota = PRESETS[preset_name]
+    # Leave 4 KB headroom for OTA overhead when partition supports OTA
+    if has_ota:
+        fs_size = max(16384, fs_size - 4096)
     print(f"Preset: {name} ({desc})")
-    print(f"Filesystem size: {fs_size} bytes")
+    print(f"Filesystem image size: {fs_size} bytes (partition: {PRESETS[preset_name][2]}, headroom: {PRESETS[preset_name][2] - fs_size} B)")
     if not has_ota:
         print("WARNING: This partition scheme does NOT support OTA.")
     print()

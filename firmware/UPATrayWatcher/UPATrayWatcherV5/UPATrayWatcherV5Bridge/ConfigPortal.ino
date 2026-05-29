@@ -232,7 +232,9 @@ void handleConfigButton(unsigned long now) {
       configButtonLastLogSec = heldSec;
       Serial.printf("[BTN] held %lus\n", heldSec);
     }
-    if (heldMs >= CONFIG_BTN_PRESS_RESET_MS) {
+    if (configPortalRunning && heldMs >= CONFIG_BTN_PRESS_AP_MS) {
+      digitalWrite(PIN_CONFIG_LED, LOW);
+    } else if (heldMs >= CONFIG_BTN_PRESS_RESET_MS) {
       digitalWrite(PIN_CONFIG_LED, ((now / 100UL) % 2) == 0 ? HIGH : LOW);
     } else if (heldMs >= CONFIG_BTN_PRESS_AP_MS) {
       digitalWrite(PIN_CONFIG_LED, ((now / 250UL) % 2) == 0 ? HIGH : LOW);

@@ -160,7 +160,8 @@ static void setupBridgeConfigRoutes() {
     request->send(200, "text/html", buildOtaPage("UPA Bridge"));
   });
 
-  configServer.on("/update", HTTP_POST,
+  configServer.on(
+    "/update", HTTP_POST,
     [](AsyncWebServerRequest *request) {
       bool success = !Update.hasError();
       request->send(success ? 200 : 500, "text/plain", success ? "OTA update complete. Bridge rebooting..." : "OTA update failed. Check serial log.");
@@ -188,8 +189,7 @@ static void setupBridgeConfigRoutes() {
           Update.printError(Serial);
         }
       }
-    }
-  );
+    });
 
   configServer.serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
   configServer.onNotFound([](AsyncWebServerRequest *request) {

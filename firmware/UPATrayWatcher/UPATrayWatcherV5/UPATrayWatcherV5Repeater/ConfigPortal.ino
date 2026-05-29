@@ -1,6 +1,7 @@
 static AsyncWebServer configServer(80);
 static bool configPortalRunning = false;
 static bool configPortalRestartPending = false;
+static bool configPortalLedOverride = false;
 static unsigned long configPortalStartedAt = 0;
 static unsigned long configPortalRestartAt = 0;
 static unsigned long configButtonPressedAt = 0;
@@ -166,6 +167,11 @@ void updateConfigLed(unsigned long now) {
     return;
   }
 
+  if (configPortalLedOverride) {
+    digitalWrite(PIN_CONFIG_LED, LOW);
+    return;
+  }
+
   digitalWrite(PIN_CONFIG_LED, ((now / 150UL) % 2) == 0 ? HIGH : LOW);
 }
 
@@ -194,6 +200,7 @@ void handleConfigButton(unsigned long now) {
     Serial.println("[BTN] pressed");
   } else if (!pressed && configButtonWasPressed) {
     unsigned long heldMs = now - configButtonPressedAt;
+    configPortalLedOverride = false;
 
     if (configPortalRunning) {
       if (heldMs >= CONFIG_BTN_PRESS_AP_MS) {
@@ -223,12 +230,16 @@ void handleConfigButton(unsigned long now) {
       Serial.printf("[BTN] held %lus\n", heldSec);
     }
     if (configPortalRunning && heldMs >= CONFIG_BTN_PRESS_AP_MS) {
+      configPortalLedOverride = true;
       digitalWrite(PIN_CONFIG_LED, LOW);
     } else if (heldMs >= CONFIG_BTN_PRESS_RESET_MS) {
+      configPortalLedOverride = false;
       digitalWrite(PIN_CONFIG_LED, ((now / 100UL) % 2) == 0 ? HIGH : LOW);
     } else if (heldMs >= CONFIG_BTN_PRESS_AP_MS) {
+      configPortalLedOverride = false;
       digitalWrite(PIN_CONFIG_LED, ((now / 250UL) % 2) == 0 ? HIGH : LOW);
     } else {
+      configPortalLedOverride = false;
       digitalWrite(PIN_CONFIG_LED, LOW);
     }
   }

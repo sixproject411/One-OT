@@ -19,6 +19,7 @@
           <label>Station SSID<input name="staSsid" type="text" /></label>
           <label>Station Password<input name="staPass" type="text" /></label>
           <button type="submit">Save and Reboot</button>
+          <button type="button" onclick="exitPortal()" style="background:#475569">Exit Config Mode</button>
         </form>
         <p id="status" class="muted"></p>
       </section>
@@ -45,6 +46,11 @@
         const response = await fetch("/save", { method: "POST", body: payload });
         status.textContent = await response.text();
       });
+
+      async function exitPortal() {
+        status.textContent = "Exiting config portal...";
+        await fetch("/exit");
+      }
 
       loadConfig().catch(() => {
         status.textContent = "Failed to load current config.";

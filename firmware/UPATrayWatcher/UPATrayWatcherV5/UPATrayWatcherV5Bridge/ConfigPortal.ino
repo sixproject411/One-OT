@@ -135,6 +135,11 @@ static void setupBridgeConfigRoutes() {
     scheduleConfigPortalRestart(1000UL, "bridge config saved");
   });
 
+  configServer.on("/exit", HTTP_GET, [](AsyncWebServerRequest *request) {
+    request->send(200, "text/plain", "Exiting config portal. Rebooting...");
+    scheduleConfigPortalRestart(250UL, "portal exit");
+  });
+
   configServer.serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
   configServer.onNotFound([](AsyncWebServerRequest *request) {
     request->redirect("/index.html");
@@ -191,10 +196,6 @@ void handleConfigButton(unsigned long now) {
     return;
   }
 
-  if (configPortalRunning) {
-    return;
-  }
-
   bool pressed = isConfigButtonPressed();
 
   if (pressed && !configButtonWasPressed) {
@@ -204,7 +205,14 @@ void handleConfigButton(unsigned long now) {
   } else if (!pressed && configButtonWasPressed) {
     unsigned long heldMs = now - configButtonPressedAt;
 
-    if (heldMs >= CONFIG_BTN_PRESS_RESET_MS) {
+    if (configPortalRunning) {
+      if (heldMs >= CONFIG_BTN_PRESS_AP_MS) {
+        Serial.printf("[BTN] released after %lums, exit portal\n", heldMs);
+        scheduleConfigPortalRestart(250UL, "exit portal");
+      } else {
+        Serial.printf("[BTN] released after %lums, ignored (portal)\n", heldMs);
+      }
+    } else if (heldMs >= CONFIG_BTN_PRESS_RESET_MS) {
       Serial.printf("[BTN] released after %lums, factory reset\n", heldMs);
       clearBridgeConfigNamespaces();
       scheduleConfigPortalRestart(250UL, "bridge factory reset");

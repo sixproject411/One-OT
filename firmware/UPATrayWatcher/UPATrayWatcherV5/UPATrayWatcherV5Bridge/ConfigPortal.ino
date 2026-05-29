@@ -2,6 +2,7 @@ static AsyncWebServer configServer(80);
 static bool configPortalRunning = false;
 static bool configPortalRestartPending = false;
 static bool configPortalLedOverride = false;
+static bool otaFilesystemTooLarge = false;
 static unsigned long configPortalStartedAt = 0;
 static unsigned long configPortalRestartAt = 0;
 static unsigned long configButtonPressedAt = 0;
@@ -103,7 +104,7 @@ static String buildOtaPage(const char *title) {
   html += title;
   html += " OTA</title><link rel=\"stylesheet\" href=\"/style.css\" /></head><body><main class=\"page\"><section class=\"card\"><h1>";
   html += title;
-  html += " OTA Update</h1><p class=\"muted\">Pisahkan upload firmware dan filesystem agar tidak tertukar.</p><form id=\"firmware-form\"><h2 style=\"margin:0 0 12px;font-size:18px\">Firmware</h2><label>Firmware File<input id=\"firmware-file\" name=\"firmware\" type=\"file\" accept=\".bin\" required /></label><button type=\"submit\">Upload Firmware</button></form><form id=\"filesystem-form\" style=\"margin-top:20px\"><h2 style=\"margin:0 0 12px;font-size:18px\">Filesystem</h2><label>LittleFS File<input id=\"filesystem-file\" name=\"filesystem\" type=\"file\" accept=\".littlefs.bin,.spiffs.bin\" required /></label><button type=\"submit\">Upload Filesystem</button></form><div style=\"display:grid;gap:12px;margin-top:20px\"><button type=\"button\" onclick=\"window.location.href='/index.html'\" style=\"background:#475569\">Back to Config</button></div><p id=\"status\" class=\"muted\"></p></section></main><script>const status=document.getElementById('status');async function uploadTo(endpoint,file,message){if(!file){status.textContent='Please choose a file first.';return;}const data=new FormData();data.append('update',file);status.textContent=message;const response=await fetch(endpoint,{method:'POST',body:data});status.textContent=await response.text();}document.getElementById('firmware-form').addEventListener('submit',async(event)=>{event.preventDefault();await uploadTo('/update/firmware',document.getElementById('firmware-file').files[0],'Uploading firmware...');});document.getElementById('filesystem-form').addEventListener('submit',async(event)=>{event.preventDefault();await uploadTo('/update/filesystem',document.getElementById('filesystem-file').files[0],'Uploading filesystem...');});</script></body></html>";
+  html += " OTA Update</h1><p class=\"muted\">Pisahkan upload firmware dan filesystem agar tidak tertukar.</p><form id=\"firmware-form\"><h2 style=\"margin:0 0 12px;font-size:18px\">Firmware</h2><label>Firmware File<input id=\"firmware-file\" name=\"firmware\" type=\"file\" accept=\".bin\" required /></label><button type=\"submit\">Upload Firmware</button></form><form id=\"filesystem-form\" style=\"margin-top:20px\"><h2 style=\"margin:0 0 12px;font-size:18px\">Filesystem</h2><label>LittleFS File<input id=\"filesystem-file\" name=\"filesystem\" type=\"file\" accept=\".littlefs.bin,.spiffs.bin\" required /></label><button type=\"submit\">Upload Filesystem</button></form><div style=\"display:grid;gap:12px;margin-top:20px\"><button type=\"button\" onclick=\"window.location.href='/index.html'\" style=\"background:#475569\">Back to Config</button></div><p id=\"status\" class=\"muted\"></p></section></main><script>const status=document.getElementById('status');async function uploadTo(endpoint,file,message){if(!file){status.textContent='Please choose a file first.';return;}const data=new FormData();data.append('update',file);status.textContent=message;const response=await fetch(endpoint,{method:'POST',body:data});if(!response.ok){status.textContent=`Error ${response.status}: ${await response.text()}`;}else{status.textContent=await response.text();}}document.getElementById('firmware-form').addEventListener('submit',async(event)=>{event.preventDefault();await uploadTo('/update/firmware',document.getElementById('firmware-file').files[0],'Uploading firmware...');});document.getElementById('filesystem-form').addEventListener('submit',async(event)=>{event.preventDefault();await uploadTo('/update/filesystem',document.getElementById('filesystem-file').files[0],'Uploading filesystem...');});</script></body></html>";
   return html;
 }
 
@@ -189,6 +190,11 @@ static void setupBridgeConfigRoutes() {
   configServer.on(
     "/update/filesystem", HTTP_POST,
     [](AsyncWebServerRequest *request) {
+      if (otaFilesystemTooLarge) {
+        otaFilesystemTooLarge = false;
+        request->send(413, "text/plain", "File too large. Reduce image size or switch partition.");
+        return;
+      }
       bool success = !Update.hasError();
       request->send(success ? 200 : 500, "text/plain", success ? "Filesystem update complete. Bridge rebooting..." : "Filesystem update failed. Check serial log.");
       if (success) {
@@ -205,7 +211,7 @@ static void setupBridgeConfigRoutes() {
         Serial.printf("[OTA] filesystem size=%u partition=%u\n", static_cast<unsigned>(totalSize), static_cast<unsigned>(LittleFS.totalBytes()));
         if (totalSize > LittleFS.totalBytes()) {
           Serial.printf("[OTA] filesystem too large (%u > %u)\n", static_cast<unsigned>(totalSize), static_cast<unsigned>(LittleFS.totalBytes()));
-          request->send(413, "text/plain", "Filesystem image too large for partition");
+          otaFilesystemTooLarge = true;
           return;
         }
         if (!Update.begin(totalSize, U_SPIFFS)) {

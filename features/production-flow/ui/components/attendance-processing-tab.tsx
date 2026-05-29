@@ -3,7 +3,7 @@
 import * as XLSX from "xlsx-js-style"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { AlertTriangle, CheckCircle2, FileSpreadsheet, Filter, GitCompareArrows, Loader2, Search, Users, X } from "lucide-react"
+import { AlertTriangle, ArrowLeftRight, CheckCircle2, FileSpreadsheet, Filter, GitCompareArrows, Loader2, Search, Users, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -38,6 +39,10 @@ import {
   sanitizeSheetNameForExcel,
   type CellValue,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
+import {
+  buildEmployeeSelisihSummary,
+  type AttendanceEmployeeSelisihRow,
+} from "@/features/production-flow/ui/lib/attendance-selisih"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 
@@ -45,6 +50,8 @@ interface AttendanceProcessingTabProps {
   projectId: string
   reportMonthKey: string
 }
+
+type SelisihSortOption = "selisih-desc" | "selisih-asc" | "name" | "system-days" | "manual-days"
 
 const DATE_LABEL_FORMATTER = new Intl.DateTimeFormat("id-ID", {
   day: "2-digit",
@@ -109,6 +116,32 @@ function getDeltaTextClassName(value: number): string {
   if (value > 0) return "text-emerald-700"
   if (value < 0) return "text-rose-700"
   return "text-muted-foreground"
+}
+
+function getManualLocationLabel(section: string, regu: string, line: string): string {
+  const parts = [section, regu ? `Regu ${regu}` : "", line ? `Line ${line}` : ""].filter(Boolean)
+  return parts.join(" • ")
+}
+
+function hasPresentStatus(row: AttendanceBaselineDetailRow): boolean {
+  return row.systemStatusClass === "present" || row.manualStatusClass === "present"
+}
+
+function getPresenceBadgeClassName(statusClass: AttendanceBaselineStatusClass): string {
+  switch (statusClass) {
+    case "present":
+      return "border-emerald-200 bg-emerald-50 text-emerald-700"
+    case "off":
+      return "border-slate-200 bg-slate-50 text-slate-700"
+    case "leave":
+      return "border-amber-200 bg-amber-50 text-amber-700"
+    case "excluded":
+      return "border-neutral-200 bg-neutral-50 text-neutral-700"
+    case "unknown":
+      return "border-rose-200 bg-rose-50 text-rose-700"
+    default:
+      return "border-zinc-200 bg-zinc-50 text-zinc-700"
+  }
 }
 
 function downloadExportCsv(aoa: CellValue[][], baseFileName: string): void {
@@ -248,6 +281,7 @@ function FilterableHeaderCell({
 
 export function AttendanceProcessingTab({ projectId, reportMonthKey }: AttendanceProcessingTabProps) {
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
+  const isMobile = useIsMobile()
   const [attendanceData, setAttendanceData] = useState<AttendanceSavedDocument | null>(null)
   const [attendanceSnapshotKey, setAttendanceSnapshotKey] = useState("")
   const [manualData, setManualData] = useState<AttendanceManualSavedDocument | null>(null)
@@ -266,6 +300,10 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const [isExportingDetailCsv, setIsExportingDetailCsv] = useState(false)
   const [isExportingDetailExcel, setIsExportingDetailExcel] = useState(false)
   const [selectedEmployee, setSelectedEmployee] = useState<AttendanceEmployeeRegistryRow | null>(null)
+  const [selisihDateFilter, setSelisihDateFilter] = useState("all")
+  const [selisihSearch, setSelisihSearch] = useState("")
+  const [selisihSortBy, setSelisihSortBy] = useState<SelisihSortOption>("selisih-desc")
+  const [selectedSelisihEmployeeId, setSelectedSelisihEmployeeId] = useState("")
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -483,6 +521,97 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     [activeDetailRows],
   )
 
+  const effectiveSelisihDateKey = useMemo(() => {
+    if (selisihDateFilter === "all") return "all"
+    if (comparison.allDates.includes(selisihDateFilter)) return selisihDateFilter
+    return "all"
+  }, [comparison.allDates, selisihDateFilter])
+
+  const selisihDetailsByDate = useMemo(() => {
+    if (effectiveSelisihDateKey === "all") return comparison.detailsByDate
+    return { [effectiveSelisihDateKey]: comparison.detailsByDate[effectiveSelisihDateKey] ?? [] }
+  }, [comparison.detailsByDate, effectiveSelisihDateKey])
+
+  const employeeSelisihRows = useMemo(
+    () => buildEmployeeSelisihSummary(selisihDetailsByDate),
+    [selisihDetailsByDate],
+  )
+
+  const filteredEmployeeSelisihRows = useMemo(() => {
+    const query = selisihSearch.trim().toLowerCase()
+    if (!query) return employeeSelisihRows
+    return employeeSelisihRows.filter((row) => {
+      const haystack = [
+        row.employeeId,
+        row.employeeName,
+        row.workGroup,
+        row.manualSection,
+        row.manualRegu,
+        row.manualLine,
+      ]
+        .join(" ")
+        .toLowerCase()
+      return haystack.includes(query)
+    })
+  }, [employeeSelisihRows, selisihSearch])
+
+  const sortedEmployeeSelisihRows = useMemo(() => {
+    const rows = [...filteredEmployeeSelisihRows]
+    rows.sort((left, right) => {
+      switch (selisihSortBy) {
+        case "selisih-asc":
+          if (left.selisihDays !== right.selisihDays) return left.selisihDays - right.selisihDays
+          break
+        case "name":
+          return left.employeeName.localeCompare(right.employeeName, "id-ID")
+        case "system-days":
+          if (right.systemPresentDays !== left.systemPresentDays) return right.systemPresentDays - left.systemPresentDays
+          break
+        case "manual-days":
+          if (right.manualPresentDays !== left.manualPresentDays) return right.manualPresentDays - left.manualPresentDays
+          break
+        default:
+          if (right.selisihDays !== left.selisihDays) return right.selisihDays - left.selisihDays
+          break
+      }
+      if (right.systemPresentDays !== left.systemPresentDays) return right.systemPresentDays - left.systemPresentDays
+      return left.employeeName.localeCompare(right.employeeName, "id-ID")
+    })
+    return rows
+  }, [filteredEmployeeSelisihRows, selisihSortBy])
+
+  const selectedSelisihSummaryRow = useMemo(
+    () => sortedEmployeeSelisihRows.find((row) => row.employeeId === selectedSelisihEmployeeId) ?? null,
+    [selectedSelisihEmployeeId, sortedEmployeeSelisihRows],
+  )
+
+  const selectedSelisihDetailRows = useMemo(() => {
+    if (!selectedSelisihEmployeeId) return []
+    const dateKeys = effectiveSelisihDateKey === "all" ? comparison.allDates : [effectiveSelisihDateKey]
+    return dateKeys
+      .flatMap((dateKey) => comparison.detailsByDate[dateKey] ?? [])
+      .filter((row) => row.employeeId === selectedSelisihEmployeeId && hasPresentStatus(row))
+      .sort((left, right) => left.dateKey.localeCompare(right.dateKey))
+  }, [comparison.allDates, comparison.detailsByDate, effectiveSelisihDateKey, selectedSelisihEmployeeId])
+
+  const employeeSelisihTotals = useMemo(() => {
+    return sortedEmployeeSelisihRows.reduce(
+      (acc, row) => {
+        acc.employeeCount += 1
+        acc.systemPresentDays += row.systemPresentDays
+        acc.manualPresentDays += row.manualPresentDays
+        acc.selisihDays += row.selisihDays
+        return acc
+      },
+      {
+        employeeCount: 0,
+        systemPresentDays: 0,
+        manualPresentDays: 0,
+        selisihDays: 0,
+      },
+    )
+  }, [sortedEmployeeSelisihRows])
+
   async function handleExportSummaryCsv() {
     if (summaryExportAoa.length <= 1 || isExportingSummaryCsv) return
     setIsExportingSummaryCsv(true)
@@ -567,6 +696,9 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
         <TabsList className="h-9 w-full justify-start overflow-x-auto sm:w-auto">
           <TabsTrigger value="compare" className="gap-1.5 text-xs sm:text-sm">
             <GitCompareArrows className="h-3.5 w-3.5" /> Compare
+          </TabsTrigger>
+          <TabsTrigger value="selisih-karyawan" className="gap-1.5 text-xs sm:text-sm">
+            <ArrowLeftRight className="h-3.5 w-3.5" /> Selisih Karyawan
           </TabsTrigger>
           <TabsTrigger value="employee-database" className="gap-1.5 text-xs sm:text-sm">
             <Users className="h-3.5 w-3.5" /> Employee Database
@@ -839,6 +971,165 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           </Card>
         </TabsContent>
 
+        <TabsContent value="selisih-karyawan" className="mt-0 space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <Users className="h-5 w-5 text-sky-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Karyawan Terlihat</p>
+                  <p className="text-lg font-semibold">{employeeSelisihTotals.employeeCount}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">System Present</p>
+                  <p className="text-lg font-semibold">{employeeSelisihTotals.systemPresentDays}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <Users className="h-5 w-5 text-violet-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Manual Present</p>
+                  <p className="text-lg font-semibold">{employeeSelisihTotals.manualPresentDays}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <ArrowLeftRight className="h-5 w-5 text-indigo-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Selisih</p>
+                  <p className={cn("text-lg font-semibold", getDeltaTextClassName(employeeSelisihTotals.selisihDays))}>
+                    {formatSignedDelta(employeeSelisihTotals.selisihDays)}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Filter Selisih Karyawan</CardTitle>
+              <CardDescription>Rekap per karyawan untuk kehadiran present di system vs manual.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Tanggal</Label>
+                  <Select value={effectiveSelisihDateKey} onValueChange={setSelisihDateFilter}>
+                    <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua tanggal</SelectItem>
+                      {comparison.allDates.map((dateKey) => (
+                        <SelectItem key={dateKey} value={dateKey}>{formatDateLabel(dateKey)}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Cari Karyawan</Label>
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={selisihSearch}
+                      onChange={(event) => setSelisihSearch(event.target.value)}
+                      placeholder="Cari nama, ID, work group..."
+                      className="h-9 pl-8 text-xs"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Urutkan</Label>
+                  <Select value={selisihSortBy} onValueChange={(value) => setSelisihSortBy(value as SelisihSortOption)}>
+                    <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="selisih-desc">Selisih terbesar</SelectItem>
+                      <SelectItem value="selisih-asc">Selisih terkecil</SelectItem>
+                      <SelectItem value="system-days">System hadir terbanyak</SelectItem>
+                      <SelectItem value="manual-days">Manual hadir terbanyak</SelectItem>
+                      <SelectItem value="name">Nama A-Z</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Rekap Per Employee</CardTitle>
+              <CardDescription>
+                {sortedEmployeeSelisihRows.length} karyawan dengan minimal satu status present pada {effectiveSelisihDateKey === "all" ? "semua tanggal" : formatDateLabel(effectiveSelisihDateKey)}.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-hidden rounded-md border bg-background h-[56vh] min-h-[320px] max-h-[680px] sm:h-[58vh] lg:h-[540px]">
+                <AttendanceEmployeeSelisihTable
+                  rows={sortedEmployeeSelisihRows}
+                  selectedEmployeeId={selectedSelisihEmployeeId}
+                  isMobile={isMobile}
+                  onSelect={setSelectedSelisihEmployeeId}
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          {!isMobile && selectedSelisihSummaryRow ? (
+            <Card>
+              <CardHeader>
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                  <div>
+                    <CardTitle className="text-base">Detail Per Tanggal</CardTitle>
+                    <CardDescription>
+                      {selectedSelisihSummaryRow.employeeName} ({selectedSelisihSummaryRow.employeeId}) pada {effectiveSelisihDateKey === "all" ? "semua tanggal" : formatDateLabel(effectiveSelisihDateKey)}.
+                    </CardDescription>
+                  </div>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setSelectedSelisihEmployeeId("")}>Tutup detail</Button>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+                  <Card>
+                    <CardContent className="space-y-1 p-4 text-sm">
+                      <p className="text-xs text-muted-foreground">Karyawan</p>
+                      <p className="font-medium">{selectedSelisihSummaryRow.employeeName}</p>
+                      <p className="text-xs text-muted-foreground">{selectedSelisihSummaryRow.employeeId}</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="space-y-1 p-4 text-sm">
+                      <p className="text-xs text-muted-foreground">Work Group</p>
+                      <p className="font-medium">{selectedSelisihSummaryRow.workGroup || "-"}</p>
+                      <p className="text-xs text-muted-foreground">{getManualLocationLabel(selectedSelisihSummaryRow.manualSection, selectedSelisihSummaryRow.manualRegu, selectedSelisihSummaryRow.manualLine) || "-"}</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="space-y-1 p-4 text-sm">
+                      <p className="text-xs text-muted-foreground">System vs Manual</p>
+                      <p className="font-medium">{selectedSelisihSummaryRow.systemPresentDays} vs {selectedSelisihSummaryRow.manualPresentDays}</p>
+                      <p className={cn("text-xs font-medium", getDeltaTextClassName(selectedSelisihSummaryRow.selisihDays))}>{formatSignedDelta(selectedSelisihSummaryRow.selisihDays)}</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="space-y-1 p-4 text-sm">
+                      <p className="text-xs text-muted-foreground">Status</p>
+                      <p className="font-medium">{selectedSelisihSummaryRow.sourceType || "-"}</p>
+                      <p className="text-xs text-muted-foreground">{selectedSelisihSummaryRow.employmentStatus || "-"}</p>
+                    </CardContent>
+                  </Card>
+                </div>
+                <AttendanceEmployeeSelisihDetailTable rows={selectedSelisihDetailRows} />
+              </CardContent>
+            </Card>
+          ) : null}
+        </TabsContent>
+
         <TabsContent value="employee-database" className="mt-0 space-y-4">
           <Card>
             <CardHeader>
@@ -866,7 +1157,281 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           if (!open) setSelectedEmployee(null)
         }}
       />
+      <EmployeeSelisihDetailSheet
+        employee={selectedSelisihSummaryRow}
+        rows={selectedSelisihDetailRows}
+        open={isMobile && selectedSelisihSummaryRow !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedSelisihEmployeeId("")
+        }}
+      />
     </div>
+  )
+}
+
+function AttendanceEmployeeSelisihTable({
+  rows,
+  selectedEmployeeId,
+  isMobile,
+  onSelect,
+}: {
+  rows: AttendanceEmployeeSelisihRow[]
+  selectedEmployeeId: string
+  isMobile: boolean
+  onSelect: (employeeId: string) => void
+}) {
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  const widthOwnerStyle = useMemo(
+    () => ({
+      width: "max-content",
+      minWidth: "max(100%, 1150px)",
+    }),
+    [],
+  )
+  const sharedGridStyle = useMemo(
+    () => ({
+      gridTemplateColumns: "120px 220px 240px 220px 90px 90px 90px",
+      width: "100%",
+    }),
+    [],
+  )
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => (isMobile ? 112 : 56),
+    overscan: 8,
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+
+  if (rows.length === 0) {
+    return (
+      <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">
+        <span className="inline-flex items-center gap-2"><Search className="h-4 w-4" /> Tidak ada karyawan yang cocok dengan filter ini.</span>
+      </div>
+    )
+  }
+
+  return (
+    <div ref={parentRef} className="h-full overflow-auto" style={{ contain: "strict" }}>
+      {isMobile ? (
+        <div className="relative px-3 py-3" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+          {virtualRows.map((virtualRow) => {
+            const row = rows[virtualRow.index]
+            return (
+              <button
+                key={row.employeeId}
+                type="button"
+                className={cn(
+                  "absolute left-3 right-3 top-0 rounded-lg border bg-card p-3 text-left transition-colors hover:bg-muted/50",
+                  selectedEmployeeId === row.employeeId ? "border-primary bg-primary/5" : "border-border",
+                )}
+                style={{
+                  transform: `translateY(${virtualRow.start}px)`,
+                  height: `${virtualRow.size - 8}px`,
+                }}
+                onClick={() => onSelect(row.employeeId)}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <p className="truncate text-sm font-medium">{row.employeeName}</p>
+                    <p className="text-xs text-muted-foreground">{row.employeeId}</p>
+                    <p className="text-xs text-muted-foreground">{row.workGroup || "-"}</p>
+                    <p className="text-xs text-muted-foreground">{getManualLocationLabel(row.manualSection, row.manualRegu, row.manualLine) || "-"}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className={cn("text-sm font-semibold", getDeltaTextClassName(row.selisihDays))}>{formatSignedDelta(row.selisihDays)}</p>
+                    <p className="text-[11px] text-muted-foreground">Selisih</p>
+                  </div>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-md bg-muted/60 px-2 py-1.5">
+                    <p className="text-muted-foreground">System</p>
+                    <p className="font-medium">{row.systemPresentDays} hari</p>
+                  </div>
+                  <div className="rounded-md bg-muted/60 px-2 py-1.5">
+                    <p className="text-muted-foreground">Manual</p>
+                    <p className="font-medium">{row.manualPresentDays} hari</p>
+                  </div>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      ) : (
+        <div style={widthOwnerStyle}>
+          <div className="sticky top-0 z-10 grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={sharedGridStyle}>
+            <div className="border-r px-3 py-2">Employee ID</div>
+            <div className="border-r px-3 py-2">Employee</div>
+            <div className="border-r px-3 py-2">Work Group</div>
+            <div className="border-r px-3 py-2">Manual Meta</div>
+            <div className="border-r px-3 py-2 text-right">System</div>
+            <div className="border-r px-3 py-2 text-right">Manual</div>
+            <div className="px-3 py-2 text-right">Selisih</div>
+          </div>
+          <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+            {virtualRows.map((virtualRow) => {
+              const row = rows[virtualRow.index]
+              return (
+                <button
+                  key={row.employeeId}
+                  type="button"
+                  className={cn(
+                    "absolute left-0 right-0 top-0 grid border-b text-left text-xs transition-colors hover:bg-muted/50",
+                    selectedEmployeeId === row.employeeId ? "bg-primary/5" : "bg-background",
+                  )}
+                  style={{
+                    ...sharedGridStyle,
+                    transform: `translateY(${virtualRow.start}px)`,
+                    height: `${virtualRow.size}px`,
+                  }}
+                  onClick={() => onSelect(row.employeeId)}
+                >
+                  <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.employeeId}</div>
+                  <div className="border-r px-3 py-2">
+                    <p className="truncate font-medium">{row.employeeName}</p>
+                    <p className="truncate text-[11px] text-muted-foreground">{row.sourceType || "-"} • {row.employmentStatus || "-"}</p>
+                  </div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{row.workGroup || "-"}</div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{getManualLocationLabel(row.manualSection, row.manualRegu, row.manualLine) || "-"}</div>
+                  <div className="border-r px-3 py-2 text-right tabular-nums">{row.systemPresentDays}</div>
+                  <div className="border-r px-3 py-2 text-right tabular-nums">{row.manualPresentDays}</div>
+                  <div className={cn("px-3 py-2 text-right font-medium tabular-nums", getDeltaTextClassName(row.selisihDays))}>{formatSignedDelta(row.selisihDays)}</div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function AttendanceEmployeeSelisihDetailTable({ rows }: { rows: AttendanceBaselineDetailRow[] }) {
+  if (rows.length === 0) {
+    return (
+      <div className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+        Tidak ada detail present untuk karyawan ini pada filter tanggal yang dipilih.
+      </div>
+    )
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-md border bg-background">
+      <div style={{ minWidth: "900px" }}>
+        <div className="grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={{ gridTemplateColumns: "140px 280px 280px 100px" }}>
+          <div className="border-r px-3 py-2">Tanggal</div>
+          <div className="border-r px-3 py-2">System</div>
+          <div className="border-r px-3 py-2">Manual</div>
+          <div className="px-3 py-2 text-right">Selisih</div>
+        </div>
+        {rows.map((row) => {
+          const dailyDelta = (row.systemStatusClass === "present" ? 1 : 0) - (row.manualStatusClass === "present" ? 1 : 0)
+          return (
+            <div key={row.id} className="grid border-b text-xs" style={{ gridTemplateColumns: "140px 280px 280px 100px" }}>
+              <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{formatDateLabel(row.dateKey)}</div>
+              <div className="border-r px-3 py-2">
+                <div className="space-y-1">
+                  <Badge variant="outline" className={cn("text-[10px]", getPresenceBadgeClassName(row.systemStatusClass))}>
+                    {getStatusClassLabel(row.systemStatusClass)}
+                  </Badge>
+                  <p className="text-muted-foreground">{row.systemStatusRaw || "-"}</p>
+                  {row.systemShiftName ? <p className="text-muted-foreground">{row.systemShiftName}</p> : null}
+                </div>
+              </div>
+              <div className="border-r px-3 py-2">
+                <div className="space-y-1">
+                  <Badge variant="outline" className={cn("text-[10px]", getPresenceBadgeClassName(row.manualStatusClass))}>
+                    {getStatusClassLabel(row.manualStatusClass)}
+                  </Badge>
+                  <p className="text-muted-foreground">{row.manualStatusRaw || "-"}</p>
+                  {row.manualWorkHours ? <p className="text-muted-foreground">{row.manualWorkHours} jam</p> : null}
+                </div>
+              </div>
+              <div className={cn("px-3 py-2 text-right font-medium tabular-nums", getDeltaTextClassName(dailyDelta))}>{formatSignedDelta(dailyDelta)}</div>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function EmployeeSelisihDetailSheet({
+  employee,
+  rows,
+  open,
+  onOpenChange,
+}: {
+  employee: AttendanceEmployeeSelisihRow | null
+  rows: AttendanceBaselineDetailRow[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  if (!employee) return null
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" className="h-[82vh] rounded-t-2xl px-0">
+        <SheetHeader className="px-4 text-left">
+          <SheetTitle>Detail Per Tanggal</SheetTitle>
+          <SheetDescription>
+            {employee.employeeName} ({employee.employeeId})
+          </SheetDescription>
+        </SheetHeader>
+        <div className="mt-4 space-y-4 overflow-y-auto px-4 pb-6">
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <div className="rounded-lg border bg-muted/40 p-3">
+              <p className="text-xs text-muted-foreground">System</p>
+              <p className="font-medium">{employee.systemPresentDays} hari</p>
+            </div>
+            <div className="rounded-lg border bg-muted/40 p-3">
+              <p className="text-xs text-muted-foreground">Manual</p>
+              <p className="font-medium">{employee.manualPresentDays} hari</p>
+            </div>
+          </div>
+          <div className="space-y-3">
+            {rows.length === 0 ? (
+              <div className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+                Tidak ada detail present untuk karyawan ini.
+              </div>
+            ) : (
+              rows.map((row) => {
+                const dailyDelta = (row.systemStatusClass === "present" ? 1 : 0) - (row.manualStatusClass === "present" ? 1 : 0)
+                return (
+                  <div key={row.id} className="rounded-lg border p-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <p className="text-sm font-medium">{formatDateLabel(row.dateKey)}</p>
+                        <p className="text-xs text-muted-foreground">{row.systemShiftName || row.workGroup || "-"}</p>
+                      </div>
+                      <p className={cn("text-sm font-semibold", getDeltaTextClassName(dailyDelta))}>{formatSignedDelta(dailyDelta)}</p>
+                    </div>
+                    <div className="mt-3 grid grid-cols-1 gap-3">
+                      <div className="rounded-md bg-muted/40 p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs text-muted-foreground">System</p>
+                          <Badge variant="outline" className={cn("text-[10px]", getPresenceBadgeClassName(row.systemStatusClass))}>{getStatusClassLabel(row.systemStatusClass)}</Badge>
+                        </div>
+                        <p className="mt-1 text-sm">{row.systemStatusRaw || "-"}</p>
+                      </div>
+                      <div className="rounded-md bg-muted/40 p-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="text-xs text-muted-foreground">Manual</p>
+                          <Badge variant="outline" className={cn("text-[10px]", getPresenceBadgeClassName(row.manualStatusClass))}>{getStatusClassLabel(row.manualStatusClass)}</Badge>
+                        </div>
+                        <p className="mt-1 text-sm">{row.manualStatusRaw || "-"}</p>
+                        {row.manualWorkHours ? <p className="text-xs text-muted-foreground">{row.manualWorkHours} jam</p> : null}
+                      </div>
+                    </div>
+                  </div>
+                )
+              })
+            )}
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
   )
 }
 

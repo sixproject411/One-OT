@@ -96,18 +96,14 @@ static bool parseUnsignedValue(AsyncWebServerRequest *request, const char *name,
   return true;
 }
 
-static bool isFilesystemUpdateFilename(const String &filename) {
-  return filename.endsWith(".littlefs.bin") || filename.endsWith(".spiffs.bin");
-}
-
 static String buildOtaPage(const char *title) {
   String html;
-  html.reserve(2200);
+  html.reserve(3200);
   html += "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><title>";
   html += title;
   html += " OTA</title><link rel=\"stylesheet\" href=\"/style.css\" /></head><body><main class=\"page\"><section class=\"card\"><h1>";
   html += title;
-  html += " OTA Update</h1><p class=\"muted\">Upload firmware <code>.bin</code> atau filesystem image <code>.littlefs.bin</code>.</p><form id=\"ota-form\"><label>OTA File<input id=\"ota-file\" name=\"update\" type=\"file\" accept=\".bin,.littlefs.bin,.spiffs.bin\" required /></label><button type=\"submit\">Upload and Reboot</button><button type=\"button\" onclick=\"window.location.href='/index.html'\" style=\"background:#475569\">Back to Config</button></form><p id=\"status\" class=\"muted\"></p></section></main><script>const form=document.getElementById('ota-form');const fileInput=document.getElementById('ota-file');const status=document.getElementById('status');form.addEventListener('submit',async(event)=>{event.preventDefault();if(!fileInput.files.length){status.textContent='Please choose a file first.';return;}const data=new FormData();data.append('update',fileInput.files[0]);status.textContent='Uploading OTA image...';const response=await fetch('/update',{method:'POST',body:data});status.textContent=await response.text();});</script></body></html>";
+  html += " OTA Update</h1><p class=\"muted\">Pisahkan upload firmware dan filesystem agar tidak tertukar.</p><form id=\"firmware-form\"><h2 style=\"margin:0 0 12px;font-size:18px\">Firmware</h2><label>Firmware File<input id=\"firmware-file\" name=\"firmware\" type=\"file\" accept=\".bin\" required /></label><button type=\"submit\">Upload Firmware</button></form><form id=\"filesystem-form\" style=\"margin-top:20px\"><h2 style=\"margin:0 0 12px;font-size:18px\">Filesystem</h2><label>LittleFS File<input id=\"filesystem-file\" name=\"filesystem\" type=\"file\" accept=\".littlefs.bin,.spiffs.bin\" required /></label><button type=\"submit\">Upload Filesystem</button></form><div style=\"display:grid;gap:12px;margin-top:20px\"><button type=\"button\" onclick=\"window.location.href='/index.html'\" style=\"background:#475569\">Back to Config</button></div><p id=\"status\" class=\"muted\"></p></section></main><script>const status=document.getElementById('status');async function uploadTo(endpoint,file,message){if(!file){status.textContent='Please choose a file first.';return;}const data=new FormData();data.append('update',file);status.textContent=message;const response=await fetch(endpoint,{method:'POST',body:data});status.textContent=await response.text();}document.getElementById('firmware-form').addEventListener('submit',async(event)=>{event.preventDefault();await uploadTo('/update/firmware',document.getElementById('firmware-file').files[0],'Uploading firmware...');});document.getElementById('filesystem-form').addEventListener('submit',async(event)=>{event.preventDefault();await uploadTo('/update/filesystem',document.getElementById('filesystem-file').files[0],'Uploading filesystem...');});</script></body></html>";
   return html;
 }
 
@@ -161,19 +157,18 @@ static void setupBridgeConfigRoutes() {
   });
 
   configServer.on(
-    "/update", HTTP_POST,
+    "/update/firmware", HTTP_POST,
     [](AsyncWebServerRequest *request) {
       bool success = !Update.hasError();
-      request->send(success ? 200 : 500, "text/plain", success ? "OTA update complete. Bridge rebooting..." : "OTA update failed. Check serial log.");
+      request->send(success ? 200 : 500, "text/plain", success ? "Firmware update complete. Bridge rebooting..." : "Firmware update failed. Check serial log.");
       if (success) {
-        scheduleConfigPortalRestart(1000UL, "bridge ota applied");
+        scheduleConfigPortalRestart(1000UL, "bridge firmware ota applied");
       }
     },
     [](AsyncWebServerRequest *request, const String &filename, size_t index, uint8_t *data, size_t len, bool final) {
       if (index == 0) {
-        int command = isFilesystemUpdateFilename(filename) ? U_SPIFFS : U_FLASH;
-        Serial.printf("[OTA] start %s target=%s\n", filename.c_str(), command == U_SPIFFS ? "filesystem" : "firmware");
-        if (!Update.begin(UPDATE_SIZE_UNKNOWN, command)) {
+        Serial.printf("[OTA] start firmware %s\n", filename.c_str());
+        if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) {
           Update.printError(Serial);
         }
       }
@@ -184,7 +179,37 @@ static void setupBridgeConfigRoutes() {
 
       if (final) {
         if (Update.end(true)) {
-          Serial.printf("[OTA] success %s (%u bytes)\n", filename.c_str(), static_cast<unsigned>(index + len));
+          Serial.printf("[OTA] firmware success %s (%u bytes)\n", filename.c_str(), static_cast<unsigned>(index + len));
+        } else {
+          Update.printError(Serial);
+        }
+      }
+    });
+
+  configServer.on(
+    "/update/filesystem", HTTP_POST,
+    [](AsyncWebServerRequest *request) {
+      bool success = !Update.hasError();
+      request->send(success ? 200 : 500, "text/plain", success ? "Filesystem update complete. Bridge rebooting..." : "Filesystem update failed. Check serial log.");
+      if (success) {
+        scheduleConfigPortalRestart(1000UL, "bridge filesystem ota applied");
+      }
+    },
+    [](AsyncWebServerRequest *request, const String &filename, size_t index, uint8_t *data, size_t len, bool final) {
+      if (index == 0) {
+        Serial.printf("[OTA] start filesystem %s\n", filename.c_str());
+        if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_SPIFFS)) {
+          Update.printError(Serial);
+        }
+      }
+
+      if (len > 0 && Update.write(data, len) != len) {
+        Update.printError(Serial);
+      }
+
+      if (final) {
+        if (Update.end(true)) {
+          Serial.printf("[OTA] filesystem success %s (%u bytes)\n", filename.c_str(), static_cast<unsigned>(index + len));
         } else {
           Update.printError(Serial);
         }

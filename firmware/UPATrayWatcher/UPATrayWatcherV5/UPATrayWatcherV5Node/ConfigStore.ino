@@ -89,6 +89,7 @@ static void processSerialCommand(const String &command) {
     Serial.println(F("  RESET CONFIG              - hapus NVS mesh-cfg + reboot from Config.h"));
     Serial.println(F("  REBOOT                    - restart ESP32 tanpa ubah config"));
     Serial.println(F("  HELP                      - tampilkan ini"));
+    Serial.println(F("  PORTAL                    - masuk mode config AP (reboot)"));
     Serial.println(F("Keys: did, prefix, pass, port, chan"));
     return;
   }
@@ -107,6 +108,14 @@ static void processSerialCommand(const String &command) {
 
   if (command == "RESET CONFIG") {
     resetMeshConfig();
+    return;
+  }
+
+  if (command == "PORTAL") {
+    Serial.println(F("[CFG] entering config AP mode..."));
+    setPortalRequestFlag(true);
+    delay(100);
+    ESP.restart();
     return;
   }
 

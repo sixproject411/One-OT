@@ -13,12 +13,26 @@ String serialInputBuffer = "";
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
+  initConfigButton();
   initMeshPrefs();
+  if (shouldStartConfigPortal()) {
+    startConfigPortal();
+    return;
+  }
   mesh.setDebugMsgTypes(ERROR | STARTUP | MESH_STATUS);
   mesh.begin(UPA_MESH_REPEATER, meshPrefix.c_str(), meshPassword.c_str(), meshPort, meshChannel, 1);
 }
 
 void loop() {
+  unsigned long now = millis();
+  handleConfigButton(now);
+
+  if (configPortalActive()) {
+    updateConfigLed(now);
+    updateConfigPortal(now);
+    return;
+  }
+
   handleSerialInput();
   mesh.loop();
 }

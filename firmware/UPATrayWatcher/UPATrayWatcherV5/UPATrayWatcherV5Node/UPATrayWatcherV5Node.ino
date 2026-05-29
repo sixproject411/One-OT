@@ -90,12 +90,17 @@ volatile unsigned long warningThresholds[WARN_STAGE_COUNT] = {
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
-  disableCore1WDT();
-  lastResetReason = esp_reset_reason();
-  printResetReason();
+  initConfigButton();
   initConfig();
   initMeshPrefs();
   initDeviceId();
+  if (shouldStartConfigPortal()) {
+    startConfigPortal();
+    return;
+  }
+  disableCore1WDT();
+  lastResetReason = esp_reset_reason();
+  printResetReason();
   bootCount++;
   saveBootCount();
   Serial.printf("[NODE] bootCount=%lu reason=%u\n", bootCount, lastResetReason);
@@ -113,10 +118,18 @@ void setup() {
 }
 
 void loop() {
+  unsigned long now = millis();
+  handleConfigButton(now);
+
+  if (configPortalActive()) {
+    updateConfigLed(now);
+    updateConfigPortal(now);
+    return;
+  }
+
   handleSerialInput();
   mesh.loop();
 
-  const unsigned long now = millis();
   bool shouldPrint = false;
 
   if (now - lastDHTReadAt >= dhtReadIntervalMs) {

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>UPA Node Config</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main class="page">
+      <section class="card">
+        <h1>UPA Tray Watcher Node</h1>
+        <p class="muted">Update mesh settings and device ID, then the node will reboot automatically.</p>
+        <form id="config-form">
+          <label>Mesh Prefix<input name="prefix" type="text" required /></label>
+          <label>Mesh Password<input name="pass" type="text" required /></label>
+          <label>Mesh Port<input name="port" type="number" min="1" required /></label>
+          <label>Mesh Channel<input name="chan" type="number" min="1" max="13" required /></label>
+          <label>Device ID<input name="did" type="text" required /></label>
+          <button type="submit">Save and Reboot</button>
+        </form>
+        <p id="status" class="muted"></p>
+      </section>
+    </main>
+    <script>
+      const form = document.getElementById("config-form");
+      const status = document.getElementById("status");
+
+      async function loadConfig() {
+        const response = await fetch("/config");
+        const config = await response.json();
+        for (const [key, value] of Object.entries(config)) {
+          const field = form.elements.namedItem(key);
+          if (field) {
+            field.value = value ?? "";
+          }
+        }
+      }
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        status.textContent = "Saving config...";
+        const payload = new URLSearchParams(new FormData(form));
+        const response = await fetch("/save", { method: "POST", body: payload });
+        status.textContent = await response.text();
+      });
+
+      loadConfig().catch(() => {
+        status.textContent = "Failed to load current config.";
+      });
+    </script>
+  </body>
+  </html>

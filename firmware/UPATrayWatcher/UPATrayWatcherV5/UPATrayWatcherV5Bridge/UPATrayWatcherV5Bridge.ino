@@ -84,7 +84,12 @@ unsigned long lastBridgeCommandPollMs = 0;
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
+  initConfigButton();
   initMeshPrefs();
+  if (shouldStartConfigPortal()) {
+    startConfigPortal();
+    return;
+  }
   uint8_t channel = meshChannel;
   mesh.setStationConfig(stationSsid.c_str(), stationPassword.c_str());
   mesh.onReceive(handleReceive);
@@ -93,12 +98,20 @@ void setup() {
 }
 
 void loop() {
+  unsigned long nowMs = millis();
+  handleConfigButton(nowMs);
+
+  if (configPortalActive()) {
+    updateConfigLed(nowMs);
+    updateConfigPortal(nowMs);
+    return;
+  }
+
   handleSerialInput();
   mesh.loop();
   handleFirebaseTasks();
 
   static unsigned long lastStatusLogAt = 0;
-  unsigned long nowMs = millis();
   if (nowMs - lastStatusLogAt >= 10000) {
     lastStatusLogAt = nowMs;
     Serial.printf("STATUS: WiFi=%s FB=%d ready=%d q=%u\n",

@@ -177,7 +177,7 @@ void updateConfigPortal(unsigned long now) {
     return;
   }
 
-  if (configPortalRunning && now - configPortalStartedAt >= CONFIG_PORTAL_TIMEOUT_MS) {
+  if (configPortalRunning && !configPortalRestartPending && now - configPortalStartedAt >= CONFIG_PORTAL_TIMEOUT_MS) {
     scheduleConfigPortalRestart(250UL, "node portal timeout");
   }
 }

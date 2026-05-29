@@ -8,6 +8,9 @@
 #include <WiFi.h>
 #include <FirebaseJson.h>
 #include <UPAMesh.h>
+#include <LittleFS.h>
+#include <AsyncTCP.h>
+#include <ESPAsyncWebServer.h>
 #include "ExampleFunctions.h"
 #include "Config.h"
 

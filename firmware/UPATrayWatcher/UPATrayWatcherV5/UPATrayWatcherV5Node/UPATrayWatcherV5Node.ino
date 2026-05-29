@@ -4,6 +4,10 @@
 #include "Config.h"
 #include <UPAMesh.h>
 #include <FirebaseJson.h>
+#include <WiFi.h>
+#include <LittleFS.h>
+#include <AsyncTCP.h>
+#include <ESPAsyncWebServer.h>
 
 DHT dht(PIN_DHT, DHT_TYPE);
 Preferences configPrefs;

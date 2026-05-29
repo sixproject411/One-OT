@@ -1,9 +1,3 @@
-#include <WiFi.h>
-#include <LittleFS.h>
-#include <AsyncTCP.h>
-#include <ESPAsyncWebServer.h>
-#include <FirebaseJson.h>
-
 static AsyncWebServer configServer(80);
 static bool configPortalRunning = false;
 static bool configPortalRestartPending = false;

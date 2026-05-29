@@ -100,6 +100,17 @@ function getStatusClassLabel(statusClass: AttendanceBaselineStatusClass): string
   }
 }
 
+function formatSignedDelta(value: number): string {
+  if (value > 0) return `+${value}`
+  return String(value)
+}
+
+function getDeltaTextClassName(value: number): string {
+  if (value > 0) return "text-emerald-700"
+  if (value < 0) return "text-rose-700"
+  return "text-muted-foreground"
+}
+
 function downloadExportCsv(aoa: CellValue[][], baseFileName: string): void {
   const csv = buildSanitizedCsv(aoa, "full")
   downloadTextFile(`${baseFileName}.csv`, `\uFEFF${csv}`, "text/csv;charset=utf-8")
@@ -355,6 +366,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
       "Eligible Employees",
       "System Present",
       "Manual Present",
+      "Selisih",
       "Present Both",
       "System Only",
       "Manual Only",
@@ -372,6 +384,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
       row.eligibleCount,
       row.systemPresentCount,
       row.manualPresentCount,
+      row.systemPresentCount - row.manualPresentCount,
       row.presentBothCount,
       row.presentSystemOnlyCount,
       row.presentManualOnlyCount,
@@ -436,6 +449,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
       (acc, row) => {
         acc.systemPresentCount += row.systemPresentCount
         acc.manualPresentCount += row.manualPresentCount
+        acc.presentGapCount += row.systemPresentCount - row.manualPresentCount
         acc.eligibleCount += row.eligibleCount
         acc.presentBothCount += row.presentBothCount
         acc.presentSystemOnlyCount += row.presentSystemOnlyCount
@@ -447,6 +461,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
         eligibleCount: 0,
         systemPresentCount: 0,
         manualPresentCount: 0,
+        presentGapCount: 0,
         presentBothCount: 0,
         presentSystemOnlyCount: 0,
         presentManualOnlyCount: 0,
@@ -559,7 +574,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
         </TabsList>
 
         <TabsContent value="compare" className="mt-0 space-y-4">
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <Card>
               <CardContent className="flex items-center gap-3 p-4">
                 <Users className="h-5 w-5 text-sky-600" />
@@ -584,6 +599,20 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                 <div>
                   <p className="text-xs text-muted-foreground">System Only</p>
                   <p className="text-lg font-semibold">{summaryTotals.presentSystemOnlyCount}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <GitCompareArrows className="h-5 w-5 text-indigo-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Selisih</p>
+                  <p className={cn("text-lg font-semibold", getDeltaTextClassName(summaryTotals.presentGapCount))}>
+                    {formatSignedDelta(summaryTotals.presentGapCount)}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    System {summaryTotals.systemPresentCount} • Manual {summaryTotals.manualPresentCount}
+                  </p>
                 </div>
               </CardContent>
             </Card>
@@ -697,13 +726,17 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           </div>
         </CardHeader>
         <CardContent>
+          <p className="mb-3 text-xs text-muted-foreground sm:hidden">
+            Geser tabel ke samping untuk melihat kolom System, Manual, dan Selisih lengkap.
+          </p>
           <div className="overflow-x-auto rounded-md border bg-background">
-            <div style={{ minWidth: "1290px" }}>
-              <div className="grid border-b bg-background shadow-sm text-xs font-medium text-muted-foreground" style={{ gridTemplateColumns: "120px repeat(13, 90px)" }}>
+            <div style={{ minWidth: "1380px" }}>
+              <div className="grid border-b bg-background shadow-sm text-xs font-medium text-muted-foreground" style={{ gridTemplateColumns: "120px repeat(14, 90px)" }}>
                 <div className="sticky left-0 z-10 bg-background px-3 py-2">Tanggal</div>
                 <div className="px-3 py-2 text-right">Eligible</div>
                 <div className="px-3 py-2 text-right">System</div>
                 <div className="px-3 py-2 text-right">Manual</div>
+                <div className="px-3 py-2 text-right">Selisih</div>
                 <div className="px-3 py-2 text-right">Both</div>
                 <div className="px-3 py-2 text-right">System Only</div>
                 <div className="px-3 py-2 text-right">Manual Only</div>
@@ -719,13 +752,16 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                 <div
                   key={row.dateKey}
                   className={cn("grid cursor-pointer border-b text-xs transition-colors hover:bg-muted/50", effectiveSelectedDateKey === row.dateKey ? "bg-muted/60" : "")}
-                  style={{ gridTemplateColumns: "120px repeat(13, 90px)" }}
+                  style={{ gridTemplateColumns: "120px repeat(14, 90px)" }}
                   onClick={() => setSelectedDateKey(row.dateKey)}
                 >
                   <div className="sticky left-0 z-10 border-r bg-background px-3 py-2 font-medium whitespace-nowrap">{formatDateLabel(row.dateKey)}</div>
                   <div className="px-3 py-2 text-right tabular-nums">{row.eligibleCount}</div>
                   <div className="px-3 py-2 text-right tabular-nums">{row.systemPresentCount}</div>
                   <div className="px-3 py-2 text-right tabular-nums">{row.manualPresentCount}</div>
+                  <div className={cn("px-3 py-2 text-right tabular-nums font-medium", getDeltaTextClassName(row.systemPresentCount - row.manualPresentCount))}>
+                    {formatSignedDelta(row.systemPresentCount - row.manualPresentCount)}
+                  </div>
                   <div className="px-3 py-2 text-right tabular-nums">{row.presentBothCount}</div>
                   <div className="px-3 py-2 text-right tabular-nums">{row.presentSystemOnlyCount}</div>
                   <div className="px-3 py-2 text-right tabular-nums">{row.presentManualOnlyCount}</div>

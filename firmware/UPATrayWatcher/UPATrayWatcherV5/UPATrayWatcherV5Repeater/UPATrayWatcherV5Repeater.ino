@@ -1,6 +1,11 @@
 #define _TASK_THREAD_SAFE 1
 #include <Preferences.h>
 #include <UPAMesh.h>
+#include <FirebaseJson.h>
+#include <WiFi.h>
+#include <LittleFS.h>
+#include <AsyncTCP.h>
+#include <ESPAsyncWebServer.h>
 #include "Config.h"
 
 UPAMesh mesh;

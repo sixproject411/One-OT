@@ -88,6 +88,21 @@ static bool parseUnsignedValue(AsyncWebServerRequest *request, const char *name,
   return true;
 }
 
+static bool isFilesystemUpdateFilename(const String &filename) {
+  return filename.endsWith(".littlefs.bin") || filename.endsWith(".spiffs.bin");
+}
+
+static String buildOtaPage(const char *title) {
+  String html;
+  html.reserve(2200);
+  html += "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\" /><meta name=\"viewport\" content=\"width=device-width, initial-scale=1\" /><title>";
+  html += title;
+  html += " OTA</title><link rel=\"stylesheet\" href=\"/style.css\" /></head><body><main class=\"page\"><section class=\"card\"><h1>";
+  html += title;
+  html += " OTA Update</h1><p class=\"muted\">Upload firmware <code>.bin</code> atau filesystem image <code>.littlefs.bin</code>.</p><form id=\"ota-form\"><label>OTA File<input id=\"ota-file\" name=\"update\" type=\"file\" accept=\".bin,.littlefs.bin,.spiffs.bin\" required /></label><button type=\"submit\">Upload and Reboot</button><button type=\"button\" onclick=\"window.location.href='/index.html'\" style=\"background:#475569\">Back to Config</button></form><p id=\"status\" class=\"muted\"></p></section></main><script>const form=document.getElementById('ota-form');const fileInput=document.getElementById('ota-file');const status=document.getElementById('status');form.addEventListener('submit',async(event)=>{event.preventDefault();if(!fileInput.files.length){status.textContent='Please choose a file first.';return;}const data=new FormData();data.append('update',fileInput.files[0]);status.textContent='Uploading OTA image...';const response=await fetch('/update',{method:'POST',body:data});status.textContent=await response.text();});</script></body></html>";
+  return html;
+}
+
 static void setupNodeConfigRoutes() {
   configServer.on("/", HTTP_GET, [](AsyncWebServerRequest *request) {
     request->redirect("/index.html");
@@ -132,6 +147,41 @@ static void setupNodeConfigRoutes() {
     request->send(200, "text/plain", "Exiting config portal. Rebooting...");
     scheduleConfigPortalRestart(250UL, "portal exit");
   });
+
+  configServer.on("/ota", HTTP_GET, [](AsyncWebServerRequest *request) {
+    request->send(200, "text/html", buildOtaPage("UPA Node"));
+  });
+
+  configServer.on("/update", HTTP_POST,
+    [](AsyncWebServerRequest *request) {
+      bool success = !Update.hasError();
+      request->send(success ? 200 : 500, "text/plain", success ? "OTA update complete. Node rebooting..." : "OTA update failed. Check serial log.");
+      if (success) {
+        scheduleConfigPortalRestart(1000UL, "node ota applied");
+      }
+    },
+    [](AsyncWebServerRequest *request, const String &filename, size_t index, uint8_t *data, size_t len, bool final) {
+      if (index == 0) {
+        int command = isFilesystemUpdateFilename(filename) ? U_SPIFFS : U_FLASH;
+        Serial.printf("[OTA] start %s target=%s\n", filename.c_str(), command == U_SPIFFS ? "filesystem" : "firmware");
+        if (!Update.begin(UPDATE_SIZE_UNKNOWN, command)) {
+          Update.printError(Serial);
+        }
+      }
+
+      if (len > 0 && Update.write(data, len) != len) {
+        Update.printError(Serial);
+      }
+
+      if (final) {
+        if (Update.end(true)) {
+          Serial.printf("[OTA] success %s (%u bytes)\n", filename.c_str(), static_cast<unsigned>(index + len));
+        } else {
+          Update.printError(Serial);
+        }
+      }
+    }
+  );
 
   configServer.serveStatic("/", LittleFS, "/").setDefaultFile("index.html");
   configServer.onNotFound([](AsyncWebServerRequest *request) {

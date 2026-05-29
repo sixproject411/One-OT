@@ -11,6 +11,7 @@
 #include <LittleFS.h>
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
+#include <Update.h>
 #include "ExampleFunctions.h"
 #include "Config.h"
 

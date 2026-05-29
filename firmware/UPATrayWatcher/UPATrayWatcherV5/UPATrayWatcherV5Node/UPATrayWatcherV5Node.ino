@@ -8,6 +8,7 @@
 #include <LittleFS.h>
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
+#include <Update.h>
 
 DHT dht(PIN_DHT, DHT_TYPE);
 Preferences configPrefs;

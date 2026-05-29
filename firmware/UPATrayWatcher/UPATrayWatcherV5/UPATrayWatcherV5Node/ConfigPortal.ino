@@ -159,6 +159,7 @@ static void setupNodeConfigRoutes() {
       }
     },
     [](AsyncWebServerRequest *request, const String &filename, size_t index, uint8_t *data, size_t len, bool final) {
+      if (otaFilesystemTooLarge) return;
       if (index == 0) {
         Serial.printf("[OTA] start firmware %s\n", filename.c_str());
         if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) {
@@ -194,6 +195,7 @@ static void setupNodeConfigRoutes() {
       }
     },
     [](AsyncWebServerRequest *request, const String &filename, size_t index, uint8_t *data, size_t len, bool final) {
+      if (otaFilesystemTooLarge) return;
       if (index == 0) {
         Serial.printf("[OTA] start filesystem %s\n", filename.c_str());
         size_t totalSize = request->contentLength();

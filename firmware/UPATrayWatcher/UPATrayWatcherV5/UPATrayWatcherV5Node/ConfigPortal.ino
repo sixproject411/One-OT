@@ -22,15 +22,8 @@ static void scheduleConfigPortalRestart(unsigned long delayMs, const char *reaso
   Serial.printf("[PORTAL] restart scheduled: %s\n", reason);
 }
 
-static String getPortalChipSuffix() {
-  uint32_t suffix = static_cast<uint32_t>(ESP.getEfuseMac() & 0xFFFFFF);
-  char buf[7];
-  snprintf(buf, sizeof(buf), "%06lX", static_cast<unsigned long>(suffix));
-  return String(buf);
-}
-
 static String getPortalSsid() {
-  return String(CONFIG_PORTAL_AP_SSID_PREFIX) + "-Node-" + getPortalChipSuffix();
+  return String(CONFIG_PORTAL_AP_SSID_PREFIX) + "-Node-" + currentDeviceId;
 }
 
 static void setPortalRequestFlag(bool enabled) {

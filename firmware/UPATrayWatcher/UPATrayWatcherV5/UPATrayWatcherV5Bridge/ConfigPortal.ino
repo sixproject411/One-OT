@@ -5,6 +5,7 @@ static unsigned long configPortalStartedAt = 0;
 static unsigned long configPortalRestartAt = 0;
 static unsigned long configButtonPressedAt = 0;
 static bool configButtonWasPressed = false;
+static unsigned long configButtonLastLogSec = 0;
 
 static bool isConfigButtonPressed() {
   return digitalRead(PIN_CONFIG_BUTTON) == LOW;
@@ -198,20 +199,31 @@ void handleConfigButton(unsigned long now) {
 
   if (pressed && !configButtonWasPressed) {
     configButtonPressedAt = now;
+    configButtonLastLogSec = 0;
+    Serial.println("[BTN] pressed");
   } else if (!pressed && configButtonWasPressed) {
     unsigned long heldMs = now - configButtonPressedAt;
 
     if (heldMs >= CONFIG_BTN_PRESS_RESET_MS) {
+      Serial.printf("[BTN] released after %lums, factory reset\n", heldMs);
       clearBridgeConfigNamespaces();
       scheduleConfigPortalRestart(250UL, "bridge factory reset");
     } else if (heldMs >= CONFIG_BTN_PRESS_AP_MS) {
+      Serial.printf("[BTN] released after %lums, enter portal\n", heldMs);
       setPortalRequestFlag(true);
       scheduleConfigPortalRestart(250UL, "bridge enter portal");
+    } else {
+      Serial.printf("[BTN] released after %lums, ignored\n", heldMs);
     }
 
     digitalWrite(PIN_CONFIG_LED, LOW);
   } else if (pressed) {
     unsigned long heldMs = now - configButtonPressedAt;
+    unsigned long heldSec = heldMs / 1000UL;
+    if (heldSec != configButtonLastLogSec) {
+      configButtonLastLogSec = heldSec;
+      Serial.printf("[BTN] held %lus\n", heldSec);
+    }
     if (heldMs >= CONFIG_BTN_PRESS_RESET_MS) {
       digitalWrite(PIN_CONFIG_LED, ((now / 100UL) % 2) == 0 ? HIGH : LOW);
     } else if (heldMs >= CONFIG_BTN_PRESS_AP_MS) {

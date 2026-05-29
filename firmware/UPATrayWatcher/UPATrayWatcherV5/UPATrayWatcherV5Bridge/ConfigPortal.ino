@@ -203,6 +203,11 @@ static void setupBridgeConfigRoutes() {
           totalSize = LittleFS.totalBytes();
         }
         Serial.printf("[OTA] filesystem size=%u partition=%u\n", static_cast<unsigned>(totalSize), static_cast<unsigned>(LittleFS.totalBytes()));
+        if (totalSize > LittleFS.totalBytes()) {
+          Serial.printf("[OTA] filesystem too large (%u > %u)\n", static_cast<unsigned>(totalSize), static_cast<unsigned>(LittleFS.totalBytes()));
+          request->send(413, "text/plain", "Filesystem image too large for partition");
+          return;
+        }
         if (!Update.begin(totalSize, U_SPIFFS)) {
           Update.printError(Serial);
         }

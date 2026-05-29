@@ -16,8 +16,13 @@ PRESETS = {
 PROJECTS = ["UPATrayWatcherV5Bridge", "UPATrayWatcherV5Node", "UPATrayWatcherV5Repeater"]
 
 def main():
-    if len(sys.argv) > 1 and sys.argv[1] in ("-h", "--help"):
-        print("Usage: python generate_littlefs_images.py [preset]")
+    # Parse arguments
+    args = sys.argv[1:]
+    partition_size = None
+    preset_name = "min_spiffs"
+
+    if "-h" in args or "--help" in args:
+        print("Usage: python generate_littlefs_images.py [preset] [--partition-size BYTES]")
         print()
         print("Generate LittleFS images for all V5 projects.")
         print()
@@ -26,21 +31,37 @@ def main():
             ota_label = "OTA" if ota else "no OTA"
             print(f"  {name:<15s} {title:<20s} {size:>8d} B  ({desc})  [{ota_label}]")
         print()
+        print("Options:")
+        print("  --partition-size BYTES  Override partition size (e.g. for non-standard flash)")
+        print()
         print("Output files are written as <project>.littlefs.bin in each project folder.")
         return
 
-    preset_name = sys.argv[1] if len(sys.argv) > 1 else "min_spiffs"
-    if preset_name not in PRESETS:
-        print(f"Unknown preset: {preset_name}")
-        print("Available presets:", ", ".join(PRESETS.keys()))
-        sys.exit(1)
+    if "--partition-size" in args:
+        idx = args.index("--partition-size")
+        if idx + 1 >= len(args):
+            print("Error: --partition-size requires a value")
+            sys.exit(1)
+        partition_size = int(args[idx + 1])
+        args = args[:idx] + args[idx + 2:]
 
-    name, desc, fs_size, has_ota = PRESETS[preset_name]
+    if args:
+        preset_name = args[0]
+        if preset_name not in PRESETS:
+            print(f"Unknown preset: {preset_name}")
+            print("Available presets:", ", ".join(PRESETS.keys()))
+            sys.exit(1)
+
+    name, desc, preset_fs_size, has_ota = PRESETS[preset_name]
+    fs_size = partition_size if partition_size is not None else preset_fs_size
+
     # Leave 4 KB headroom for OTA overhead when partition supports OTA
     if has_ota:
         fs_size = max(16384, fs_size - 4096)
+
     print(f"Preset: {name} ({desc})")
-    print(f"Filesystem image size: {fs_size} bytes (partition: {PRESETS[preset_name][2]}, headroom: {PRESETS[preset_name][2] - fs_size} B)")
+    actual_partition = partition_size if partition_size is not None else preset_fs_size
+    print(f"Filesystem image size: {fs_size} bytes (partition: {actual_partition}, headroom: {actual_partition - fs_size} B)")
     if not has_ota:
         print("WARNING: This partition scheme does NOT support OTA.")
     print()

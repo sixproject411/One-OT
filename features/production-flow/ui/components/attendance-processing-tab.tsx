@@ -20,6 +20,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { subscribeAttendanceByMonth, type AttendanceSavedDocument } from "@/features/production-flow/data/attendance-firestore"
 import {
+  deleteAttendanceHlIdMappingsBatch,
   deleteAttendanceHlIdMapping,
   saveAttendanceHlIdMapping,
   saveAttendanceHlIdMappingsBatch,
@@ -374,11 +375,13 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const [hlIdMappings, setHlIdMappings] = useState<AttendanceHlIdMappingRecord[]>([])
   const [hlMappingSearch, setHlMappingSearch] = useState("")
   const [hlSuggestionSearch, setHlSuggestionSearch] = useState("")
+  const [selectedHlMappingKeys, setSelectedHlMappingKeys] = useState<string[]>([])
   const [selectedHlSuggestionKeys, setSelectedHlSuggestionKeys] = useState<string[]>([])
   const [manualSystemId, setManualSystemId] = useState("")
   const [manualManualId, setManualManualId] = useState("")
   const [isSavingHlMapping, setIsSavingHlMapping] = useState(false)
   const [deletingHlMappingId, setDeletingHlMappingId] = useState("")
+  const [isDeletingHlMappings, setIsDeletingHlMappings] = useState(false)
   const [systemNotInMasterSearch, setSystemNotInMasterSearch] = useState("")
   const [selectedNotInMasterId, setSelectedNotInMasterId] = useState("")
   const [isExportingRawCompareSummaryCsv, setIsExportingRawCompareSummaryCsv] = useState(false)
@@ -884,6 +887,21 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     })
   }, [hlIdMappings, hlMappingSearch])
 
+  const visibleHlMappingKeys = useMemo(
+    () => filteredHlIdMappings.map((row) => row.systemId),
+    [filteredHlIdMappings],
+  )
+
+  const selectedHlMappingCount = useMemo(
+    () => selectedHlMappingKeys.filter((key) => visibleHlMappingKeys.includes(key)).length,
+    [selectedHlMappingKeys, visibleHlMappingKeys],
+  )
+
+  const allVisibleHlMappingsSelected = useMemo(
+    () => visibleHlMappingKeys.length > 0 && visibleHlMappingKeys.every((key) => selectedHlMappingKeys.includes(key)),
+    [selectedHlMappingKeys, visibleHlMappingKeys],
+  )
+
   const filteredHlIdMappingSuggestions = useMemo(() => {
     const query = hlSuggestionSearch.trim().toLowerCase()
     if (!query) return hlIdMappingSuggestions
@@ -1218,6 +1236,26 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     })
   }
 
+  function handleToggleHlMappingSelection(systemId: string, checked: boolean) {
+    setSelectedHlMappingKeys((current) => {
+      if (checked) {
+        return current.includes(systemId) ? current : [...current, systemId]
+      }
+      return current.filter((value) => value !== systemId)
+    })
+  }
+
+  function handleToggleAllVisibleHlMappings(checked: boolean) {
+    setSelectedHlMappingKeys((current) => {
+      if (checked) {
+        const next = new Set(current)
+        for (const key of visibleHlMappingKeys) next.add(key)
+        return Array.from(next)
+      }
+      return current.filter((key) => !visibleHlMappingKeys.includes(key))
+    })
+  }
+
   function handleToggleAllVisibleHlSuggestions(checked: boolean) {
     setSelectedHlSuggestionKeys((current) => {
       if (checked) {
@@ -1278,7 +1316,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   }
 
   async function handleDeleteHlMapping(systemId: string) {
-    if (!systemId || deletingHlMappingId) return
+    if (!systemId || deletingHlMappingId || isDeletingHlMappings) return
     setDeletingHlMappingId(systemId)
     const result = await deleteAttendanceHlIdMapping(projectId, systemId)
     setDeletingHlMappingId("")
@@ -1289,6 +1327,28 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     }
 
     toast.success(`Mapping HL ${systemId} berhasil dihapus.`)
+  }
+
+  async function handleDeleteSelectedHlMappings() {
+    if (selectedHlMappingCount === 0 || isDeletingHlMappings || deletingHlMappingId) return
+
+    const selectedSystemIds = filteredHlIdMappings
+      .filter((row) => selectedHlMappingKeys.includes(row.systemId))
+      .map((row) => row.systemId)
+
+    if (selectedSystemIds.length === 0) return
+
+    setIsDeletingHlMappings(true)
+    const result = await deleteAttendanceHlIdMappingsBatch(projectId, selectedSystemIds)
+    setIsDeletingHlMappings(false)
+
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+
+    setSelectedHlMappingKeys((current) => current.filter((key) => !selectedSystemIds.includes(key)))
+    toast.success(`${result.count} mapping HL berhasil dihapus.`)
   }
 
   if (isLoading) {
@@ -1701,8 +1761,24 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Mapping Tersimpan</CardTitle>
-              <CardDescription>Cari dan hapus mapping HL yang sudah dikonfirmasi.</CardDescription>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <CardTitle className="text-base">Mapping Tersimpan</CardTitle>
+                  <CardDescription>Cari dan hapus mapping HL yang sudah dikonfirmasi.</CardDescription>
+                </div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="h-8 gap-1.5 self-start text-rose-600 hover:text-rose-700"
+                  disabled={selectedHlMappingCount === 0 || isDeletingHlMappings || Boolean(deletingHlMappingId)}
+                  onClick={handleDeleteSelectedHlMappings}
+                >
+                  {isDeletingHlMappings ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                  <span className="text-xs">Hapus Terpilih</span>
+                  {selectedHlMappingCount > 0 ? <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-[10px]">{selectedHlMappingCount}</Badge> : null}
+                </Button>
+              </div>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="space-y-1">
@@ -1712,8 +1788,17 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                   <Input value={hlMappingSearch} onChange={(event) => setHlMappingSearch(event.target.value)} placeholder="Cari system ID, manual ID, atau nama..." className="h-9 pl-8 text-xs" />
                 </div>
               </div>
-              <div className="overflow-hidden rounded-md border bg-background">
-                <HlIdMappingTable rows={filteredHlIdMappings} isDeletingId={deletingHlMappingId} onDelete={handleDeleteHlMapping} />
+              <div className="overflow-hidden rounded-md border bg-background h-[42vh] min-h-[280px] max-h-[520px] sm:h-[44vh] lg:h-[360px]">
+                <HlIdMappingTable
+                  rows={filteredHlIdMappings}
+                  selectedKeys={selectedHlMappingKeys}
+                  allVisibleSelected={allVisibleHlMappingsSelected}
+                  isDeletingId={deletingHlMappingId}
+                  isDeletingMany={isDeletingHlMappings}
+                  onToggle={handleToggleHlMappingSelection}
+                  onToggleAll={handleToggleAllVisibleHlMappings}
+                  onDelete={handleDeleteHlMapping}
+                />
               </div>
             </CardContent>
           </Card>
@@ -1733,7 +1818,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                   <Input value={hlSuggestionSearch} onChange={(event) => setHlSuggestionSearch(event.target.value)} placeholder="Cari system/manual ID, nama, atau line..." className="h-9 pl-8 text-xs" />
                 </div>
               </div>
-              <div className="overflow-hidden rounded-md border bg-background">
+              <div className="overflow-hidden rounded-md border bg-background h-[42vh] min-h-[280px] max-h-[520px] sm:h-[44vh] lg:h-[360px]">
                 <HlIdMappingSuggestionTable
                   rows={filteredHlIdMappingSuggestions}
                   selectedKeys={selectedHlSuggestionKeys}
@@ -2680,40 +2765,102 @@ function getHlSuggestionKey(row: Pick<HlIdMappingSuggestionRow, "systemId" | "ma
 
 function HlIdMappingTable({
   rows,
+  selectedKeys,
+  allVisibleSelected,
   isDeletingId,
+  isDeletingMany,
+  onToggle,
+  onToggleAll,
   onDelete,
 }: {
   rows: AttendanceHlIdMappingRecord[]
+  selectedKeys: string[]
+  allVisibleSelected: boolean
   isDeletingId: string
+  isDeletingMany: boolean
+  onToggle: (systemId: string, checked: boolean) => void
+  onToggleAll: (checked: boolean) => void
   onDelete: (systemId: string) => void
 }) {
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  const widthOwnerStyle = useMemo(
+    () => ({
+      width: "max-content",
+      minWidth: "max(100%, 760px)",
+    }),
+    [],
+  )
+  const sharedGridStyle = useMemo(
+    () => ({
+      gridTemplateColumns: "48px 140px 220px 140px 220px 100px",
+      width: "100%",
+    }),
+    [],
+  )
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => 44,
+    overscan: 8,
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+
   if (rows.length === 0) {
     return <div className="px-4 py-8 text-center text-sm text-muted-foreground">Belum ada mapping HL yang tersimpan.</div>
   }
 
   return (
-    <div className="overflow-x-auto">
-      <div style={{ minWidth: "760px" }}>
-        <div className="grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={{ gridTemplateColumns: "140px 220px 140px 220px 100px" }}>
+    <div ref={parentRef} className="h-full overflow-auto" style={{ contain: "strict" }}>
+      <div style={widthOwnerStyle}>
+        <div className="sticky top-0 z-10 grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={sharedGridStyle}>
+          <div className="flex items-center justify-center border-r px-2 py-2">
+            <Checkbox
+              checked={allVisibleSelected}
+              onCheckedChange={(checked) => onToggleAll(Boolean(checked))}
+              aria-label="Pilih semua mapping yang terlihat"
+            />
+          </div>
           <div className="border-r px-3 py-2">System</div>
           <div className="border-r px-3 py-2">System Name</div>
           <div className="border-r px-3 py-2">Manual</div>
           <div className="border-r px-3 py-2">Manual Name</div>
           <div className="px-3 py-2 text-right">Aksi</div>
         </div>
-        {rows.map((row) => (
-          <div key={row.id} className="grid border-b text-xs" style={{ gridTemplateColumns: "140px 220px 140px 220px 100px" }}>
-            <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.systemId}</div>
-            <div className="border-r px-3 py-2">{row.systemName || "-"}</div>
-            <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.manualId}</div>
-            <div className="border-r px-3 py-2">{row.manualName || "-"}</div>
-            <div className="flex items-center justify-end px-3 py-2">
-              <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-rose-600 hover:text-rose-700" disabled={isDeletingId === row.systemId} onClick={() => onDelete(row.systemId)}>
-                {isDeletingId === row.systemId ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-              </Button>
-            </div>
-          </div>
-        ))}
+        <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+          {virtualRows.map((virtualRow) => {
+            const row = rows[virtualRow.index]
+            const checked = selectedKeys.includes(row.systemId)
+            return (
+              <div
+                key={row.id}
+                className="absolute left-0 right-0 top-0 grid border-b bg-background text-xs"
+                style={{
+                  ...sharedGridStyle,
+                  transform: `translateY(${virtualRow.start}px)`,
+                  height: `${virtualRow.size}px`,
+                }}
+              >
+                <div className="flex items-center justify-center border-r px-2 py-2">
+                  <Checkbox
+                    checked={checked}
+                    onCheckedChange={(nextChecked) => onToggle(row.systemId, Boolean(nextChecked))}
+                    aria-label={`Pilih mapping ${row.systemName || row.systemId}`}
+                  />
+                </div>
+                <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.systemId}</div>
+                <div className="border-r px-3 py-2">{row.systemName || "-"}</div>
+                <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.manualId}</div>
+                <div className="border-r px-3 py-2">{row.manualName || "-"}</div>
+                <div className="flex items-center justify-end px-3 py-2">
+                  <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-rose-600 hover:text-rose-700" disabled={isDeletingMany || isDeletingId === row.systemId} onClick={() => onDelete(row.systemId)}>
+                    {isDeletingId === row.systemId ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                  </Button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
       </div>
     </div>
   )
@@ -2741,14 +2888,38 @@ function HlIdMappingSuggestionTable({
     silent?: boolean
   }) => Promise<boolean>
 }) {
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  const widthOwnerStyle = useMemo(
+    () => ({
+      width: "max-content",
+      minWidth: "max(100%, 1030px)",
+    }),
+    [],
+  )
+  const sharedGridStyle = useMemo(
+    () => ({
+      gridTemplateColumns: "48px 140px 220px 140px 220px 120px 110px",
+      width: "100%",
+    }),
+    [],
+  )
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => 56,
+    overscan: 8,
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+
   if (rows.length === 0) {
     return <div className="px-4 py-8 text-center text-sm text-muted-foreground">Belum ada saran mapping HL baru di atas threshold.</div>
   }
 
   return (
-    <div className="overflow-x-auto">
-      <div style={{ minWidth: "1030px" }}>
-        <div className="grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={{ gridTemplateColumns: "48px 140px 220px 140px 220px 120px 110px" }}>
+    <div ref={parentRef} className="h-full overflow-auto" style={{ contain: "strict" }}>
+      <div style={widthOwnerStyle}>
+        <div className="sticky top-0 z-10 grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={sharedGridStyle}>
           <div className="flex items-center justify-center border-r px-2 py-2">
             <Checkbox checked={allVisibleSelected} onCheckedChange={(checked) => onToggleAll(Boolean(checked))} aria-label="Pilih semua saran yang terlihat" />
           </div>
@@ -2759,48 +2930,60 @@ function HlIdMappingSuggestionTable({
           <div className="border-r px-3 py-2 text-right">Skor</div>
           <div className="px-3 py-2 text-right">Aksi</div>
         </div>
-        {rows.map((row) => {
-          const suggestionKey = getHlSuggestionKey(row)
-          const checked = selectedKeys.includes(suggestionKey)
-          return (
-          <div key={suggestionKey} className="grid border-b text-xs" style={{ gridTemplateColumns: "48px 140px 220px 140px 220px 120px 110px" }}>
-            <div className="flex items-center justify-center border-r px-2 py-2">
-              <Checkbox checked={checked} onCheckedChange={(nextChecked) => onToggle(suggestionKey, Boolean(nextChecked))} aria-label={`Pilih saran ${row.systemName}`} />
-            </div>
-            <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.systemId}</div>
-            <div className="border-r px-3 py-2">
-              <p className="font-medium">{row.systemName}</p>
-              <p className="text-[11px] text-muted-foreground">{row.systemWorkGroupName || "-"}</p>
-            </div>
-            <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.manualId}</div>
-            <div className="border-r px-3 py-2">
-              <p className="font-medium">{row.manualName}</p>
-              <p className="text-[11px] text-muted-foreground">{getManualLocationLabel(row.manualSection, row.manualRegu, row.manualLine) || row.manualSection || "-"}</p>
-            </div>
-            <div className="border-r px-3 py-2 text-right">
-              <Badge variant="outline" className={cn("text-[10px]", getHlSuggestionBadgeClassName(row.confidence))}>
-                {(row.similarityScore * 100).toFixed(0)}%
-              </Badge>
-            </div>
-            <div className="flex items-center justify-end px-3 py-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                className="h-7 px-2 text-xs"
-                onClick={() => void onAccept({
-                  systemId: row.systemId,
-                  manualId: row.manualId,
-                  systemName: row.systemName,
-                  manualName: row.manualName,
-                  similarityScore: row.similarityScore,
-                })}
+        <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+          {virtualRows.map((virtualRow) => {
+            const row = rows[virtualRow.index]
+            const suggestionKey = getHlSuggestionKey(row)
+            const checked = selectedKeys.includes(suggestionKey)
+            return (
+              <div
+                key={suggestionKey}
+                className="absolute left-0 right-0 top-0 grid border-b bg-background text-xs"
+                style={{
+                  ...sharedGridStyle,
+                  transform: `translateY(${virtualRow.start}px)`,
+                  height: `${virtualRow.size}px`,
+                }}
               >
-                Pakai
-              </Button>
-            </div>
-          </div>
-        )})}
+                <div className="flex items-center justify-center border-r px-2 py-2">
+                  <Checkbox checked={checked} onCheckedChange={(nextChecked) => onToggle(suggestionKey, Boolean(nextChecked))} aria-label={`Pilih saran ${row.systemName}`} />
+                </div>
+                <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.systemId}</div>
+                <div className="border-r px-3 py-2">
+                  <p className="font-medium">{row.systemName}</p>
+                  <p className="text-[11px] text-muted-foreground">{row.systemWorkGroupName || "-"}</p>
+                </div>
+                <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.manualId}</div>
+                <div className="border-r px-3 py-2">
+                  <p className="font-medium">{row.manualName}</p>
+                  <p className="text-[11px] text-muted-foreground">{getManualLocationLabel(row.manualSection, row.manualRegu, row.manualLine) || row.manualSection || "-"}</p>
+                </div>
+                <div className="border-r px-3 py-2 text-right">
+                  <Badge variant="outline" className={cn("text-[10px]", getHlSuggestionBadgeClassName(row.confidence))}>
+                    {(row.similarityScore * 100).toFixed(0)}%
+                  </Badge>
+                </div>
+                <div className="flex items-center justify-end px-3 py-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-7 px-2 text-xs"
+                    onClick={() => void onAccept({
+                      systemId: row.systemId,
+                      manualId: row.manualId,
+                      systemName: row.systemName,
+                      manualName: row.manualName,
+                      similarityScore: row.similarityScore,
+                    })}
+                  >
+                    Pakai
+                  </Button>
+                </div>
+              </div>
+            )
+          })}
+        </div>
       </div>
     </div>
   )

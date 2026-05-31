@@ -185,6 +185,36 @@ export async function deleteAttendanceHlIdMapping(projectId: string, systemId: s
   }
 }
 
+export async function deleteAttendanceHlIdMappingsBatch(
+  projectId: string,
+  systemIds: string[],
+): Promise<{ error: string | null; count: number }> {
+  if (systemIds.length === 0) {
+    return { error: "Tidak ada mapping HL yang dipilih.", count: 0 }
+  }
+
+  try {
+    const batch = writeBatch(db)
+    let count = 0
+
+    for (const systemId of systemIds) {
+      const normalizedSystemId = systemId.trim()
+      if (!normalizedSystemId) continue
+      batch.delete(docRef(projectId, normalizedSystemId))
+      count += 1
+    }
+
+    if (count === 0) {
+      return { error: "Tidak ada mapping HL yang valid untuk dihapus.", count: 0 }
+    }
+
+    await batch.commit()
+    return { error: null, count }
+  } catch {
+    return { error: "Gagal menghapus batch pemetaan ID HL.", count: 0 }
+  }
+}
+
 export function subscribeAttendanceHlIdMappings(
   projectId: string,
   callback: (rows: AttendanceHlIdMappingRecord[]) => void,

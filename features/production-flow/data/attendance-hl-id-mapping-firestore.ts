@@ -8,6 +8,7 @@ import {
   serverTimestamp,
   setDoc,
   type Unsubscribe,
+  writeBatch,
 } from "firebase/firestore"
 
 import { parseFirestoreDate } from "@/features/production-flow/data/firestore-date-utils"
@@ -121,6 +122,52 @@ export async function saveAttendanceHlIdMapping(
     return { error: null }
   } catch {
     return { error: "Gagal menyimpan pemetaan ID HL." }
+  }
+}
+
+export async function saveAttendanceHlIdMappingsBatch(
+  projectId: string,
+  inputs: SaveAttendanceHlIdMappingInput[],
+): Promise<{ error: string | null; count: number }> {
+  if (inputs.length === 0) {
+    return { error: "Tidak ada mapping HL yang dipilih.", count: 0 }
+  }
+
+  try {
+    const batch = writeBatch(db)
+    let count = 0
+
+    for (const input of inputs) {
+      const systemId = input.systemId.trim()
+      const manualId = input.manualId.trim()
+      if (!systemId || !manualId) continue
+
+      batch.set(
+        docRef(projectId, systemId),
+        {
+          systemId,
+          systemName: input.systemName.trim(),
+          manualId,
+          manualName: input.manualName.trim(),
+          similarityScore: typeof input.similarityScore === "number" && Number.isFinite(input.similarityScore)
+            ? input.similarityScore
+            : null,
+          createdAt: serverTimestamp(),
+          createdBy: input.createdBy ?? null,
+        },
+        { merge: true },
+      )
+      count += 1
+    }
+
+    if (count === 0) {
+      return { error: "Tidak ada mapping HL yang valid untuk disimpan.", count: 0 }
+    }
+
+    await batch.commit()
+    return { error: null, count }
+  } catch {
+    return { error: "Gagal menyimpan batch pemetaan ID HL.", count: 0 }
   }
 }
 

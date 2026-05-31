@@ -15,6 +15,7 @@ import {
 
 import { db } from "@/lib/firebase/config"
 
+import { compressAoaForFirestore, parseAoaFromFirestore } from "@/features/production-flow/data/aoa-compression"
 import { isValidMonthKey, sanitizeMonthKey, sortMonthKeysDesc } from "@/features/production-flow/data/month-key-utils"
 import { serializeAoa } from "@/features/production-flow/data/rp-wafer-firestore"
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
@@ -103,9 +104,7 @@ function parseMetadata(raw: unknown): EmployeeDatabaseSavedMetadata {
 }
 
 function parseDocument(data: DocumentData): EmployeeDatabaseSavedDocument {
-  const rawField = data.aoa
-  const parsed: unknown = typeof rawField === "string" ? JSON.parse(rawField) : rawField
-  const rawAoa = Array.isArray(parsed) ? parsed : []
+  const rawAoa = parseAoaFromFirestore(data)
   const aoa: (string | number | null)[][] = rawAoa.map((row: unknown) =>
     Array.isArray(row)
       ? row.map((cell: unknown) => {
@@ -154,6 +153,7 @@ async function saveEmployeeDatabaseByMonth(
 
   try {
     const serializedAoa = serializeAoa(payload.aoa as unknown[][])
+    const storedAoa = compressAoaForFirestore(serializedAoa)
     const metadata = {
       fileName: payload.metadata.fileName,
       presetId: payload.metadata.presetId,
@@ -170,14 +170,14 @@ async function saveEmployeeDatabaseByMonth(
     }
 
     await setDoc(monthlyDocRef(projectId, normalizedMonthKey), {
-      aoa: JSON.stringify(serializedAoa),
+      ...storedAoa,
       metadata,
       savedAt: serverTimestamp(),
       savedBy,
     }, { merge: true })
 
     await setDoc(docRef(projectId), {
-      aoa: JSON.stringify(serializedAoa),
+      ...storedAoa,
       metadata,
       savedAt: serverTimestamp(),
       savedBy,

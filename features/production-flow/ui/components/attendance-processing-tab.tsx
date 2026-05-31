@@ -22,12 +22,13 @@ import { subscribeAttendanceByMonth, type AttendanceSavedDocument } from "@/feat
 import {
   deleteAttendanceHlIdMapping,
   saveAttendanceHlIdMapping,
+  saveAttendanceHlIdMappingsBatch,
   subscribeAttendanceHlIdMappings,
   type AttendanceHlIdMappingRecord,
 } from "@/features/production-flow/data/attendance-hl-id-mapping-firestore"
 import { subscribeAttendanceManualByMonth, type AttendanceManualSavedDocument } from "@/features/production-flow/data/attendance-manual-firestore"
 import {
-  subscribeEmployeeDatabaseByMonth,
+  subscribeEmployeeDatabaseLatest,
   type EmployeeDatabaseSavedDocument,
 } from "@/features/production-flow/data/employee-database-firestore"
 import {
@@ -349,7 +350,6 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const [manualData, setManualData] = useState<AttendanceManualSavedDocument | null>(null)
   const [manualSnapshotKey, setManualSnapshotKey] = useState("")
   const [employeeDbData, setEmployeeDbData] = useState<EmployeeDatabaseSavedDocument | null>(null)
-  const [_employeeDbSnapshotKey, setEmployeeDbSnapshotKey] = useState("")
   const [selectedDateKey, setSelectedDateKey] = useState("")
   const [detailFilter, setDetailFilter] = useState<"all" | AttendanceBaselineResultType>("all")
   const [sectionFilter, setSectionFilter] = useState("all")
@@ -417,15 +417,8 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   }, [projectId, reportMonthKey])
 
   useEffect(() => {
-    if (!reportMonthKey) return () => {}
-
-    const currentSnapshotKey = `${projectId}:${reportMonthKey}`
-    const unsubscribe = subscribeEmployeeDatabaseByMonth(projectId, reportMonthKey, (data) => {
-      setEmployeeDbData(data)
-      setEmployeeDbSnapshotKey(currentSnapshotKey)
-    })
-    return unsubscribe
-  }, [projectId, reportMonthKey])
+    return subscribeEmployeeDatabaseLatest(projectId, setEmployeeDbData)
+  }, [projectId])
 
   const isAttendanceLoading = Boolean(snapshotKey) && attendanceSnapshotKey !== snapshotKey
   const isManualLoading = Boolean(snapshotKey) && manualSnapshotKey !== snapshotKey
@@ -1238,32 +1231,50 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
 
   async function handleAcceptSelectedHlSuggestions() {
     if (isSavingHlMapping || selectedHlSuggestionCount === 0) return
+    if (!user) {
+      toast.error("User login tidak ditemukan.")
+      return
+    }
 
     const selectedRows = filteredHlIdMappingSuggestions.filter((row) => selectedHlSuggestionKeys.includes(getHlSuggestionKey(row)))
     if (selectedRows.length === 0) return
 
-    setIsSavingHlMapping(true)
-    let successCount = 0
-    const savedKeys = new Set<string>()
+    const nextManualToSystem = new Map<string, string>()
+    for (const row of hlIdMappings) {
+      nextManualToSystem.set(row.manualId, row.systemId)
+    }
+
     for (const row of selectedRows) {
-      const saved = await handleSaveHlMapping({
-        systemId: row.systemId,
-        manualId: row.manualId,
-        systemName: row.systemName,
-        manualName: row.manualName,
-        similarityScore: row.similarityScore,
-        silent: true,
-      })
-      if (saved) {
-        successCount += 1
-        savedKeys.add(getHlSuggestionKey(row))
+      const duplicateSystemId = nextManualToSystem.get(row.manualId)
+      if (duplicateSystemId && duplicateSystemId !== row.systemId) {
+        toast.error(`Manual ID ${row.manualId} sudah dipakai untuk ${duplicateSystemId}.`)
+        return
       }
+      nextManualToSystem.set(row.manualId, row.systemId)
     }
-    setSelectedHlSuggestionKeys((current) => current.filter((key) => !savedKeys.has(key)))
+
+    const batchInputs = selectedRows.map((row) => ({
+      systemId: row.systemId,
+      manualId: row.manualId,
+      systemName: row.systemName,
+      manualName: row.manualName,
+      similarityScore: row.similarityScore,
+      createdBy: {
+        uid: user.uid,
+        fullName: userProfile?.fullName ?? undefined,
+      },
+    }))
+
+    setIsSavingHlMapping(true)
+    const result = await saveAttendanceHlIdMappingsBatch(projectId, batchInputs)
     setIsSavingHlMapping(false)
-    if (successCount > 0) {
-      toast.success(`${successCount} mapping HL berhasil disimpan.`)
+    if (result.error) {
+      toast.error(result.error)
+      return
     }
+
+    setSelectedHlSuggestionKeys((current) => current.filter((key) => !selectedRows.some((row) => getHlSuggestionKey(row) === key)))
+    toast.success(`${result.count} mapping HL berhasil disimpan.`)
   }
 
   async function handleDeleteHlMapping(systemId: string) {

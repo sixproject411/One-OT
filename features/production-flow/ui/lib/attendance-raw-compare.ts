@@ -66,10 +66,20 @@ export interface RawCompareResult {
   detailsByDate: Record<string, RawCompareDetailRow[]>
 }
 
+const EXCLUDED_SYSTEM_WORK_GROUP_PATTERNS = [
+  /\bBln\s+Adm\b/i,
+  /\bHrn\s+Adm\b/i,
+  /Ka\s+Shift\s+Makloon/i,
+]
+
 function normalizeJoinKey(employeeId: string, employeeName: string): string {
   const normalizedId = employeeId.trim()
   if (normalizedId) return normalizedId
   return `manual-name:${employeeName.trim().toUpperCase()}`
+}
+
+function isIncludedDirectCompareSystemRow(row: AttendanceBaselineSystemRow): boolean {
+  return !EXCLUDED_SYSTEM_WORK_GROUP_PATTERNS.some((pattern) => pattern.test(row.workGroupName))
 }
 
 function getStatusPriority(statusClass: AttendanceBaselineStatusClass): number {
@@ -112,7 +122,9 @@ export function buildAttendanceRawComparison(
   attendanceAoa: (string | number | null)[][] | null,
   manualAoa: (string | number | null)[][] | null,
 ): RawCompareResult {
-  const systemRows = attendanceAoa ? normalizeAttendanceSystemStatusRows(attendanceAoa) : []
+  const systemRows = attendanceAoa
+    ? normalizeAttendanceSystemStatusRows(attendanceAoa).filter(isIncludedDirectCompareSystemRow)
+    : []
   const manualRows = manualAoa ? normalizeAttendanceManualStatusRows(manualAoa) : []
   const allDates = Array.from(new Set([...systemRows.map((row) => row.dateKey), ...manualRows.map((row) => row.dateKey)])).sort()
 

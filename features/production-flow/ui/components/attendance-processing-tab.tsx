@@ -1471,7 +1471,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                 <div>
                   <CardTitle className="text-base">Ringkasan Harian</CardTitle>
                   <CardDescription>
-                    Ringkasan raw compare per tanggal tanpa penyaringan master employee.
+                    Ringkasan raw compare per tanggal tanpa penyaringan master employee. Staff/admin system seperti Bln Adm, Hrn Adm, dan Ka Shift Makloon dikecualikan.
                   </CardDescription>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -1525,7 +1525,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                 <div>
                   <CardTitle className="text-base">Rekap Per Employee</CardTitle>
                   <CardDescription>
-                    {sortedRawCompareEmployeeRows.length} karyawan pada {effectiveRawCompareDateKey === "all" ? "semua tanggal" : formatDateLabel(effectiveRawCompareDateKey)}.
+                    {sortedRawCompareEmployeeRows.length} karyawan pada {effectiveRawCompareDateKey === "all" ? "semua tanggal" : formatDateLabel(effectiveRawCompareDateKey)} setelah staff/admin system dikeluarkan.
                   </CardDescription>
                 </div>
                 <div className="flex flex-wrap gap-2">

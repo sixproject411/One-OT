@@ -3,7 +3,7 @@
 import * as XLSX from "xlsx-js-style"
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { AlertTriangle, ArrowLeftRight, CheckCircle2, FileSpreadsheet, Filter, GitCompareArrows, Loader2, Search, UserX, Users, X } from "lucide-react"
+import { AlertTriangle, ArrowLeftRight, CheckCircle2, FileSpreadsheet, Filter, GitCompareArrows, Link2, Loader2, Search, Trash2, UserX, Users, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -19,6 +19,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { subscribeAttendanceByMonth, type AttendanceSavedDocument } from "@/features/production-flow/data/attendance-firestore"
+import {
+  deleteAttendanceHlIdMapping,
+  saveAttendanceHlIdMapping,
+  subscribeAttendanceHlIdMappings,
+  type AttendanceHlIdMappingRecord,
+} from "@/features/production-flow/data/attendance-hl-id-mapping-firestore"
 import { subscribeAttendanceManualByMonth, type AttendanceManualSavedDocument } from "@/features/production-flow/data/attendance-manual-firestore"
 import {
   subscribeEmployeeDatabaseByMonth,
@@ -45,6 +51,11 @@ import {
   type AttendanceEmployeeSelisihRow,
 } from "@/features/production-flow/ui/lib/attendance-selisih"
 import {
+  buildHlIdMappingRosters,
+  buildHlIdMappingSuggestions,
+  type HlIdMappingSuggestionRow,
+} from "@/features/production-flow/ui/lib/attendance-hl-id-mapping"
+import {
   buildAttendanceRawComparison,
   buildExcludedDirectCompareEmployeeSummary,
   buildRawCompareEmployeeSummary,
@@ -59,6 +70,7 @@ import {
   type SystemNotInMasterRow,
 } from "@/features/production-flow/ui/lib/attendance-system-not-in-master"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { useAuth } from "@/lib/firebase/auth-context"
 import { cn } from "@/lib/utils"
 
 interface AttendanceProcessingTabProps {
@@ -331,6 +343,7 @@ function FilterableHeaderCell({
 export function AttendanceProcessingTab({ projectId, reportMonthKey }: AttendanceProcessingTabProps) {
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const isMobile = useIsMobile()
+  const { user, userProfile } = useAuth()
   const [attendanceData, setAttendanceData] = useState<AttendanceSavedDocument | null>(null)
   const [attendanceSnapshotKey, setAttendanceSnapshotKey] = useState("")
   const [manualData, setManualData] = useState<AttendanceManualSavedDocument | null>(null)
@@ -358,6 +371,13 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const [rawCompareSortBy, setRawCompareSortBy] = useState<SelisihSortOption>("selisih-desc")
   const [selectedRawCompareRowKey, setSelectedRawCompareRowKey] = useState("")
   const [excludedDirectCompareSearch, setExcludedDirectCompareSearch] = useState("")
+  const [hlIdMappings, setHlIdMappings] = useState<AttendanceHlIdMappingRecord[]>([])
+  const [hlMappingSearch, setHlMappingSearch] = useState("")
+  const [hlSuggestionSearch, setHlSuggestionSearch] = useState("")
+  const [manualSystemId, setManualSystemId] = useState("")
+  const [manualManualId, setManualManualId] = useState("")
+  const [isSavingHlMapping, setIsSavingHlMapping] = useState(false)
+  const [deletingHlMappingId, setDeletingHlMappingId] = useState("")
   const [systemNotInMasterSearch, setSystemNotInMasterSearch] = useState("")
   const [selectedNotInMasterId, setSelectedNotInMasterId] = useState("")
   const [isExportingRawCompareSummaryCsv, setIsExportingRawCompareSummaryCsv] = useState(false)
@@ -379,6 +399,10 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     })
     return unsubscribe
   }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    return subscribeAttendanceHlIdMappings(projectId, setHlIdMappings)
+  }, [projectId])
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -410,11 +434,24 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const scopedManual = reportMonthKey && manualSnapshotKey === snapshotKey ? manualData : null
 
   const comparison = useMemo(
-    () => buildAttendanceBaselineComparison({ masterEmployeeAoa: employeeDbData?.aoa ?? null, attendanceAoa: scopedAttendance?.aoa ?? null, manualAoa: scopedManual?.aoa ?? null }),
-    [employeeDbData?.aoa, scopedAttendance?.aoa, scopedManual?.aoa],
+    () => buildAttendanceBaselineComparison({
+      masterEmployeeAoa: employeeDbData?.aoa ?? null,
+      attendanceAoa: scopedAttendance?.aoa ?? null,
+      manualAoa: scopedManual?.aoa ?? null,
+      hlIdMappings,
+    }),
+    [employeeDbData?.aoa, hlIdMappings, scopedAttendance?.aoa, scopedManual?.aoa],
   )
   const rawComparison = useMemo(
-    () => buildAttendanceRawComparison(scopedAttendance?.aoa ?? null, scopedManual?.aoa ?? null),
+    () => buildAttendanceRawComparison(scopedAttendance?.aoa ?? null, scopedManual?.aoa ?? null, hlIdMappings),
+    [hlIdMappings, scopedAttendance?.aoa, scopedManual?.aoa],
+  )
+  const hlIdMappingSuggestions = useMemo(
+    () => buildHlIdMappingSuggestions(scopedAttendance?.aoa ?? null, scopedManual?.aoa ?? null, hlIdMappings),
+    [hlIdMappings, scopedAttendance?.aoa, scopedManual?.aoa],
+  )
+  const hlIdMappingRosters = useMemo(
+    () => buildHlIdMappingRosters(scopedAttendance?.aoa ?? null, scopedManual?.aoa ?? null),
     [scopedAttendance?.aoa, scopedManual?.aoa],
   )
 
@@ -835,6 +872,44 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     )
   }, [filteredExcludedDirectCompareRows])
 
+  const hlSystemRosterMap = useMemo(
+    () => new Map(hlIdMappingRosters.systemEmployees.map((row) => [row.employeeId, row])),
+    [hlIdMappingRosters.systemEmployees],
+  )
+  const hlManualRosterMap = useMemo(
+    () => new Map(hlIdMappingRosters.manualEmployees.map((row) => [row.employeeId, row])),
+    [hlIdMappingRosters.manualEmployees],
+  )
+
+  const filteredHlIdMappings = useMemo(() => {
+    const query = hlMappingSearch.trim().toLowerCase()
+    if (!query) return hlIdMappings
+    return hlIdMappings.filter((row) => {
+      return [row.systemId, row.systemName, row.manualId, row.manualName]
+        .some((value) => value.toLowerCase().includes(query))
+    })
+  }, [hlIdMappings, hlMappingSearch])
+
+  const filteredHlIdMappingSuggestions = useMemo(() => {
+    const query = hlSuggestionSearch.trim().toLowerCase()
+    if (!query) return hlIdMappingSuggestions
+    return hlIdMappingSuggestions.filter((row) => {
+      return [row.systemId, row.systemName, row.manualId, row.manualName, row.systemWorkGroupName, row.manualSection, row.manualRegu, row.manualLine]
+        .some((value) => value.toLowerCase().includes(query))
+    })
+  }, [hlIdMappingSuggestions, hlSuggestionSearch])
+
+  const hlIdMappingTotals = useMemo(() => {
+    const mappedSystemIds = new Set(hlIdMappings.map((row) => row.systemId))
+    return {
+      mappedCount: hlIdMappings.length,
+      suggestionCount: hlIdMappingSuggestions.length,
+      systemHlCount: hlIdMappingRosters.systemEmployees.length,
+      manualHlCount: hlIdMappingRosters.manualEmployees.length,
+      unmappedSystemCount: hlIdMappingRosters.systemEmployees.filter((row) => !mappedSystemIds.has(row.employeeId)).length,
+    }
+  }, [hlIdMappingRosters.manualEmployees.length, hlIdMappingRosters.systemEmployees, hlIdMappingSuggestions.length, hlIdMappings])
+
   const systemNotInMasterRows = useMemo(
     () => buildSystemNotInMasterSummary(employeeDbData?.aoa ?? null, scopedAttendance?.aoa ?? null),
     [employeeDbData?.aoa, scopedAttendance?.aoa],
@@ -1065,6 +1140,76 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     toast.success("Excel Detail Compare berhasil di-export")
   }
 
+  async function handleSaveHlMapping(params: {
+    systemId: string
+    manualId: string
+    systemName?: string
+    manualName?: string
+    similarityScore?: number | null
+  }) {
+    if (!user) {
+      toast.error("User login tidak ditemukan.")
+      return
+    }
+
+    const systemId = params.systemId.trim()
+    const manualId = params.manualId.trim()
+    if (!systemId || !manualId) {
+      toast.error("System ID dan Manual ID wajib diisi.")
+      return
+    }
+
+    const duplicateManual = hlIdMappings.find((row) => row.manualId === manualId && row.systemId !== systemId)
+    if (duplicateManual) {
+      toast.error(`Manual ID ${manualId} sudah dipakai untuk ${duplicateManual.systemId}.`)
+      return
+    }
+
+    const systemRoster = hlSystemRosterMap.get(systemId)
+    const manualRoster = hlManualRosterMap.get(manualId)
+    const result = await saveAttendanceHlIdMapping(projectId, {
+      systemId,
+      systemName: params.systemName?.trim() || systemRoster?.employeeName || "",
+      manualId,
+      manualName: params.manualName?.trim() || manualRoster?.employeeName || "",
+      similarityScore: params.similarityScore ?? null,
+      createdBy: {
+        uid: user.uid,
+        fullName: userProfile?.fullName ?? undefined,
+      },
+    })
+
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+
+    toast.success(`Mapping HL ${systemId} -> ${manualId} berhasil disimpan.`)
+    setManualSystemId("")
+    setManualManualId("")
+  }
+
+  async function handleSaveManualHlMapping() {
+    if (isSavingHlMapping) return
+    setIsSavingHlMapping(true)
+    await handleSaveHlMapping({ systemId: manualSystemId, manualId: manualManualId })
+    setIsSavingHlMapping(false)
+  }
+
+  async function handleDeleteHlMapping(systemId: string) {
+    if (!systemId || deletingHlMappingId) return
+    setDeletingHlMappingId(systemId)
+    const result = await deleteAttendanceHlIdMapping(projectId, systemId)
+    setDeletingHlMappingId("")
+
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+
+    toast.success(`Mapping HL ${systemId} berhasil dihapus.`)
+  }
+
   if (isLoading) {
     return (
       <Card>
@@ -1113,6 +1258,9 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
         <TabsList className="h-9 w-full justify-start overflow-x-auto sm:w-auto">
           <TabsTrigger value="compare" className="gap-1.5 text-xs sm:text-sm">
             <GitCompareArrows className="h-3.5 w-3.5" /> Compare
+          </TabsTrigger>
+          <TabsTrigger value="pemetaan-id-hl" className="gap-1.5 text-xs sm:text-sm">
+            <Link2 className="h-3.5 w-3.5" /> Pemetaan ID HL
           </TabsTrigger>
           <TabsTrigger value="perbandingan-langsung" className="gap-1.5 text-xs sm:text-sm">
             <ArrowLeftRight className="h-3.5 w-3.5" /> Perbandingan Langsung
@@ -1394,6 +1542,123 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           </Card>
         </TabsContent>
 
+        <TabsContent value="pemetaan-id-hl" className="mt-0 space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <Link2 className="h-5 w-5 text-sky-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Mapping Tersimpan</p>
+                  <p className="text-lg font-semibold">{hlIdMappingTotals.mappedCount}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Saran Otomatis</p>
+                  <p className="text-lg font-semibold">{hlIdMappingTotals.suggestionCount}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <Users className="h-5 w-5 text-violet-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">HL System</p>
+                  <p className="text-lg font-semibold">{hlIdMappingTotals.systemHlCount}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <Users className="h-5 w-5 text-amber-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">HL Manual</p>
+                  <p className="text-lg font-semibold">{hlIdMappingTotals.manualHlCount}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <AlertTriangle className="h-5 w-5 text-rose-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Belum Dipetakan</p>
+                  <p className="text-lg font-semibold">{hlIdMappingTotals.unmappedSystemCount}</p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Tentang Pemetaan ID HL</CardTitle>
+              <CardDescription>
+                Fitur ini menjembatani NIK HL system `826...` dengan NIK manual foreman `824...`. Setelah dipetakan, compare baseline dan perbandingan langsung akan memakai alias yang sama.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+              <div className="space-y-1">
+                <Label className="text-xs">System ID HL (826...)</Label>
+                <Input value={manualSystemId} onChange={(event) => setManualSystemId(event.target.value)} placeholder="826003757" className="h-9 text-xs" />
+                <p className="text-[11px] text-muted-foreground">{hlSystemRosterMap.get(manualSystemId.trim())?.employeeName || "Nama dari data system akan muncul otomatis bila ID ditemukan."}</p>
+              </div>
+              <div className="space-y-1">
+                <Label className="text-xs">Manual ID HL (824...)</Label>
+                <Input value={manualManualId} onChange={(event) => setManualManualId(event.target.value)} placeholder="824012748" className="h-9 text-xs" />
+                <p className="text-[11px] text-muted-foreground">{hlManualRosterMap.get(manualManualId.trim())?.employeeName || "Nama dari data manual akan muncul otomatis bila ID ditemukan."}</p>
+              </div>
+              <div className="lg:col-span-2 flex justify-end">
+                <Button type="button" size="sm" className="h-9" disabled={isSavingHlMapping} onClick={handleSaveManualHlMapping}>
+                  {isSavingHlMapping ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}
+                  Simpan Mapping Manual
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Mapping Tersimpan</CardTitle>
+              <CardDescription>Cari dan hapus mapping HL yang sudah dikonfirmasi.</CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Cari Mapping</Label>
+                <div className="relative max-w-xl">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input value={hlMappingSearch} onChange={(event) => setHlMappingSearch(event.target.value)} placeholder="Cari system ID, manual ID, atau nama..." className="h-9 pl-8 text-xs" />
+                </div>
+              </div>
+              <div className="overflow-hidden rounded-md border bg-background">
+                <HlIdMappingTable rows={filteredHlIdMappings} isDeletingId={deletingHlMappingId} onDelete={handleDeleteHlMapping} />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Saran Pemetaan Otomatis</CardTitle>
+              <CardDescription>
+                Saran dibuat dari fuzzy matching nama HL dengan threshold minimal 0.70 untuk menangani typo ringan seperti `Risqi/Riski` atau `Fa&apos;ik/Faik`.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Cari Saran</Label>
+                <div className="relative max-w-xl">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input value={hlSuggestionSearch} onChange={(event) => setHlSuggestionSearch(event.target.value)} placeholder="Cari system/manual ID, nama, atau line..." className="h-9 pl-8 text-xs" />
+                </div>
+              </div>
+              <div className="overflow-hidden rounded-md border bg-background">
+                <HlIdMappingSuggestionTable rows={filteredHlIdMappingSuggestions} onAccept={handleSaveHlMapping} />
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
         <TabsContent value="perbandingan-langsung" className="mt-0 space-y-4">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
             <Card>
@@ -1454,7 +1719,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                 <div>
                   <CardTitle className="text-base">Karyawan Yang Dikecualikan</CardTitle>
                   <CardDescription>
-                    Daftar karyawan system yang tidak ikut `Perbandingan Langsung` karena `Work Group Code` admin/makloon.
+                    Daftar karyawan system yang tidak ikut `Perbandingan Langsung` karena `Job Title Name` masuk daftar pengecualian.
                   </CardDescription>
                 </div>
                 <div className="grid grid-cols-3 gap-2 text-xs sm:min-w-[280px]">
@@ -1548,7 +1813,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                 <div>
                   <CardTitle className="text-base">Ringkasan Harian</CardTitle>
                   <CardDescription>
-                    Ringkasan raw compare per tanggal tanpa penyaringan master employee. Staff/admin system dengan `Work Group Code` admin/makloon dikecualikan.
+                    Ringkasan raw compare per tanggal tanpa penyaringan master employee. Staff/admin system dengan `Job Title Name` yang dikecualikan tidak ikut dihitung.
                   </CardDescription>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -1602,7 +1867,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                 <div>
                   <CardTitle className="text-base">Rekap Per Employee</CardTitle>
                   <CardDescription>
-                    {sortedRawCompareEmployeeRows.length} karyawan pada {effectiveRawCompareDateKey === "all" ? "semua tanggal" : formatDateLabel(effectiveRawCompareDateKey)} setelah staff/admin system dikeluarkan.
+                    {sortedRawCompareEmployeeRows.length} karyawan pada {effectiveRawCompareDateKey === "all" ? "semua tanggal" : formatDateLabel(effectiveRawCompareDateKey)} setelah Job Title yang dikecualikan dikeluarkan.
                   </CardDescription>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -2296,6 +2561,127 @@ function EmployeeSelisihDetailSheet({
         </div>
       </SheetContent>
     </Sheet>
+  )
+}
+
+function getHlSuggestionBadgeClassName(confidence: HlIdMappingSuggestionRow["confidence"]): string {
+  switch (confidence) {
+    case "high":
+      return "border-emerald-200 bg-emerald-50 text-emerald-700"
+    case "medium":
+      return "border-sky-200 bg-sky-50 text-sky-700"
+    default:
+      return "border-amber-200 bg-amber-50 text-amber-700"
+  }
+}
+
+function HlIdMappingTable({
+  rows,
+  isDeletingId,
+  onDelete,
+}: {
+  rows: AttendanceHlIdMappingRecord[]
+  isDeletingId: string
+  onDelete: (systemId: string) => void
+}) {
+  if (rows.length === 0) {
+    return <div className="px-4 py-8 text-center text-sm text-muted-foreground">Belum ada mapping HL yang tersimpan.</div>
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <div style={{ minWidth: "760px" }}>
+        <div className="grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={{ gridTemplateColumns: "140px 220px 140px 220px 100px" }}>
+          <div className="border-r px-3 py-2">System</div>
+          <div className="border-r px-3 py-2">System Name</div>
+          <div className="border-r px-3 py-2">Manual</div>
+          <div className="border-r px-3 py-2">Manual Name</div>
+          <div className="px-3 py-2 text-right">Aksi</div>
+        </div>
+        {rows.map((row) => (
+          <div key={row.id} className="grid border-b text-xs" style={{ gridTemplateColumns: "140px 220px 140px 220px 100px" }}>
+            <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.systemId}</div>
+            <div className="border-r px-3 py-2">{row.systemName || "-"}</div>
+            <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.manualId}</div>
+            <div className="border-r px-3 py-2">{row.manualName || "-"}</div>
+            <div className="flex items-center justify-end px-3 py-2">
+              <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-rose-600 hover:text-rose-700" disabled={isDeletingId === row.systemId} onClick={() => onDelete(row.systemId)}>
+                {isDeletingId === row.systemId ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+              </Button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function HlIdMappingSuggestionTable({
+  rows,
+  onAccept,
+}: {
+  rows: HlIdMappingSuggestionRow[]
+  onAccept: (params: {
+    systemId: string
+    manualId: string
+    systemName?: string
+    manualName?: string
+    similarityScore?: number | null
+  }) => Promise<void>
+}) {
+  if (rows.length === 0) {
+    return <div className="px-4 py-8 text-center text-sm text-muted-foreground">Belum ada saran mapping HL baru di atas threshold.</div>
+  }
+
+  return (
+    <div className="overflow-x-auto">
+      <div style={{ minWidth: "980px" }}>
+        <div className="grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={{ gridTemplateColumns: "140px 220px 140px 220px 120px 110px" }}>
+          <div className="border-r px-3 py-2">System</div>
+          <div className="border-r px-3 py-2">System Name</div>
+          <div className="border-r px-3 py-2">Manual</div>
+          <div className="border-r px-3 py-2">Manual Name</div>
+          <div className="border-r px-3 py-2 text-right">Skor</div>
+          <div className="px-3 py-2 text-right">Aksi</div>
+        </div>
+        {rows.map((row) => (
+          <div key={`${row.systemId}:${row.manualId}`} className="grid border-b text-xs" style={{ gridTemplateColumns: "140px 220px 140px 220px 120px 110px" }}>
+            <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.systemId}</div>
+            <div className="border-r px-3 py-2">
+              <p className="font-medium">{row.systemName}</p>
+              <p className="text-[11px] text-muted-foreground">{row.systemWorkGroupName || "-"}</p>
+            </div>
+            <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.manualId}</div>
+            <div className="border-r px-3 py-2">
+              <p className="font-medium">{row.manualName}</p>
+              <p className="text-[11px] text-muted-foreground">{getManualLocationLabel(row.manualSection, row.manualRegu, row.manualLine) || row.manualSection || "-"}</p>
+            </div>
+            <div className="border-r px-3 py-2 text-right">
+              <Badge variant="outline" className={cn("text-[10px]", getHlSuggestionBadgeClassName(row.confidence))}>
+                {(row.similarityScore * 100).toFixed(0)}%
+              </Badge>
+            </div>
+            <div className="flex items-center justify-end px-3 py-2">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-7 px-2 text-xs"
+                onClick={() => void onAccept({
+                  systemId: row.systemId,
+                  manualId: row.manualId,
+                  systemName: row.systemName,
+                  manualName: row.manualName,
+                  similarityScore: row.similarityScore,
+                })}
+              >
+                Pakai
+              </Button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   )
 }
 

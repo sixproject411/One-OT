@@ -5,6 +5,10 @@ import {
   type AttendanceBaselineStatusClass,
   type AttendanceBaselineSystemRow,
 } from "@/features/production-flow/ui/lib/attendance-comparison"
+import type { AttendanceHlIdMappingRecord } from "@/features/production-flow/data/attendance-hl-id-mapping-firestore"
+import {
+  resolveAttendanceJoinKey,
+} from "@/features/production-flow/ui/lib/attendance-hl-id-mapping"
 
 export type RawCompareResultType =
   | "present-both"
@@ -83,12 +87,6 @@ const EXCLUDED_JOB_TITLE_NAMES = new Set([
   "Shift Leader of Production",
 ])
 
-function normalizeJoinKey(employeeId: string, employeeName: string): string {
-  const normalizedId = employeeId.trim()
-  if (normalizedId) return normalizedId
-  return `manual-name:${employeeName.trim().toUpperCase()}`
-}
-
 function isIncludedDirectCompareSystemRow(row: AttendanceBaselineSystemRow): boolean {
   return !EXCLUDED_JOB_TITLE_NAMES.has(row.jobTitleName)
 }
@@ -136,6 +134,7 @@ function determineRawResultType(
 export function buildAttendanceRawComparison(
   attendanceAoa: (string | number | null)[][] | null,
   manualAoa: (string | number | null)[][] | null,
+  hlIdMappings: AttendanceHlIdMappingRecord[] = [],
 ): RawCompareResult {
   const systemRows = attendanceAoa
     ? normalizeAttendanceSystemStatusRows(attendanceAoa).filter(isIncludedDirectCompareSystemRow)
@@ -148,7 +147,7 @@ export function buildAttendanceRawComparison(
 
   for (const row of systemRows) {
     const dateMap = systemByDateAndKey.get(row.dateKey) ?? new Map<string, AttendanceBaselineSystemRow[]>()
-    const key = normalizeJoinKey(row.employeeId, row.employeeName)
+    const key = resolveAttendanceJoinKey(row.employeeId, row.employeeName, hlIdMappings)
     const list = dateMap.get(key) ?? []
     list.push(row)
     dateMap.set(key, list)
@@ -157,7 +156,7 @@ export function buildAttendanceRawComparison(
 
   for (const row of manualRows) {
     const dateMap = manualByDateAndKey.get(row.dateKey) ?? new Map<string, AttendanceBaselineManualRow[]>()
-    const key = normalizeJoinKey(row.employeeId, row.employeeName)
+    const key = resolveAttendanceJoinKey(row.employeeId, row.employeeName, hlIdMappings)
     const list = dateMap.get(key) ?? []
     list.push(row)
     dateMap.set(key, list)

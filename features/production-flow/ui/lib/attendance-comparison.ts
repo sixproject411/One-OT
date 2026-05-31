@@ -203,7 +203,7 @@ function normalizeDateKey(value: string): string {
   return value
 }
 
-function normalizePersonName(value: string): string {
+export function normalizePersonName(value: string): string {
   return value
     .toUpperCase()
     .replace(/[^A-Z0-9 ]+/g, " ")
@@ -441,7 +441,7 @@ function levenshteinDistance(left: string, right: string): number {
   return dp[left.length][right.length]
 }
 
-function similarityRatio(left: string, right: string): number {
+export function similarityRatio(left: string, right: string): number {
   if (!left && !right) return 1
   const maxLength = Math.max(left.length, right.length)
   if (maxLength === 0) return 1
@@ -1398,10 +1398,19 @@ export function buildAttendanceBaselineComparison(params: {
   masterEmployeeAoa: (string | number | null)[][] | null
   attendanceAoa: (string | number | null)[][] | null
   manualAoa: (string | number | null)[][] | null
+  hlIdMappings?: Array<{ systemId: string; manualId: string }>
 }): AttendanceBaselineComparisonResult {
   const masterRows = params.masterEmployeeAoa ? normalizeMasterEmployeeRows(params.masterEmployeeAoa) : []
   const systemRows = params.attendanceAoa ? normalizeAttendanceSystemStatusRows(params.attendanceAoa) : []
   const manualRows = params.manualAoa ? normalizeAttendanceManualStatusRows(params.manualAoa) : []
+  const manualToSystemId = new Map<string, string>()
+
+  for (const mapping of params.hlIdMappings ?? []) {
+    const systemId = mapping.systemId.trim()
+    const manualId = mapping.manualId.trim()
+    if (!systemId || !manualId) continue
+    manualToSystemId.set(manualId, systemId)
+  }
 
   const systemByDateAndId = new Map<string, Map<string, AttendanceBaselineSystemRow[]>>()
   const manualByDateAndId = new Map<string, Map<string, AttendanceBaselineManualRow[]>>()
@@ -1410,18 +1419,20 @@ export function buildAttendanceBaselineComparison(params: {
 
   for (const row of systemRows) {
     const byId = systemByDateAndId.get(row.dateKey) ?? new Map<string, AttendanceBaselineSystemRow[]>()
-    const list = byId.get(row.employeeId) ?? []
+    const canonicalSystemId = manualToSystemId.get(row.employeeId) ?? row.employeeId
+    const list = byId.get(canonicalSystemId) ?? []
     list.push(row)
-    byId.set(row.employeeId, list)
+    byId.set(canonicalSystemId, list)
     systemByDateAndId.set(row.dateKey, byId)
   }
 
   for (const row of manualRows) {
     if (!row.employeeId) continue
+    const canonicalManualId = manualToSystemId.get(row.employeeId) ?? row.employeeId
     const byId = manualByDateAndId.get(row.dateKey) ?? new Map<string, AttendanceBaselineManualRow[]>()
-    const list = byId.get(row.employeeId) ?? []
+    const list = byId.get(canonicalManualId) ?? []
     list.push(row)
-    byId.set(row.employeeId, list)
+    byId.set(canonicalManualId, list)
     manualByDateAndId.set(row.dateKey, byId)
   }
 
@@ -1492,7 +1503,12 @@ export function buildAttendanceBaselineComparison(params: {
     }
 
     const unknownSystemCount = systemRows.filter((row) => row.dateKey === dateKey && !masterIds.has(row.employeeId)).length
-    const unknownManualCount = manualRows.filter((row) => row.dateKey === dateKey && (!row.employeeId || !masterIds.has(row.employeeId))).length
+    const unknownManualCount = manualRows.filter((row) => {
+      if (row.dateKey !== dateKey) return false
+      if (!row.employeeId) return true
+      const canonicalManualId = manualToSystemId.get(row.employeeId) ?? row.employeeId
+      return !masterIds.has(canonicalManualId)
+    }).length
 
     summaryRows.push({
       dateKey,

@@ -60,17 +60,28 @@ export interface RawCompareEmployeeRow {
   selisihDays: number
 }
 
+export interface ExcludedDirectCompareEmployeeRow {
+  employeeId: string
+  employeeName: string
+  jobTitleName: string
+  workGroupName: string
+  employmentStatus: string
+  totalRecords: number
+  presentRecords: number
+}
+
 export interface RawCompareResult {
   allDates: string[]
   summaryRows: RawCompareSummaryRow[]
   detailsByDate: Record<string, RawCompareDetailRow[]>
 }
 
-const EXCLUDED_SYSTEM_WORK_GROUP_PATTERNS = [
-  /\bBln\s+Adm\b/i,
-  /\bHrn\s+Adm\b/i,
-  /Ka\s+Shift\s+Makloon/i,
-]
+const EXCLUDED_JOB_TITLE_NAMES = new Set([
+  "Supervisor of Production",
+  "Factory Administration Staff (NS)",
+  "Factory Administration Staff of Production",
+  "Shift Leader of Production",
+])
 
 function normalizeJoinKey(employeeId: string, employeeName: string): string {
   const normalizedId = employeeId.trim()
@@ -79,7 +90,11 @@ function normalizeJoinKey(employeeId: string, employeeName: string): string {
 }
 
 function isIncludedDirectCompareSystemRow(row: AttendanceBaselineSystemRow): boolean {
-  return !EXCLUDED_SYSTEM_WORK_GROUP_PATTERNS.some((pattern) => pattern.test(row.workGroupName))
+  return !EXCLUDED_JOB_TITLE_NAMES.has(row.jobTitleName)
+}
+
+function isExcludedDirectCompareSystemRow(row: AttendanceBaselineSystemRow): boolean {
+  return !isIncludedDirectCompareSystemRow(row)
 }
 
 function getStatusPriority(statusClass: AttendanceBaselineStatusClass): number {
@@ -274,6 +289,45 @@ export function buildRawCompareEmployeeSummary(
   return Array.from(rowsByKey.values()).sort((left, right) => {
     if (right.selisihDays !== left.selisihDays) return right.selisihDays - left.selisihDays
     if (right.systemPresentDays !== left.systemPresentDays) return right.systemPresentDays - left.systemPresentDays
+    return left.employeeName.localeCompare(right.employeeName, "id-ID")
+  })
+}
+
+export function buildExcludedDirectCompareEmployeeSummary(
+  attendanceAoa: (string | number | null)[][] | null,
+): ExcludedDirectCompareEmployeeRow[] {
+  const systemRows = attendanceAoa
+    ? normalizeAttendanceSystemStatusRows(attendanceAoa).filter(isExcludedDirectCompareSystemRow)
+    : []
+
+  const rowsByKey = new Map<string, ExcludedDirectCompareEmployeeRow>()
+
+  for (const row of systemRows) {
+    const employeeKey = `${row.employeeId.trim()}::${row.employeeName.trim().toUpperCase()}`
+    const existing = rowsByKey.get(employeeKey) ?? {
+      employeeId: row.employeeId,
+      employeeName: row.employeeName,
+      jobTitleName: row.jobTitleName,
+      workGroupName: row.workGroupName,
+      employmentStatus: row.employmentStatus,
+      totalRecords: 0,
+      presentRecords: 0,
+    }
+
+    if (!existing.employeeId && row.employeeId) existing.employeeId = row.employeeId
+    if ((!existing.employeeName || existing.employeeName === "-") && row.employeeName) existing.employeeName = row.employeeName
+    if (!existing.jobTitleName && row.jobTitleName) existing.jobTitleName = row.jobTitleName
+    if (!existing.workGroupName && row.workGroupName) existing.workGroupName = row.workGroupName
+    if (!existing.employmentStatus && row.employmentStatus) existing.employmentStatus = row.employmentStatus
+
+    existing.totalRecords += 1
+    if (row.statusClass === "present") existing.presentRecords += 1
+    rowsByKey.set(employeeKey, existing)
+  }
+
+  return Array.from(rowsByKey.values()).sort((left, right) => {
+    if (right.presentRecords !== left.presentRecords) return right.presentRecords - left.presentRecords
+    if (right.totalRecords !== left.totalRecords) return right.totalRecords - left.totalRecords
     return left.employeeName.localeCompare(right.employeeName, "id-ID")
   })
 }

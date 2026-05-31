@@ -46,7 +46,9 @@ import {
 } from "@/features/production-flow/ui/lib/attendance-selisih"
 import {
   buildAttendanceRawComparison,
+  buildExcludedDirectCompareEmployeeSummary,
   buildRawCompareEmployeeSummary,
+  type ExcludedDirectCompareEmployeeRow,
   type RawCompareDetailRow,
   type RawCompareEmployeeRow,
   type RawCompareResultType,
@@ -355,6 +357,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const [rawCompareSearch, setRawCompareSearch] = useState("")
   const [rawCompareSortBy, setRawCompareSortBy] = useState<SelisihSortOption>("selisih-desc")
   const [selectedRawCompareRowKey, setSelectedRawCompareRowKey] = useState("")
+  const [excludedDirectCompareSearch, setExcludedDirectCompareSearch] = useState("")
   const [systemNotInMasterSearch, setSystemNotInMasterSearch] = useState("")
   const [selectedNotInMasterId, setSelectedNotInMasterId] = useState("")
   const [isExportingRawCompareSummaryCsv, setIsExportingRawCompareSummaryCsv] = useState(false)
@@ -699,6 +702,10 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     () => buildRawCompareEmployeeSummary(rawCompareDetailsByDate),
     [rawCompareDetailsByDate],
   )
+  const excludedDirectCompareRows = useMemo(
+    () => buildExcludedDirectCompareEmployeeSummary(scopedAttendance?.aoa ?? null),
+    [scopedAttendance?.aoa],
+  )
 
   const filteredRawCompareEmployeeRows = useMemo(() => {
     const query = rawCompareSearch.trim().toLowerCase()
@@ -743,6 +750,20 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     })
     return rows
   }, [filteredRawCompareEmployeeRows, rawCompareSortBy])
+
+  const filteredExcludedDirectCompareRows = useMemo(() => {
+    const query = excludedDirectCompareSearch.trim().toLowerCase()
+    if (!query) return excludedDirectCompareRows
+    return excludedDirectCompareRows.filter((row) => {
+      return [
+        row.employeeId,
+        row.employeeName,
+        row.jobTitleName,
+        row.workGroupName,
+        row.employmentStatus,
+      ].some((value) => value.toLowerCase().includes(query))
+    })
+  }, [excludedDirectCompareRows, excludedDirectCompareSearch])
 
   const selectedRawCompareEmployeeRow = useMemo(
     () => sortedRawCompareEmployeeRows.find((row) => row.rowKey === selectedRawCompareRowKey) ?? null,
@@ -801,6 +822,18 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
       },
     )
   }, [sortedRawCompareEmployeeRows])
+
+  const excludedDirectCompareTotals = useMemo(() => {
+    return filteredExcludedDirectCompareRows.reduce(
+      (acc, row) => {
+        acc.employeeCount += 1
+        acc.totalRecords += row.totalRecords
+        acc.presentRecords += row.presentRecords
+        return acc
+      },
+      { employeeCount: 0, totalRecords: 0, presentRecords: 0 },
+    )
+  }, [filteredExcludedDirectCompareRows])
 
   const systemNotInMasterRows = useMemo(
     () => buildSystemNotInMasterSummary(employeeDbData?.aoa ?? null, scopedAttendance?.aoa ?? null),
@@ -1417,6 +1450,50 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
 
           <Card>
             <CardHeader>
+              <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                <div>
+                  <CardTitle className="text-base">Karyawan Yang Dikecualikan</CardTitle>
+                  <CardDescription>
+                    Daftar karyawan system yang tidak ikut `Perbandingan Langsung` karena `Work Group Code` admin/makloon.
+                  </CardDescription>
+                </div>
+                <div className="grid grid-cols-3 gap-2 text-xs sm:min-w-[280px]">
+                  <div className="rounded-md border bg-muted/30 px-3 py-2">
+                    <p className="text-muted-foreground">Karyawan</p>
+                    <p className="font-semibold tabular-nums">{excludedDirectCompareTotals.employeeCount}</p>
+                  </div>
+                  <div className="rounded-md border bg-muted/30 px-3 py-2">
+                    <p className="text-muted-foreground">Total Record</p>
+                    <p className="font-semibold tabular-nums">{excludedDirectCompareTotals.totalRecords}</p>
+                  </div>
+                  <div className="rounded-md border bg-muted/30 px-3 py-2">
+                    <p className="text-muted-foreground">Present</p>
+                    <p className="font-semibold tabular-nums">{excludedDirectCompareTotals.presentRecords}</p>
+                  </div>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Cari Karyawan Yang Dikecualikan</Label>
+                <div className="relative max-w-xl">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input
+                    value={excludedDirectCompareSearch}
+                    onChange={(event) => setExcludedDirectCompareSearch(event.target.value)}
+                    placeholder="Cari nama, ID, job title, atau status kerja..."
+                    className="h-9 pl-8 text-xs"
+                  />
+                </div>
+              </div>
+              <div className="overflow-hidden rounded-md border bg-background h-[42vh] min-h-[280px] max-h-[520px] sm:h-[44vh] lg:h-[360px]">
+                <ExcludedDirectCompareTable rows={filteredExcludedDirectCompareRows} isMobile={isMobile} />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
               <CardTitle className="text-base">Filter Perbandingan Langsung</CardTitle>
               <CardDescription>
                 Bandingkan Attendance System dan Attendance Manual langsung tanpa filter eligibility WGM.
@@ -1471,7 +1548,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                 <div>
                   <CardTitle className="text-base">Ringkasan Harian</CardTitle>
                   <CardDescription>
-                    Ringkasan raw compare per tanggal tanpa penyaringan master employee. Staff/admin system seperti Bln Adm, Hrn Adm, dan Ka Shift Makloon dikecualikan.
+                    Ringkasan raw compare per tanggal tanpa penyaringan master employee. Staff/admin system dengan `Work Group Code` admin/makloon dikecualikan.
                   </CardDescription>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -2357,6 +2434,121 @@ function RawCompareEmployeeTable({
                   <div className="border-r px-3 py-2 text-right tabular-nums">{row.systemNonPresentDays}</div>
                   <div className={cn("px-3 py-2 text-right font-medium tabular-nums", getDeltaTextClassName(row.selisihDays))}>{formatSignedDelta(row.selisihDays)}</div>
                 </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ExcludedDirectCompareTable({
+  rows,
+  isMobile,
+}: {
+  rows: ExcludedDirectCompareEmployeeRow[]
+  isMobile: boolean
+}) {
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  const widthOwnerStyle = useMemo(
+    () => ({
+      width: "max-content",
+      minWidth: "max(100%, 780px)",
+    }),
+    [],
+  )
+  const sharedGridStyle = useMemo(
+    () => ({
+      gridTemplateColumns: "140px 220px 240px 150px 90px 90px",
+      width: "100%",
+    }),
+    [],
+  )
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => (isMobile ? 120 : 56),
+    overscan: 8,
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+
+  if (rows.length === 0) {
+    return (
+      <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">
+        <span className="inline-flex items-center gap-2"><Search className="h-4 w-4" /> Tidak ada karyawan yang cocok dengan filter ini.</span>
+      </div>
+    )
+  }
+
+  return (
+    <div ref={parentRef} className="h-full overflow-auto" style={{ contain: "strict" }}>
+      {isMobile ? (
+        <div className="relative px-3 py-3" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+          {virtualRows.map((virtualRow) => {
+            const row = rows[virtualRow.index]
+            return (
+              <div
+                key={`${row.employeeId}:${row.employeeName}`}
+                className="absolute left-3 right-3 top-0 rounded-lg border bg-card p-3"
+                style={{
+                  transform: `translateY(${virtualRow.start}px)`,
+                  height: `${virtualRow.size - 8}px`,
+                }}
+              >
+                <div className="space-y-1">
+                  <p className="truncate text-sm font-medium">{row.employeeName}</p>
+                  <p className="text-xs text-muted-foreground">{row.employeeId || "Tanpa ID"}</p>
+                  <p className="text-xs text-muted-foreground">{row.jobTitleName || "-"}</p>
+                  <p className="text-xs text-muted-foreground">{row.employmentStatus || "-"}</p>
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-md bg-muted/60 px-2 py-1.5">
+                    <p className="text-muted-foreground">Total Record</p>
+                    <p className="font-medium">{row.totalRecords}</p>
+                  </div>
+                  <div className="rounded-md bg-muted/60 px-2 py-1.5">
+                    <p className="text-muted-foreground">Present</p>
+                    <p className="font-medium">{row.presentRecords}</p>
+                  </div>
+                </div>
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <div style={widthOwnerStyle}>
+          <div className="sticky top-0 z-10 grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={sharedGridStyle}>
+            <div className="border-r px-3 py-2">Employee ID</div>
+            <div className="border-r px-3 py-2">Employee</div>
+            <div className="border-r px-3 py-2">Job Title</div>
+            <div className="border-r px-3 py-2">Employment</div>
+            <div className="border-r px-3 py-2 text-right">Total</div>
+            <div className="px-3 py-2 text-right">Present</div>
+          </div>
+          <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+            {virtualRows.map((virtualRow) => {
+              const row = rows[virtualRow.index]
+              return (
+                <div
+                  key={`${row.employeeId}:${row.employeeName}`}
+                  className="absolute left-0 right-0 top-0 grid border-b bg-background text-left text-xs"
+                  style={{
+                    ...sharedGridStyle,
+                    transform: `translateY(${virtualRow.start}px)`,
+                    height: `${virtualRow.size}px`,
+                  }}
+                >
+                  <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.employeeId || "Tanpa ID"}</div>
+                  <div className="border-r px-3 py-2">
+                    <p className="truncate font-medium">{row.employeeName}</p>
+                  </div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{row.jobTitleName || "-"}</div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{row.employmentStatus || "-"}</div>
+                  <div className="border-r px-3 py-2 text-right tabular-nums">{row.totalRecords}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.presentRecords}</div>
+                </div>
               )
             })}
           </div>

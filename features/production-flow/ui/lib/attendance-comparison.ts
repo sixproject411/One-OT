@@ -126,9 +126,11 @@ export interface AttendanceBaselineSystemRow {
   attendanceStatus: string
   statusClass: AttendanceBaselineStatusClass
   shiftName: string
+  workGroupCode: string
   workGroupName: string
   employmentStatus: string
   totalWorkHours: string
+  jobTitleName: string
 }
 
 export interface AttendanceBaselineManualRow {
@@ -1328,9 +1330,11 @@ export function normalizeAttendanceSystemStatusRows(aoa: (string | number | null
       attendanceStatus,
       statusClass: classifySystemAttendanceStatus(attendanceStatus),
       shiftName: getCell(row, indexMap, "Shift Name"),
+      workGroupCode: getCell(row, indexMap, "Work Group Code"),
       workGroupName: getCell(row, indexMap, "Work Group Name"),
       employmentStatus: getCell(row, indexMap, "Employment Status"),
       totalWorkHours: getCell(row, indexMap, "Total Work Hours"),
+      jobTitleName: getCell(row, indexMap, "Job Title Name"),
     }]
   })
 }

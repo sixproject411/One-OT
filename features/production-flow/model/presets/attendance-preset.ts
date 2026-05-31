@@ -4,7 +4,7 @@ import type { SanitizedSheetPreview } from "@/features/production-flow/model/xls
 
 export const ATTENDANCE_SHEET_NAME = "Attendance Display"
 
-// 15 core columns extracted from the 77-column HR export
+// 17 core columns extracted from the 77-column HR export
 export const ATTENDANCE_COLUMN_HEADERS = [
   "Employee ID",
   "Employee Name",
@@ -18,9 +18,11 @@ export const ATTENDANCE_COLUMN_HEADERS = [
   "Late",
   "Early",
   "Total Work Hours",
+  "Work Group Code",
   "Work Group Name",
   "Position Name",
   "Employment Status",
+  "Job Title Name",
 ] as const
 
 export type AttendanceColumnHeader = (typeof ATTENDANCE_COLUMN_HEADERS)[number]
@@ -49,9 +51,11 @@ const COLUMN_MAP: Record<
   "Late":              { headerRow: 0, header: "Late" },
   "Early":             { headerRow: 0, header: "Early" },
   "Total Work Hours":  { headerRow: 0, header: "Total Work Hours" },
+  "Work Group Code":   { headerRow: 0, header: "Work Group Code" },
   "Work Group Name":   { headerRow: 0, header: "Work Group Name" },
   "Position Name":     { headerRow: 0, header: "Position Name" },
   "Employment Status": { headerRow: 0, header: "Employment Status" },
+  "Job Title Name":    { headerRow: 0, header: "Job Title Name" },
 }
 
 function normalizeHeader(value: unknown): string {
@@ -118,9 +122,11 @@ export interface AttendanceRecord {
   late: number
   early: number
   totalWorkHours: string
+  workGroupCode: string
   workGroupName: string
   positionName: string
   employmentStatus: string
+  jobTitleName: string
 }
 
 function formatDateValue(value: unknown): string {
@@ -270,9 +276,11 @@ export function extractAttendanceRecords(worksheet: XLSX.WorkSheet): AttendanceR
       late: cellNum(getCell("Late")),
       early: cellNum(getCell("Early")),
       totalWorkHours: cellStr(getCell("Total Work Hours")),
+      workGroupCode: cellStr(getCell("Work Group Code")),
       workGroupName: cellStr(getCell("Work Group Name")),
       positionName: cellStr(getCell("Position Name")),
       employmentStatus: cellStr(getCell("Employment Status")),
+      jobTitleName: cellStr(getCell("Job Title Name")),
     })
   }
 
@@ -296,16 +304,18 @@ export function buildAttendanceAoA(
     rec.late,
     rec.early,
     rec.totalWorkHours,
+    rec.workGroupCode,
     rec.workGroupName,
     rec.positionName,
     rec.employmentStatus,
+    rec.jobTitleName,
   ])
   return [header, ...rows]
 }
 
 /**
  * Build a clean AoA from the raw worksheet for preview / Firestore save.
- * Extracts only the 15 relevant columns with clean headers.
+ * Extracts only the 17 relevant columns with clean headers.
  */
 export function buildAttendanceAoAFromWorksheet(
   worksheet: XLSX.WorkSheet,

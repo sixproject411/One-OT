@@ -392,6 +392,10 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const [isExportingSelisihExcel, setIsExportingSelisihExcel] = useState(false)
   const [isExportingSystemNotInMasterCsv, setIsExportingSystemNotInMasterCsv] = useState(false)
   const [isExportingSystemNotInMasterExcel, setIsExportingSystemNotInMasterExcel] = useState(false)
+  const [isExportingHlMappingCsv, setIsExportingHlMappingCsv] = useState(false)
+  const [isExportingHlMappingExcel, setIsExportingHlMappingExcel] = useState(false)
+  const [isExportingHlSuggestionCsv, setIsExportingHlSuggestionCsv] = useState(false)
+  const [isExportingHlSuggestionExcel, setIsExportingHlSuggestionExcel] = useState(false)
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -1059,6 +1063,52 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     return [header, ...rows]
   }, [filteredSystemNotInMasterRows])
 
+  const hlMappingExportAoa = useMemo<CellValue[][]>(() => {
+    const header: CellValue[] = [
+      "System ID",
+      "System Name",
+      "Manual ID",
+      "Manual Name",
+      "Similarity Score",
+    ]
+    const rows = filteredHlIdMappings.map((row) => [
+      row.systemId,
+      row.systemName || "-",
+      row.manualId,
+      row.manualName || "-",
+      row.similarityScore === null ? "-" : Number((row.similarityScore * 100).toFixed(0)),
+    ])
+    return [header, ...rows]
+  }, [filteredHlIdMappings])
+
+  const hlSuggestionExportAoa = useMemo<CellValue[][]>(() => {
+    const header: CellValue[] = [
+      "System ID",
+      "System Name",
+      "System Work Group",
+      "Manual ID",
+      "Manual Name",
+      "Manual Section",
+      "Manual Regu",
+      "Manual Line",
+      "Similarity Score",
+      "Confidence",
+    ]
+    const rows = filteredHlIdMappingSuggestions.map((row) => [
+      row.systemId,
+      row.systemName,
+      row.systemWorkGroupName || "-",
+      row.manualId,
+      row.manualName,
+      row.manualSection || "-",
+      row.manualRegu || "-",
+      row.manualLine || "-",
+      Number((row.similarityScore * 100).toFixed(0)),
+      row.confidence,
+    ])
+    return [header, ...rows]
+  }, [filteredHlIdMappingSuggestions])
+
   async function handleExportSelisihCsv() {
     if (selisihExportAoa.length <= 1 || isExportingSelisihCsv) return
     setIsExportingSelisihCsv(true)
@@ -1093,6 +1143,42 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     downloadExportExcel(systemNotInMasterExportAoa, buildExportBaseFilename(exportSourceFileName, "System Belum Terdaftar"), "System Belum Terdaftar")
     setIsExportingSystemNotInMasterExcel(false)
     toast.success("Excel System Belum Terdaftar berhasil di-export")
+  }
+
+  async function handleExportHlMappingCsv() {
+    if (hlMappingExportAoa.length <= 1 || isExportingHlMappingCsv) return
+    setIsExportingHlMappingCsv(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportCsv(hlMappingExportAoa, buildExportBaseFilename(exportSourceFileName, "HL Mapping Tersimpan"))
+    setIsExportingHlMappingCsv(false)
+    toast.success("CSV Mapping Tersimpan berhasil di-export")
+  }
+
+  async function handleExportHlMappingExcel() {
+    if (hlMappingExportAoa.length <= 1 || isExportingHlMappingExcel) return
+    setIsExportingHlMappingExcel(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportExcel(hlMappingExportAoa, buildExportBaseFilename(exportSourceFileName, "HL Mapping Tersimpan"), "HL Mapping Tersimpan")
+    setIsExportingHlMappingExcel(false)
+    toast.success("Excel Mapping Tersimpan berhasil di-export")
+  }
+
+  async function handleExportHlSuggestionCsv() {
+    if (hlSuggestionExportAoa.length <= 1 || isExportingHlSuggestionCsv) return
+    setIsExportingHlSuggestionCsv(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportCsv(hlSuggestionExportAoa, buildExportBaseFilename(exportSourceFileName, "HL Mapping Suggestion"))
+    setIsExportingHlSuggestionCsv(false)
+    toast.success("CSV Saran Pemetaan Otomatis berhasil di-export")
+  }
+
+  async function handleExportHlSuggestionExcel() {
+    if (hlSuggestionExportAoa.length <= 1 || isExportingHlSuggestionExcel) return
+    setIsExportingHlSuggestionExcel(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportExcel(hlSuggestionExportAoa, buildExportBaseFilename(exportSourceFileName, "HL Mapping Suggestion"), "HL Mapping Suggestion")
+    setIsExportingHlSuggestionExcel(false)
+    toast.success("Excel Saran Pemetaan Otomatis berhasil di-export")
   }
 
   async function handleExportRawCompareSummaryCsv() {
@@ -1766,18 +1852,28 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                   <CardTitle className="text-base">Mapping Tersimpan</CardTitle>
                   <CardDescription>Cari dan hapus mapping HL yang sudah dikonfirmasi.</CardDescription>
                 </div>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="h-8 gap-1.5 self-start text-rose-600 hover:text-rose-700"
-                  disabled={selectedHlMappingCount === 0 || isDeletingHlMappings || Boolean(deletingHlMappingId)}
-                  onClick={handleDeleteSelectedHlMappings}
-                >
-                  {isDeletingHlMappings ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
-                  <span className="text-xs">Hapus Terpilih</span>
-                  {selectedHlMappingCount > 0 ? <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-[10px]">{selectedHlMappingCount}</Badge> : null}
-                </Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportHlMappingCsv} disabled={isExportingHlMappingCsv || hlMappingExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingHlMappingCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportHlMappingExcel} disabled={isExportingHlMappingExcel || hlMappingExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingHlMappingExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1.5 self-start text-rose-600 hover:text-rose-700"
+                    disabled={selectedHlMappingCount === 0 || isDeletingHlMappings || Boolean(deletingHlMappingId)}
+                    onClick={handleDeleteSelectedHlMappings}
+                  >
+                    {isDeletingHlMappings ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Trash2 className="h-3.5 w-3.5" />}
+                    <span className="text-xs">Hapus Terpilih</span>
+                    {selectedHlMappingCount > 0 ? <Badge variant="secondary" className="ml-1 h-5 px-1.5 text-[10px]">{selectedHlMappingCount}</Badge> : null}
+                  </Button>
+                </div>
               </div>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -1805,10 +1901,24 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
 
           <Card>
             <CardHeader>
-              <CardTitle className="text-base">Saran Pemetaan Otomatis</CardTitle>
-              <CardDescription>
-                Saran dibuat dari fuzzy matching nama HL dengan threshold minimal 0.70 untuk menangani typo ringan seperti `Risqi/Riski` atau `Fa&apos;ik/Faik`.
-              </CardDescription>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <CardTitle className="text-base">Saran Pemetaan Otomatis</CardTitle>
+                  <CardDescription>
+                    Saran dibuat dari fuzzy matching nama HL dengan threshold minimal 0.70 untuk menangani typo ringan seperti `Risqi/Riski` atau `Fa&apos;ik/Faik`.
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportHlSuggestionCsv} disabled={isExportingHlSuggestionCsv || hlSuggestionExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingHlSuggestionCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportHlSuggestionExcel} disabled={isExportingHlSuggestionExcel || hlSuggestionExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingHlSuggestionExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
+                  </Button>
+                </div>
+              </div>
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="space-y-1">

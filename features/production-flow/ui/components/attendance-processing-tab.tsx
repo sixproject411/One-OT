@@ -374,6 +374,7 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const [hlIdMappings, setHlIdMappings] = useState<AttendanceHlIdMappingRecord[]>([])
   const [hlMappingSearch, setHlMappingSearch] = useState("")
   const [hlSuggestionSearch, setHlSuggestionSearch] = useState("")
+  const [selectedHlSuggestionKeys, setSelectedHlSuggestionKeys] = useState<string[]>([])
   const [manualSystemId, setManualSystemId] = useState("")
   const [manualManualId, setManualManualId] = useState("")
   const [isSavingHlMapping, setIsSavingHlMapping] = useState(false)
@@ -899,6 +900,21 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     })
   }, [hlIdMappingSuggestions, hlSuggestionSearch])
 
+  const visibleHlSuggestionKeys = useMemo(
+    () => filteredHlIdMappingSuggestions.map((row) => getHlSuggestionKey(row)),
+    [filteredHlIdMappingSuggestions],
+  )
+
+  const selectedHlSuggestionCount = useMemo(
+    () => selectedHlSuggestionKeys.filter((key) => visibleHlSuggestionKeys.includes(key)).length,
+    [selectedHlSuggestionKeys, visibleHlSuggestionKeys],
+  )
+
+  const allVisibleHlSuggestionsSelected = useMemo(
+    () => visibleHlSuggestionKeys.length > 0 && visibleHlSuggestionKeys.every((key) => selectedHlSuggestionKeys.includes(key)),
+    [selectedHlSuggestionKeys, visibleHlSuggestionKeys],
+  )
+
   const hlIdMappingTotals = useMemo(() => {
     const mappedSystemIds = new Set(hlIdMappings.map((row) => row.systemId))
     return {
@@ -1146,23 +1162,24 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     systemName?: string
     manualName?: string
     similarityScore?: number | null
-  }) {
+    silent?: boolean
+  }): Promise<boolean> {
     if (!user) {
       toast.error("User login tidak ditemukan.")
-      return
+      return false
     }
 
     const systemId = params.systemId.trim()
     const manualId = params.manualId.trim()
     if (!systemId || !manualId) {
       toast.error("System ID dan Manual ID wajib diisi.")
-      return
+      return false
     }
 
     const duplicateManual = hlIdMappings.find((row) => row.manualId === manualId && row.systemId !== systemId)
     if (duplicateManual) {
       toast.error(`Manual ID ${manualId} sudah dipakai untuk ${duplicateManual.systemId}.`)
-      return
+      return false
     }
 
     const systemRoster = hlSystemRosterMap.get(systemId)
@@ -1180,13 +1197,16 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     })
 
     if (result.error) {
-      toast.error(result.error)
-      return
+      if (!params.silent) toast.error(result.error)
+      return false
     }
 
-    toast.success(`Mapping HL ${systemId} -> ${manualId} berhasil disimpan.`)
+    if (!params.silent) {
+      toast.success(`Mapping HL ${systemId} -> ${manualId} berhasil disimpan.`)
+    }
     setManualSystemId("")
     setManualManualId("")
+    return true
   }
 
   async function handleSaveManualHlMapping() {
@@ -1194,6 +1214,56 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     setIsSavingHlMapping(true)
     await handleSaveHlMapping({ systemId: manualSystemId, manualId: manualManualId })
     setIsSavingHlMapping(false)
+  }
+
+  function handleToggleHlSuggestionSelection(key: string, checked: boolean) {
+    setSelectedHlSuggestionKeys((current) => {
+      if (checked) {
+        return current.includes(key) ? current : [...current, key]
+      }
+      return current.filter((value) => value !== key)
+    })
+  }
+
+  function handleToggleAllVisibleHlSuggestions(checked: boolean) {
+    setSelectedHlSuggestionKeys((current) => {
+      if (checked) {
+        const next = new Set(current)
+        for (const key of visibleHlSuggestionKeys) next.add(key)
+        return Array.from(next)
+      }
+      return current.filter((key) => !visibleHlSuggestionKeys.includes(key))
+    })
+  }
+
+  async function handleAcceptSelectedHlSuggestions() {
+    if (isSavingHlMapping || selectedHlSuggestionCount === 0) return
+
+    const selectedRows = filteredHlIdMappingSuggestions.filter((row) => selectedHlSuggestionKeys.includes(getHlSuggestionKey(row)))
+    if (selectedRows.length === 0) return
+
+    setIsSavingHlMapping(true)
+    let successCount = 0
+    const savedKeys = new Set<string>()
+    for (const row of selectedRows) {
+      const saved = await handleSaveHlMapping({
+        systemId: row.systemId,
+        manualId: row.manualId,
+        systemName: row.systemName,
+        manualName: row.manualName,
+        similarityScore: row.similarityScore,
+        silent: true,
+      })
+      if (saved) {
+        successCount += 1
+        savedKeys.add(getHlSuggestionKey(row))
+      }
+    }
+    setSelectedHlSuggestionKeys((current) => current.filter((key) => !savedKeys.has(key)))
+    setIsSavingHlMapping(false)
+    if (successCount > 0) {
+      toast.success(`${successCount} mapping HL berhasil disimpan.`)
+    }
   }
 
   async function handleDeleteHlMapping(systemId: string) {
@@ -1653,7 +1723,25 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
                 </div>
               </div>
               <div className="overflow-hidden rounded-md border bg-background">
-                <HlIdMappingSuggestionTable rows={filteredHlIdMappingSuggestions} onAccept={handleSaveHlMapping} />
+                <HlIdMappingSuggestionTable
+                  rows={filteredHlIdMappingSuggestions}
+                  selectedKeys={selectedHlSuggestionKeys}
+                  allVisibleSelected={allVisibleHlSuggestionsSelected}
+                  onToggle={(key, checked) => handleToggleHlSuggestionSelection(key, checked)}
+                  onToggleAll={handleToggleAllVisibleHlSuggestions}
+                  onAccept={handleSaveHlMapping}
+                />
+              </div>
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-muted-foreground">
+                  {selectedHlSuggestionCount > 0
+                    ? `${selectedHlSuggestionCount} saran dipilih.`
+                    : "Pilih beberapa saran, lalu klik pakai di bawah."}
+                </p>
+                <Button type="button" size="sm" className="h-9" disabled={selectedHlSuggestionCount === 0 || isSavingHlMapping} onClick={handleAcceptSelectedHlSuggestions}>
+                  {isSavingHlMapping ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}
+                  Pakai {selectedHlSuggestionCount > 0 ? `(${selectedHlSuggestionCount}) ` : ""}Terpilih
+                </Button>
               </div>
             </CardContent>
           </Card>
@@ -2575,6 +2663,10 @@ function getHlSuggestionBadgeClassName(confidence: HlIdMappingSuggestionRow["con
   }
 }
 
+function getHlSuggestionKey(row: Pick<HlIdMappingSuggestionRow, "systemId" | "manualId">): string {
+  return `${row.systemId}::${row.manualId}`
+}
+
 function HlIdMappingTable({
   rows,
   isDeletingId,
@@ -2618,16 +2710,25 @@ function HlIdMappingTable({
 
 function HlIdMappingSuggestionTable({
   rows,
+  selectedKeys,
+  allVisibleSelected,
+  onToggle,
+  onToggleAll,
   onAccept,
 }: {
   rows: HlIdMappingSuggestionRow[]
+  selectedKeys: string[]
+  allVisibleSelected: boolean
+  onToggle: (key: string, checked: boolean) => void
+  onToggleAll: (checked: boolean) => void
   onAccept: (params: {
     systemId: string
     manualId: string
     systemName?: string
     manualName?: string
     similarityScore?: number | null
-  }) => Promise<void>
+    silent?: boolean
+  }) => Promise<boolean>
 }) {
   if (rows.length === 0) {
     return <div className="px-4 py-8 text-center text-sm text-muted-foreground">Belum ada saran mapping HL baru di atas threshold.</div>
@@ -2635,8 +2736,11 @@ function HlIdMappingSuggestionTable({
 
   return (
     <div className="overflow-x-auto">
-      <div style={{ minWidth: "980px" }}>
-        <div className="grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={{ gridTemplateColumns: "140px 220px 140px 220px 120px 110px" }}>
+      <div style={{ minWidth: "1030px" }}>
+        <div className="grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={{ gridTemplateColumns: "48px 140px 220px 140px 220px 120px 110px" }}>
+          <div className="flex items-center justify-center border-r px-2 py-2">
+            <Checkbox checked={allVisibleSelected} onCheckedChange={(checked) => onToggleAll(Boolean(checked))} aria-label="Pilih semua saran yang terlihat" />
+          </div>
           <div className="border-r px-3 py-2">System</div>
           <div className="border-r px-3 py-2">System Name</div>
           <div className="border-r px-3 py-2">Manual</div>
@@ -2644,8 +2748,14 @@ function HlIdMappingSuggestionTable({
           <div className="border-r px-3 py-2 text-right">Skor</div>
           <div className="px-3 py-2 text-right">Aksi</div>
         </div>
-        {rows.map((row) => (
-          <div key={`${row.systemId}:${row.manualId}`} className="grid border-b text-xs" style={{ gridTemplateColumns: "140px 220px 140px 220px 120px 110px" }}>
+        {rows.map((row) => {
+          const suggestionKey = getHlSuggestionKey(row)
+          const checked = selectedKeys.includes(suggestionKey)
+          return (
+          <div key={suggestionKey} className="grid border-b text-xs" style={{ gridTemplateColumns: "48px 140px 220px 140px 220px 120px 110px" }}>
+            <div className="flex items-center justify-center border-r px-2 py-2">
+              <Checkbox checked={checked} onCheckedChange={(nextChecked) => onToggle(suggestionKey, Boolean(nextChecked))} aria-label={`Pilih saran ${row.systemName}`} />
+            </div>
             <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.systemId}</div>
             <div className="border-r px-3 py-2">
               <p className="font-medium">{row.systemName}</p>
@@ -2679,7 +2789,7 @@ function HlIdMappingSuggestionTable({
               </Button>
             </div>
           </div>
-        ))}
+        )})}
       </div>
     </div>
   )

@@ -45,6 +45,13 @@ import {
   type AttendanceEmployeeSelisihRow,
 } from "@/features/production-flow/ui/lib/attendance-selisih"
 import {
+  buildAttendanceRawComparison,
+  buildRawCompareEmployeeSummary,
+  type RawCompareDetailRow,
+  type RawCompareEmployeeRow,
+  type RawCompareResultType,
+} from "@/features/production-flow/ui/lib/attendance-raw-compare"
+import {
   buildSystemNotInMasterSummary,
   buildSystemNotInMasterDetailRows,
   type SystemNotInMasterRow,
@@ -99,6 +106,40 @@ function getBaselineResultBadgeClassName(resultType: AttendanceBaselineResultTyp
     case "excluded": return "border-neutral-200 bg-neutral-50 text-neutral-700"
     default: return ""
   }
+}
+
+function getRawCompareResultLabel(resultType: RawCompareResultType): string {
+  switch (resultType) {
+    case "present-both":
+      return "Present Both"
+    case "present-system-only":
+      return "System Only"
+    case "present-manual-only":
+      return "Manual Only"
+    case "system-non-present":
+      return "System Non Present"
+    default:
+      return resultType
+  }
+}
+
+function getRawCompareResultBadgeClassName(resultType: RawCompareResultType): string {
+  switch (resultType) {
+    case "present-both":
+      return "border-emerald-200 bg-emerald-50 text-emerald-700"
+    case "present-system-only":
+      return "border-sky-200 bg-sky-50 text-sky-700"
+    case "present-manual-only":
+      return "border-violet-200 bg-violet-50 text-violet-700"
+    case "system-non-present":
+      return "border-amber-200 bg-amber-50 text-amber-700"
+    default:
+      return ""
+  }
+}
+
+function getRawCompareDailyDelta(row: RawCompareDetailRow): number {
+  return (row.systemStatusClass === "present" ? 1 : 0) - (row.manualStatusClass === "present" ? 1 : 0)
 }
 
 function getStatusClassLabel(statusClass: AttendanceBaselineStatusClass): string {
@@ -310,8 +351,16 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const [selisihSearch, setSelisihSearch] = useState("")
   const [selisihSortBy, setSelisihSortBy] = useState<SelisihSortOption>("selisih-desc")
   const [selectedSelisihEmployeeId, setSelectedSelisihEmployeeId] = useState("")
+  const [rawCompareDateFilter, setRawCompareDateFilter] = useState("all")
+  const [rawCompareSearch, setRawCompareSearch] = useState("")
+  const [rawCompareSortBy, setRawCompareSortBy] = useState<SelisihSortOption>("selisih-desc")
+  const [selectedRawCompareRowKey, setSelectedRawCompareRowKey] = useState("")
   const [systemNotInMasterSearch, setSystemNotInMasterSearch] = useState("")
   const [selectedNotInMasterId, setSelectedNotInMasterId] = useState("")
+  const [isExportingRawCompareSummaryCsv, setIsExportingRawCompareSummaryCsv] = useState(false)
+  const [isExportingRawCompareSummaryExcel, setIsExportingRawCompareSummaryExcel] = useState(false)
+  const [isExportingRawCompareEmployeeCsv, setIsExportingRawCompareEmployeeCsv] = useState(false)
+  const [isExportingRawCompareEmployeeExcel, setIsExportingRawCompareEmployeeExcel] = useState(false)
   const [isExportingSelisihCsv, setIsExportingSelisihCsv] = useState(false)
   const [isExportingSelisihExcel, setIsExportingSelisihExcel] = useState(false)
   const [isExportingSystemNotInMasterCsv, setIsExportingSystemNotInMasterCsv] = useState(false)
@@ -360,6 +409,10 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
   const comparison = useMemo(
     () => buildAttendanceBaselineComparison({ masterEmployeeAoa: employeeDbData?.aoa ?? null, attendanceAoa: scopedAttendance?.aoa ?? null, manualAoa: scopedManual?.aoa ?? null }),
     [employeeDbData?.aoa, scopedAttendance?.aoa, scopedManual?.aoa],
+  )
+  const rawComparison = useMemo(
+    () => buildAttendanceRawComparison(scopedAttendance?.aoa ?? null, scopedManual?.aoa ?? null),
+    [scopedAttendance?.aoa, scopedManual?.aoa],
   )
 
   const allDateOptions = useMemo(() => comparison.allDates, [comparison.allDates])
@@ -624,6 +677,131 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     )
   }, [sortedEmployeeSelisihRows])
 
+  const effectiveRawCompareDateKey = useMemo(() => {
+    if (rawCompareDateFilter === "all") return "all"
+    if (rawComparison.allDates.includes(rawCompareDateFilter)) return rawCompareDateFilter
+    return "all"
+  }, [rawCompareDateFilter, rawComparison.allDates])
+
+  const filteredRawCompareSummaryRows = useMemo(() => {
+    return rawComparison.summaryRows.filter((row) => {
+      if (effectiveRawCompareDateKey !== "all" && row.dateKey !== effectiveRawCompareDateKey) return false
+      return true
+    })
+  }, [effectiveRawCompareDateKey, rawComparison.summaryRows])
+
+  const rawCompareDetailsByDate = useMemo(() => {
+    if (effectiveRawCompareDateKey === "all") return rawComparison.detailsByDate
+    return { [effectiveRawCompareDateKey]: rawComparison.detailsByDate[effectiveRawCompareDateKey] ?? [] }
+  }, [effectiveRawCompareDateKey, rawComparison.detailsByDate])
+
+  const rawCompareEmployeeRows = useMemo(
+    () => buildRawCompareEmployeeSummary(rawCompareDetailsByDate),
+    [rawCompareDetailsByDate],
+  )
+
+  const filteredRawCompareEmployeeRows = useMemo(() => {
+    const query = rawCompareSearch.trim().toLowerCase()
+    if (!query) return rawCompareEmployeeRows
+    return rawCompareEmployeeRows.filter((row) => {
+      const haystack = [
+        row.employeeId,
+        row.employeeName,
+        row.systemWorkGroupName,
+        row.systemEmploymentStatus,
+        row.manualSection,
+        row.manualRegu,
+        row.manualLine,
+      ]
+        .join(" ")
+        .toLowerCase()
+      return haystack.includes(query)
+    })
+  }, [rawCompareEmployeeRows, rawCompareSearch])
+
+  const sortedRawCompareEmployeeRows = useMemo(() => {
+    const rows = [...filteredRawCompareEmployeeRows]
+    rows.sort((left, right) => {
+      switch (rawCompareSortBy) {
+        case "selisih-asc":
+          if (left.selisihDays !== right.selisihDays) return left.selisihDays - right.selisihDays
+          break
+        case "name":
+          return left.employeeName.localeCompare(right.employeeName, "id-ID")
+        case "system-days":
+          if (right.systemPresentDays !== left.systemPresentDays) return right.systemPresentDays - left.systemPresentDays
+          break
+        case "manual-days":
+          if (right.manualPresentDays !== left.manualPresentDays) return right.manualPresentDays - left.manualPresentDays
+          break
+        default:
+          if (right.selisihDays !== left.selisihDays) return right.selisihDays - left.selisihDays
+          break
+      }
+      if (right.systemPresentDays !== left.systemPresentDays) return right.systemPresentDays - left.systemPresentDays
+      return left.employeeName.localeCompare(right.employeeName, "id-ID")
+    })
+    return rows
+  }, [filteredRawCompareEmployeeRows, rawCompareSortBy])
+
+  const selectedRawCompareEmployeeRow = useMemo(
+    () => sortedRawCompareEmployeeRows.find((row) => row.rowKey === selectedRawCompareRowKey) ?? null,
+    [selectedRawCompareRowKey, sortedRawCompareEmployeeRows],
+  )
+
+  const selectedRawCompareDetailRows = useMemo(() => {
+    if (!selectedRawCompareRowKey) return []
+    const dateKeys = effectiveRawCompareDateKey === "all" ? rawComparison.allDates : [effectiveRawCompareDateKey]
+    return dateKeys
+      .flatMap((dateKey) => rawComparison.detailsByDate[dateKey] ?? [])
+      .filter((row) => row.rowKey === selectedRawCompareRowKey)
+      .sort((left, right) => left.dateKey.localeCompare(right.dateKey))
+  }, [effectiveRawCompareDateKey, rawComparison.allDates, rawComparison.detailsByDate, selectedRawCompareRowKey])
+
+  const rawCompareSummaryTotals = useMemo(() => {
+    return filteredRawCompareSummaryRows.reduce(
+      (acc, row) => {
+        acc.systemPresentCount += row.systemPresentCount
+        acc.manualPresentCount += row.manualPresentCount
+        acc.systemNonPresentCount += row.systemNonPresentCount
+        acc.presentBothCount += row.presentBothCount
+        acc.presentSystemOnlyCount += row.presentSystemOnlyCount
+        acc.presentManualOnlyCount += row.presentManualOnlyCount
+        acc.presentGapCount += row.systemPresentCount - row.manualPresentCount
+        return acc
+      },
+      {
+        systemPresentCount: 0,
+        manualPresentCount: 0,
+        systemNonPresentCount: 0,
+        presentBothCount: 0,
+        presentSystemOnlyCount: 0,
+        presentManualOnlyCount: 0,
+        presentGapCount: 0,
+      },
+    )
+  }, [filteredRawCompareSummaryRows])
+
+  const rawCompareEmployeeTotals = useMemo(() => {
+    return sortedRawCompareEmployeeRows.reduce(
+      (acc, row) => {
+        acc.employeeCount += 1
+        acc.systemPresentDays += row.systemPresentDays
+        acc.manualPresentDays += row.manualPresentDays
+        acc.systemNonPresentDays += row.systemNonPresentDays
+        acc.selisihDays += row.selisihDays
+        return acc
+      },
+      {
+        employeeCount: 0,
+        systemPresentDays: 0,
+        manualPresentDays: 0,
+        systemNonPresentDays: 0,
+        selisihDays: 0,
+      },
+    )
+  }, [sortedRawCompareEmployeeRows])
+
   const systemNotInMasterRows = useMemo(
     () => buildSystemNotInMasterSummary(employeeDbData?.aoa ?? null, scopedAttendance?.aoa ?? null),
     [employeeDbData?.aoa, scopedAttendance?.aoa],
@@ -678,6 +856,62 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     return [header, ...rows]
   }, [sortedEmployeeSelisihRows])
 
+  const rawCompareSummaryExportAoa = useMemo<CellValue[][]>(() => {
+    const header: CellValue[] = [
+      "Tanggal",
+      "System Present",
+      "Manual Present",
+      "Selisih",
+      "System Non Present",
+      "Present Both",
+      "Present System Only",
+      "Present Manual Only",
+    ]
+    const rows = filteredRawCompareSummaryRows.map((row) => [
+      row.dateKey,
+      row.systemPresentCount,
+      row.manualPresentCount,
+      row.systemPresentCount - row.manualPresentCount,
+      row.systemNonPresentCount,
+      row.presentBothCount,
+      row.presentSystemOnlyCount,
+      row.presentManualOnlyCount,
+    ])
+    return [header, ...rows]
+  }, [filteredRawCompareSummaryRows])
+
+  const rawCompareEmployeeExportAoa = useMemo<CellValue[][]>(() => {
+    const header: CellValue[] = [
+      "Employee ID",
+      "Employee Name",
+      "System Work Group",
+      "System Employment Status",
+      "Manual Section",
+      "Manual Regu",
+      "Manual Line",
+      "System Present",
+      "Manual Present",
+      "System Non Present",
+      "Selisih",
+      "Total Days",
+    ]
+    const rows = sortedRawCompareEmployeeRows.map((row) => [
+      row.employeeId || "-",
+      row.employeeName,
+      row.systemWorkGroupName || "-",
+      row.systemEmploymentStatus || "-",
+      row.manualSection || "-",
+      row.manualRegu || "-",
+      row.manualLine || "-",
+      row.systemPresentDays,
+      row.manualPresentDays,
+      row.systemNonPresentDays,
+      row.selisihDays,
+      row.totalDays,
+    ])
+    return [header, ...rows]
+  }, [sortedRawCompareEmployeeRows])
+
   const systemNotInMasterExportAoa = useMemo<CellValue[][]>(() => {
     const header: CellValue[] = [
       "Employee ID", "Employee Name", "Work Group", "Employment Status",
@@ -724,6 +958,42 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
     downloadExportExcel(systemNotInMasterExportAoa, buildExportBaseFilename(exportSourceFileName, "System Belum Terdaftar"), "System Belum Terdaftar")
     setIsExportingSystemNotInMasterExcel(false)
     toast.success("Excel System Belum Terdaftar berhasil di-export")
+  }
+
+  async function handleExportRawCompareSummaryCsv() {
+    if (rawCompareSummaryExportAoa.length <= 1 || isExportingRawCompareSummaryCsv) return
+    setIsExportingRawCompareSummaryCsv(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportCsv(rawCompareSummaryExportAoa, buildExportBaseFilename(exportSourceFileName, "Perbandingan Langsung Summary"))
+    setIsExportingRawCompareSummaryCsv(false)
+    toast.success("CSV Perbandingan Langsung Summary berhasil di-export")
+  }
+
+  async function handleExportRawCompareSummaryExcel() {
+    if (rawCompareSummaryExportAoa.length <= 1 || isExportingRawCompareSummaryExcel) return
+    setIsExportingRawCompareSummaryExcel(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportExcel(rawCompareSummaryExportAoa, buildExportBaseFilename(exportSourceFileName, "Perbandingan Langsung Summary"), "Perbandingan Langsung Summary")
+    setIsExportingRawCompareSummaryExcel(false)
+    toast.success("Excel Perbandingan Langsung Summary berhasil di-export")
+  }
+
+  async function handleExportRawCompareEmployeeCsv() {
+    if (rawCompareEmployeeExportAoa.length <= 1 || isExportingRawCompareEmployeeCsv) return
+    setIsExportingRawCompareEmployeeCsv(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportCsv(rawCompareEmployeeExportAoa, buildExportBaseFilename(exportSourceFileName, "Perbandingan Langsung Rekap"))
+    setIsExportingRawCompareEmployeeCsv(false)
+    toast.success("CSV Perbandingan Langsung Rekap berhasil di-export")
+  }
+
+  async function handleExportRawCompareEmployeeExcel() {
+    if (rawCompareEmployeeExportAoa.length <= 1 || isExportingRawCompareEmployeeExcel) return
+    setIsExportingRawCompareEmployeeExcel(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportExcel(rawCompareEmployeeExportAoa, buildExportBaseFilename(exportSourceFileName, "Perbandingan Langsung Rekap"), "Perbandingan Langsung Rekap")
+    setIsExportingRawCompareEmployeeExcel(false)
+    toast.success("Excel Perbandingan Langsung Rekap berhasil di-export")
   }
 
   async function handleExportSummaryCsv() {
@@ -810,6 +1080,9 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
         <TabsList className="h-9 w-full justify-start overflow-x-auto sm:w-auto">
           <TabsTrigger value="compare" className="gap-1.5 text-xs sm:text-sm">
             <GitCompareArrows className="h-3.5 w-3.5" /> Compare
+          </TabsTrigger>
+          <TabsTrigger value="perbandingan-langsung" className="gap-1.5 text-xs sm:text-sm">
+            <ArrowLeftRight className="h-3.5 w-3.5" /> Perbandingan Langsung
           </TabsTrigger>
           <TabsTrigger value="selisih-karyawan" className="gap-1.5 text-xs sm:text-sm">
             <ArrowLeftRight className="h-3.5 w-3.5" /> Selisih Karyawan
@@ -1086,6 +1359,247 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
               </div>
             </CardContent>
           </Card>
+        </TabsContent>
+
+        <TabsContent value="perbandingan-langsung" className="mt-0 space-y-4">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-5">
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <Users className="h-5 w-5 text-sky-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Karyawan Terlihat</p>
+                  <p className="text-lg font-semibold">{rawCompareEmployeeTotals.employeeCount}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <CheckCircle2 className="h-5 w-5 text-emerald-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">System Present</p>
+                  <p className="text-lg font-semibold">{rawCompareSummaryTotals.systemPresentCount}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <Users className="h-5 w-5 text-violet-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Manual Present</p>
+                  <p className="text-lg font-semibold">{rawCompareSummaryTotals.manualPresentCount}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <AlertTriangle className="h-5 w-5 text-amber-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">System Non Present</p>
+                  <p className="text-lg font-semibold">{rawCompareSummaryTotals.systemNonPresentCount}</p>
+                </div>
+              </CardContent>
+            </Card>
+            <Card>
+              <CardContent className="flex items-center gap-3 p-4">
+                <GitCompareArrows className="h-5 w-5 text-indigo-600" />
+                <div>
+                  <p className="text-xs text-muted-foreground">Selisih</p>
+                  <p className={cn("text-lg font-semibold", getDeltaTextClassName(rawCompareSummaryTotals.presentGapCount))}>
+                    {formatSignedDelta(rawCompareSummaryTotals.presentGapCount)}
+                  </p>
+                  <p className="text-[11px] text-muted-foreground">
+                    System {rawCompareSummaryTotals.systemPresentCount} • Manual {rawCompareSummaryTotals.manualPresentCount}
+                  </p>
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="text-base">Filter Perbandingan Langsung</CardTitle>
+              <CardDescription>
+                Bandingkan Attendance System dan Attendance Manual langsung tanpa filter eligibility WGM.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Tanggal</Label>
+                  <Select value={effectiveRawCompareDateKey} onValueChange={setRawCompareDateFilter}>
+                    <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="all">Semua tanggal</SelectItem>
+                      {rawComparison.allDates.map((dateKey) => (
+                        <SelectItem key={dateKey} value={dateKey}>{formatDateLabel(dateKey)}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Cari Karyawan</Label>
+                  <div className="relative">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <Input
+                      value={rawCompareSearch}
+                      onChange={(event) => setRawCompareSearch(event.target.value)}
+                      placeholder="Cari nama, ID, work group..."
+                      className="h-9 pl-8 text-xs"
+                    />
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label className="text-xs">Urutkan</Label>
+                  <Select value={rawCompareSortBy} onValueChange={(value) => setRawCompareSortBy(value as SelisihSortOption)}>
+                    <SelectTrigger className="h-9 text-xs"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="selisih-desc">Selisih terbesar</SelectItem>
+                      <SelectItem value="selisih-asc">Selisih terkecil</SelectItem>
+                      <SelectItem value="system-days">System hadir terbanyak</SelectItem>
+                      <SelectItem value="manual-days">Manual hadir terbanyak</SelectItem>
+                      <SelectItem value="name">Nama A-Z</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <CardTitle className="text-base">Ringkasan Harian</CardTitle>
+                  <CardDescription>
+                    Ringkasan raw compare per tanggal tanpa penyaringan master employee.
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportRawCompareSummaryCsv} disabled={isExportingRawCompareSummaryCsv || rawCompareSummaryExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingRawCompareSummaryCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportRawCompareSummaryExcel} disabled={isExportingRawCompareSummaryExcel || rawCompareSummaryExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingRawCompareSummaryExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <p className="mb-3 text-xs text-muted-foreground sm:hidden">
+                Geser tabel ke samping untuk melihat semua metrik raw compare.
+              </p>
+              <div className="overflow-x-auto rounded-md border bg-background">
+                <div style={{ minWidth: "860px" }}>
+                  <div className="grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={{ gridTemplateColumns: "140px repeat(7, 100px)" }}>
+                    <div className="sticky left-0 z-10 bg-background px-3 py-2">Tanggal</div>
+                    <div className="px-3 py-2 text-right">System</div>
+                    <div className="px-3 py-2 text-right">Manual</div>
+                    <div className="px-3 py-2 text-right">Selisih</div>
+                    <div className="px-3 py-2 text-right">Non Present</div>
+                    <div className="px-3 py-2 text-right">Both</div>
+                    <div className="px-3 py-2 text-right">System Only</div>
+                    <div className="px-3 py-2 text-right">Manual Only</div>
+                  </div>
+                  {filteredRawCompareSummaryRows.map((row) => (
+                    <div key={row.dateKey} className="grid border-b text-xs" style={{ gridTemplateColumns: "140px repeat(7, 100px)" }}>
+                      <div className="sticky left-0 bg-background px-3 py-2 font-medium whitespace-nowrap">{formatDateLabel(row.dateKey)}</div>
+                      <div className="px-3 py-2 text-right tabular-nums">{row.systemPresentCount}</div>
+                      <div className="px-3 py-2 text-right tabular-nums">{row.manualPresentCount}</div>
+                      <div className={cn("px-3 py-2 text-right font-medium tabular-nums", getDeltaTextClassName(row.systemPresentCount - row.manualPresentCount))}>{formatSignedDelta(row.systemPresentCount - row.manualPresentCount)}</div>
+                      <div className="px-3 py-2 text-right tabular-nums">{row.systemNonPresentCount}</div>
+                      <div className="px-3 py-2 text-right tabular-nums">{row.presentBothCount}</div>
+                      <div className="px-3 py-2 text-right tabular-nums">{row.presentSystemOnlyCount}</div>
+                      <div className="px-3 py-2 text-right tabular-nums">{row.presentManualOnlyCount}</div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <CardTitle className="text-base">Rekap Per Employee</CardTitle>
+                  <CardDescription>
+                    {sortedRawCompareEmployeeRows.length} karyawan pada {effectiveRawCompareDateKey === "all" ? "semua tanggal" : formatDateLabel(effectiveRawCompareDateKey)}.
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportRawCompareEmployeeCsv} disabled={isExportingRawCompareEmployeeCsv || rawCompareEmployeeExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingRawCompareEmployeeCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportRawCompareEmployeeExcel} disabled={isExportingRawCompareEmployeeExcel || rawCompareEmployeeExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingRawCompareEmployeeExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div className="overflow-hidden rounded-md border bg-background h-[56vh] min-h-[320px] max-h-[680px] sm:h-[58vh] lg:h-[540px]">
+                <RawCompareEmployeeTable
+                  rows={sortedRawCompareEmployeeRows}
+                  selectedRowKey={selectedRawCompareRowKey}
+                  isMobile={isMobile}
+                  onSelect={setSelectedRawCompareRowKey}
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          {!isMobile && selectedRawCompareEmployeeRow ? (
+            <Card>
+              <CardHeader>
+                <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+                  <div>
+                    <CardTitle className="text-base">Detail Per Tanggal</CardTitle>
+                    <CardDescription>
+                      {selectedRawCompareEmployeeRow.employeeName} ({selectedRawCompareEmployeeRow.employeeId || "Tanpa ID"}) pada {effectiveRawCompareDateKey === "all" ? "semua tanggal" : formatDateLabel(effectiveRawCompareDateKey)}.
+                    </CardDescription>
+                  </div>
+                  <Button type="button" variant="outline" size="sm" onClick={() => setSelectedRawCompareRowKey("")}>Tutup detail</Button>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-4">
+                  <Card>
+                    <CardContent className="space-y-1 p-4 text-sm">
+                      <p className="text-xs text-muted-foreground">Karyawan</p>
+                      <p className="font-medium">{selectedRawCompareEmployeeRow.employeeName}</p>
+                      <p className="text-xs text-muted-foreground">{selectedRawCompareEmployeeRow.employeeId || "Tanpa ID"}</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="space-y-1 p-4 text-sm">
+                      <p className="text-xs text-muted-foreground">System Meta</p>
+                      <p className="font-medium">{selectedRawCompareEmployeeRow.systemWorkGroupName || "-"}</p>
+                      <p className="text-xs text-muted-foreground">{selectedRawCompareEmployeeRow.systemEmploymentStatus || "-"}</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="space-y-1 p-4 text-sm">
+                      <p className="text-xs text-muted-foreground">Manual Meta</p>
+                      <p className="font-medium">{getManualLocationLabel(selectedRawCompareEmployeeRow.manualSection, selectedRawCompareEmployeeRow.manualRegu, selectedRawCompareEmployeeRow.manualLine) || "-"}</p>
+                      <p className="text-xs text-muted-foreground">Needs review lihat detail per tanggal</p>
+                    </CardContent>
+                  </Card>
+                  <Card>
+                    <CardContent className="space-y-1 p-4 text-sm">
+                      <p className="text-xs text-muted-foreground">Ringkasan</p>
+                      <p className="font-medium">{selectedRawCompareEmployeeRow.systemPresentDays} vs {selectedRawCompareEmployeeRow.manualPresentDays}</p>
+                      <p className={cn("text-xs font-medium", getDeltaTextClassName(selectedRawCompareEmployeeRow.selisihDays))}>{formatSignedDelta(selectedRawCompareEmployeeRow.selisihDays)}</p>
+                    </CardContent>
+                  </Card>
+                </div>
+                <RawCompareDetailTable rows={selectedRawCompareDetailRows} />
+              </CardContent>
+            </Card>
+          ) : null}
         </TabsContent>
 
         <TabsContent value="selisih-karyawan" className="mt-0 space-y-4">
@@ -1422,6 +1936,14 @@ export function AttendanceProcessingTab({ projectId, reportMonthKey }: Attendanc
           if (!open) setSelectedSelisihEmployeeId("")
         }}
       />
+      <RawCompareDetailSheet
+        employee={selectedRawCompareEmployeeRow}
+        rows={selectedRawCompareDetailRows}
+        open={isMobile && selectedRawCompareEmployeeRow !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedRawCompareRowKey("")
+        }}
+      />
       <SystemNotInMasterDetailSheet
         row={selectedNotInMasterRow}
         rows={selectedNotInMasterDetailRows}
@@ -1692,6 +2214,293 @@ function EmployeeSelisihDetailSheet({
                   </div>
                 )
               })
+            )}
+          </div>
+        </div>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function RawCompareEmployeeTable({
+  rows,
+  selectedRowKey,
+  isMobile,
+  onSelect,
+}: {
+  rows: RawCompareEmployeeRow[]
+  selectedRowKey: string
+  isMobile: boolean
+  onSelect: (rowKey: string) => void
+}) {
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  const widthOwnerStyle = useMemo(
+    () => ({
+      width: "max-content",
+      minWidth: "max(100%, 1220px)",
+    }),
+    [],
+  )
+  const sharedGridStyle = useMemo(
+    () => ({
+      gridTemplateColumns: "140px 220px 220px 220px 90px 90px 110px 90px",
+      width: "100%",
+    }),
+    [],
+  )
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => (isMobile ? 128 : 56),
+    overscan: 8,
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+
+  if (rows.length === 0) {
+    return (
+      <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">
+        <span className="inline-flex items-center gap-2"><Search className="h-4 w-4" /> Tidak ada karyawan yang cocok dengan filter ini.</span>
+      </div>
+    )
+  }
+
+  return (
+    <div ref={parentRef} className="h-full overflow-auto" style={{ contain: "strict" }}>
+      {isMobile ? (
+        <div className="relative px-3 py-3" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+          {virtualRows.map((virtualRow) => {
+            const row = rows[virtualRow.index]
+            return (
+              <button
+                key={row.rowKey}
+                type="button"
+                className={cn(
+                  "absolute left-3 right-3 top-0 rounded-lg border bg-card p-3 text-left transition-colors hover:bg-muted/50",
+                  selectedRowKey === row.rowKey ? "border-primary bg-primary/5" : "border-border",
+                )}
+                style={{
+                  transform: `translateY(${virtualRow.start}px)`,
+                  height: `${virtualRow.size - 8}px`,
+                }}
+                onClick={() => onSelect(row.rowKey)}
+              >
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0 space-y-1">
+                    <p className="truncate text-sm font-medium">{row.employeeName}</p>
+                    <p className="text-xs text-muted-foreground">{row.employeeId || "Tanpa ID"}</p>
+                    <p className="text-xs text-muted-foreground">{row.systemWorkGroupName || "-"}</p>
+                    <p className="text-xs text-muted-foreground">{getManualLocationLabel(row.manualSection, row.manualRegu, row.manualLine) || "-"}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className={cn("text-sm font-semibold", getDeltaTextClassName(row.selisihDays))}>{formatSignedDelta(row.selisihDays)}</p>
+                    <p className="text-[11px] text-muted-foreground">Selisih</p>
+                  </div>
+                </div>
+                <div className="mt-3 grid grid-cols-3 gap-2 text-xs">
+                  <div className="rounded-md bg-muted/60 px-2 py-1.5">
+                    <p className="text-muted-foreground">System</p>
+                    <p className="font-medium">{row.systemPresentDays}</p>
+                  </div>
+                  <div className="rounded-md bg-muted/60 px-2 py-1.5">
+                    <p className="text-muted-foreground">Manual</p>
+                    <p className="font-medium">{row.manualPresentDays}</p>
+                  </div>
+                  <div className="rounded-md bg-muted/60 px-2 py-1.5">
+                    <p className="text-muted-foreground">Non Present</p>
+                    <p className="font-medium">{row.systemNonPresentDays}</p>
+                  </div>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      ) : (
+        <div style={widthOwnerStyle}>
+          <div className="sticky top-0 z-10 grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={sharedGridStyle}>
+            <div className="border-r px-3 py-2">Employee ID</div>
+            <div className="border-r px-3 py-2">Employee</div>
+            <div className="border-r px-3 py-2">System Meta</div>
+            <div className="border-r px-3 py-2">Manual Meta</div>
+            <div className="border-r px-3 py-2 text-right">System</div>
+            <div className="border-r px-3 py-2 text-right">Manual</div>
+            <div className="border-r px-3 py-2 text-right">Non Present</div>
+            <div className="px-3 py-2 text-right">Selisih</div>
+          </div>
+          <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+            {virtualRows.map((virtualRow) => {
+              const row = rows[virtualRow.index]
+              return (
+                <button
+                  key={row.rowKey}
+                  type="button"
+                  className={cn(
+                    "absolute left-0 right-0 top-0 grid border-b text-left text-xs transition-colors hover:bg-muted/50",
+                    selectedRowKey === row.rowKey ? "bg-primary/5" : "bg-background",
+                  )}
+                  style={{
+                    ...sharedGridStyle,
+                    transform: `translateY(${virtualRow.start}px)`,
+                    height: `${virtualRow.size}px`,
+                  }}
+                  onClick={() => onSelect(row.rowKey)}
+                >
+                  <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.employeeId || "Tanpa ID"}</div>
+                  <div className="border-r px-3 py-2">
+                    <p className="truncate font-medium">{row.employeeName}</p>
+                    <p className="truncate text-[11px] text-muted-foreground">{row.systemEmploymentStatus || "-"}</p>
+                  </div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{row.systemWorkGroupName || "-"}</div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{getManualLocationLabel(row.manualSection, row.manualRegu, row.manualLine) || "-"}</div>
+                  <div className="border-r px-3 py-2 text-right tabular-nums">{row.systemPresentDays}</div>
+                  <div className="border-r px-3 py-2 text-right tabular-nums">{row.manualPresentDays}</div>
+                  <div className="border-r px-3 py-2 text-right tabular-nums">{row.systemNonPresentDays}</div>
+                  <div className={cn("px-3 py-2 text-right font-medium tabular-nums", getDeltaTextClassName(row.selisihDays))}>{formatSignedDelta(row.selisihDays)}</div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function RawCompareDetailTable({ rows }: { rows: RawCompareDetailRow[] }) {
+  if (rows.length === 0) {
+    return (
+      <div className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+        Tidak ada detail per tanggal untuk karyawan ini pada filter yang dipilih.
+      </div>
+    )
+  }
+
+  return (
+    <div className="overflow-x-auto rounded-md border bg-background">
+      <div style={{ minWidth: "1000px" }}>
+        <div className="grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={{ gridTemplateColumns: "140px 150px 280px 280px 100px" }}>
+          <div className="border-r px-3 py-2">Tanggal</div>
+          <div className="border-r px-3 py-2">Result</div>
+          <div className="border-r px-3 py-2">System</div>
+          <div className="border-r px-3 py-2">Manual</div>
+          <div className="px-3 py-2 text-right">Selisih</div>
+        </div>
+        {rows.map((row) => (
+          <div key={row.id} className="grid border-b text-xs" style={{ gridTemplateColumns: "140px 150px 280px 280px 100px" }}>
+            <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{formatDateLabel(row.dateKey)}</div>
+            <div className="border-r px-3 py-2">
+              <Badge variant="outline" className={cn("text-[10px]", getRawCompareResultBadgeClassName(row.resultType))}>
+                {getRawCompareResultLabel(row.resultType)}
+              </Badge>
+            </div>
+            <div className="border-r px-3 py-2">
+              <div className="space-y-1">
+                <Badge variant="outline" className={cn("text-[10px]", getPresenceBadgeClassName(row.systemStatusClass))}>
+                  {getStatusClassLabel(row.systemStatusClass)}
+                </Badge>
+                <p className="text-muted-foreground">{row.systemStatusRaw || "-"}</p>
+                {row.systemShiftName ? <p className="text-muted-foreground">{row.systemShiftName}</p> : null}
+                {row.systemWorkHours ? <p className="text-muted-foreground">{row.systemWorkHours}</p> : null}
+              </div>
+            </div>
+            <div className="border-r px-3 py-2">
+              <div className="space-y-1">
+                <Badge variant="outline" className={cn("text-[10px]", getPresenceBadgeClassName(row.manualStatusClass))}>
+                  {getStatusClassLabel(row.manualStatusClass)}
+                </Badge>
+                <p className="text-muted-foreground">{row.manualStatusRaw || "-"}</p>
+                {row.manualWorkHours ? <p className="text-muted-foreground">{row.manualWorkHours} jam</p> : null}
+                {row.manualNeedsReview === "Yes" ? <Badge variant="outline" className="text-[10px]">Needs Review</Badge> : null}
+              </div>
+            </div>
+            <div className={cn("px-3 py-2 text-right font-medium tabular-nums", getDeltaTextClassName(getRawCompareDailyDelta(row)))}>{formatSignedDelta(getRawCompareDailyDelta(row))}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function RawCompareDetailSheet({
+  employee,
+  rows,
+  open,
+  onOpenChange,
+}: {
+  employee: RawCompareEmployeeRow | null
+  rows: RawCompareDetailRow[]
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  if (!employee) return null
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="bottom" className="h-[82vh] rounded-t-2xl px-0">
+        <SheetHeader className="px-4 text-left">
+          <SheetTitle>Detail Per Tanggal</SheetTitle>
+          <SheetDescription>
+            {employee.employeeName} ({employee.employeeId || "Tanpa ID"})
+          </SheetDescription>
+        </SheetHeader>
+        <div className="mt-4 space-y-4 overflow-y-auto px-4 pb-6">
+          <div className="grid grid-cols-2 gap-3 text-sm">
+            <div className="rounded-lg border bg-muted/40 p-3">
+              <p className="text-xs text-muted-foreground">System</p>
+              <p className="font-medium">{employee.systemPresentDays} hari</p>
+            </div>
+            <div className="rounded-lg border bg-muted/40 p-3">
+              <p className="text-xs text-muted-foreground">Manual</p>
+              <p className="font-medium">{employee.manualPresentDays} hari</p>
+            </div>
+            <div className="rounded-lg border bg-muted/40 p-3">
+              <p className="text-xs text-muted-foreground">System Non Present</p>
+              <p className="font-medium">{employee.systemNonPresentDays} hari</p>
+            </div>
+            <div className="rounded-lg border bg-muted/40 p-3">
+              <p className="text-xs text-muted-foreground">Work Group</p>
+              <p className="font-medium">{employee.systemWorkGroupName || "-"}</p>
+            </div>
+          </div>
+          <div className="space-y-3">
+            {rows.length === 0 ? (
+              <div className="rounded-md border border-dashed px-4 py-8 text-center text-sm text-muted-foreground">
+                Tidak ada detail per tanggal untuk karyawan ini.
+              </div>
+            ) : (
+              rows.map((row) => (
+                <div key={row.id} className="rounded-lg border p-3">
+                  <div className="flex items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-medium">{formatDateLabel(row.dateKey)}</p>
+                      <p className="text-xs text-muted-foreground">{row.systemShiftName || getManualLocationLabel(row.manualSection, row.manualRegu, row.manualLine) || "-"}</p>
+                    </div>
+                    <p className={cn("text-sm font-semibold", getDeltaTextClassName(getRawCompareDailyDelta(row)))}>{formatSignedDelta(getRawCompareDailyDelta(row))}</p>
+                  </div>
+                  <div className="mt-2">
+                    <Badge variant="outline" className={cn("text-[10px]", getRawCompareResultBadgeClassName(row.resultType))}>
+                      {getRawCompareResultLabel(row.resultType)}
+                    </Badge>
+                  </div>
+                  <div className="mt-3 grid grid-cols-1 gap-3">
+                    <div className="rounded-md bg-muted/40 p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs text-muted-foreground">System</p>
+                        <Badge variant="outline" className={cn("text-[10px]", getPresenceBadgeClassName(row.systemStatusClass))}>{getStatusClassLabel(row.systemStatusClass)}</Badge>
+                      </div>
+                      <p className="mt-1 text-sm">{row.systemStatusRaw || "-"}</p>
+                    </div>
+                    <div className="rounded-md bg-muted/40 p-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="text-xs text-muted-foreground">Manual</p>
+                        <Badge variant="outline" className={cn("text-[10px]", getPresenceBadgeClassName(row.manualStatusClass))}>{getStatusClassLabel(row.manualStatusClass)}</Badge>
+                      </div>
+                      <p className="mt-1 text-sm">{row.manualStatusRaw || "-"}</p>
+                      {row.manualWorkHours ? <p className="text-xs text-muted-foreground">{row.manualWorkHours} jam</p> : null}
+                    </div>
+                  </div>
+                </div>
+              ))
             )}
           </div>
         </div>

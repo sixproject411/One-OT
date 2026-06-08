@@ -28,7 +28,7 @@ size_t countActiveDeviceAlarms() {
 
 void printBridgeStatusLine() {
   Serial.printf(
-    "WiFi: %s ch=%u ip=%s| Mesh: %u nodes| Firebase: %s| Queue: %u| Devices: %u| Alarms: %u active\n",
+    "WiFi: %s| ch: %u| ip: %s| Mesh: %u nodes| Firebase: %s| Queue: %u| Devices: %u| Alarms: %u active\n",
     getBridgeWiFiStatusLabel(),
     WiFi.status() == WL_CONNECTED ? WiFi.channel() : meshChannel,
     getBridgeIpLabel().c_str(),
@@ -53,7 +53,7 @@ void printBridgeReceiveLine(
   }
 
   Serial.printf(
-    "RX: node=%u device=%s type=%s alarm=%d boot=%lu| WiFi: %s ch=%u| Firebase: %s| Queue: %u| RTDB: %s\n",
+    "RX: node: %u| device: %s| type: %s| alarm: %d| boot: %lu| WiFi: %s| ch: %u| Firebase: %s| Queue: %u| RTDB: %s\n",
     static_cast<unsigned>(from),
     deviceId.c_str(),
     typeLabel.c_str(),
@@ -69,7 +69,7 @@ void printBridgeReceiveLine(
 
 void printBridgeAckLine(const String &deviceId, uint64_t requestedAt) {
   Serial.printf(
-    "ACK: device=%s requestedAt=%llu| WiFi: %s ch=%u| Firebase: %s| Queue: %u\n",
+    "ACK: device: %s| requestedAt: %llu| WiFi: %s| ch: %u| Firebase: %s| Queue: %u\n",
     deviceId.c_str(),
     requestedAt,
     WiFi.status() == WL_CONNECTED ? "OK" : "WAIT",

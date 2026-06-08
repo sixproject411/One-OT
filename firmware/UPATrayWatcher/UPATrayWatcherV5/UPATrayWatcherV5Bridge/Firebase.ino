@@ -148,7 +148,7 @@ void createResetHistoryEntry(const String &deviceId, uint8_t resetReason, uint32
 void processResult(AsyncResult &r) {
   if (!r.isResult()) return;
   if (r.isError()) {
-    Serial.printf("FB ERR %s: %s\n", r.uid().c_str(), r.error().message().c_str());
+    Serial.printf("FB: status: error| uid: %s| msg: %s\n", r.uid().c_str(), r.error().message().c_str());
   }
 }
 
@@ -185,7 +185,7 @@ void processBridgeCommandResult(AsyncResult &r) {
 
   lastBridgeHistoryResetAckedAt = static_cast<uint64_t>(requestedAt);
   Database.set<number_t>(aClient, getBridgeResetHistoryPrefsAckedAtPath(), number_t(lastBridgeHistoryResetAckedAt), fbResult);
-  Serial.printf("BRIDGE reset cache req=%llu acked\n", lastBridgeHistoryResetAckedAt);
+  Serial.printf("CACHE: scope: bridge reset| requestedAt: %llu| status: acked\n", lastBridgeHistoryResetAckedAt);
 }
 
 void pollBridgeCommandsIfDue() {
@@ -210,14 +210,14 @@ void initFirebase() {
   if (fbInitialized) return;
   if (WiFi.status() != WL_CONNECTED) return;
 
-  Serial.println("FB init...");
+  Serial.println("FB: init: start| stage: auth");
   set_ssl_client_insecure_and_buffer(ssl_client);
   initializeApp(aClient, app, getAuth(userAuth), authHandler, "authTask");
   app.getApp<RealtimeDatabase>(Database);
   app.getApp<Firestore::Documents>(Docs);
   Database.url(FIREBASE_DATABASE_URL);
   fbInitialized = true;
-  Serial.println("FB init OK");
+  Serial.println("FB: init: ok| stage: ready");
 }
 
 void handleFirebaseTasks() {

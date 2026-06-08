@@ -101,7 +101,7 @@ bool sendPendingControl(DeviceEntry *device) {
   }
 
   device->pendingSentMs = millis();
-  Serial.printf("CFG send %s req=%llu retry=%u\n", device->deviceId.c_str(), device->pendingRequestedAt, device->pendingRetryCount);
+  Serial.printf("CFG: send| device: %s| req: %llu| retry: %u\n", device->deviceId.c_str(), device->pendingRequestedAt, device->pendingRetryCount);
   return true;
 }
 
@@ -141,7 +141,7 @@ void handlePendingControlRetries() {
       continue;
     }
 
-    Serial.printf("CFG timeout %s req=%llu\n", device.deviceId.c_str(), device.pendingRequestedAt);
+    Serial.printf("CFG: timeout| device: %s| req: %llu\n", device.deviceId.c_str(), device.pendingRequestedAt);
     clearPendingControl(&device);
   }
 }
@@ -183,7 +183,7 @@ void processControlResult(AsyncResult &aResult) {
       rtdbAckedAt = data.to<int64_t>();
       if (rtdbAckedAt > 0) {
         device->lastAckedRequestedAt = static_cast<uint64_t>(rtdbAckedAt);
-        Serial.printf("CFG recovered lastAckedAt=%lld for %s\n", rtdbAckedAt, device->deviceId.c_str());
+        Serial.printf("CFG: recovered ack| device: %s| ackedAt: %lld\n", device->deviceId.c_str(), rtdbAckedAt);
       }
     }
   }
@@ -218,7 +218,7 @@ void processControlResult(AsyncResult &aResult) {
     if (canEnqueue()) {
       Database.set<number_t>(aClient, getDeviceControlAckedAtPath(device->deviceId), number_t(device->lastAckedRequestedAt), fbResult);
     }
-    Serial.printf("REBOOT sent %s req=%llu done\n", device->deviceId.c_str(), device->lastAckedRequestedAt);
+    Serial.printf("CMD: reboot sent| device: %s| req: %llu| status: done\n", device->deviceId.c_str(), device->lastAckedRequestedAt);
     return;
   }
 
@@ -244,7 +244,7 @@ void processControlResult(AsyncResult &aResult) {
     if (canEnqueue()) {
       Database.set<number_t>(aClient, getDeviceControlAckedAtPath(device->deviceId), number_t(device->lastAckedRequestedAt), fbResult);
     }
-    Serial.printf("LOCATE sent %s req=%llu done\n", device->deviceId.c_str(), device->lastAckedRequestedAt);
+    Serial.printf("CMD: locate sent| device: %s| req: %llu| status: done\n", device->deviceId.c_str(), device->lastAckedRequestedAt);
     return;
   }
 
@@ -272,7 +272,7 @@ void processControlResult(AsyncResult &aResult) {
     device->pendingRetryCount = 0;
     device->pendingActive = true;
     sendPendingControl(device);
-    Serial.printf("MUTE send %s req=%llu duration=%d\n", device->deviceId.c_str(), device->pendingRequestedAt, durationMs);
+    Serial.printf("CMD: mute send| device: %s| req: %llu| durationMs: %d\n", device->deviceId.c_str(), device->pendingRequestedAt, durationMs);
     return;
   }
 

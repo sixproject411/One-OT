@@ -32,37 +32,11 @@ void initMeshPrefs() {
 }
 
 static void showConfig() {
-  Serial.printf("[CFG] did=%s\n", currentDeviceId.c_str());
-  Serial.printf("[CFG] prefix=%s\n", meshPrefix.c_str());
-  Serial.printf("[CFG] pass=%s\n", meshPassword.c_str());
-  Serial.printf("[CFG] port=%u\n", meshPort);
-  Serial.printf("[CFG] chan=%u\n", meshChannel);
+  Serial.printf("CFG: did: %s| prefix: %s| pass: %s| port: %u| chan: %u\n", currentDeviceId.c_str(), meshPrefix.c_str(), meshPassword.c_str(), meshPort, meshChannel);
 }
 
 void showAllConfig() {
-  Serial.println("=========== V5 Node Config ===========");
-  Serial.println("[mesh-cfg]");
-  Serial.printf("  did     : %s\n", currentDeviceId.c_str());
-  Serial.printf("  prefix  : %s\n", meshPrefix.c_str());
-  Serial.printf("  pass    : %s\n", meshPassword.c_str());
-  Serial.printf("  port    : %u\n", meshPort);
-  Serial.printf("  chan    : %u\n", meshChannel);
-  Serial.println("[upa-config]");
-  Serial.printf("  holdMs  : %lu\n", trayHoldMs);
-  Serial.printf("  warnMs  : %lu, %lu, %lu, %lu, %lu\n",
-                warningThresholds[0],
-                warningThresholds[1],
-                warningThresholds[2],
-                warningThresholds[3],
-                warningThresholds[4]);
-  Serial.printf("  sendIvl : %lu\n", nodeSendIntervalMs);
-  Serial.printf("  dhtIvl  : %lu\n", dhtReadIntervalMs);
-  Serial.printf("  detThr  : %u\n", trayDetectThresholdRaw);
-  Serial.printf("  debMs   : %lu\n", sensorDebounceMs);
-  Serial.printf("  inv1    : %s\n", sensorInvert1 ? "true" : "false");
-  Serial.printf("  inv2    : %s\n", sensorInvert2 ? "true" : "false");
-  Serial.printf("  bootCnt : %lu\n", bootCount);
-  Serial.println("======================================");
+  Serial.printf("BOOTCFG: role: node| did: %s| prefix: %s| pass: %s| port: %u| chan: %u| holdMs: %lu| warnMs: %lu,%lu,%lu,%lu,%lu| sendIvl: %lu| dhtIvl: %lu| detThr: %u| debMs: %lu| inv1: %s| inv2: %s| bootCnt: %lu\n", currentDeviceId.c_str(), meshPrefix.c_str(), meshPassword.c_str(), meshPort, meshChannel, trayHoldMs, warningThresholds[0], warningThresholds[1], warningThresholds[2], warningThresholds[3], warningThresholds[4], nodeSendIntervalMs, dhtReadIntervalMs, trayDetectThresholdRaw, sensorDebounceMs, sensorInvert1 ? "true" : "false", sensorInvert2 ? "true" : "false", bootCount);
 }
 
 void initDeviceId() {
@@ -102,21 +76,14 @@ static void resetMeshConfig() {
   meshPrefs.begin("mesh-cfg", false);
   meshPrefs.clear();
   meshPrefs.end();
-  Serial.println("[CFG] mesh-cfg cleared, rebooting...");
+  Serial.println("CFG: namespace: mesh-cfg+upa-config| action: clear| next: reboot");
   delay(100);
   ESP.restart();
 }
 
 static void processSerialCommand(const String &command) {
   if (command == "HELP") {
-    Serial.println(F("Available commands:"));
-    Serial.println(F("  SHOW CONFIG              - lihat credential saat ini"));
-    Serial.println(F("  SET CONFIG <key> <value>  - ubah satu nilai NVS (reboot to apply)"));
-    Serial.println(F("  RESET CONFIG              - hapus NVS mesh-cfg + reboot from Config.h"));
-    Serial.println(F("  REBOOT                    - restart ESP32 tanpa ubah config"));
-    Serial.println(F("  HELP                      - tampilkan ini"));
-    Serial.println(F("  PORTAL                    - masuk mode config AP (reboot)"));
-    Serial.println(F("Keys: did, prefix, pass, port, chan"));
+    Serial.println(F("HELP: commands: SHOW CONFIG, SET CONFIG <key> <value>, RESET CONFIG, REBOOT, PORTAL| keys: did, prefix, pass, port, chan"));
     return;
   }
 
@@ -126,7 +93,7 @@ static void processSerialCommand(const String &command) {
   }
 
   if (command == "REBOOT") {
-    Serial.println(F("[CFG] rebooting..."));
+    Serial.println(F("CFG: action: reboot"));
     delay(100);
     ESP.restart();
     return;
@@ -138,7 +105,7 @@ static void processSerialCommand(const String &command) {
   }
 
   if (command == "PORTAL") {
-    Serial.println(F("[CFG] entering config AP mode..."));
+    Serial.println(F("CFG: action: enter portal"));
     setPortalRequestFlag(true);
     delay(100);
     ESP.restart();
@@ -152,7 +119,7 @@ static void processSerialCommand(const String &command) {
   String rest = command.substring(11);
   int spaceIndex = rest.indexOf(' ');
   if (spaceIndex <= 0) {
-    Serial.println("[CFG] usage: SET CONFIG <key> <value>");
+    Serial.println("CFG: usage: SET CONFIG <key> <value>");
     return;
   }
 
@@ -160,16 +127,16 @@ static void processSerialCommand(const String &command) {
   String value = rest.substring(spaceIndex + 1);
   value.trim();
   if (value.length() == 0) {
-    Serial.println("[CFG] value required");
+    Serial.println("CFG: error: value required");
     return;
   }
 
   if (!setConfigValue(key, value)) {
-    Serial.println("[CFG] unknown key");
+    Serial.println("CFG: error: unknown key");
     return;
   }
 
-  Serial.printf("[CFG] saved %s=%s, reboot to apply\n", key.c_str(), value.c_str());
+  Serial.printf("CFG: saved| key: %s| value: %s| next: reboot\n", key.c_str(), value.c_str());
 }
 
 void handleSerialInput() {

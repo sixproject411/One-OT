@@ -17,7 +17,7 @@ static bool isConfigButtonPressed() {
 static void scheduleConfigPortalRestart(unsigned long delayMs, const char *reason) {
   configPortalRestartPending = true;
   configPortalRestartAt = millis() + delayMs;
-  Serial.printf("[PORTAL] restart scheduled: %s\n", reason);
+  Serial.printf("PORTAL: restart scheduled| reason: %s\n", reason);
 }
 
 static String getPortalChipSuffix() {
@@ -160,7 +160,7 @@ static void setupRepeaterConfigRoutes() {
     [](AsyncWebServerRequest *request, const String &filename, size_t index, uint8_t *data, size_t len, bool final) {
       if (otaFilesystemTooLarge) return;
       if (index == 0) {
-        Serial.printf("[OTA] start firmware %s\n", filename.c_str());
+        Serial.printf("OTA: start| type: firmware| file: %s\n", filename.c_str());
         if (!Update.begin(UPDATE_SIZE_UNKNOWN, U_FLASH)) {
           Update.printError(Serial);
         }
@@ -172,7 +172,7 @@ static void setupRepeaterConfigRoutes() {
 
       if (final) {
         if (Update.end(true)) {
-          Serial.printf("[OTA] firmware success %s (%u bytes)\n", filename.c_str(), static_cast<unsigned>(index + len));
+          Serial.printf("OTA: success| type: firmware| file: %s| bytes: %u\n", filename.c_str(), static_cast<unsigned>(index + len));
         } else {
           Update.printError(Serial);
         }
@@ -196,14 +196,14 @@ static void setupRepeaterConfigRoutes() {
     [](AsyncWebServerRequest *request, const String &filename, size_t index, uint8_t *data, size_t len, bool final) {
       if (otaFilesystemTooLarge) return;
       if (index == 0) {
-        Serial.printf("[OTA] start filesystem %s\n", filename.c_str());
+        Serial.printf("OTA: start| type: filesystem| file: %s\n", filename.c_str());
         size_t totalSize = request->contentLength();
         if (totalSize == 0) {
           totalSize = LittleFS.totalBytes();
         }
-        Serial.printf("[OTA] filesystem size=%u partition=%u\n", static_cast<unsigned>(totalSize), static_cast<unsigned>(LittleFS.totalBytes()));
+        Serial.printf("OTA: size check| type: filesystem| fileBytes: %u| partitionBytes: %u\n", static_cast<unsigned>(totalSize), static_cast<unsigned>(LittleFS.totalBytes()));
         if (totalSize > LittleFS.totalBytes()) {
-          Serial.printf("[OTA] filesystem too large (%u > %u)\n", static_cast<unsigned>(totalSize), static_cast<unsigned>(LittleFS.totalBytes()));
+          Serial.printf("OTA: rejected| type: filesystem| fileBytes: %u| partitionBytes: %u\n", static_cast<unsigned>(totalSize), static_cast<unsigned>(LittleFS.totalBytes()));
           otaFilesystemTooLarge = true;
           return;
         }
@@ -218,7 +218,7 @@ static void setupRepeaterConfigRoutes() {
 
       if (final) {
         if (Update.end(true)) {
-          Serial.printf("[OTA] filesystem success %s (%u bytes)\n", filename.c_str(), static_cast<unsigned>(index + len));
+          Serial.printf("OTA: success| type: filesystem| file: %s| bytes: %u\n", filename.c_str(), static_cast<unsigned>(index + len));
         } else {
           Update.printError(Serial);
         }
@@ -246,7 +246,7 @@ void startConfigPortal() {
   dnsServer.start();
 
   if (!LittleFS.begin(true)) {
-    Serial.println("[PORTAL] LittleFS mount failed");
+    Serial.println("PORTAL: LittleFS mount| status: FAIL");
   }
 
   setupRepeaterConfigRoutes();
@@ -254,7 +254,7 @@ void startConfigPortal() {
   configPortalRunning = true;
   configPortalStartedAt = millis();
 
-  Serial.printf("[PORTAL] Repeater AP started: %s IP=%s\n", apSsid.c_str(), WiFi.softAPIP().toString().c_str());
+  Serial.printf("PORTAL: AP started| role: repeater| ssid: %s| ip: %s\n", apSsid.c_str(), WiFi.softAPIP().toString().c_str());
 }
 
 void updateConfigLed(unsigned long now) {
@@ -296,28 +296,28 @@ void handleConfigButton(unsigned long now) {
   if (pressed && !configButtonWasPressed) {
     configButtonPressedAt = now;
     configButtonLastLogSec = 0;
-    Serial.println("[BTN] pressed");
+    Serial.println("BTN: state: pressed| heldMs: 0");
   } else if (!pressed && configButtonWasPressed) {
     unsigned long heldMs = now - configButtonPressedAt;
     configPortalLedOverride = false;
 
     if (configPortalRunning) {
       if (heldMs >= CONFIG_BTN_PRESS_AP_MS) {
-        Serial.printf("[BTN] released after %lums, exit portal\n", heldMs);
+        Serial.printf("BTN: state: released| heldMs: %lu| action: exit portal\n", heldMs);
         scheduleConfigPortalRestart(250UL, "exit portal");
       } else {
-        Serial.printf("[BTN] released after %lums, ignored (portal)\n", heldMs);
+        Serial.printf("BTN: state: released| heldMs: %lu| action: ignored| mode: portal\n", heldMs);
       }
     } else if (heldMs >= CONFIG_BTN_PRESS_RESET_MS) {
-      Serial.printf("[BTN] released after %lums, factory reset\n", heldMs);
+      Serial.printf("BTN: state: released| heldMs: %lu| action: factory reset\n", heldMs);
       clearRepeaterConfigNamespaces();
       scheduleConfigPortalRestart(250UL, "repeater factory reset");
     } else if (heldMs >= CONFIG_BTN_PRESS_AP_MS) {
-      Serial.printf("[BTN] released after %lums, enter portal\n", heldMs);
+      Serial.printf("BTN: state: released| heldMs: %lu| action: enter portal\n", heldMs);
       setPortalRequestFlag(true);
       scheduleConfigPortalRestart(250UL, "repeater enter portal");
     } else {
-      Serial.printf("[BTN] released after %lums, ignored\n", heldMs);
+      Serial.printf("BTN: state: released| heldMs: %lu| action: ignored\n", heldMs);
     }
 
     digitalWrite(PIN_CONFIG_LED, LOW);
@@ -326,7 +326,7 @@ void handleConfigButton(unsigned long now) {
     unsigned long heldSec = heldMs / 1000UL;
     if (heldSec != configButtonLastLogSec) {
       configButtonLastLogSec = heldSec;
-      Serial.printf("[BTN] held %lus\n", heldSec);
+      Serial.printf("BTN: state: held| heldSec: %lu| mode: %s\n", heldSec, configPortalRunning ? "portal" : "runtime");
     }
     if (configPortalRunning && heldMs >= CONFIG_BTN_PRESS_AP_MS) {
       configPortalLedOverride = true;

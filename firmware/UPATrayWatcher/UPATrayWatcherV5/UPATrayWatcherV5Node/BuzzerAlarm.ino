@@ -190,13 +190,7 @@ void updateAlarm() {
 void performPOST() {
   const uint8_t beepCount = sensor1Ok && sensor2Ok ? 1 : 3;
 
-  Serial.print("POST: ");
-
-  if (beepCount == 1) {
-    Serial.println("OK");
-  } else {
-    Serial.println("FAIL");
-  }
+  Serial.printf("POST: sensors: %s| beeps: %u\n", beepCount == 1 ? "OK" : "FAIL", beepCount);
 
   for (uint8_t index = 0; index < beepCount; index++) {
     setBuzzer(true);

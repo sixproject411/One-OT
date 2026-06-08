@@ -110,7 +110,7 @@ void setup() {
   printResetReason();
   bootCount++;
   saveBootCount();
-  Serial.printf("[NODE] bootCount=%lu reason=%u\n", bootCount, lastResetReason);
+  Serial.printf("BOOT: count: %lu| reason: %u| device: %s\n", bootCount, lastResetReason, currentDeviceId.c_str());
   initRelay();
   initAlarm();
   initDHT22();

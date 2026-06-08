@@ -60,8 +60,6 @@ static void sendConfigAck(uint32_t targetNodeId, const String &msgId, const Stri
 }
 
 void handleMeshReceive(uint32_t from, const String &msg) {
-  Serial.printf("[NODE] from %u: %s\n", from, msg.c_str());
-
   FirebaseJson json(msg);
   String type;
   if (!getJsonString(json, "type", type)) {
@@ -79,7 +77,7 @@ void handleMeshReceive(uint32_t from, const String &msg) {
       sendConfigAck(from, msgId, "ok");
     }
 
-    Serial.println("[NODE] reboot command accepted");
+    Serial.printf("CMD: reboot accepted| from: %u| device: %s\n", static_cast<unsigned>(from), currentDeviceId.c_str());
     delay(100);
     ESP.restart();
     return;
@@ -116,7 +114,7 @@ void handleMeshReceive(uint32_t from, const String &msg) {
       sendConfigAck(from, msgId, "ok");
     }
 
-    Serial.printf("[NODE] mute applied durationMs=%lu mutedUntil=%lu\n", durationMs, mutedUntil);
+    Serial.printf("CMD: mute applied| from: %u| device: %s| durationMs: %lu| mutedUntil: %lu\n", static_cast<unsigned>(from), currentDeviceId.c_str(), durationMs, mutedUntil);
     return;
   }
 
@@ -134,7 +132,7 @@ void handleMeshReceive(uint32_t from, const String &msg) {
       sendConfigAck(from, msgId, "ok");
     }
 
-    Serial.println("[NODE] locate signal triggered");
+    Serial.printf("CMD: locate triggered| from: %u| device: %s\n", static_cast<unsigned>(from), currentDeviceId.c_str());
     return;
   }
 
@@ -181,7 +179,7 @@ void handleMeshReceive(uint32_t from, const String &msg) {
 
     String error;
     if (!isTimerConfigValid(nextHoldMs, nextWarn1, nextWarn2, nextWarn3, nextWarn4, nextWarn5, error)) {
-      Serial.printf("[NODE] config rejected: %s\n", error.c_str());
+      Serial.printf("CFG: timer rejected| device: %s| reason: %s\n", currentDeviceId.c_str(), error.c_str());
       sendConfigAck(from, msgId, "invalid");
       return;
     }
@@ -190,7 +188,8 @@ void handleMeshReceive(uint32_t from, const String &msg) {
     saveTimerConfig();
     applied = true;
 
-    Serial.printf("[NODE] timer config applied hold=%lu w1=%lu w2=%lu w3=%lu w4=%lu w5=%lu\n",
+    Serial.printf("CFG: timer applied| device: %s| hold: %lu| w1: %lu| w2: %lu| w3: %lu| w4: %lu| w5: %lu\n",
+                  currentDeviceId.c_str(),
                   trayHoldMs,
                   warningThresholds[0],
                   warningThresholds[1],
@@ -221,7 +220,7 @@ void handleMeshReceive(uint32_t from, const String &msg) {
 
     String error;
     if (!isSensorConfigValid(nextSendIvl, nextDhtIvl, static_cast<uint16_t>(nextDetThr), nextDebMs, nextInv1, nextInv2, error)) {
-      Serial.printf("[NODE] sensor config rejected: %s\n", error.c_str());
+      Serial.printf("CFG: sensor rejected| device: %s| reason: %s\n", currentDeviceId.c_str(), error.c_str());
       sendConfigAck(from, msgId, "invalid");
       return;
     }
@@ -230,8 +229,8 @@ void handleMeshReceive(uint32_t from, const String &msg) {
     saveSensorConfig();
     applied = true;
 
-    Serial.printf("[NODE] sensor config applied sendIvl=%lu dhtIvl=%lu detThr=%u debMs=%lu inv1=%s inv2=%s\n",
-                  nodeSendIntervalMs, dhtReadIntervalMs, trayDetectThresholdRaw, sensorDebounceMs, sensorInvert1 ? "true" : "false", sensorInvert2 ? "true" : "false");
+    Serial.printf("CFG: sensor applied| device: %s| sendIvl: %lu| dhtIvl: %lu| detThr: %u| debMs: %lu| inv1: %s| inv2: %s\n",
+                  currentDeviceId.c_str(), nodeSendIntervalMs, dhtReadIntervalMs, trayDetectThresholdRaw, sensorDebounceMs, sensorInvert1 ? "true" : "false", sensorInvert2 ? "true" : "false");
   }
 
   if (!applied) {

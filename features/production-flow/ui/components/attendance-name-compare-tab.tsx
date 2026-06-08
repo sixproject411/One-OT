@@ -28,7 +28,9 @@ import {
   buildCategoryAnomalies,
   buildDuplicateNikRecords,
   buildFuzzyMatchCandidates,
+  buildManualOnlyNames,
   buildNameCompareStats,
+  buildSystemOnlyNames,
   buildUniqueManualNames,
   buildUniqueSystemNames,
   type DuplicateNikRecord,
@@ -41,10 +43,52 @@ import {
   type ExcludedDirectCompareEmployeeRow,
 } from "@/features/production-flow/ui/lib/attendance-raw-compare"
 import { useIsMobile } from "@/hooks/use-mobile"
+import { cn } from "@/lib/utils"
 
 interface AttendanceNameCompareTabProps {
   projectId: string
   reportMonthKey: string
+}
+
+type FuzzyReviewStatus = "matched" | "skipped" | "pending"
+
+function getFuzzyReviewStatus(id: string, acceptedIds: string[], skippedIds: string[]): FuzzyReviewStatus {
+  if (acceptedIds.includes(id)) return "matched"
+  if (skippedIds.includes(id)) return "skipped"
+  return "pending"
+}
+
+function getFuzzyReviewStatusLabel(status: FuzzyReviewStatus): string {
+  switch (status) {
+    case "matched":
+      return "Matched"
+    case "skipped":
+      return "Skipped"
+    case "pending":
+      return "Pending"
+  }
+}
+
+function getFuzzyReviewStatusBadgeClassName(status: FuzzyReviewStatus): string {
+  switch (status) {
+    case "matched":
+      return "border-emerald-200 bg-emerald-50 text-emerald-700"
+    case "skipped":
+      return "border-rose-200 bg-rose-50 text-rose-700"
+    case "pending":
+      return "border-slate-200 bg-slate-50 text-slate-700"
+  }
+}
+
+function getFuzzyReviewRowClassName(status: FuzzyReviewStatus): string {
+  switch (status) {
+    case "matched":
+      return "bg-emerald-50/40"
+    case "skipped":
+      return "bg-rose-50/30"
+    case "pending":
+      return "bg-background"
+  }
 }
 
 function downloadExportCsv(aoa: CellValue[][], baseFileName: string): void {
@@ -84,6 +128,8 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
   const [manualSnapshotKey, setManualSnapshotKey] = useState("")
   const [systemSearch, setSystemSearch] = useState("")
   const [manualSearch, setManualSearch] = useState("")
+  const [systemOnlySearch, setSystemOnlySearch] = useState("")
+  const [manualOnlySearch, setManualOnlySearch] = useState("")
   const [excludedSearch, setExcludedSearch] = useState("")
   const [duplicateSearch, setDuplicateSearch] = useState("")
   const [fuzzySearch, setFuzzySearch] = useState("")
@@ -94,6 +140,10 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
   const [isExportingSystemExcel, setIsExportingSystemExcel] = useState(false)
   const [isExportingManualCsv, setIsExportingManualCsv] = useState(false)
   const [isExportingManualExcel, setIsExportingManualExcel] = useState(false)
+  const [isExportingSystemOnlyCsv, setIsExportingSystemOnlyCsv] = useState(false)
+  const [isExportingSystemOnlyExcel, setIsExportingSystemOnlyExcel] = useState(false)
+  const [isExportingManualOnlyCsv, setIsExportingManualOnlyCsv] = useState(false)
+  const [isExportingManualOnlyExcel, setIsExportingManualOnlyExcel] = useState(false)
   const [isExportingExcludedCsv, setIsExportingExcludedCsv] = useState(false)
   const [isExportingExcludedExcel, setIsExportingExcludedExcel] = useState(false)
   const [isExportingDuplicateCsv, setIsExportingDuplicateCsv] = useState(false)
@@ -150,6 +200,14 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
     () => buildNameCompareStats(systemNames, manualNames, acceptedFuzzyPairs),
     [acceptedFuzzyPairs, manualNames, systemNames],
   )
+  const systemOnlyRows = useMemo(
+    () => buildSystemOnlyNames(systemNames, manualNames, acceptedFuzzyPairs),
+    [acceptedFuzzyPairs, manualNames, systemNames],
+  )
+  const manualOnlyRows = useMemo(
+    () => buildManualOnlyNames(systemNames, manualNames, acceptedFuzzyPairs),
+    [acceptedFuzzyPairs, manualNames, systemNames],
+  )
   const categoryAnomalies = useMemo(() => buildCategoryAnomalies(scopedManual?.aoa ?? null), [scopedManual?.aoa])
 
   const filteredSystemNames = useMemo(() => {
@@ -173,6 +231,28 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
         .includes(query)
     })
   }, [manualNames, manualSearch])
+
+  const filteredSystemOnlyRows = useMemo(() => {
+    const query = systemOnlySearch.trim().toLowerCase()
+    if (!query) return systemOnlyRows
+    return systemOnlyRows.filter((row) => {
+      return [row.employeeId, row.employeeName, row.workGroupName, row.employmentStatus, row.jobTitleName]
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
+    })
+  }, [systemOnlyRows, systemOnlySearch])
+
+  const filteredManualOnlyRows = useMemo(() => {
+    const query = manualOnlySearch.trim().toLowerCase()
+    if (!query) return manualOnlyRows
+    return manualOnlyRows.filter((row) => {
+      return [row.employeeId, row.employeeName, row.category, row.section, row.regu, row.line]
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
+    })
+  }, [manualOnlyRows, manualOnlySearch])
 
   const filteredExcludedRows = useMemo(() => {
     const query = excludedSearch.trim().toLowerCase()
@@ -276,6 +356,56 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
     return [header, ...rows]
   }, [filteredManualNames])
 
+  const systemOnlyExportAoa = useMemo<CellValue[][]>(() => {
+    const header: CellValue[] = [
+      "Employee ID",
+      "Employee Name",
+      "Normalized Name",
+      "Work Group",
+      "Employment Status",
+      "Job Title",
+      "Present Count",
+      "Total Records",
+    ]
+    const rows = filteredSystemOnlyRows.map((row) => [
+      row.employeeId,
+      row.employeeName,
+      row.normalizedName,
+      row.workGroupName || "-",
+      row.employmentStatus || "-",
+      row.jobTitleName || "-",
+      row.presentCount,
+      row.totalRecords,
+    ])
+    return [header, ...rows]
+  }, [filteredSystemOnlyRows])
+
+  const manualOnlyExportAoa = useMemo<CellValue[][]>(() => {
+    const header: CellValue[] = [
+      "Employee ID",
+      "Employee Name",
+      "Normalized Name",
+      "Category",
+      "Section",
+      "Regu",
+      "Line",
+      "Needs Review Count",
+      "Total Records",
+    ]
+    const rows = filteredManualOnlyRows.map((row) => [
+      row.employeeId || "-",
+      row.employeeName,
+      row.normalizedName,
+      row.category || "-",
+      row.section || "-",
+      row.regu || "-",
+      row.line || "-",
+      row.needsReviewCount,
+      row.totalRecords,
+    ])
+    return [header, ...rows]
+  }, [filteredManualOnlyRows])
+
   const excludedExportAoa = useMemo<CellValue[][]>(() => {
     const header: CellValue[] = ["Employee ID", "Employee Name", "Job Title", "Work Group", "Employment Status", "Present Records", "Total Records"]
     const rows = filteredExcludedRows.map((row) => [
@@ -369,6 +499,42 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
     downloadExportExcel(manualExportAoa, buildExportBaseFilename(exportSourceFileName, "Nama Database Manual"), "Nama Database Manual")
     setIsExportingManualExcel(false)
     toast.success("Excel Database Manual berhasil di-export")
+  }
+
+  async function handleExportSystemOnlyCsv() {
+    if (systemOnlyExportAoa.length <= 1 || isExportingSystemOnlyCsv) return
+    setIsExportingSystemOnlyCsv(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportCsv(systemOnlyExportAoa, buildExportBaseFilename(exportSourceFileName, "Nama System Only"))
+    setIsExportingSystemOnlyCsv(false)
+    toast.success("CSV System Only berhasil di-export")
+  }
+
+  async function handleExportSystemOnlyExcel() {
+    if (systemOnlyExportAoa.length <= 1 || isExportingSystemOnlyExcel) return
+    setIsExportingSystemOnlyExcel(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportExcel(systemOnlyExportAoa, buildExportBaseFilename(exportSourceFileName, "Nama System Only"), "Nama System Only")
+    setIsExportingSystemOnlyExcel(false)
+    toast.success("Excel System Only berhasil di-export")
+  }
+
+  async function handleExportManualOnlyCsv() {
+    if (manualOnlyExportAoa.length <= 1 || isExportingManualOnlyCsv) return
+    setIsExportingManualOnlyCsv(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportCsv(manualOnlyExportAoa, buildExportBaseFilename(exportSourceFileName, "Nama Manual Only"))
+    setIsExportingManualOnlyCsv(false)
+    toast.success("CSV Manual Only berhasil di-export")
+  }
+
+  async function handleExportManualOnlyExcel() {
+    if (manualOnlyExportAoa.length <= 1 || isExportingManualOnlyExcel) return
+    setIsExportingManualOnlyExcel(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportExcel(manualOnlyExportAoa, buildExportBaseFilename(exportSourceFileName, "Nama Manual Only"), "Nama Manual Only")
+    setIsExportingManualOnlyExcel(false)
+    toast.success("Excel Manual Only berhasil di-export")
   }
 
   async function handleExportExcludedCsv() {
@@ -560,6 +726,14 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
           <TabsTrigger value="fuzzy-match" className="gap-1.5 text-xs sm:text-sm">
             <GitCompareArrows className="h-3.5 w-3.5" /> Pencocokan Nama
           </TabsTrigger>
+          <TabsTrigger value="system-only" className="gap-1.5 text-xs sm:text-sm">
+            <Users className="h-3.5 w-3.5" /> System Only
+            {systemOnlyRows.length > 0 ? <Badge variant="destructive" className="ml-1 px-1.5 py-0 text-[10px]">{systemOnlyRows.length}</Badge> : null}
+          </TabsTrigger>
+          <TabsTrigger value="manual-only" className="gap-1.5 text-xs sm:text-sm">
+            <Users className="h-3.5 w-3.5" /> Manual Only
+            {manualOnlyRows.length > 0 ? <Badge variant="destructive" className="ml-1 px-1.5 py-0 text-[10px]">{manualOnlyRows.length}</Badge> : null}
+          </TabsTrigger>
         </TabsList>
 
         <TabsContent value="system" className="mt-0">
@@ -735,6 +909,76 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
                   onAccept={handleAcceptFuzzy}
                   onSkip={handleSkipFuzzy}
                 />
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="system-only" className="mt-0">
+          <Card>
+            <CardHeader>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <CardTitle className="text-base">System Only</CardTitle>
+                  <CardDescription>Nama system yang belum punya pasangan di manual setelah exact match dan fuzzy match yang sudah di-accept.</CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportSystemOnlyCsv} disabled={isExportingSystemOnlyCsv || systemOnlyExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingSystemOnlyCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportSystemOnlyExcel} disabled={isExportingSystemOnlyExcel || systemOnlyExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingSystemOnlyExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Cari System Only</Label>
+                <div className="relative max-w-xl">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input value={systemOnlySearch} onChange={(event) => setSystemOnlySearch(event.target.value)} placeholder="Cari ID, nama, work group, job title..." className="h-9 pl-8 text-xs" />
+                </div>
+              </div>
+              <div className="overflow-hidden rounded-md border bg-background h-[42vh] min-h-[280px] max-h-[520px] sm:h-[44vh] lg:h-[360px]">
+                <SystemNameTable rows={filteredSystemOnlyRows} isMobile={isMobile} />
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="manual-only" className="mt-0">
+          <Card>
+            <CardHeader>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <CardTitle className="text-base">Manual Only</CardTitle>
+                  <CardDescription>Nama manual yang belum punya pasangan di system setelah exact match dan fuzzy match yang sudah di-accept.</CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportManualOnlyCsv} disabled={isExportingManualOnlyCsv || manualOnlyExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingManualOnlyCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportManualOnlyExcel} disabled={isExportingManualOnlyExcel || manualOnlyExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingManualOnlyExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Cari Manual Only</Label>
+                <div className="relative max-w-xl">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input value={manualOnlySearch} onChange={(event) => setManualOnlySearch(event.target.value)} placeholder="Cari ID, nama, section, regu, line..." className="h-9 pl-8 text-xs" />
+                </div>
+              </div>
+              <div className="overflow-hidden rounded-md border bg-background h-[42vh] min-h-[280px] max-h-[520px] sm:h-[44vh] lg:h-[360px]">
+                <ManualNameTable rows={filteredManualOnlyRows} isMobile={isMobile} />
               </div>
             </CardContent>
           </Card>
@@ -1115,8 +1359,6 @@ function FuzzyMatchTable({
     return <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">Tidak ada kandidat pencocokan nama.</div>
   }
 
-  const statusLabel = (id: string) => acceptedIds.includes(id) ? "Matched" : skippedIds.includes(id) ? "Skipped" : "Pending"
-
   return (
     <div ref={parentRef} className="h-full overflow-auto" style={{ contain: "strict" }}>
       {isMobile ? (
@@ -1124,8 +1366,13 @@ function FuzzyMatchTable({
           {virtualRows.map((virtualRow) => {
             const row = rows[virtualRow.index]
             const checked = selectedKeys.includes(row.id)
+            const status = getFuzzyReviewStatus(row.id, acceptedIds, skippedIds)
             return (
-              <div key={row.id} className="absolute left-3 right-3 top-0 rounded-lg border bg-card p-3" style={{ transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size - 8}px` }}>
+              <div
+                key={row.id}
+                className={cn("absolute left-3 right-3 top-0 rounded-lg border p-3", getFuzzyReviewRowClassName(status))}
+                style={{ transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size - 8}px` }}
+              >
                 <div className="flex items-start gap-3">
                   <Checkbox checked={checked} onCheckedChange={(nextChecked) => onToggle(row.id, Boolean(nextChecked))} aria-label={`Pilih kandidat ${row.systemName}`} />
                   <div className="min-w-0 flex-1 space-y-1">
@@ -1133,16 +1380,37 @@ function FuzzyMatchTable({
                     <p className="text-xs text-muted-foreground">{row.systemId || "-"} • {row.manualId || "-"}</p>
                     <div className="flex flex-wrap gap-1.5">
                       <Badge variant="secondary">{Math.round(row.similarity * 100)}%</Badge>
-                      <Badge variant="outline">{statusLabel(row.id)}</Badge>
+                      <Badge variant="outline" className={cn("gap-1 text-[10px]", getFuzzyReviewStatusBadgeClassName(status))}>
+                        {status === "matched" ? <Check className="h-3 w-3" /> : status === "skipped" ? <X className="h-3 w-3" /> : null}
+                        {getFuzzyReviewStatusLabel(status)}
+                      </Badge>
                     </div>
                     <p className="text-xs text-muted-foreground">{row.reason}</p>
                   </div>
                 </div>
                 <div className="mt-3 flex gap-2">
-                  <Button type="button" size="sm" variant="outline" onClick={() => onAccept(row.id)} className="h-8 gap-1.5 text-xs">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onAccept(row.id)}
+                    className={cn(
+                      "h-8 gap-1.5 text-xs",
+                      status === "matched" && "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
+                    )}
+                  >
                     <Check className="h-3.5 w-3.5" /> Match
                   </Button>
-                  <Button type="button" size="sm" variant="outline" onClick={() => onSkip(row.id)} className="h-8 gap-1.5 text-xs">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => onSkip(row.id)}
+                    className={cn(
+                      "h-8 gap-1.5 text-xs",
+                      status === "skipped" && "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100",
+                    )}
+                  >
                     <X className="h-3.5 w-3.5" /> Skip
                   </Button>
                 </div>
@@ -1168,8 +1436,13 @@ function FuzzyMatchTable({
             {virtualRows.map((virtualRow) => {
               const row = rows[virtualRow.index]
               const checked = selectedKeys.includes(row.id)
+              const status = getFuzzyReviewStatus(row.id, acceptedIds, skippedIds)
               return (
-                <div key={row.id} className="absolute left-0 right-0 top-0 grid border-b bg-background text-xs" style={{ ...sharedGridStyle, transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size}px` }}>
+                <div
+                  key={row.id}
+                  className={cn("absolute left-0 right-0 top-0 grid border-b text-xs", getFuzzyReviewRowClassName(status))}
+                  style={{ ...sharedGridStyle, transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size}px` }}
+                >
                   <div className="flex items-center justify-center border-r px-2 py-2">
                     <Checkbox checked={checked} onCheckedChange={(nextChecked) => onToggle(row.id, Boolean(nextChecked))} aria-label={`Pilih kandidat ${row.systemName}`} />
                   </div>
@@ -1178,12 +1451,35 @@ function FuzzyMatchTable({
                   <div className="border-r px-3 py-2">{row.manualName}</div>
                   <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.manualId || "-"}</div>
                   <div className="border-r px-3 py-2 text-right tabular-nums">{Math.round(row.similarity * 100)}%</div>
-                  <div className="border-r px-3 py-2"><Badge variant="outline" className="text-[10px]">{statusLabel(row.id)}</Badge></div>
+                  <div className="border-r px-3 py-2">
+                    <Badge variant="outline" className={cn("gap-1 text-[10px]", getFuzzyReviewStatusBadgeClassName(status))}>
+                      {status === "matched" ? <Check className="h-3 w-3" /> : status === "skipped" ? <X className="h-3 w-3" /> : null}
+                      {getFuzzyReviewStatusLabel(status)}
+                    </Badge>
+                  </div>
                   <div className="flex items-center justify-end gap-2 px-3 py-2">
-                    <Button type="button" size="sm" variant="outline" onClick={() => onAccept(row.id)} className="h-7 gap-1 px-2 text-[11px]">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onAccept(row.id)}
+                      className={cn(
+                        "h-7 gap-1 px-2 text-[11px]",
+                        status === "matched" && "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
+                      )}
+                    >
                       <Check className="h-3 w-3" /> Match
                     </Button>
-                    <Button type="button" size="sm" variant="outline" onClick={() => onSkip(row.id)} className="h-7 gap-1 px-2 text-[11px]">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => onSkip(row.id)}
+                      className={cn(
+                        "h-7 gap-1 px-2 text-[11px]",
+                        status === "skipped" && "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100",
+                      )}
+                    >
                       <X className="h-3 w-3" /> Skip
                     </Button>
                   </div>

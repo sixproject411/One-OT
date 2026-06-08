@@ -220,6 +220,38 @@ export function buildNameCompareStats(
   }
 }
 
+export function buildSystemOnlyNames(
+  systemRows: SystemNameRecord[],
+  manualRows: ManualNameRecord[],
+  acceptedFuzzyPairs: AcceptedFuzzyPair[] = [],
+): SystemNameRecord[] {
+  const manualNames = new Set(manualRows.map((row) => row.normalizedName).filter(Boolean))
+  const fuzzyMatchedSystemNames = new Set(acceptedFuzzyPairs.map((pair) => pair.systemNormalizedName).filter(Boolean))
+
+  return systemRows.filter((row) => {
+    if (!row.normalizedName) return false
+    if (manualNames.has(row.normalizedName)) return false
+    if (fuzzyMatchedSystemNames.has(row.normalizedName)) return false
+    return true
+  })
+}
+
+export function buildManualOnlyNames(
+  systemRows: SystemNameRecord[],
+  manualRows: ManualNameRecord[],
+  acceptedFuzzyPairs: AcceptedFuzzyPair[] = [],
+): ManualNameRecord[] {
+  const systemNames = new Set(systemRows.map((row) => row.normalizedName).filter(Boolean))
+  const fuzzyMatchedManualNames = new Set(acceptedFuzzyPairs.map((pair) => pair.manualNormalizedName).filter(Boolean))
+
+  return manualRows.filter((row) => {
+    if (!row.normalizedName) return false
+    if (systemNames.has(row.normalizedName)) return false
+    if (fuzzyMatchedManualNames.has(row.normalizedName)) return false
+    return true
+  })
+}
+
 export function buildDuplicateNikRecords(aoa: (string | number | null)[][] | null): DuplicateNikRecord[] {
   if (!aoa) return []
 

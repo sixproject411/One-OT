@@ -211,12 +211,15 @@ export function buildNameCompareStats(
     matchedManualNames.add(pair.manualNormalizedName)
   }
 
+  const systemOnlyRows = buildSystemOnlyNames(systemRows, manualRows, acceptedFuzzyPairs)
+  const manualOnlyRows = buildManualOnlyNames(systemRows, manualRows, acceptedFuzzyPairs)
+
   return {
     totalSystem: systemRows.length,
     totalManual: manualRows.length,
     matchedByNormalizedName: Math.min(matchedSystemNames.size, matchedManualNames.size),
-    systemOnly: systemRows.length - matchedSystemNames.size,
-    manualOnly: manualRows.length - matchedManualNames.size,
+    systemOnly: systemOnlyRows.length,
+    manualOnly: manualOnlyRows.length,
   }
 }
 

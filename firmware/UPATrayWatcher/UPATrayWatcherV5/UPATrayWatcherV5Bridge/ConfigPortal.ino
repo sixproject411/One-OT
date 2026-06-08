@@ -1,4 +1,5 @@
 static AsyncWebServer configServer(80);
+static DNSServer dnsServer;
 static bool configPortalRunning = false;
 static bool configPortalRestartPending = false;
 static bool configPortalLedOverride = false;
@@ -252,6 +253,7 @@ void startConfigPortal() {
 
   String apSsid = getPortalSsid();
   WiFi.softAP(apSsid.c_str());
+  dnsServer.start();
 
   if (!LittleFS.begin(true)) {
     Serial.println("[PORTAL] LittleFS mount failed");
@@ -279,6 +281,10 @@ void updateConfigLed(unsigned long now) {
 }
 
 void updateConfigPortal(unsigned long now) {
+  if (configPortalRunning) {
+    dnsServer.processNextRequest();
+  }
+
   if (configPortalRestartPending && static_cast<long>(now - configPortalRestartAt) >= 0) {
     ESP.restart();
     return;

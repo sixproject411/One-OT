@@ -4,6 +4,7 @@
 #include <FirebaseJson.h>
 #include <WiFi.h>
 #include <LittleFS.h>
+#include <DNSServer.h>
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include <Update.h>

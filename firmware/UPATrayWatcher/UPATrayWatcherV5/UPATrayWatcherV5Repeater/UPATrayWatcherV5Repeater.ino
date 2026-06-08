@@ -22,6 +22,7 @@ void setup() {
   Serial.begin(SERIAL_BAUD);
   initConfigButton();
   initMeshPrefs();
+  showAllConfig();
   if (shouldStartConfigPortal()) {
     startConfigPortal();
     return;

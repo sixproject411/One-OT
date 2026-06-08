@@ -100,6 +100,7 @@ void setup() {
   initConfig();
   initMeshPrefs();
   initDeviceId();
+  showAllConfig();
   if (shouldStartConfigPortal()) {
     startConfigPortal();
     return;

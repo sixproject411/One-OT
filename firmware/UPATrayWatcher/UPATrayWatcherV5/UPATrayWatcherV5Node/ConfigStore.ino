@@ -39,6 +39,32 @@ static void showConfig() {
   Serial.printf("[CFG] chan=%u\n", meshChannel);
 }
 
+void showAllConfig() {
+  Serial.println("=========== V5 Node Config ===========");
+  Serial.println("[mesh-cfg]");
+  Serial.printf("  did     : %s\n", currentDeviceId.c_str());
+  Serial.printf("  prefix  : %s\n", meshPrefix.c_str());
+  Serial.printf("  pass    : %s\n", meshPassword.c_str());
+  Serial.printf("  port    : %u\n", meshPort);
+  Serial.printf("  chan    : %u\n", meshChannel);
+  Serial.println("[upa-config]");
+  Serial.printf("  holdMs  : %lu\n", trayHoldMs);
+  Serial.printf("  warnMs  : %lu, %lu, %lu, %lu, %lu\n",
+                warningThresholds[0],
+                warningThresholds[1],
+                warningThresholds[2],
+                warningThresholds[3],
+                warningThresholds[4]);
+  Serial.printf("  sendIvl : %lu\n", nodeSendIntervalMs);
+  Serial.printf("  dhtIvl  : %lu\n", dhtReadIntervalMs);
+  Serial.printf("  detThr  : %u\n", trayDetectThresholdRaw);
+  Serial.printf("  debMs   : %lu\n", sensorDebounceMs);
+  Serial.printf("  inv1    : %s\n", sensorInvert1 ? "true" : "false");
+  Serial.printf("  inv2    : %s\n", sensorInvert2 ? "true" : "false");
+  Serial.printf("  bootCnt : %lu\n", bootCount);
+  Serial.println("======================================");
+}
+
 void initDeviceId() {
   meshPrefs.begin("mesh-cfg", false);
   if (!meshPrefs.isKey("devId")) {

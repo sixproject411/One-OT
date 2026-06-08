@@ -40,6 +40,18 @@ static void showConfig() {
   Serial.printf("[CFG] staPass=%s\n", stationPassword.c_str());
 }
 
+void showAllConfig() {
+  Serial.println("========== V5 Bridge Config ==========");
+  Serial.println("[mesh-cfg]");
+  Serial.printf("  prefix  : %s\n", meshPrefix.c_str());
+  Serial.printf("  pass    : %s\n", meshPassword.c_str());
+  Serial.printf("  port    : %u\n", meshPort);
+  Serial.printf("  chan    : %u\n", meshChannel);
+  Serial.printf("  staSsid : %s\n", stationSsid.c_str());
+  Serial.printf("  staPass : %s\n", stationPassword.c_str());
+  Serial.println("======================================");
+}
+
 static bool setConfigValue(const String &key, const String &value) {
   meshPrefs.begin("mesh-cfg", false);
   bool updated = true;

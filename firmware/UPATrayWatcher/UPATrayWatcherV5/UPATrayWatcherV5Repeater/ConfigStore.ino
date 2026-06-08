@@ -30,6 +30,16 @@ static void showConfig() {
   Serial.printf("[CFG] chan=%u\n", meshChannel);
 }
 
+void showAllConfig() {
+  Serial.println("========= V5 Repeater Config =========");
+  Serial.println("[mesh-cfg]");
+  Serial.printf("  prefix  : %s\n", meshPrefix.c_str());
+  Serial.printf("  pass    : %s\n", meshPassword.c_str());
+  Serial.printf("  port    : %u\n", meshPort);
+  Serial.printf("  chan    : %u\n", meshChannel);
+  Serial.println("======================================");
+}
+
 static bool setConfigValue(const String &key, const String &value) {
   meshPrefs.begin("mesh-cfg", false);
   bool updated = true;

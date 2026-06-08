@@ -1,7 +1,7 @@
 "use client"
 
 import { createElement, useEffect, useMemo, useState } from "react"
-import { ArrowLeftRight, ClipboardList, Cog, Database, FileText, GitCompareArrows, GitGraph, ListChecks, Package, Timer, UploadCloud } from "lucide-react"
+import { ArrowLeftRight, ClipboardList, Cog, Database, FileText, GitCompareArrows, GitGraph, ListChecks, Package, Timer, UploadCloud, Users } from "lucide-react"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
 import { Badge } from "@/components/ui/badge"
@@ -36,6 +36,7 @@ import { MasterMesinTab } from "@/features/production-flow/ui/components/master-
 import { MppTkProcessingTab } from "@/features/production-flow/ui/components/mpp-tk-processing-tab"
 import { AnalisaProcessingTab } from "@/features/production-flow/ui/components/analisa-processing-tab"
 import { AttendanceProcessingTab } from "@/features/production-flow/ui/components/attendance-processing-tab"
+import { AttendanceNameCompareTab } from "@/features/production-flow/ui/components/attendance-name-compare-tab"
 import { PlanVsActualTab } from "@/features/production-flow/ui/components/plan-vs-actual-tab"
 import { BsProcessingTab } from "@/features/production-flow/ui/components/bs-processing-tab"
 import { OeeProcessingTab } from "@/features/production-flow/ui/components/oee-processing-tab"
@@ -61,7 +62,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
   const { hasLines, activeLineNumbers, activeLineLabels, loading: linesLoading } = useMasterLines(projectId)
   const [masterView, setMasterView] = useState<"line" | "item" | "mesin">("line")
   const [reportView, setReportView] = useState<"database" | "item-database" | "data-processing" | "sic" | "daily-report">("database")
-  const [processingView, setProcessingView] = useState<"plan-vs-actual" | "attendance-processing" | "bs-processing" | "oee-processing" | "downtime-processing" | "mpp-tk-processing" | "analysis">("plan-vs-actual")
+  const [processingView, setProcessingView] = useState<"plan-vs-actual" | "attendance-processing" | "name-compare" | "bs-processing" | "oee-processing" | "downtime-processing" | "mpp-tk-processing" | "analysis">("plan-vs-actual")
   const [reportMonthOptions, setReportMonthOptions] = useState<string[]>([])
   const { month: reportMonthKey, setMonth: setReportMonthKey } = useSharedMonth(projectId)
   const [reportMonthsLoading, setReportMonthsLoading] = useState(true)
@@ -100,6 +101,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     () => [
       { value: "plan-vs-actual" as const, label: "PvA", fullLabel: "Plan vs Actual", icon: ArrowLeftRight },
       { value: "attendance-processing" as const, label: "Attendance", fullLabel: "Attendance Compare", icon: GitCompareArrows },
+      { value: "name-compare" as const, label: "Nama", fullLabel: "Perbandingan Nama", icon: Users },
       { value: "bs-processing" as const, label: "BS", fullLabel: "Pengolahan BS", icon: ClipboardList },
       { value: "oee-processing" as const, label: "OEE", fullLabel: "Pengolahan OEE", icon: Timer },
       { value: "downtime-processing" as const, label: "Downtime", fullLabel: "Pengolahan Downtime", icon: Database },
@@ -119,7 +121,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     setMountedReportViews((prev) => ({ ...prev, [value]: true }))
   }
 
-  const handleProcessingViewChange = (value: "plan-vs-actual" | "attendance-processing" | "bs-processing" | "oee-processing" | "downtime-processing" | "mpp-tk-processing" | "analysis") => {
+  const handleProcessingViewChange = (value: "plan-vs-actual" | "attendance-processing" | "name-compare" | "bs-processing" | "oee-processing" | "downtime-processing" | "mpp-tk-processing" | "analysis") => {
     setProcessingView(value)
   }
 
@@ -535,6 +537,11 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                   {processingView === "attendance-processing" ? (
                     <div>
                       <AttendanceProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} />
+                    </div>
+                  ) : null}
+                  {processingView === "name-compare" ? (
+                    <div>
+                      <AttendanceNameCompareTab projectId={projectId} reportMonthKey={reportMonthKey} />
                     </div>
                   ) : null}
                   {processingView === "bs-processing" ? (

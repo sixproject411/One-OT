@@ -1,7 +1,9 @@
 import {
   normalizeAttendanceSystemStatusRows,
   normalizePersonName,
+  similarityRatio,
 } from "@/features/production-flow/ui/lib/attendance-comparison"
+import { isIncludedDirectCompareSystemRow } from "@/features/production-flow/ui/lib/attendance-raw-compare"
 
 export interface SystemNameRecord {
   employeeId: string
@@ -34,6 +36,33 @@ export interface NameCompareStats {
   manualOnly: number
 }
 
+export interface DuplicateNikRecord {
+  normalizedName: string
+  employeeName: string
+  records: SystemNameRecord[]
+}
+
+export interface FuzzyMatchCandidate {
+  id: string
+  systemName: string
+  systemId: string
+  manualName: string
+  manualId: string
+  similarity: number
+  reason: string
+}
+
+export interface CategoryAnomaly {
+  employeeId: string
+  employeeName: string
+  normalizedName: string
+  category: string
+  section: string
+  regu: string
+  line: string
+  totalRecords: number
+}
+
 function sortByName<T extends { employeeName: string }>(rows: T[]): T[] {
   return rows.sort((left, right) => left.employeeName.localeCompare(right.employeeName, "id-ID"))
 }
@@ -61,7 +90,7 @@ function getCell(row: (string | number | null)[], indexMap: Map<string, number>,
 export function buildUniqueSystemNames(aoa: (string | number | null)[][] | null): SystemNameRecord[] {
   if (!aoa) return []
 
-  const rows = normalizeAttendanceSystemStatusRows(aoa)
+  const rows = normalizeAttendanceSystemStatusRows(aoa).filter(isIncludedDirectCompareSystemRow)
   const byEmployeeId = new Map<string, SystemNameRecord>()
 
   for (const row of rows) {
@@ -167,4 +196,120 @@ export function buildNameCompareStats(systemRows: SystemNameRecord[], manualRows
     systemOnly: systemRows.length - matchedByNormalizedName,
     manualOnly: manualRows.length - matchedByNormalizedName,
   }
+}
+
+export function buildDuplicateNikRecords(aoa: (string | number | null)[][] | null): DuplicateNikRecord[] {
+  if (!aoa) return []
+
+  const systemRows = buildUniqueSystemNames(aoa)
+  const byNormalizedName = new Map<string, SystemNameRecord[]>()
+
+  for (const row of systemRows) {
+    const list = byNormalizedName.get(row.normalizedName) ?? []
+    list.push(row)
+    byNormalizedName.set(row.normalizedName, list)
+  }
+
+  const duplicates: DuplicateNikRecord[] = []
+  for (const [normalizedName, rows] of byNormalizedName.entries()) {
+    const uniqueIds = new Set(rows.map((row) => row.employeeId.trim()).filter(Boolean))
+    if (uniqueIds.size <= 1) continue
+
+    duplicates.push({
+      normalizedName,
+      employeeName: rows[0]?.employeeName ?? normalizedName,
+      records: rows.slice().sort((left, right) => right.presentCount - left.presentCount || right.totalRecords - left.totalRecords || left.employeeId.localeCompare(right.employeeId, "id-ID")),
+    })
+  }
+
+  return duplicates.sort((left, right) => left.employeeName.localeCompare(right.employeeName, "id-ID"))
+}
+
+export function buildCategoryAnomalies(aoa: (string | number | null)[][] | null): CategoryAnomaly[] {
+  if (!aoa) return []
+
+  const indexMap = buildHeaderIndexMap(aoa)
+  const byName = new Map<string, CategoryAnomaly>()
+
+  for (const row of aoa.slice(1)) {
+    const employeeName = getCell(row, indexMap, "Employee Name")
+    const normalizedName = normalizePersonName(employeeName)
+    if (!normalizedName) continue
+
+    const category = getCell(row, indexMap, "Category")
+    if (!category) continue
+    const normalizedCategory = category.trim().toUpperCase()
+    if (normalizedCategory === "HL" || normalizedCategory === "NS") continue
+
+    const existing = byName.get(normalizedName) ?? {
+      employeeId: getCell(row, indexMap, "Employee ID") || "-",
+      employeeName,
+      normalizedName,
+      category,
+      section: getCell(row, indexMap, "Section"),
+      regu: getCell(row, indexMap, "Regu"),
+      line: getCell(row, indexMap, "Line"),
+      totalRecords: 0,
+    }
+
+    existing.totalRecords += 1
+    byName.set(normalizedName, existing)
+  }
+
+  return sortByName(Array.from(byName.values()))
+}
+
+export function buildFuzzyMatchCandidates(
+  systemRows: SystemNameRecord[],
+  manualRows: ManualNameRecord[],
+  threshold = 0.7,
+): FuzzyMatchCandidate[] {
+  const systemByNormalizedName = new Map<string, SystemNameRecord[]>()
+  for (const row of systemRows) {
+    const list = systemByNormalizedName.get(row.normalizedName) ?? []
+    list.push(row)
+    systemByNormalizedName.set(row.normalizedName, list)
+  }
+
+  const mergedSystemRows = Array.from(systemByNormalizedName.entries()).map(([normalizedName, rows]) => ({
+    normalizedName,
+    employeeName: rows[0]?.employeeName ?? normalizedName,
+    employeeId: joinUnique(rows.map((row) => row.employeeId)),
+    workGroupName: joinUnique(rows.map((row) => row.workGroupName)),
+    employmentStatus: joinUnique(rows.map((row) => row.employmentStatus)),
+    jobTitleName: joinUnique(rows.map((row) => row.jobTitleName)),
+    presentCount: rows.reduce((sum, row) => sum + row.presentCount, 0),
+    totalRecords: rows.reduce((sum, row) => sum + row.totalRecords, 0),
+  }))
+
+  const systemNameSet = new Set(mergedSystemRows.map((row) => row.normalizedName))
+  const manualNameSet = new Set(manualRows.map((row) => row.normalizedName))
+
+  const systemOnlyRows = mergedSystemRows.filter((row) => !manualNameSet.has(row.normalizedName))
+  const manualOnlyRows = manualRows.filter((row) => !systemNameSet.has(row.normalizedName))
+
+  const candidates: FuzzyMatchCandidate[] = []
+  for (const systemRow of systemOnlyRows) {
+    for (const manualRow of manualOnlyRows) {
+      const similarity = similarityRatio(systemRow.normalizedName, manualRow.normalizedName)
+      if (similarity < threshold) continue
+
+      candidates.push({
+        id: `${systemRow.normalizedName}::${manualRow.normalizedName}`,
+        systemName: systemRow.employeeName,
+        systemId: systemRow.employeeId,
+        manualName: manualRow.employeeName,
+        manualId: manualRow.employeeId || "-",
+        similarity,
+        reason: `Nama mirip ${(similarity * 100).toFixed(0)}% setelah normalisasi.`,
+      })
+    }
+  }
+
+  return candidates.sort((left, right) => {
+    if (right.similarity !== left.similarity) return right.similarity - left.similarity
+    const systemNameDiff = left.systemName.localeCompare(right.systemName, "id-ID")
+    if (systemNameDiff !== 0) return systemNameDiff
+    return left.manualName.localeCompare(right.manualName, "id-ID")
+  })
 }

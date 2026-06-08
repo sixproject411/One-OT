@@ -80,14 +80,14 @@ export interface RawCompareResult {
   detailsByDate: Record<string, RawCompareDetailRow[]>
 }
 
-const EXCLUDED_JOB_TITLE_NAMES = new Set([
+export const EXCLUDED_JOB_TITLE_NAMES = new Set([
   "Supervisor of Production",
   "Factory Administration Staff (NS)",
   "Factory Administration Staff of Production",
   "Shift Leader of Production",
 ])
 
-function isIncludedDirectCompareSystemRow(row: AttendanceBaselineSystemRow): boolean {
+export function isIncludedDirectCompareSystemRow(row: AttendanceBaselineSystemRow): boolean {
   return !EXCLUDED_JOB_TITLE_NAMES.has(row.jobTitleName)
 }
 

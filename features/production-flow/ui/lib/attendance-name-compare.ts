@@ -45,11 +45,18 @@ export interface DuplicateNikRecord {
 export interface FuzzyMatchCandidate {
   id: string
   systemName: string
+  systemNormalizedName: string
   systemId: string
   manualName: string
+  manualNormalizedName: string
   manualId: string
   similarity: number
   reason: string
+}
+
+export interface AcceptedFuzzyPair {
+  systemNormalizedName: string
+  manualNormalizedName: string
 }
 
 export interface CategoryAnomaly {
@@ -180,21 +187,36 @@ export function buildUniqueManualNames(aoa: (string | number | null)[][] | null)
   return sortByName(result)
 }
 
-export function buildNameCompareStats(systemRows: SystemNameRecord[], manualRows: ManualNameRecord[]): NameCompareStats {
+export function buildNameCompareStats(
+  systemRows: SystemNameRecord[],
+  manualRows: ManualNameRecord[],
+  acceptedFuzzyPairs: AcceptedFuzzyPair[] = [],
+): NameCompareStats {
   const systemNames = new Set(systemRows.map((row) => row.normalizedName).filter(Boolean))
   const manualNames = new Set(manualRows.map((row) => row.normalizedName).filter(Boolean))
 
-  let matchedByNormalizedName = 0
+  const matchedSystemNames = new Set<string>()
+  const matchedManualNames = new Set<string>()
+
   for (const normalizedName of systemNames) {
-    if (manualNames.has(normalizedName)) matchedByNormalizedName += 1
+    if (!manualNames.has(normalizedName)) continue
+    matchedSystemNames.add(normalizedName)
+    matchedManualNames.add(normalizedName)
+  }
+
+  for (const pair of acceptedFuzzyPairs) {
+    if (!pair.systemNormalizedName || !pair.manualNormalizedName) continue
+    if (!systemNames.has(pair.systemNormalizedName) || !manualNames.has(pair.manualNormalizedName)) continue
+    matchedSystemNames.add(pair.systemNormalizedName)
+    matchedManualNames.add(pair.manualNormalizedName)
   }
 
   return {
     totalSystem: systemRows.length,
     totalManual: manualRows.length,
-    matchedByNormalizedName,
-    systemOnly: systemRows.length - matchedByNormalizedName,
-    manualOnly: manualRows.length - matchedByNormalizedName,
+    matchedByNormalizedName: Math.min(matchedSystemNames.size, matchedManualNames.size),
+    systemOnly: systemRows.length - matchedSystemNames.size,
+    manualOnly: manualRows.length - matchedManualNames.size,
   }
 }
 
@@ -297,8 +319,10 @@ export function buildFuzzyMatchCandidates(
       candidates.push({
         id: `${systemRow.normalizedName}::${manualRow.normalizedName}`,
         systemName: systemRow.employeeName,
+        systemNormalizedName: systemRow.normalizedName,
         systemId: systemRow.employeeId,
         manualName: manualRow.employeeName,
+        manualNormalizedName: manualRow.normalizedName,
         manualId: manualRow.employeeId || "-",
         similarity,
         reason: `Nama mirip ${(similarity * 100).toFixed(0)}% setelah normalisasi.`,

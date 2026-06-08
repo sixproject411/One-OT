@@ -24,6 +24,7 @@ import {
   type CellValue,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
 import {
+  type AcceptedFuzzyPair,
   buildCategoryAnomalies,
   buildDuplicateNikRecords,
   buildFuzzyMatchCandidates,
@@ -131,13 +132,24 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
 
   const systemNames = useMemo(() => buildUniqueSystemNames(scopedAttendance?.aoa ?? null), [scopedAttendance?.aoa])
   const manualNames = useMemo(() => buildUniqueManualNames(scopedManual?.aoa ?? null), [scopedManual?.aoa])
-  const stats = useMemo(() => buildNameCompareStats(systemNames, manualNames), [manualNames, systemNames])
   const excludedRows = useMemo(
     () => buildExcludedDirectCompareEmployeeSummary(scopedAttendance?.aoa ?? null),
     [scopedAttendance?.aoa],
   )
   const duplicateNikRows = useMemo(() => buildDuplicateNikRecords(scopedAttendance?.aoa ?? null), [scopedAttendance?.aoa])
   const fuzzyCandidates = useMemo(() => buildFuzzyMatchCandidates(systemNames, manualNames, 0.7), [manualNames, systemNames])
+  const acceptedFuzzyPairs = useMemo<AcceptedFuzzyPair[]>(() => {
+    return fuzzyCandidates
+      .filter((row) => acceptedFuzzyIds.includes(row.id))
+      .map((row) => ({
+        systemNormalizedName: row.systemNormalizedName,
+        manualNormalizedName: row.manualNormalizedName,
+      }))
+  }, [acceptedFuzzyIds, fuzzyCandidates])
+  const stats = useMemo(
+    () => buildNameCompareStats(systemNames, manualNames, acceptedFuzzyPairs),
+    [acceptedFuzzyPairs, manualNames, systemNames],
+  )
   const categoryAnomalies = useMemo(() => buildCategoryAnomalies(scopedManual?.aoa ?? null), [scopedManual?.aoa])
 
   const filteredSystemNames = useMemo(() => {

@@ -1,6 +1,4 @@
 void handleReceive(uint32_t from, const String &msg) {
-  Serial.printf("MESH_RX from %u (%uB): %s\n", from, msg.length(), msg.c_str());
-
   FirebaseJson fJson(msg);
   FirebaseJsonData fData;
   String messageType = "";
@@ -42,7 +40,7 @@ void handleReceive(uint32_t from, const String &msg) {
       Database.set<number_t>(aClient, getDeviceControlAckedAtPath(device->deviceId), number_t(device->lastAckedRequestedAt), fbResult);
     }
     clearPendingControl(device);
-    Serial.printf("CFG ack %s req=%llu\n", device->deviceId.c_str(), device->lastAckedRequestedAt);
+    printBridgeAckLine(device->deviceId, device->lastAckedRequestedAt);
     return;
   }
 
@@ -140,10 +138,7 @@ void handleReceive(uint32_t from, const String &msg) {
   }
 
   if (!canEnqueue()) {
-    Serial.printf("FB skip: init=%d ready=%d wifi=%s q=%u\n",
-                  fbInitialized, app.ready(),
-                  WiFi.status() == WL_CONNECTED ? "OK" : "WAIT",
-                  aClient.taskCount());
+    printBridgeReceiveLine(from, deviceId, messageType, alarmValue, bootCount, false);
     return;
   }
 
@@ -215,5 +210,5 @@ void handleReceive(uint32_t from, const String &msg) {
 
   String path = String("/projects/UPATrayWatcher/devices/") + deviceId + "/status";
   Database.set<object_t>(aClient, path, object_t(json), fbResult);
-  Serial.printf("FB set %s OK\n", path.c_str());
+  printBridgeReceiveLine(from, deviceId, messageType, alarmValue, bootCount, true);
 }

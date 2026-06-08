@@ -120,8 +120,6 @@ void loop() {
   static unsigned long lastStatusLogAt = 0;
   if (nowMs - lastStatusLogAt >= 10000) {
     lastStatusLogAt = nowMs;
-    Serial.printf("STATUS: WiFi=%s FB=%d ready=%d q=%u\n",
-                  WiFi.status() == WL_CONNECTED ? "OK" : "WAIT",
-                  fbInitialized, app.ready(), aClient.taskCount());
+    printBridgeStatusLine();
   }
 }

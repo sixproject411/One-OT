@@ -1,4 +1,5 @@
 import {
+  normalizeAttendanceManualStatusRows,
   normalizeAttendanceSystemStatusRows,
   normalizePersonName,
   similarityRatio,
@@ -52,6 +53,7 @@ export interface FuzzyMatchCandidate {
   manualId: string
   similarity: number
   reason: string
+  matchType: "auto-id" | "fuzzy-name"
 }
 
 export interface AcceptedFuzzyPair {
@@ -68,6 +70,59 @@ export interface CategoryAnomaly {
   regu: string
   line: string
   totalRecords: number
+}
+
+export interface SelisihAttendanceDailyRow {
+  dateKey: string
+  systemPresentCount: number
+  manualPresentCount: number
+  selisihCount: number
+  bothPresentCount: number
+  systemOnlyCount: number
+  manualOnlyCount: number
+}
+
+export interface SelisihAttendanceEmployeeRow {
+  normalizedName: string
+  employeeName: string
+  systemEmployeeId: string
+  manualEmployeeId: string
+  systemWorkGroupName: string
+  manualSection: string
+  manualRegu: string
+  manualLine: string
+  systemPresentDays: number
+  manualPresentDays: number
+  bothPresentDays: number
+  systemOnlyDays: number
+  manualOnlyDays: number
+  totalComparedDays: number
+  selisihDays: number
+}
+
+export interface SelisihAttendanceDetailRow {
+  id: string
+  dateKey: string
+  normalizedName: string
+  employeeName: string
+  systemEmployeeId: string
+  manualEmployeeId: string
+  systemStatusClass: string
+  manualStatusClass: string
+  systemStatusRaw: string
+  manualStatusRaw: string
+  systemWorkGroupName: string
+  manualSection: string
+  manualRegu: string
+  manualLine: string
+  resultType: "present-both" | "system-only" | "manual-only"
+}
+
+export interface SelisihAttendanceResult {
+  allDates: string[]
+  dailyRows: SelisihAttendanceDailyRow[]
+  employeeRows: SelisihAttendanceEmployeeRow[]
+  detailsByDate: Record<string, SelisihAttendanceDetailRow[]>
 }
 
 function sortByName<T extends { employeeName: string }>(rows: T[]): T[] {
@@ -92,6 +147,26 @@ function getCell(row: (string | number | null)[], indexMap: Map<string, number>,
   if (index === undefined) return ""
   const value = row[index]
   return value === null || value === undefined ? "" : String(value).trim()
+}
+
+function getStatusPriority(statusClass: string): number {
+  switch (statusClass) {
+    case "present":
+      return 4
+    case "leave":
+      return 3
+    case "off":
+      return 2
+    case "unknown":
+      return 1
+    default:
+      return 0
+  }
+}
+
+function choosePreferredRow<T extends { statusClass: string }>(rows: T[]): T | null {
+  if (rows.length === 0) return null
+  return rows.slice().sort((left, right) => getStatusPriority(right.statusClass) - getStatusPriority(left.statusClass))[0] ?? null
 }
 
 export function buildUniqueSystemNames(aoa: (string | number | null)[][] | null): SystemNameRecord[] {
@@ -347,9 +422,17 @@ export function buildFuzzyMatchCandidates(
 
   const candidates: FuzzyMatchCandidate[] = []
   for (const systemRow of systemOnlyRows) {
+    const systemIds = systemRow.employeeId
+      .split("|")
+      .map((value) => value.trim())
+      .filter(Boolean)
+
     for (const manualRow of manualOnlyRows) {
       const similarity = similarityRatio(systemRow.normalizedName, manualRow.normalizedName)
       if (similarity < threshold) continue
+
+      const manualId = manualRow.employeeId || "-"
+      const isSameEmployeeId = manualId !== "-" && systemIds.includes(manualId)
 
       candidates.push({
         id: `${systemRow.normalizedName}::${manualRow.normalizedName}`,
@@ -358,9 +441,12 @@ export function buildFuzzyMatchCandidates(
         systemId: systemRow.employeeId,
         manualName: manualRow.employeeName,
         manualNormalizedName: manualRow.normalizedName,
-        manualId: manualRow.employeeId || "-",
+        manualId,
         similarity,
-        reason: `Nama mirip ${(similarity * 100).toFixed(0)}% setelah normalisasi.`,
+        reason: isSameEmployeeId
+          ? "ID System dan Manual identik, kemungkinan hanya beda penulisan nama."
+          : `Nama mirip ${(similarity * 100).toFixed(0)}% setelah normalisasi.`,
+        matchType: isSameEmployeeId ? "auto-id" : "fuzzy-name",
       })
     }
   }
@@ -371,4 +457,155 @@ export function buildFuzzyMatchCandidates(
     if (systemNameDiff !== 0) return systemNameDiff
     return left.manualName.localeCompare(right.manualName, "id-ID")
   })
+}
+
+export function buildSelisihAttendance(
+  attendanceAoa: (string | number | null)[][] | null,
+  manualAoa: (string | number | null)[][] | null,
+): SelisihAttendanceResult {
+  const systemRows = attendanceAoa
+    ? normalizeAttendanceSystemStatusRows(attendanceAoa).filter(isIncludedDirectCompareSystemRow)
+    : []
+  const manualRows = manualAoa ? normalizeAttendanceManualStatusRows(manualAoa) : []
+
+  const systemByDateAndName = new Map<string, Map<string, typeof systemRows>>()
+  const manualByDateAndName = new Map<string, Map<string, typeof manualRows>>()
+
+  for (const row of systemRows) {
+    const normalizedName = normalizePersonName(row.employeeName)
+    if (!normalizedName) continue
+    const byName = systemByDateAndName.get(row.dateKey) ?? new Map<string, typeof systemRows>()
+    const list = byName.get(normalizedName) ?? []
+    list.push(row)
+    byName.set(normalizedName, list)
+    systemByDateAndName.set(row.dateKey, byName)
+  }
+
+  for (const row of manualRows) {
+    const normalizedName = normalizePersonName(row.employeeName)
+    if (!normalizedName) continue
+    const byName = manualByDateAndName.get(row.dateKey) ?? new Map<string, typeof manualRows>()
+    const list = byName.get(normalizedName) ?? []
+    list.push(row)
+    byName.set(normalizedName, list)
+    manualByDateAndName.set(row.dateKey, byName)
+  }
+
+  const allDates = Array.from(new Set([...systemByDateAndName.keys(), ...manualByDateAndName.keys()])).sort()
+  const dailyRows: SelisihAttendanceDailyRow[] = []
+  const employeeMap = new Map<string, SelisihAttendanceEmployeeRow>()
+  const detailsByDate: Record<string, SelisihAttendanceDetailRow[]> = {}
+
+  for (const dateKey of allDates) {
+    const systemByName = systemByDateAndName.get(dateKey) ?? new Map<string, typeof systemRows>()
+    const manualByName = manualByDateAndName.get(dateKey) ?? new Map<string, typeof manualRows>()
+    const allNames = Array.from(new Set([...systemByName.keys(), ...manualByName.keys()])).sort()
+
+    let systemPresentCount = 0
+    let manualPresentCount = 0
+    let bothPresentCount = 0
+    let systemOnlyCount = 0
+    let manualOnlyCount = 0
+    const detailRows: SelisihAttendanceDetailRow[] = []
+
+    for (const normalizedName of allNames) {
+      const systemRow = choosePreferredRow(systemByName.get(normalizedName) ?? [])
+      const manualRow = choosePreferredRow(manualByName.get(normalizedName) ?? [])
+      const systemPresent = systemRow?.statusClass === "present"
+      const manualPresent = manualRow?.statusClass === "present"
+      let resultType: SelisihAttendanceDetailRow["resultType"] | null = null
+
+      if (systemPresent) systemPresentCount += 1
+      if (manualPresent) manualPresentCount += 1
+      if (systemPresent && manualPresent) {
+        bothPresentCount += 1
+        resultType = "present-both"
+      } else if (systemPresent) {
+        systemOnlyCount += 1
+        resultType = "system-only"
+      } else if (manualPresent) {
+        manualOnlyCount += 1
+        resultType = "manual-only"
+      }
+
+      const employeeRow = employeeMap.get(normalizedName) ?? {
+        normalizedName,
+        employeeName: systemRow?.employeeName || manualRow?.employeeName || normalizedName,
+        systemEmployeeId: systemRow?.employeeId ?? "",
+        manualEmployeeId: manualRow?.employeeId ?? "",
+        systemWorkGroupName: systemRow?.workGroupName ?? "",
+        manualSection: manualRow?.section ?? "",
+        manualRegu: manualRow?.regu ?? "",
+        manualLine: manualRow?.line ?? "",
+        systemPresentDays: 0,
+        manualPresentDays: 0,
+        bothPresentDays: 0,
+        systemOnlyDays: 0,
+        manualOnlyDays: 0,
+        totalComparedDays: 0,
+        selisihDays: 0,
+      }
+
+      if (!employeeRow.employeeName && (systemRow?.employeeName || manualRow?.employeeName)) {
+        employeeRow.employeeName = systemRow?.employeeName || manualRow?.employeeName || employeeRow.employeeName
+      }
+      if (!employeeRow.systemEmployeeId && systemRow?.employeeId) employeeRow.systemEmployeeId = systemRow.employeeId
+      if (!employeeRow.manualEmployeeId && manualRow?.employeeId) employeeRow.manualEmployeeId = manualRow.employeeId
+      if (!employeeRow.systemWorkGroupName && systemRow?.workGroupName) employeeRow.systemWorkGroupName = systemRow.workGroupName
+      if (!employeeRow.manualSection && manualRow?.section) employeeRow.manualSection = manualRow.section
+      if (!employeeRow.manualRegu && manualRow?.regu) employeeRow.manualRegu = manualRow.regu
+      if (!employeeRow.manualLine && manualRow?.line) employeeRow.manualLine = manualRow.line
+
+      if (systemPresent) employeeRow.systemPresentDays += 1
+      if (manualPresent) employeeRow.manualPresentDays += 1
+      if (systemPresent && manualPresent) employeeRow.bothPresentDays += 1
+      else if (systemPresent) employeeRow.systemOnlyDays += 1
+      else if (manualPresent) employeeRow.manualOnlyDays += 1
+      if (systemPresent || manualPresent) employeeRow.totalComparedDays += 1
+      employeeRow.selisihDays = employeeRow.systemPresentDays - employeeRow.manualPresentDays
+      employeeMap.set(normalizedName, employeeRow)
+
+      if (resultType) {
+        detailRows.push({
+          id: `${dateKey}:${normalizedName}`,
+          dateKey,
+          normalizedName,
+          employeeName: systemRow?.employeeName || manualRow?.employeeName || normalizedName,
+          systemEmployeeId: systemRow?.employeeId ?? "",
+          manualEmployeeId: manualRow?.employeeId ?? "",
+          systemStatusClass: systemRow?.statusClass ?? "none",
+          manualStatusClass: manualRow?.statusClass ?? "none",
+          systemStatusRaw: systemRow?.attendanceStatus ?? "",
+          manualStatusRaw: manualRow?.statusLabel || manualRow?.valueRaw || "",
+          systemWorkGroupName: systemRow?.workGroupName ?? "",
+          manualSection: manualRow?.section ?? "",
+          manualRegu: manualRow?.regu ?? "",
+          manualLine: manualRow?.line ?? "",
+          resultType,
+        })
+      }
+    }
+
+    dailyRows.push({
+      dateKey,
+      systemPresentCount,
+      manualPresentCount,
+      selisihCount: systemPresentCount - manualPresentCount,
+      bothPresentCount,
+      systemOnlyCount,
+      manualOnlyCount,
+    })
+    detailsByDate[dateKey] = detailRows.sort((left, right) => left.employeeName.localeCompare(right.employeeName, "id-ID"))
+  }
+
+  const employeeRows = Array.from(employeeMap.values())
+    .filter((row) => row.totalComparedDays > 0)
+    .sort((left, right) => {
+      if (Math.abs(right.selisihDays) !== Math.abs(left.selisihDays)) return Math.abs(right.selisihDays) - Math.abs(left.selisihDays)
+      if (right.systemOnlyDays !== left.systemOnlyDays) return right.systemOnlyDays - left.systemOnlyDays
+      if (right.manualOnlyDays !== left.manualOnlyDays) return right.manualOnlyDays - left.manualOnlyDays
+      return left.employeeName.localeCompare(right.employeeName, "id-ID")
+    })
+
+  return { allDates, dailyRows, employeeRows, detailsByDate }
 }

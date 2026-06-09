@@ -125,7 +125,7 @@ void createAlarmHistoryEntry(const String &deviceId, uint8_t alarmValue, int64_t
   }
 
   String docPath = String("projects/") + FIRESTORE_PROJECT_PREFIX + "/alarmHistory/" + createRequestId();
-  Docs.createDocument(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, DocumentMask(), doc, fbResult);
+  Docs.createDocument(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, DocumentMask(), doc, processResult, "alarmHistory");
 }
 
 void createResetHistoryEntry(const String &deviceId, uint8_t resetReason, uint32_t bootCount) {
@@ -142,7 +142,7 @@ void createResetHistoryEntry(const String &deviceId, uint8_t resetReason, uint32
   doc.add("eventAt", Values::Value(Values::TimestampValue(getFirestoreTimestamp())));
 
   String docPath = String("projects/") + FIRESTORE_PROJECT_PREFIX + "/resetHistory/" + createRequestId();
-  Docs.createDocument(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, DocumentMask(), doc, fbResult);
+  Docs.createDocument(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, DocumentMask(), doc, processResult, "resetHistory");
 }
 
 void processResult(AsyncResult &r) {
@@ -184,7 +184,7 @@ void processBridgeCommandResult(AsyncResult &r) {
   }
 
   lastBridgeHistoryResetAckedAt = static_cast<uint64_t>(requestedAt);
-  Database.set<number_t>(aClient, getBridgeResetHistoryPrefsAckedAtPath(), number_t(lastBridgeHistoryResetAckedAt), fbResult);
+  Database.set<number_t>(aClient, getBridgeResetHistoryPrefsAckedAtPath(), number_t(lastBridgeHistoryResetAckedAt), processResult, "bridgeResetAck");
   Serial.printf("CACHE: scope: bridge reset| requestedAt: %llu| status: acked\n", lastBridgeHistoryResetAckedAt);
 }
 
@@ -227,7 +227,6 @@ void handleFirebaseTasks() {
   }
 
   app.loop();
-  processResult(fbResult);
   processResult(controlResult);
   processResult(bridgeCommandResult);
   processControlResult(controlResult);

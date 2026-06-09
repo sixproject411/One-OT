@@ -37,7 +37,7 @@ void handleReceive(uint32_t from, const String &msg) {
 
     device->lastAckedRequestedAt = device->pendingRequestedAt;
     if (canEnqueue()) {
-      Database.set<number_t>(aClient, getDeviceControlAckedAtPath(device->deviceId), number_t(device->lastAckedRequestedAt), fbResult);
+      Database.set<number_t>(aClient, getDeviceControlAckedAtPath(device->deviceId), number_t(device->lastAckedRequestedAt), processResult, "controlAck");
     }
     clearPendingControl(device);
     printBridgeAckLine(device->deviceId, device->lastAckedRequestedAt);
@@ -209,6 +209,6 @@ void handleReceive(uint32_t from, const String &msg) {
   json += ",\"ts\":{\".sv\":\"timestamp\"}}";
 
   String path = String("/projects/UPATrayWatcher/devices/") + deviceId + "/status";
-  Database.set<object_t>(aClient, path, object_t(json), fbResult);
+  Database.set<object_t>(aClient, path, object_t(json), processResult, "deviceStatus");
   printBridgeReceiveLine(from, deviceId, messageType, alarmValue, bootCount, true);
 }

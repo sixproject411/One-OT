@@ -72,7 +72,6 @@ UserAuth userAuth(FIREBASE_API_KEY, FIREBASE_AUTH_EMAIL, FIREBASE_AUTH_PASSWORD,
 FirebaseApp app;
 RealtimeDatabase Database;
 Firestore::Documents Docs;
-AsyncResult fbResult;
 AsyncResult controlResult;
 AsyncResult bridgeCommandResult;
 

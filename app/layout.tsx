@@ -1,6 +1,7 @@
 import type { Metadata } from "next"
 import Script from "next/script"
 import { Geist_Mono } from "next/font/google"
+import NextTopLoader from "nextjs-toploader"
 import "./globals.css"
 
 import { Toaster } from "@/components/ui/sonner"
@@ -53,6 +54,17 @@ export default function RootLayout({
         )}
       </head>
       <body className={`${geistMono.variable} antialiased`}>
+        <NextTopLoader
+          color="var(--primary)"
+          crawlSpeed={150}
+          easing="ease"
+          height={3}
+          initialPosition={0.12}
+          shadow="0 0 12px var(--primary), 0 0 6px var(--primary)"
+          showSpinner={false}
+          speed={250}
+          zIndex={60}
+        />
         <ThemeProvider
           attribute="class"
           defaultTheme="light"

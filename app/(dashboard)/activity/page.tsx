@@ -68,6 +68,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table"
+import { ActivityTableSkeleton } from "@/components/ui/page-loading"
 import {
   deleteActivityLog,
   deleteAllActivityLogs,
@@ -404,9 +405,7 @@ export default function ActivityPage() {
               Failed to load activity: {effectiveError}
             </div>
           ) : isLoading ? (
-            <div className="flex min-h-[200px] items-center justify-center text-sm text-muted-foreground">
-              Loading activity...
-            </div>
+            <ActivityTableSkeleton />
           ) : totalCount === 0 ? (
             <div className="flex min-h-[200px] flex-col items-center justify-center gap-2 text-center">
               <p className="text-lg font-semibold">No activity yet</p>

@@ -6,6 +6,7 @@ import { ArrowLeft, Clock, Lock, AlertCircle } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardHeader } from '@/components/ui/card'
+import { ArticlePageSkeleton } from '@/components/ui/page-loading'
 import { kbData } from '@/app/(dashboard)/help/data/knowledge-base-data'
 import { useRole } from '@/lib/hooks/use-role'
 import { useEffect, useState } from 'react'
@@ -37,7 +38,7 @@ export default function ArticlePage({ params }: ArticlePageProps) {
   }, [params])
 
   if (loading) {
-    return <div className="min-h-screen bg-background" />
+    return <ArticlePageSkeleton />
   }
 
   if (!article) {

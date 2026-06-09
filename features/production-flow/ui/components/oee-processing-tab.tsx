@@ -2863,14 +2863,20 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                               <th className="text-center py-1.5 px-2 font-semibold text-muted-foreground">Shift</th>
                               <th className="text-center py-1.5 px-2 font-semibold text-muted-foreground">Regu</th>
                               <th className="text-left py-1.5 px-2 font-semibold text-muted-foreground">Item</th>
-                              <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. P-DT</th>
-                              <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. U-DT</th>
-                              <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. Actual</th>
-                              <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. Good</th>
+                              <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. P-DT (hasil)</th>
+                              <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. U-DT (hasil)</th>
+                              <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. Good (hasil)</th>
+                              <th className="text-right py-1.5 px-2 font-semibold text-muted-foreground">Adj. Actual (hasil)</th>
                             </tr>
                           </thead>
                           <tbody>
-                            {plan.previewShifts.map((shift) => (
+                            {plan.previewShifts.map((shift) => {
+                              const plannedDtAfter = shift.plannedDtReport + shift.plannedDtAdj
+                              const unplannedDtAfter = shift.unplannedDtReport + shift.unplannedDtAdj
+                              const actualAfter = shift.actualReport + shift.actualAdj
+                              const goodAfter = shift.goodReport + shift.goodAdj
+
+                              return (
                               <tr key={shift.key} className="border-b last:border-b-0">
                                 <td className="py-1 px-2 font-mono">{shift.dateKey}</td>
                                 <td className="py-1 px-2 text-center font-mono">{shift.shiftNumber}</td>
@@ -2880,18 +2886,23 @@ export function OeeProcessingTab({ projectId, reportMonthKey, activeLineNumbers 
                                 </td>
                                 <td className="py-1 px-2 text-right font-mono tabular-nums text-green-600">
                                   {shift.plannedDtAdj >= 0 ? "+" : ""}{formatOutputNumber(shift.plannedDtAdj)}
+                                  <span className="text-blue-600 font-semibold"> {"->"} {formatOutputNumber(plannedDtAfter)}</span>
                                 </td>
                                 <td className="py-1 px-2 text-right font-mono tabular-nums text-green-600">
                                   {shift.unplannedDtAdj >= 0 ? "+" : ""}{formatOutputNumber(shift.unplannedDtAdj)}
-                                </td>
-                                <td className="py-1 px-2 text-right font-mono tabular-nums text-blue-600">
-                                  {shift.actualAdj >= 0 ? "+" : ""}{formatOutputNumber(shift.actualAdj)}
+                                  <span className="text-blue-600 font-semibold"> {"->"} {formatOutputNumber(unplannedDtAfter)}</span>
                                 </td>
                                 <td className="py-1 px-2 text-right font-mono tabular-nums text-purple-600">
                                   {shift.goodAdj >= 0 ? "+" : ""}{formatOutputNumber(shift.goodAdj)}
+                                  <span className="text-blue-600 font-semibold"> {"->"} {formatOutputNumber(goodAfter)}</span>
+                                </td>
+                                <td className="py-1 px-2 text-right font-mono tabular-nums text-blue-600">
+                                  {shift.actualAdj >= 0 ? "+" : ""}{formatOutputNumber(shift.actualAdj)}
+                                  <span className="text-blue-600 font-semibold"> {"->"} {formatOutputNumber(actualAfter)}</span>
                                 </td>
                               </tr>
-                            ))}
+                              )
+                            })}
                           </tbody>
                         </table>
                       </div>

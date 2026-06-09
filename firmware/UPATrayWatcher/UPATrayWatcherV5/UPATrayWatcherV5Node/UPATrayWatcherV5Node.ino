@@ -63,6 +63,8 @@ uint32_t bootCount = 0;
 bool resetReasonSent = false;
 bool meshDropped = false;
 
+const unsigned long foreverMuteSentinel = 2147483647UL;
+
 const unsigned long buzzerPatternS1[BUZZER_PATTERN_S1_LEN] = {
   150UL,
   150UL,
@@ -104,6 +106,15 @@ void setup() {
   if (shouldStartConfigPortal()) {
     startConfigPortal();
     return;
+  }
+  {
+    unsigned long pendingMuteDurationMs = loadPendingMute();
+    if (pendingMuteDurationMs > 0) {
+      mutedUntil = pendingMuteDurationMs >= foreverMuteSentinel
+                     ? UINT32_MAX
+                     : millis() + pendingMuteDurationMs;
+      clearPendingMute();
+    }
   }
   disableCore1WDT();
   lastResetReason = esp_reset_reason();

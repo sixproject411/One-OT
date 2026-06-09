@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Node Control</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main class="page shell">
+      <section class="card wide">
+        <p class="eyebrow">Node Control</p>
+        <h1>Mute and Reboot</h1>
+        <p class="muted">Mute dari portal akan dijadwalkan lalu diterapkan setelah node reboot ke mode normal.</p>
+
+        <nav class="nav-grid">
+          <a class="nav-link" href="/index.html">Status</a>
+          <a class="nav-link" href="/sensor.html">Sensor</a>
+          <a class="nav-link" href="/timer.html">Timer</a>
+          <a class="nav-link active" href="/control.html">Control</a>
+          <a class="nav-link" href="/mesh.html">Mesh</a>
+          <a class="nav-link nav-link-accent" href="/ota">OTA</a>
+        </nav>
+
+        <div class="button-grid">
+          <button type="button" onclick="sendMute(300000)">Mute 5 Minutes</button>
+          <button type="button" onclick="sendMute(900000)">Mute 15 Minutes</button>
+          <button type="button" onclick="sendMute(1800000)">Mute 30 Minutes</button>
+          <button type="button" onclick="sendMute(3600000)">Mute 1 Hour</button>
+          <button type="button" onclick="sendMute(2147483647)">Mute Forever</button>
+          <button type="button" class="secondary" onclick="sendAction('unmute')">Clear Pending Mute</button>
+        </div>
+
+        <div class="actions-row">
+          <button type="button" class="danger" onclick="sendAction('reboot')">Reboot Node</button>
+          <button type="button" class="secondary" onclick="window.location.href='/index.html'">Back</button>
+        </div>
+
+        <p id="status" class="muted status-text"></p>
+      </section>
+    </main>
+
+    <script>
+      const statusEl = document.getElementById("status");
+
+      async function postControl(payload) {
+        const response = await fetch("/control", {
+          method: "POST",
+          body: new URLSearchParams(payload),
+        });
+        statusEl.textContent = await response.text();
+      }
+
+      async function sendMute(durationMs) {
+        statusEl.textContent = "Scheduling mute...";
+        await postControl({ action: "mute", durationMs });
+      }
+
+      async function sendAction(action) {
+        statusEl.textContent = action === "reboot" ? "Rebooting node..." : "Updating control state...";
+        await postControl({ action });
+      }
+    </script>
+  </body>
+</html>

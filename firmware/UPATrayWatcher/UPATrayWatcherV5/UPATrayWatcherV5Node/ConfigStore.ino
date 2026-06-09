@@ -48,6 +48,25 @@ void initDeviceId() {
   meshPrefs.end();
 }
 
+void savePendingMute(unsigned long durationMs) {
+  configPrefs.begin("upa-config", false);
+  configPrefs.putULong("pendMute", durationMs);
+  configPrefs.end();
+}
+
+unsigned long loadPendingMute() {
+  configPrefs.begin("upa-config", true);
+  unsigned long durationMs = configPrefs.getULong("pendMute", 0UL);
+  configPrefs.end();
+  return durationMs;
+}
+
+void clearPendingMute() {
+  configPrefs.begin("upa-config", false);
+  configPrefs.putULong("pendMute", 0UL);
+  configPrefs.end();
+}
+
 static bool setConfigValue(const String &key, const String &value) {
   meshPrefs.begin("mesh-cfg", false);
   bool updated = true;

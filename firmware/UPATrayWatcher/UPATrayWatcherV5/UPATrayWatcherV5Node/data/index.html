@@ -3,58 +3,136 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>UPA Node Config</title>
+    <title>UPA Node Portal</title>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
-    <main class="page">
-      <section class="card">
-        <h1>UPA Tray Watcher Node</h1>
-        <p class="muted">Update mesh settings and device ID, then the node will reboot automatically.</p>
-        <form id="config-form">
-          <label>Mesh Prefix<input name="prefix" type="text" required /></label>
-          <label>Mesh Password<input name="pass" type="text" required /></label>
-          <label>Mesh Port<input name="port" type="number" min="1" required /></label>
-          <label>Mesh Channel<input name="chan" type="number" min="1" max="13" required /></label>
-          <label>Device ID<input name="did" type="text" required /></label>
-          <button type="submit">Save and Reboot</button>
-          <button type="button" onclick="window.location.href='/ota'" style="background:#0f766e">OTA Update</button>
-          <button type="button" onclick="exitPortal()" style="background:#475569">Exit Config Mode</button>
-        </form>
-        <p id="status" class="muted"></p>
+    <main class="page shell">
+      <section class="card wide">
+        <div class="header-row">
+          <div>
+            <p class="eyebrow">Node Local Portal</p>
+            <h1>UPA Tray Watcher Node</h1>
+            <p class="muted">Backup portal untuk konfigurasi node saat web app atau internet tidak tersedia.</p>
+          </div>
+          <div class="badge" id="device-badge">Loading...</div>
+        </div>
+
+        <nav class="nav-grid">
+          <a class="nav-link active" href="/index.html">Status</a>
+          <a class="nav-link" href="/sensor.html">Sensor</a>
+          <a class="nav-link" href="/timer.html">Timer</a>
+          <a class="nav-link" href="/control.html">Control</a>
+          <a class="nav-link" href="/mesh.html">Mesh</a>
+          <a class="nav-link nav-link-accent" href="/ota">OTA</a>
+        </nav>
+
+        <div class="status-grid">
+          <article class="status-card">
+            <span class="status-label">Boot Count</span>
+            <strong id="boot-count">-</strong>
+          </article>
+          <article class="status-card">
+            <span class="status-label">Uptime</span>
+            <strong id="uptime">-</strong>
+          </article>
+          <article class="status-card">
+            <span class="status-label">Alarm</span>
+            <strong id="alarm">-</strong>
+          </article>
+          <article class="status-card">
+            <span class="status-label">Mute</span>
+            <strong id="mute">-</strong>
+          </article>
+          <article class="status-card">
+            <span class="status-label">ADC 1</span>
+            <strong id="d1">-</strong>
+          </article>
+          <article class="status-card">
+            <span class="status-label">ADC 2</span>
+            <strong id="d2">-</strong>
+          </article>
+          <article class="status-card">
+            <span class="status-label">Temperature</span>
+            <strong id="temperature">-</strong>
+          </article>
+          <article class="status-card">
+            <span class="status-label">Humidity</span>
+            <strong id="humidity">-</strong>
+          </article>
+        </div>
+
+        <div class="config-summary">
+          <h2>Current Node Config</h2>
+          <div class="summary-grid">
+            <div><span>Send Interval</span><strong id="sendIvl">-</strong></div>
+            <div><span>DHT Interval</span><strong id="dhtIvl">-</strong></div>
+            <div><span>Detect Threshold</span><strong id="detThr">-</strong></div>
+            <div><span>Debounce</span><strong id="debMs">-</strong></div>
+            <div><span>Invert Sensor 1</span><strong id="inv1">-</strong></div>
+            <div><span>Invert Sensor 2</span><strong id="inv2">-</strong></div>
+            <div><span>Hold Timer</span><strong id="holdMs">-</strong></div>
+            <div><span>Warn 1..5</span><strong id="warns">-</strong></div>
+          </div>
+        </div>
+
+        <div class="actions-row">
+          <button type="button" class="secondary" onclick="window.location.href='/mesh.html'">Edit Mesh Config</button>
+          <button type="button" class="secondary" onclick="exitPortal()">Exit Config Mode</button>
+        </div>
+
+        <p id="status" class="muted status-text">Sensor values shown here are the latest values kept in memory before portal mode.</p>
       </section>
     </main>
-    <script>
-      const form = document.getElementById("config-form");
-      const status = document.getElementById("status");
 
-      async function loadConfig() {
-        const response = await fetch("/config");
-        const config = await response.json();
-        for (const [key, value] of Object.entries(config)) {
-          const field = form.elements.namedItem(key);
-          if (field) {
-            field.value = value ?? "";
-          }
-        }
+    <script>
+      const statusEl = document.getElementById("status");
+
+      function formatMs(ms) {
+        if (!Number.isFinite(ms) || ms <= 0) return "0s";
+        const totalSeconds = Math.floor(ms / 1000);
+        const hours = Math.floor(totalSeconds / 3600);
+        const minutes = Math.floor((totalSeconds % 3600) / 60);
+        const seconds = totalSeconds % 60;
+        return [hours ? `${hours}h` : "", minutes ? `${minutes}m` : "", `${seconds}s`].filter(Boolean).join(" ");
       }
 
-      form.addEventListener("submit", async (event) => {
-        event.preventDefault();
-        status.textContent = "Saving config...";
-        const payload = new URLSearchParams(new FormData(form));
-        const response = await fetch("/save", { method: "POST", body: payload });
-        status.textContent = await response.text();
-      });
+      function setText(id, value) {
+        document.getElementById(id).textContent = value;
+      }
+
+      async function loadStatus() {
+        const response = await fetch("/status");
+        if (!response.ok) throw new Error(await response.text());
+        const data = await response.json();
+
+        setText("device-badge", `${data.did} · ${data.hw.toUpperCase()}`);
+        setText("boot-count", data.bootCount);
+        setText("uptime", formatMs(data.uptimeMs));
+        setText("alarm", data.alarm);
+        setText("mute", data.mutedForever ? "Forever" : formatMs(data.muteRemainingMs));
+        setText("d1", `${data.d1} (${data.d1Ok ? "OK" : "ERR"})`);
+        setText("d2", `${data.d2} (${data.d2Ok ? "OK" : "ERR"})`);
+        setText("temperature", data.temperature === null ? "N/A" : `${data.temperature} °C`);
+        setText("humidity", data.humidity === null ? "N/A" : `${data.humidity} %`);
+        setText("sendIvl", `${data.sendIvl} ms`);
+        setText("dhtIvl", `${data.dhtIvl} ms`);
+        setText("detThr", `${data.detThr} ADC`);
+        setText("debMs", `${data.debMs} ms`);
+        setText("inv1", data.inv1 ? "Yes" : "No");
+        setText("inv2", data.inv2 ? "Yes" : "No");
+        setText("holdMs", `${data.holdMs} ms`);
+        setText("warns", `${data.w1}, ${data.w2}, ${data.w3}, ${data.w4}, ${data.w5}`);
+      }
 
       async function exitPortal() {
-        status.textContent = "Exiting config portal...";
+        statusEl.textContent = "Exiting config portal...";
         await fetch("/exit");
       }
 
-      loadConfig().catch(() => {
-        status.textContent = "Failed to load current config.";
+      loadStatus().catch((error) => {
+        statusEl.textContent = error.message || "Failed to load node status.";
       });
     </script>
   </body>
-  </html>
+</html>

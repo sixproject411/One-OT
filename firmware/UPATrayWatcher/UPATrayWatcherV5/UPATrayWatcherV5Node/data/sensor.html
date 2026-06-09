@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Sensor Config</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main class="page shell">
+      <section class="card wide">
+        <p class="eyebrow">Node Config</p>
+        <h1>Sensor Configuration</h1>
+        <p class="muted">Perubahan sensor config akan disimpan ke NVS lalu node reboot otomatis.</p>
+
+        <nav class="nav-grid">
+          <a class="nav-link" href="/index.html">Status</a>
+          <a class="nav-link active" href="/sensor.html">Sensor</a>
+          <a class="nav-link" href="/timer.html">Timer</a>
+          <a class="nav-link" href="/control.html">Control</a>
+          <a class="nav-link" href="/mesh.html">Mesh</a>
+          <a class="nav-link nav-link-accent" href="/ota">OTA</a>
+        </nav>
+
+        <form id="sensor-form">
+          <label>Send Interval (500-60000 ms)<input name="sendIvl" type="number" min="500" max="60000" required /></label>
+          <label>DHT Read Interval (1000-60000 ms)<input name="dhtIvl" type="number" min="1000" max="60000" required /></label>
+          <label>Detect Threshold (0-4095 ADC)<input name="detThr" type="number" min="0" max="4095" required /></label>
+          <label>Sensor Debounce (10-5000 ms)<input name="debMs" type="number" min="10" max="5000" required /></label>
+
+          <label class="toggle-row">
+            <span>Invert Sensor 1</span>
+            <input id="inv1" name="inv1" type="checkbox" value="1" />
+          </label>
+          <label class="toggle-row">
+            <span>Invert Sensor 2</span>
+            <input id="inv2" name="inv2" type="checkbox" value="1" />
+          </label>
+
+          <div class="actions-row">
+            <button type="submit">Save Sensor Config</button>
+            <button type="button" class="secondary" onclick="window.location.href='/index.html'">Back</button>
+          </div>
+        </form>
+
+        <p id="status" class="muted status-text"></p>
+      </section>
+    </main>
+
+    <script>
+      const form = document.getElementById("sensor-form");
+      const statusEl = document.getElementById("status");
+
+      async function loadStatus() {
+        const response = await fetch("/status");
+        if (!response.ok) throw new Error(await response.text());
+        const data = await response.json();
+        form.elements.sendIvl.value = data.sendIvl;
+        form.elements.dhtIvl.value = data.dhtIvl;
+        form.elements.detThr.value = data.detThr;
+        form.elements.debMs.value = data.debMs;
+        form.elements.inv1.checked = Boolean(data.inv1);
+        form.elements.inv2.checked = Boolean(data.inv2);
+      }
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        statusEl.textContent = "Saving sensor config...";
+        const payload = new URLSearchParams(new FormData(form));
+        const response = await fetch("/sensor", { method: "POST", body: payload });
+        statusEl.textContent = await response.text();
+      });
+
+      loadStatus().catch((error) => {
+        statusEl.textContent = error.message || "Failed to load sensor config.";
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mesh Config</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main class="page shell">
+      <section class="card wide">
+        <p class="eyebrow">Mesh Config</p>
+        <h1>Mesh and Device ID</h1>
+        <p class="muted">Update mesh settings and device ID, then the node will reboot automatically.</p>
+
+        <nav class="nav-grid">
+          <a class="nav-link" href="/index.html">Status</a>
+          <a class="nav-link" href="/sensor.html">Sensor</a>
+          <a class="nav-link" href="/timer.html">Timer</a>
+          <a class="nav-link" href="/control.html">Control</a>
+          <a class="nav-link active" href="/mesh.html">Mesh</a>
+          <a class="nav-link nav-link-accent" href="/ota">OTA</a>
+        </nav>
+
+        <form id="config-form">
+          <label>Mesh Prefix<input name="prefix" type="text" required /></label>
+          <label>Mesh Password<input name="pass" type="text" required /></label>
+          <label>Mesh Port<input name="port" type="number" min="1" required /></label>
+          <label>Mesh Channel<input name="chan" type="number" min="1" max="13" required /></label>
+          <label>Device ID<input name="did" type="text" required /></label>
+          <div class="actions-row">
+            <button type="submit">Save and Reboot</button>
+            <button type="button" class="secondary" onclick="window.location.href='/index.html'">Back</button>
+          </div>
+        </form>
+        <p id="status" class="muted status-text"></p>
+      </section>
+    </main>
+    <script>
+      const form = document.getElementById("config-form");
+      const statusEl = document.getElementById("status");
+
+      async function loadConfig() {
+        const response = await fetch("/config");
+        if (!response.ok) throw new Error(await response.text());
+        const config = await response.json();
+        for (const [key, value] of Object.entries(config)) {
+          const field = form.elements.namedItem(key);
+          if (field) field.value = value ?? "";
+        }
+      }
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        statusEl.textContent = "Saving mesh config...";
+        const payload = new URLSearchParams(new FormData(form));
+        const response = await fetch("/save", { method: "POST", body: payload });
+        statusEl.textContent = await response.text();
+      });
+
+      loadConfig().catch((error) => {
+        statusEl.textContent = error.message || "Failed to load mesh config.";
+      });
+    </script>
+  </body>
+</html>

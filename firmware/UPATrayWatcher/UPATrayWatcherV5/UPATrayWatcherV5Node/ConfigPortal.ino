@@ -90,6 +90,93 @@ static bool parseUnsignedValue(AsyncWebServerRequest *request, const char *name,
   return true;
 }
 
+static bool parseBooleanValue(AsyncWebServerRequest *request, const char *name, bool &out) {
+  if (!request->hasParam(name, true)) {
+    out = false;
+    return true;
+  }
+
+  String value = request->getParam(name, true)->value();
+  value.trim();
+  value.toLowerCase();
+
+  if (value == "1" || value == "true" || value == "on") {
+    out = true;
+    return true;
+  }
+
+  if (value == "0" || value == "false" || value == "off" || value.length() == 0) {
+    out = false;
+    return true;
+  }
+
+  return false;
+}
+
+static String buildNodeStatusJson() {
+  const unsigned long now = millis();
+  const unsigned long muteRemainingMs = mutedUntil == UINT32_MAX
+                                          ? foreverMuteSentinel
+                                          : (mutedUntil > now ? mutedUntil - now : 0UL);
+
+  String payload;
+  payload.reserve(512);
+  payload += "{\"did\":\"";
+  payload += currentDeviceId;
+  payload += "\",\"hw\":\"v5\",\"bootCount\":";
+  payload += bootCount;
+  payload += ",\"uptimeMs\":";
+  payload += now;
+  payload += ",\"temperature\":";
+  payload += formatJsonFloat(currentTemperature, 1);
+  payload += ",\"humidity\":";
+  payload += formatJsonFloat(currentHumidity, 1);
+  payload += ",\"d1\":";
+  payload += currentSensor1Raw;
+  payload += ",\"d2\":";
+  payload += currentSensor2Raw;
+  payload += ",\"d1Ok\":";
+  payload += sensor1Ok && sensor1ReadOk ? "true" : "false";
+  payload += ",\"d2Ok\":";
+  payload += sensor2Ok && sensor2ReadOk ? "true" : "false";
+  payload += ",\"alarm\":";
+  payload += activeAlarmPattern;
+  payload += ",\"slotS1Occupied\":";
+  payload += slotS1Occupied ? "true" : "false";
+  payload += ",\"slotS2Occupied\":";
+  payload += slotS2Occupied ? "true" : "false";
+  payload += ",\"sendIvl\":";
+  payload += nodeSendIntervalMs;
+  payload += ",\"dhtIvl\":";
+  payload += dhtReadIntervalMs;
+  payload += ",\"detThr\":";
+  payload += trayDetectThresholdRaw;
+  payload += ",\"debMs\":";
+  payload += sensorDebounceMs;
+  payload += ",\"inv1\":";
+  payload += sensorInvert1 ? "true" : "false";
+  payload += ",\"inv2\":";
+  payload += sensorInvert2 ? "true" : "false";
+  payload += ",\"holdMs\":";
+  payload += trayHoldMs;
+  payload += ",\"w1\":";
+  payload += warningThresholds[0];
+  payload += ",\"w2\":";
+  payload += warningThresholds[1];
+  payload += ",\"w3\":";
+  payload += warningThresholds[2];
+  payload += ",\"w4\":";
+  payload += warningThresholds[3];
+  payload += ",\"w5\":";
+  payload += warningThresholds[4];
+  payload += ",\"muteRemainingMs\":";
+  payload += muteRemainingMs;
+  payload += ",\"mutedForever\":";
+  payload += mutedUntil == UINT32_MAX ? "true" : "false";
+  payload += "}";
+  return payload;
+}
+
 static String buildOtaPage(const char *title) {
   String html;
   html.reserve(3200);
@@ -104,6 +191,10 @@ static String buildOtaPage(const char *title) {
 static void setupNodeConfigRoutes() {
   configServer.on("/", HTTP_GET, [](AsyncWebServerRequest *request) {
     request->redirect("/index.html");
+  });
+
+  configServer.on("/status", HTTP_GET, [](AsyncWebServerRequest *request) {
+    request->send(200, "application/json", buildNodeStatusJson());
   });
 
   configServer.on("/config", HTTP_GET, [](AsyncWebServerRequest *request) {
@@ -139,6 +230,105 @@ static void setupNodeConfigRoutes() {
 
     request->send(200, "text/plain", "Config saved. Node rebooting...");
     scheduleConfigPortalRestart(1000UL, "node config saved");
+  });
+
+  configServer.on("/sensor", HTTP_POST, [](AsyncWebServerRequest *request) {
+    unsigned long sendIntervalMs = 0;
+    unsigned long dhtIntervalMs = 0;
+    unsigned long detectThresholdRaw = 0;
+    unsigned long debounceMs = 0;
+    bool invert1 = false;
+    bool invert2 = false;
+
+    if (!parseUnsignedValue(request, "sendIvl", sendIntervalMs)
+        || !parseUnsignedValue(request, "dhtIvl", dhtIntervalMs)
+        || !parseUnsignedValue(request, "detThr", detectThresholdRaw)
+        || !parseUnsignedValue(request, "debMs", debounceMs)
+        || !parseBooleanValue(request, "inv1", invert1)
+        || !parseBooleanValue(request, "inv2", invert2)) {
+      request->send(400, "text/plain", "Invalid sensor config payload");
+      return;
+    }
+
+    String error;
+    if (!isSensorConfigValid(sendIntervalMs, dhtIntervalMs, static_cast<uint16_t>(detectThresholdRaw), debounceMs, invert1, invert2, error)) {
+      request->send(400, "text/plain", error);
+      return;
+    }
+
+    applySensorConfig(sendIntervalMs, dhtIntervalMs, static_cast<uint16_t>(detectThresholdRaw), debounceMs, invert1, invert2);
+    saveSensorConfig();
+    request->send(200, "text/plain", "Sensor config saved. Node rebooting...");
+    scheduleConfigPortalRestart(1000UL, "sensor config saved");
+  });
+
+  configServer.on("/timer", HTTP_POST, [](AsyncWebServerRequest *request) {
+    unsigned long holdMs = 0;
+    unsigned long warn1Ms = 0;
+    unsigned long warn2Ms = 0;
+    unsigned long warn3Ms = 0;
+    unsigned long warn4Ms = 0;
+    unsigned long warn5Ms = 0;
+
+    if (!parseUnsignedValue(request, "holdMs", holdMs)
+        || !parseUnsignedValue(request, "w1", warn1Ms)
+        || !parseUnsignedValue(request, "w2", warn2Ms)
+        || !parseUnsignedValue(request, "w3", warn3Ms)
+        || !parseUnsignedValue(request, "w4", warn4Ms)
+        || !parseUnsignedValue(request, "w5", warn5Ms)) {
+      request->send(400, "text/plain", "Invalid timer config payload");
+      return;
+    }
+
+    String error;
+    if (!isTimerConfigValid(holdMs, warn1Ms, warn2Ms, warn3Ms, warn4Ms, warn5Ms, error)) {
+      request->send(400, "text/plain", error);
+      return;
+    }
+
+    applyTimerConfig(holdMs, warn1Ms, warn2Ms, warn3Ms, warn4Ms, warn5Ms);
+    saveTimerConfig();
+    request->send(200, "text/plain", "Timer config saved. Node rebooting...");
+    scheduleConfigPortalRestart(1000UL, "timer config saved");
+  });
+
+  configServer.on("/control", HTTP_POST, [](AsyncWebServerRequest *request) {
+    if (!request->hasParam("action", true)) {
+      request->send(400, "text/plain", "Action is required");
+      return;
+    }
+
+    String action = request->getParam("action", true)->value();
+    action.trim();
+    action.toLowerCase();
+
+    if (action == "reboot") {
+      request->send(200, "text/plain", "Node rebooting...");
+      scheduleConfigPortalRestart(500UL, "manual reboot");
+      return;
+    }
+
+    if (action == "unmute") {
+      clearPendingMute();
+      request->send(200, "text/plain", "Pending mute cleared. Node rebooting...");
+      scheduleConfigPortalRestart(500UL, "pending mute cleared");
+      return;
+    }
+
+    if (action == "mute") {
+      unsigned long durationMs = 0;
+      if (!parseUnsignedValue(request, "durationMs", durationMs)) {
+        request->send(400, "text/plain", "Mute duration is required");
+        return;
+      }
+
+      savePendingMute(durationMs);
+      request->send(200, "text/plain", "Mute scheduled. Node rebooting...");
+      scheduleConfigPortalRestart(500UL, "pending mute saved");
+      return;
+    }
+
+    request->send(400, "text/plain", "Unknown action");
   });
 
   configServer.on("/exit", HTTP_GET, [](AsyncWebServerRequest *request) {

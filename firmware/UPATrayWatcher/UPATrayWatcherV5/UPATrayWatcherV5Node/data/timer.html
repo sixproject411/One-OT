@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Timer Config</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main class="page shell">
+      <section class="card wide">
+        <p class="eyebrow">Node Config</p>
+        <h1>Timer Configuration</h1>
+        <p class="muted">Set tray hold dan warning stage. Nilai harus selalu naik dari w1 sampai w5.</p>
+
+        <nav class="nav-grid">
+          <a class="nav-link" href="/index.html">Status</a>
+          <a class="nav-link" href="/sensor.html">Sensor</a>
+          <a class="nav-link active" href="/timer.html">Timer</a>
+          <a class="nav-link" href="/control.html">Control</a>
+          <a class="nav-link" href="/mesh.html">Mesh</a>
+          <a class="nav-link nav-link-accent" href="/ota">OTA</a>
+        </nav>
+
+        <form id="timer-form">
+          <label>Tray Hold (ms)<input name="holdMs" type="number" min="1" required /></label>
+          <label>Warning 1 (ms)<input name="w1" type="number" min="1" required /></label>
+          <label>Warning 2 (ms)<input name="w2" type="number" min="1" required /></label>
+          <label>Warning 3 (ms)<input name="w3" type="number" min="1" required /></label>
+          <label>Warning 4 (ms)<input name="w4" type="number" min="1" required /></label>
+          <label>Warning 5 (ms)<input name="w5" type="number" min="1" required /></label>
+
+          <div class="actions-row">
+            <button type="submit">Save Timer Config</button>
+            <button type="button" class="secondary" onclick="window.location.href='/index.html'">Back</button>
+          </div>
+        </form>
+
+        <p id="status" class="muted status-text"></p>
+      </section>
+    </main>
+
+    <script>
+      const form = document.getElementById("timer-form");
+      const statusEl = document.getElementById("status");
+
+      async function loadStatus() {
+        const response = await fetch("/status");
+        if (!response.ok) throw new Error(await response.text());
+        const data = await response.json();
+        form.elements.holdMs.value = data.holdMs;
+        form.elements.w1.value = data.w1;
+        form.elements.w2.value = data.w2;
+        form.elements.w3.value = data.w3;
+        form.elements.w4.value = data.w4;
+        form.elements.w5.value = data.w5;
+      }
+
+      form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        statusEl.textContent = "Saving timer config...";
+        const payload = new URLSearchParams(new FormData(form));
+        const response = await fetch("/timer", { method: "POST", body: payload });
+        statusEl.textContent = await response.text();
+      });
+
+      loadStatus().catch((error) => {
+        statusEl.textContent = error.message || "Failed to load timer config.";
+      });
+    </script>
+  </body>
+</html>

@@ -3,7 +3,7 @@
 import * as XLSX from "xlsx-js-style"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { AlertTriangle, Check, Database, FileSpreadsheet, GitCompareArrows, Link2, Loader2, RefreshCcw, Search, Users, X } from "lucide-react"
+import { AlertTriangle, Check, Database, FileSpreadsheet, GitCompareArrows, Link2, Loader2, RefreshCcw, Search, UserX, Users, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -273,6 +273,7 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
   const scopedManual = reportMonthKey && manualSnapshotKey === snapshotKey ? manualData : null
 
   const systemNames = useMemo(() => buildUniqueSystemNames(scopedAttendance?.aoa ?? null), [scopedAttendance?.aoa])
+  const mergedSystemNames = useMemo(() => mergeSystemNameRowsByNormalizedName(systemNames), [systemNames])
   const manualNames = useMemo(() => buildUniqueManualNames(scopedManual?.aoa ?? null), [scopedManual?.aoa])
   const excludedRows = useMemo(
     () => buildExcludedDirectCompareEmployeeSummary(scopedAttendance?.aoa ?? null),
@@ -286,12 +287,12 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
     }))
   }, [nameMappings])
   const stats = useMemo(
-    () => buildNameCompareStats(systemNames, manualNames, mappedPairs),
-    [manualNames, mappedPairs, systemNames],
+    () => buildNameCompareStats(mergedSystemNames, manualNames, mappedPairs),
+    [manualNames, mappedPairs, mergedSystemNames],
   )
   const systemOnlyRows = useMemo(
-    () => buildSystemOnlyNames(systemNames, manualNames, mappedPairs),
-    [manualNames, mappedPairs, systemNames],
+    () => buildSystemOnlyNames(mergedSystemNames, manualNames, mappedPairs),
+    [manualNames, mappedPairs, mergedSystemNames],
   )
   const manualOnlyRows = useMemo(
     () => buildManualOnlyNames(systemNames, manualNames, mappedPairs),
@@ -309,14 +310,14 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
 
   const filteredSystemNames = useMemo(() => {
     const query = systemSearch.trim().toLowerCase()
-    if (!query) return systemNames
-    return systemNames.filter((row) => {
+    if (!query) return mergedSystemNames
+    return mergedSystemNames.filter((row) => {
       return [row.employeeId, row.employeeName, row.workGroupName, row.employmentStatus, row.jobTitleName]
         .join(" ")
         .toLowerCase()
         .includes(query)
     })
-  }, [systemNames, systemSearch])
+  }, [mergedSystemNames, systemSearch])
 
   const filteredManualNames = useMemo(() => {
     const query = manualSearch.trim().toLowerCase()
@@ -1194,7 +1195,7 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-1.5">
-              <Badge variant="secondary">System: {systemNames.length}</Badge>
+              <Badge variant="secondary">System: {mergedSystemNames.length}</Badge>
               <Badge variant="outline">Manual: {manualNames.length}</Badge>
               <Badge variant="outline">Matched: {stats.matchedByNormalizedName}</Badge>
             </div>
@@ -1210,41 +1211,6 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
         <SummaryCard icon={<Users className="h-5 w-5 text-rose-600" />} label="Manual Only" value={stats.manualOnly} />
       </div>
 
-      <Card>
-        <CardHeader>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-            <div>
-              <CardTitle className="text-base">Karyawan Yang Dikecualikan</CardTitle>
-              <CardDescription>
-                Karyawan system yang tidak ikut compare langsung karena `Job Title` termasuk Supervisor, Factory Administration Staff, atau Shift Leader.
-              </CardDescription>
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button type="button" variant="outline" size="sm" onClick={handleExportExcludedCsv} disabled={isExportingExcludedCsv || excludedExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
-                {isExportingExcludedCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
-                <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
-              </Button>
-              <Button type="button" variant="outline" size="sm" onClick={handleExportExcludedExcel} disabled={isExportingExcludedExcel || excludedExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
-                {isExportingExcludedExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
-                <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
-              </Button>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <div className="space-y-1">
-            <Label className="text-xs">Cari Karyawan Excluded</Label>
-            <div className="relative max-w-xl">
-              <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-              <Input value={excludedSearch} onChange={(event) => setExcludedSearch(event.target.value)} placeholder="Cari ID, nama, job title, work group..." className="h-9 pl-8 text-xs" />
-            </div>
-          </div>
-          <div className="overflow-hidden rounded-md border bg-background h-[34vh] min-h-[240px] max-h-[420px] sm:h-[36vh] lg:h-[300px]">
-            <ExcludedNameTable rows={filteredExcludedRows} isMobile={isMobile} />
-          </div>
-        </CardContent>
-      </Card>
-
       <Tabs defaultValue="system" className="space-y-4">
         <TabsList className="h-9 w-full justify-start overflow-x-auto sm:w-auto">
           <TabsTrigger value="system" className="gap-1.5 text-xs sm:text-sm">
@@ -1253,6 +1219,10 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
           <TabsTrigger value="manual" className="gap-1.5 text-xs sm:text-sm">
             <Database className="h-3.5 w-3.5" /> Database Manual
             {categoryAnomalies.length > 0 ? <Badge variant="destructive" className="ml-1 px-1.5 py-0 text-[10px]">{categoryAnomalies.length}</Badge> : null}
+          </TabsTrigger>
+          <TabsTrigger value="excluded" className="gap-1.5 text-xs sm:text-sm">
+            <UserX className="h-3.5 w-3.5" /> Excluded
+            {excludedRows.length > 0 ? <Badge variant="destructive" className="ml-1 px-1.5 py-0 text-[10px]">{excludedRows.length}</Badge> : null}
           </TabsTrigger>
           <TabsTrigger value="duplicate-nik" className="gap-1.5 text-xs sm:text-sm">
             <Users className="h-3.5 w-3.5" /> Duplikat NIK
@@ -1279,7 +1249,7 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div>
                   <CardTitle className="text-base">Database System</CardTitle>
-                  <CardDescription>Nama unik dari fingerprint/system attendance, dikelompokkan per Employee ID.</CardDescription>
+                  <CardDescription>Nama unik dari fingerprint/system attendance yang sudah dinormalisasi dan dideduplikasi per nama.</CardDescription>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   <Button type="button" variant="outline" size="sm" onClick={handleExportSystemCsv} disabled={isExportingSystemCsv || systemExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
@@ -1354,6 +1324,43 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
               </div>
               <div className="overflow-hidden rounded-md border bg-background h-[42vh] min-h-[280px] max-h-[520px] sm:h-[44vh] lg:h-[360px]">
                 <ManualNameTable rows={filteredManualNames} isMobile={isMobile} />
+              </div>
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="excluded" className="mt-0">
+          <Card>
+            <CardHeader>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <CardTitle className="text-base">Karyawan Yang Dikecualikan</CardTitle>
+                  <CardDescription>
+                    Karyawan system yang tidak ikut compare langsung karena `Job Title` termasuk Supervisor, Factory Administration Staff, atau Shift Leader.
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportExcludedCsv} disabled={isExportingExcludedCsv || excludedExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingExcludedCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportExcludedExcel} disabled={isExportingExcludedExcel || excludedExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingExcludedExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Cari Karyawan Excluded</Label>
+                <div className="relative max-w-xl">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input value={excludedSearch} onChange={(event) => setExcludedSearch(event.target.value)} placeholder="Cari ID, nama, job title, work group..." className="h-9 pl-8 text-xs" />
+                </div>
+              </div>
+              <div className="overflow-hidden rounded-md border bg-background h-[34vh] min-h-[240px] max-h-[420px] sm:h-[36vh] lg:h-[300px]">
+                <ExcludedNameTable rows={filteredExcludedRows} isMobile={isMobile} />
               </div>
             </CardContent>
           </Card>

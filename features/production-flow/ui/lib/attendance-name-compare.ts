@@ -466,11 +466,21 @@ export function buildFuzzyMatchCandidates(
 export function buildSelisihAttendance(
   attendanceAoa: (string | number | null)[][] | null,
   manualAoa: (string | number | null)[][] | null,
+  mappedPairs: NameMappingPair[] = [],
 ): SelisihAttendanceResult {
   const systemRows = attendanceAoa
     ? normalizeAttendanceSystemStatusRows(attendanceAoa).filter(isIncludedDirectCompareSystemRow)
     : []
   const manualRows = manualAoa ? normalizeAttendanceManualStatusRows(manualAoa) : []
+
+  const resolvedNameMap = new Map<string, string>()
+  for (const pair of mappedPairs) {
+    const systemNormalizedName = pair.systemNormalizedName.trim()
+    const manualNormalizedName = pair.manualNormalizedName.trim()
+    if (!systemNormalizedName || !manualNormalizedName) continue
+    resolvedNameMap.set(systemNormalizedName, systemNormalizedName)
+    resolvedNameMap.set(manualNormalizedName, systemNormalizedName)
+  }
 
   const systemByDateAndName = new Map<string, Map<string, typeof systemRows>>()
   const manualByDateAndName = new Map<string, Map<string, typeof manualRows>>()
@@ -478,20 +488,22 @@ export function buildSelisihAttendance(
   for (const row of systemRows) {
     const normalizedName = normalizePersonName(row.employeeName)
     if (!normalizedName) continue
+    const resolvedName = resolvedNameMap.get(normalizedName) ?? normalizedName
     const byName = systemByDateAndName.get(row.dateKey) ?? new Map<string, typeof systemRows>()
-    const list = byName.get(normalizedName) ?? []
+    const list = byName.get(resolvedName) ?? []
     list.push(row)
-    byName.set(normalizedName, list)
+    byName.set(resolvedName, list)
     systemByDateAndName.set(row.dateKey, byName)
   }
 
   for (const row of manualRows) {
     const normalizedName = normalizePersonName(row.employeeName)
     if (!normalizedName) continue
+    const resolvedName = resolvedNameMap.get(normalizedName) ?? normalizedName
     const byName = manualByDateAndName.get(row.dateKey) ?? new Map<string, typeof manualRows>()
-    const list = byName.get(normalizedName) ?? []
+    const list = byName.get(resolvedName) ?? []
     list.push(row)
-    byName.set(normalizedName, list)
+    byName.set(resolvedName, list)
     manualByDateAndName.set(row.dateKey, byName)
   }
 

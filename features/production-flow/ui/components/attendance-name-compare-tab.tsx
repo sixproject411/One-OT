@@ -298,8 +298,8 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
   )
   const categoryAnomalies = useMemo(() => buildCategoryAnomalies(scopedManual?.aoa ?? null), [scopedManual?.aoa])
   const selisihAttendance = useMemo(
-    () => buildSelisihAttendance(scopedAttendance?.aoa ?? null, scopedManual?.aoa ?? null),
-    [scopedAttendance?.aoa, scopedManual?.aoa],
+    () => buildSelisihAttendance(scopedAttendance?.aoa ?? null, scopedManual?.aoa ?? null, mappedPairs),
+    [mappedPairs, scopedAttendance?.aoa, scopedManual?.aoa],
   )
   const effectiveSelectedSelisihDate = useMemo(() => {
     if (selectedSelisihDate && selisihAttendance.allDates.includes(selectedSelisihDate)) return selectedSelisihDate

@@ -316,6 +316,31 @@ export function buildSystemOnlyNames(
   })
 }
 
+export function mergeSystemNameRowsByNormalizedName(rows: SystemNameRecord[]): SystemNameRecord[] {
+  const byNormalizedName = new Map<string, SystemNameRecord[]>()
+
+  for (const row of rows) {
+    const normalizedName = row.normalizedName.trim()
+    if (!normalizedName) continue
+    const list = byNormalizedName.get(normalizedName) ?? []
+    list.push(row)
+    byNormalizedName.set(normalizedName, list)
+  }
+
+  const mergedRows = Array.from(byNormalizedName.entries()).map(([normalizedName, group]) => ({
+    employeeId: joinUnique(group.map((row) => row.employeeId)),
+    employeeName: group[0]?.employeeName ?? normalizedName,
+    normalizedName,
+    workGroupName: joinUnique(group.map((row) => row.workGroupName)),
+    employmentStatus: joinUnique(group.map((row) => row.employmentStatus)),
+    jobTitleName: joinUnique(group.map((row) => row.jobTitleName)),
+    presentCount: group.reduce((sum, row) => sum + row.presentCount, 0),
+    totalRecords: group.reduce((sum, row) => sum + row.totalRecords, 0),
+  }))
+
+  return sortByName(mergedRows)
+}
+
 export function buildManualOnlyNames(
   systemRows: SystemNameRecord[],
   manualRows: ManualNameRecord[],

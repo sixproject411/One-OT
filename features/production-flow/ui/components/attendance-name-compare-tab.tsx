@@ -47,6 +47,7 @@ import {
   buildDuplicateNikRecords,
   buildFuzzyMatchCandidates,
   buildManualOnlyNames,
+  mergeSystemNameRowsByNormalizedName,
   buildNameCompareStats,
   buildSelisihAttendance,
   buildSystemOnlyNames,
@@ -397,16 +398,18 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
     })
   }, [duplicateNikRows, duplicateSearch])
 
+  const mergedMappingSystemRows = useMemo(() => mergeSystemNameRowsByNormalizedName(systemOnlyRows), [systemOnlyRows])
+
   const filteredMappingSystemRows = useMemo(() => {
     const query = mappingSystemSearch.trim().toLowerCase()
-    if (!query) return systemOnlyRows
-    return systemOnlyRows.filter((row) => {
+    if (!query) return mergedMappingSystemRows
+    return mergedMappingSystemRows.filter((row) => {
       return [row.employeeId, row.employeeName, row.normalizedName, row.workGroupName, row.employmentStatus, row.jobTitleName]
         .join(" ")
         .toLowerCase()
         .includes(query)
     })
-  }, [mappingSystemSearch, systemOnlyRows])
+  }, [mappingSystemSearch, mergedMappingSystemRows])
 
   const filteredMappingManualRows = useMemo(() => {
     const query = mappingManualSearch.trim().toLowerCase()
@@ -420,8 +423,8 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
   }, [manualOnlyRows, mappingManualSearch])
 
   const selectedMappingSystemRow = useMemo(
-    () => systemOnlyRows.find((row) => row.employeeId === selectedMappingSystemId) ?? null,
-    [selectedMappingSystemId, systemOnlyRows],
+    () => mergedMappingSystemRows.find((row) => row.normalizedName === selectedMappingSystemId) ?? null,
+    [mergedMappingSystemRows, selectedMappingSystemId],
   )
 
   const selectedMappingManualRow = useMemo(
@@ -429,7 +432,7 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
     [manualOnlyRows, selectedMappingManualName],
   )
 
-  const mappingSuggestions = useMemo(() => buildFuzzyMatchCandidates(systemOnlyRows, manualOnlyRows, 0.4), [manualOnlyRows, systemOnlyRows])
+  const mappingSuggestions = useMemo(() => buildFuzzyMatchCandidates(mergedMappingSystemRows, manualOnlyRows, 0.4), [manualOnlyRows, mergedMappingSystemRows])
 
   const focusedSuggestionRows = useMemo(() => {
     const sourceRows = mappingFocusSide === "system"
@@ -756,6 +759,13 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
       .filter(Boolean)[0] ?? ""
   }
 
+  function getPrimarySystemIdFromValue(systemId: string): string {
+    return systemId
+      .split("|")
+      .map((value) => value.trim())
+      .filter(Boolean)[0] ?? ""
+  }
+
   async function syncHlMappingForNameMapping(params: {
     systemId: string
     systemName: string
@@ -763,7 +773,7 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
     manualName: string
     similarityScore: number | null
   }): Promise<boolean> {
-    const systemId = params.systemId.trim()
+    const systemId = getPrimarySystemIdFromValue(params.systemId)
     const manualId = params.manualId.trim()
     if (!systemId || !manualId || manualId === "-") return true
 
@@ -797,7 +807,7 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
   }
 
   async function syncHlMappingRemovalForRecord(record: AttendanceNameMappingRecord): Promise<void> {
-    const systemId = record.systemId.trim()
+    const systemId = getPrimarySystemIdFromValue(record.systemId)
     const manualId = record.manualId.trim()
     if (!systemId || !manualId || manualId === "-") return
 
@@ -1069,7 +1079,7 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
       }
 
       await syncHlMappingForNameMapping({
-        systemId: systemRow.employeeId,
+        systemId: getPrimarySystemIdFromValue(systemRow.employeeId),
         systemName: systemRow.employeeName,
         manualId: manualRow.employeeId || "-",
         manualName: manualRow.employeeName,
@@ -1132,9 +1142,9 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
     }
   }
 
-  function handleSelectMappingSystem(employeeId: string) {
+  function handleSelectMappingSystem(normalizedName: string) {
     setMappingFocusSide("system")
-    setSelectedMappingSystemId((current) => current === employeeId ? "" : employeeId)
+    setSelectedMappingSystemId((current) => current === normalizedName ? "" : normalizedName)
   }
 
   function handleSelectMappingManual(normalizedName: string) {
@@ -2199,7 +2209,7 @@ function SelectableSystemNameTable({
   rows: SystemNameRecord[]
   isMobile: boolean
   selectedEmployeeId: string
-  onSelect: (employeeId: string) => void
+  onSelect: (normalizedName: string) => void
 }) {
   const parentRef = useRef<HTMLDivElement | null>(null)
   const widthOwnerStyle = useMemo(() => ({ width: "max-content", minWidth: "max(100%, 1170px)" }), [])
@@ -2229,12 +2239,12 @@ function SelectableSystemNameTable({
         <div className="relative px-3 py-3" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
           {virtualRows.map((virtualRow) => {
             const row = rows[virtualRow.index]
-            const active = selectedEmployeeId === row.employeeId
+            const active = selectedEmployeeId === row.normalizedName
             return (
               <button
-                key={row.employeeId}
+                key={row.normalizedName}
                 type="button"
-                onClick={() => onSelect(row.employeeId)}
+                onClick={() => onSelect(row.normalizedName)}
                 className={cn(
                   "absolute left-3 right-3 top-0 rounded-lg border bg-card p-3 text-left transition-colors hover:bg-muted/50",
                   active && "border-primary bg-primary/5",
@@ -2267,12 +2277,12 @@ function SelectableSystemNameTable({
           <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
             {virtualRows.map((virtualRow) => {
               const row = rows[virtualRow.index]
-              const active = selectedEmployeeId === row.employeeId
+              const active = selectedEmployeeId === row.normalizedName
               return (
                 <button
-                  key={row.employeeId}
+                  key={row.normalizedName}
                   type="button"
-                  onClick={() => onSelect(row.employeeId)}
+                  onClick={() => onSelect(row.normalizedName)}
                   className={cn(
                     "absolute left-0 right-0 top-0 grid border-b text-left text-xs transition-colors hover:bg-muted/50",
                     active ? "bg-primary/5" : "bg-background",

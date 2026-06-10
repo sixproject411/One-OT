@@ -4,6 +4,7 @@ import { Geist_Mono } from "next/font/google"
 import NextTopLoader from "nextjs-toploader"
 import "./globals.css"
 
+import { ConnectionStatusProvider } from "@/components/providers/connection-status-provider"
 import { Toaster } from "@/components/ui/sonner"
 import { ThemeProvider } from "@/components/theme-provider"
 import { AuthProvider } from "@/lib/firebase/auth-context"
@@ -72,7 +73,9 @@ export default function RootLayout({
           storageKey="ot-upa-theme"
           disableTransitionOnChange
         >
-          <AuthProvider>{children}</AuthProvider>
+          <ConnectionStatusProvider>
+            <AuthProvider>{children}</AuthProvider>
+          </ConnectionStatusProvider>
           <Toaster />
         </ThemeProvider>
       </body>

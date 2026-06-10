@@ -5,6 +5,7 @@ import { User, onAuthStateChanged } from "firebase/auth"
 import { auth } from "./config"
 import { getUserProfile } from "./firestore"
 import { shouldUpdateLastSeen, updateUserLastSeen } from "./users"
+import { captureException } from "@/lib/monitoring"
 import type { UserProfile } from "@/lib/types/user"
 
 const LAST_SEEN_THROTTLE_MS = 15 * 60 * 1000
@@ -49,6 +50,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
           if (error) {
             console.error("Profile fetch error:", error)
+            captureException(new Error(error), {
+              tags: {
+                area: "auth",
+                operation: "getUserProfile",
+              },
+            })
             setUserProfile(null)
             setError(error)
           } else {
@@ -66,6 +73,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 lastSeenUpdateRef.current = { uid: user.uid, at: now }
                 updateUserLastSeen(user.uid).catch((updateError) => {
                   console.error("Last seen update error:", updateError)
+                  captureException(updateError, {
+                    tags: {
+                      area: "auth",
+                      operation: "updateUserLastSeen",
+                    },
+                  })
                 })
               }
             }
@@ -94,9 +107,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               setRetryCount((prev) => prev + 1)
             }, 2000)
           } else {
+            captureException(error, {
+              tags: {
+                area: "auth",
+                operation: "onAuthStateChanged",
+                code: errorCode,
+              },
+            })
             setError("Network error. Please check your connection.")
           }
         } else {
+          captureException(error, {
+            tags: {
+              area: "auth",
+              operation: "onAuthStateChanged",
+              code: errorCode ?? "unknown",
+            },
+          })
           setError("Authentication error. Please try again.")
         }
       }

@@ -20,7 +20,11 @@ import { PasswordInput } from "@/components/ui/password-input"
 import { loginWithEmail } from "@/lib/firebase/auth"
 import { loginSchema, type LoginFormData } from "@/lib/utils/validators"
 
-export function LoginForm() {
+interface LoginFormProps {
+  redirectTo?: string
+}
+
+export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
   const router = useRouter()
 
   const form = useForm<LoginFormData>({
@@ -45,7 +49,7 @@ export function LoginForm() {
     }
 
     toast.success("Login successful!")
-    router.push("/")
+    router.push(redirectTo)
   }
 
   return (

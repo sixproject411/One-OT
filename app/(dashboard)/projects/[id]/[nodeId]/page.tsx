@@ -11,7 +11,11 @@ export default async function NodeDetailPage({
   params,
 }: NodeDetailPageProps) {
   const { id, nodeId } = await params
-  const project = await getProjectById(id)
+  const { data: project, error } = await getProjectById(id)
+
+  if (error) {
+    throw error
+  }
 
   if (!project || project.id !== "tray-watcher") {
     notFound()

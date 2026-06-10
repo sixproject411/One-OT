@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/sidebar"
 import { AppSidebar } from "@/components/app-sidebar"
 import { ConnectionIndicator } from "@/components/connection-indicator"
+import { OfflineBanner } from "@/components/offline-banner"
 
 interface SidebarLayoutProps {
   children: ReactNode
@@ -48,6 +49,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
               </div>
             </header>
             <div className="flex min-h-0 flex-1 flex-col">
+              <OfflineBanner />
               <div className="flex min-w-0 flex-1 flex-col">{children}</div>
               <footer className="border-t bg-background/80 px-4 py-3 backdrop-blur supports-[backdrop-filter]:bg-background/60 sm:px-6">
                 <div className="flex flex-col items-center justify-center gap-1 text-center text-xs text-muted-foreground sm:flex-row sm:flex-wrap sm:gap-2 md:justify-between md:text-left">
@@ -65,7 +67,10 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
           </SidebarInset>
         </>
       ) : (
-        <div className="flex min-h-svh flex-col">{children}</div>
+        <div className="flex min-h-svh flex-col">
+          <OfflineBanner />
+          {children}
+        </div>
       )}
     </SidebarProvider>
   )

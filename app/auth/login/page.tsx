@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
-import { useRouter } from "next/navigation"
+import { useRouter, useSearchParams } from "next/navigation"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { LoadingSkeleton } from "@/components/ui/loading-skeleton"
 import Link from "next/link"
@@ -17,12 +17,15 @@ import { LoginForm } from "@/components/auth/login-form"
 export default function LoginPage() {
   const { user, loading } = useAuth()
   const router = useRouter()
+  const searchParams = useSearchParams()
+  const rawFrom = searchParams.get("from")
+  const redirectTo = rawFrom && /^\/(?!\/)/.test(rawFrom) ? rawFrom : "/"
 
   useEffect(() => {
     if (!loading && user) {
-      router.push("/")
+      router.push(redirectTo)
     }
-  }, [user, loading, router])
+  }, [redirectTo, user, loading, router])
 
   // Show skeleton while checking or if already logged in
   if (loading || user) {
@@ -40,7 +43,7 @@ export default function LoginPage() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          <LoginForm />
+          <LoginForm redirectTo={redirectTo} />
 
           {/* Links */}
           <div className="space-y-2 text-center text-sm">

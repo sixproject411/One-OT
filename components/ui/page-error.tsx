@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useEffect } from "react"
 import { AlertTriangle, RefreshCw } from "lucide-react"
 
+import { captureException } from "@/lib/monitoring"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -33,6 +34,7 @@ export function ErrorStateCard({
 }: ErrorStateCardProps) {
   useEffect(() => {
     console.error(error)
+    captureException(error)
   }, [error])
 
   const content = (

@@ -21,6 +21,11 @@ import type {
 } from "@/lib/types/project"
 import { isValidIconName } from "@/lib/utils/icon-mapper"
 
+interface GetProjectByIdResult {
+  data: ProjectFirestore | null
+  error: Error | null
+}
+
 export function subscribeToProjects(
   callback: (projects: ProjectFirestore[]) => void
 ): Unsubscribe {
@@ -52,22 +57,28 @@ export function subscribeToProjects(
 
 export async function getProjectById(
   projectId: string
-): Promise<ProjectFirestore | null> {
+): Promise<GetProjectByIdResult> {
   try {
     const docRef = doc(db, "projects", projectId)
     const docSnap = await getDoc(docRef)
 
     if (!docSnap.exists()) {
-      return null
+      return { data: null, error: null }
     }
 
     return {
-      ...(docSnap.data() as ProjectFirestore),
-      id: docSnap.id,
+      data: {
+        ...(docSnap.data() as ProjectFirestore),
+        id: docSnap.id,
+      },
+      error: null,
     }
   } catch (error) {
     console.error("Get project by ID error:", error)
-    return null
+    return {
+      data: null,
+      error: error instanceof Error ? error : new Error("Failed to fetch project by ID"),
+    }
   }
 }
 

@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect } from "react"
-import { useRouter } from "next/navigation"
+import { usePathname, useRouter } from "next/navigation"
 
 import { AuthErrorCard } from "@/components/auth/auth-error-card"
 import { useAuth } from "@/lib/firebase/auth-context"
@@ -14,13 +14,16 @@ interface ProtectedRouteProps {
 export function ProtectedRoute({ children }: ProtectedRouteProps) {
   const { user, loading, error, retry } = useAuth()
   const router = useRouter()
+  const pathname = usePathname()
   const shouldRedirect = !loading && !user
 
   useEffect(() => {
     if (shouldRedirect) {
-      router.push("/auth/login")
+      const search = typeof window === "undefined" ? "" : window.location.search
+      const from = `${pathname}${search}`
+      router.push(`/auth/login?from=${encodeURIComponent(from)}`)
     }
-  }, [shouldRedirect, router])
+  }, [pathname, shouldRedirect, router])
 
   if (!loading && error && !user) {
     return <AuthErrorCard error={error} onRetry={retry} />

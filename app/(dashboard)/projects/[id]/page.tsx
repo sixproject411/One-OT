@@ -25,7 +25,11 @@ export default async function ProjectDetailPage({
   params,
 }: ProjectDetailPageProps) {
   const { id } = await params
-  const project = await getProjectById(id)
+  const { data: project, error } = await getProjectById(id)
+
+  if (error) {
+    throw error
+  }
 
   if (!project) {
     notFound()

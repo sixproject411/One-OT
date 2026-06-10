@@ -262,3 +262,60 @@ export function ActivityTableSkeleton() {
     </div>
   )
 }
+
+export function ChatPageSkeleton() {
+  return (
+    <div className="flex h-full flex-col p-3 sm:p-4 md:p-6">
+      <div className="mb-4 space-y-2">
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="h-10 w-48" />
+      </div>
+      <div className="grid flex-1 min-h-0 gap-4 lg:grid-cols-[1.6fr_0.7fr]">
+        <Card className="border-border/60">
+          <CardContent className="flex h-full flex-col gap-4 p-4 sm:p-6">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <Skeleton
+                key={index}
+                className={index % 2 === 0 ? "h-16 w-3/4" : "ml-auto h-16 w-2/3"}
+              />
+            ))}
+            <Skeleton className="mt-auto h-12 w-full" />
+          </CardContent>
+        </Card>
+        <Card className="hidden border-border/60 lg:block">
+          <CardContent className="space-y-4 p-6">
+            <Skeleton className="h-6 w-32" />
+            {Array.from({ length: 5 }).map((_, index) => (
+              <Skeleton key={index} className="h-12 w-full" />
+            ))}
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  )
+}
+
+export function HelpPageSkeleton() {
+  return (
+    <div className="w-full space-y-6 px-4 py-6 sm:px-6 lg:px-8">
+      <div className="space-y-2">
+        <Skeleton className="h-4 w-20" />
+        <Skeleton className="h-10 w-56" />
+        <Skeleton className="h-5 w-[32rem] max-w-full" />
+      </div>
+      <Skeleton className="h-11 w-full max-w-2xl" />
+      <div className="flex gap-2">
+        <Skeleton className="h-10 w-28" />
+        <Skeleton className="h-10 w-28" />
+        <Skeleton className="h-10 w-28" />
+      </div>
+      <Card className="border-border/60">
+        <CardContent className="space-y-4 p-6">
+          {Array.from({ length: 6 }).map((_, index) => (
+            <Skeleton key={index} className="h-14 w-full" />
+          ))}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

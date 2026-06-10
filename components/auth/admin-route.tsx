@@ -4,6 +4,7 @@ import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
+import { AuthErrorCard } from "@/components/auth/auth-error-card"
 import { LoadingSkeleton } from "@/components/ui/loading-skeleton"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { useRole } from "@/lib/hooks/use-role"
@@ -13,7 +14,7 @@ interface AdminRouteProps {
 }
 
 export function AdminRoute({ children }: AdminRouteProps) {
-  const { loading } = useAuth()
+  const { user, loading, error, retry } = useAuth()
   const { isAdmin } = useRole()
   const router = useRouter()
   const shouldRedirect = !loading && !isAdmin
@@ -24,6 +25,10 @@ export function AdminRoute({ children }: AdminRouteProps) {
       router.push("/projects")
     }
   }, [shouldRedirect, router])
+
+  if (!loading && error && !user) {
+    return <AuthErrorCard error={error} onRetry={retry} backHref="/projects" backLabel="Back to Projects" />
+  }
 
   if (loading || shouldRedirect) {
     return <LoadingSkeleton />

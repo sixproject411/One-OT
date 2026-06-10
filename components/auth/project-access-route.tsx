@@ -4,6 +4,7 @@ import Link from "next/link"
 import { useSearchParams } from "next/navigation"
 import { Lock } from "lucide-react"
 
+import { AuthErrorCard } from "@/components/auth/auth-error-card"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { LoadingSkeleton } from "@/components/ui/loading-skeleton"
@@ -23,11 +24,15 @@ export function ProjectAccessRoute({
   adminOnly = false,
   children,
 }: ProjectAccessRouteProps) {
-  const { loading, userProfile } = useAuth()
+  const { loading, userProfile, error, retry } = useAuth()
   const { isAdmin } = useRole()
   const searchParams = useSearchParams()
   const from = searchParams.get("from")
   const backHref = from && /^\/projects(?:\?|$)/.test(from) ? from : "/projects"
+
+  if (!loading && error && !userProfile) {
+    return <AuthErrorCard error={error} onRetry={retry} backHref={backHref} backLabel="Back to Projects" />
+  }
 
   if (loading) {
     return <LoadingSkeleton />

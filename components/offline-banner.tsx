@@ -6,7 +6,7 @@ import { useConnectionStatus } from "@/components/providers/connection-status-pr
 import { cn } from "@/lib/utils"
 
 export function OfflineBanner() {
-  const { isOnline, pingMs, quality } = useConnectionStatus()
+  const { effectiveType, isOnline, jitterMs, pingMs, quality } = useConnectionStatus()
 
   if (isOnline && quality !== "bad") {
     return null
@@ -28,7 +28,7 @@ export function OfflineBanner() {
         <p className="font-medium">
           {isOffline
             ? "You are offline. Live updates may be delayed until the connection returns."
-            : `Connection is unstable${pingMs ? ` (${pingMs}ms)` : ""}. Real-time data may lag.`}
+            : `Connection is unstable${pingMs ? ` (${pingMs}ms)` : ""}${jitterMs ? `, jitter ${jitterMs}ms` : ""}${effectiveType ? `, ${effectiveType}` : ""}. Real-time data may lag.`}
         </p>
       </div>
     </div>

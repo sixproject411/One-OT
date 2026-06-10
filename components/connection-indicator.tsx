@@ -33,7 +33,8 @@ const QUALITY_DOT_STYLES: Record<ConnectionQuality, string> = {
 }
 
 export function ConnectionIndicator() {
-  const { pingMs, quality } = useConnectionStatus()
+  const { effectiveType, estimatedRttMs, jitterMs, pingMs, quality } =
+    useConnectionStatus()
   const statusLabel = QUALITY_LABELS[quality]
   const statusClassName = QUALITY_STYLES[quality]
   const statusDotClassName = QUALITY_DOT_STYLES[quality]
@@ -53,6 +54,19 @@ export function ConnectionIndicator() {
           <span className={cn("h-2 w-2 rounded-full", statusDotClassName)} />
           <span>{statusLabel}</span>
           <span className="font-mono tabular-nums">{pingMs ? `${pingMs}ms` : "—"}</span>
+          {jitterMs !== null ? (
+            <span className="font-mono tabular-nums text-muted-foreground">
+              jitter {jitterMs}ms
+            </span>
+          ) : null}
+          {estimatedRttMs !== null ? (
+            <span className="font-mono tabular-nums text-muted-foreground">
+              rtt {estimatedRttMs}ms
+            </span>
+          ) : null}
+          {effectiveType ? (
+            <span className="uppercase text-muted-foreground">{effectiveType}</span>
+          ) : null}
         </div>
       </TooltipContent>
     </Tooltip>

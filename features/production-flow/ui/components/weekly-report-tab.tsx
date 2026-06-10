@@ -15,6 +15,7 @@ import { useMasterLines } from "@/features/production-flow/hooks/use-master-line
 import { useWeekGroupingConfig } from "@/features/production-flow/hooks/use-week-grouping-config"
 import { useWeeklyReport } from "@/features/production-flow/hooks/use-weekly-report"
 import { WeeklyReportOeeSubTab } from "@/features/production-flow/ui/components/weekly-report-ooe-sub-tab"
+import { buildSanitizedCsv, downloadTextFile } from "@/features/production-flow/ui/lib/dashboard-utils"
 import type { WeeklyOeeSummaryLine } from "@/features/production-flow/ui/lib/weekly-report-types"
 import { useIsMobile } from "@/hooks/use-mobile"
 
@@ -66,6 +67,40 @@ function buildSummaryRows(summaryLines: WeeklyOeeSummaryLine[]) {
     formatPercent(line.oeePercent),
     line.totalDowntimeMinutes ?? 0,
   ])
+}
+
+function buildCsvRows({
+  monthKey,
+  periodLabel,
+  lineLabel,
+  summaryRows,
+  asIs,
+  polaMasalah,
+  correctiveAction,
+  preventiveAction,
+}: {
+  monthKey: string
+  periodLabel: string
+  lineLabel: string
+  summaryRows: Array<Array<string | number>>
+  asIs: string
+  polaMasalah: string
+  correctiveAction: string
+  preventiveAction: string
+}) {
+  return [
+    ["Weekly Report - Pencapaian OEE"],
+    [monthKey, periodLabel, lineLabel],
+    [],
+    ["Line", "AR", "PR", "QR", "OEE", "Downtime (Menit)"],
+    ...summaryRows,
+    [],
+    ["Analisa", lineLabel],
+    ["AS IS", asIs],
+    ["Pola Masalah", polaMasalah],
+    ["Corrective Action", correctiveAction],
+    ["Preventive Action", preventiveAction],
+  ]
 }
 
 const pdfStyles = StyleSheet.create({
@@ -144,6 +179,7 @@ export function WeeklyReportTab({ projectId, reportMonthKey }: WeeklyReportTabPr
   const [activePeriodNumber, setActivePeriodNumber] = useState<number | null>(null)
   const [selectedLineNumber, setSelectedLineNumber] = useState<number | null>(null)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingPdf, setIsExportingPdf] = useState(false)
 
   const activePeriod = useMemo(
@@ -244,6 +280,31 @@ export function WeeklyReportTab({ projectId, reportMonthKey }: WeeklyReportTabPr
       window.URL.revokeObjectURL(url)
     } finally {
       setIsExportingExcel(false)
+    }
+  }
+
+  const exportCsv = () => {
+    if (!activePeriod) return
+    setIsExportingCsv(true)
+    try {
+      const csv = buildSanitizedCsv(buildCsvRows({
+        monthKey: reportMonthKey,
+        periodLabel: activePeriod.label,
+        lineLabel: activeLineLabel,
+        summaryRows: buildSummaryRows(weeklyReport.autoData.summaryByLine),
+        asIs: activeLineAnalysis?.asIs ?? "",
+        polaMasalah: activeLineAnalysis?.polaMasalah ?? "",
+        correctiveAction: activeLineAnalysis?.correctiveAction ?? "",
+        preventiveAction: activeLineAnalysis?.preventiveAction ?? "",
+      }))
+
+      downloadTextFile(
+        `weekly-oee-${reportMonthKey}-${activePeriod.label.toLowerCase()}.csv`,
+        csv,
+        "text/csv;charset=utf-8",
+      )
+    } finally {
+      setIsExportingCsv(false)
     }
   }
 
@@ -351,6 +412,9 @@ export function WeeklyReportTab({ projectId, reportMonthKey }: WeeklyReportTabPr
             <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:justify-end xl:grid-cols-1 xl:justify-stretch">
               <Button type="button" variant="outline" onClick={() => void exportExcel()} disabled={!activePeriod || isExportingExcel} className="w-full xl:w-auto">
                 {isExportingExcel ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}Excel
+              </Button>
+              <Button type="button" variant="outline" onClick={exportCsv} disabled={!activePeriod || isExportingCsv} className="w-full xl:w-auto">
+                {isExportingCsv ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <Download className="mr-1.5 h-4 w-4" />}CSV
               </Button>
               <Button type="button" variant="outline" onClick={() => void exportPdf()} disabled={!activePeriod || isExportingPdf} className="w-full xl:w-auto">
                 {isExportingPdf ? <Loader2 className="mr-1.5 h-4 w-4 animate-spin" /> : <FileText className="mr-1.5 h-4 w-4" />}PDF

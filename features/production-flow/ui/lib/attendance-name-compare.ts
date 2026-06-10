@@ -53,13 +53,15 @@ export interface FuzzyMatchCandidate {
   manualId: string
   similarity: number
   reason: string
-  matchType: "auto-id" | "fuzzy-name"
+  matchType: "same-id" | "fuzzy-name"
 }
 
-export interface AcceptedFuzzyPair {
+export interface NameMappingPair {
   systemNormalizedName: string
   manualNormalizedName: string
 }
+
+export type AcceptedFuzzyPair = NameMappingPair
 
 export interface CategoryAnomaly {
   employeeId: string
@@ -265,7 +267,7 @@ export function buildUniqueManualNames(aoa: (string | number | null)[][] | null)
 export function buildNameCompareStats(
   systemRows: SystemNameRecord[],
   manualRows: ManualNameRecord[],
-  acceptedFuzzyPairs: AcceptedFuzzyPair[] = [],
+  acceptedFuzzyPairs: NameMappingPair[] = [],
 ): NameCompareStats {
   const systemNames = new Set(systemRows.map((row) => row.normalizedName).filter(Boolean))
   const manualNames = new Set(manualRows.map((row) => row.normalizedName).filter(Boolean))
@@ -301,7 +303,7 @@ export function buildNameCompareStats(
 export function buildSystemOnlyNames(
   systemRows: SystemNameRecord[],
   manualRows: ManualNameRecord[],
-  acceptedFuzzyPairs: AcceptedFuzzyPair[] = [],
+  acceptedFuzzyPairs: NameMappingPair[] = [],
 ): SystemNameRecord[] {
   const manualNames = new Set(manualRows.map((row) => row.normalizedName).filter(Boolean))
   const fuzzyMatchedSystemNames = new Set(acceptedFuzzyPairs.map((pair) => pair.systemNormalizedName).filter(Boolean))
@@ -317,7 +319,7 @@ export function buildSystemOnlyNames(
 export function buildManualOnlyNames(
   systemRows: SystemNameRecord[],
   manualRows: ManualNameRecord[],
-  acceptedFuzzyPairs: AcceptedFuzzyPair[] = [],
+  acceptedFuzzyPairs: NameMappingPair[] = [],
 ): ManualNameRecord[] {
   const systemNames = new Set(systemRows.map((row) => row.normalizedName).filter(Boolean))
   const fuzzyMatchedManualNames = new Set(acceptedFuzzyPairs.map((pair) => pair.manualNormalizedName).filter(Boolean))
@@ -394,7 +396,7 @@ export function buildCategoryAnomalies(aoa: (string | number | null)[][] | null)
 export function buildFuzzyMatchCandidates(
   systemRows: SystemNameRecord[],
   manualRows: ManualNameRecord[],
-  threshold = 0.7,
+  threshold = 0.4,
 ): FuzzyMatchCandidate[] {
   const systemByNormalizedName = new Map<string, SystemNameRecord[]>()
   for (const row of systemRows) {
@@ -428,11 +430,10 @@ export function buildFuzzyMatchCandidates(
       .filter(Boolean)
 
     for (const manualRow of manualOnlyRows) {
-      const similarity = similarityRatio(systemRow.normalizedName, manualRow.normalizedName)
-      if (similarity < threshold) continue
-
       const manualId = manualRow.employeeId || "-"
       const isSameEmployeeId = manualId !== "-" && systemIds.includes(manualId)
+      const similarity = similarityRatio(systemRow.normalizedName, manualRow.normalizedName)
+      if (similarity < threshold && !isSameEmployeeId) continue
 
       candidates.push({
         id: `${systemRow.normalizedName}::${manualRow.normalizedName}`,
@@ -446,12 +447,15 @@ export function buildFuzzyMatchCandidates(
         reason: isSameEmployeeId
           ? "ID System dan Manual identik, kemungkinan hanya beda penulisan nama."
           : `Nama mirip ${(similarity * 100).toFixed(0)}% setelah normalisasi.`,
-        matchType: isSameEmployeeId ? "auto-id" : "fuzzy-name",
+        matchType: isSameEmployeeId ? "same-id" : "fuzzy-name",
       })
     }
   }
 
   return candidates.sort((left, right) => {
+    if (left.matchType !== right.matchType) {
+      return left.matchType === "same-id" ? -1 : 1
+    }
     if (right.similarity !== left.similarity) return right.similarity - left.similarity
     const systemNameDiff = left.systemName.localeCompare(right.systemName, "id-ID")
     if (systemNameDiff !== 0) return systemNameDiff

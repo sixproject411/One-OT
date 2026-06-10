@@ -3,7 +3,7 @@
 import * as XLSX from "xlsx-js-style"
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react"
 import { useVirtualizer } from "@tanstack/react-virtual"
-import { AlertTriangle, Check, Database, FileSpreadsheet, GitCompareArrows, Loader2, Search, Users, X } from "lucide-react"
+import { AlertTriangle, Check, Database, FileSpreadsheet, GitCompareArrows, Link2, Loader2, RefreshCcw, Search, Users, X } from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -15,17 +15,20 @@ import { Label } from "@/components/ui/label"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
-  saveAttendanceFuzzyDecision,
-  saveAttendanceFuzzyDecisionsBatch,
-  subscribeAttendanceFuzzyDecisions,
-  type AttendanceFuzzyDecisionRecord,
-  type AttendanceFuzzyDecisionSavedBy,
-} from "@/features/production-flow/data/attendance-fuzzy-decision-firestore"
+  buildAttendanceNameMappingId,
+  deleteAttendanceNameMapping,
+  deleteAttendanceNameMappingsBatch,
+  saveAttendanceNameMapping,
+  saveAttendanceNameMappingsBatch,
+  subscribeAttendanceNameMappings,
+  type AttendanceNameMappingRecord,
+  type AttendanceNameMappingSavedBy,
+} from "@/features/production-flow/data/attendance-name-mapping-firestore"
 import { subscribeAttendanceByMonth, type AttendanceSavedDocument } from "@/features/production-flow/data/attendance-firestore"
 import {
   deleteAttendanceHlIdMapping,
+  deleteAttendanceHlIdMappingsBatch,
   saveAttendanceHlIdMapping,
-  saveAttendanceHlIdMappingsBatch,
   subscribeAttendanceHlIdMappings,
   type AttendanceHlIdMappingRecord,
 } from "@/features/production-flow/data/attendance-hl-id-mapping-firestore"
@@ -39,7 +42,7 @@ import {
   type CellValue,
 } from "@/features/production-flow/ui/lib/dashboard-utils"
 import {
-  type AcceptedFuzzyPair,
+  type NameMappingPair,
   buildCategoryAnomalies,
   buildDuplicateNikRecords,
   buildFuzzyMatchCandidates,
@@ -69,53 +72,18 @@ interface AttendanceNameCompareTabProps {
   reportMonthKey: string
 }
 
-type FuzzyReviewStatus = "matched-auto" | "matched" | "skipped" | "pending"
 type SelisihDetailFilter = "all" | SelisihAttendanceDetailRow["resultType"]
 
-function getFuzzyReviewStatus(id: string, acceptedIds: string[], skippedIds: string[], autoAcceptedIds: string[]): FuzzyReviewStatus {
-  if (skippedIds.includes(id)) return "skipped"
-  if (autoAcceptedIds.includes(id)) return "matched-auto"
-  if (acceptedIds.includes(id)) return "matched"
-  return "pending"
+type NameMappingFocusSide = "system" | "manual"
+
+function getNameSuggestionTypeLabel(matchType: FuzzyMatchCandidate["matchType"]): string {
+  return matchType === "same-id" ? "NIK Sama" : "Fuzzy"
 }
 
-function getFuzzyReviewStatusLabel(status: FuzzyReviewStatus): string {
-  switch (status) {
-    case "matched-auto":
-      return "Matched (Auto)"
-    case "matched":
-      return "Matched"
-    case "skipped":
-      return "Skipped"
-    case "pending":
-      return "Pending"
-  }
-}
-
-function getFuzzyReviewStatusBadgeClassName(status: FuzzyReviewStatus): string {
-  switch (status) {
-    case "matched-auto":
-      return "border-emerald-200 bg-emerald-50 text-emerald-700"
-    case "matched":
-      return "border-emerald-200 bg-emerald-50 text-emerald-700"
-    case "skipped":
-      return "border-rose-200 bg-rose-50 text-rose-700"
-    case "pending":
-      return "border-slate-200 bg-slate-50 text-slate-700"
-  }
-}
-
-function getFuzzyReviewRowClassName(status: FuzzyReviewStatus): string {
-  switch (status) {
-    case "matched-auto":
-      return "bg-emerald-50/40"
-    case "matched":
-      return "bg-emerald-50/40"
-    case "skipped":
-      return "bg-rose-50/30"
-    case "pending":
-      return "bg-background"
-  }
+function getNameSuggestionTypeBadgeClassName(matchType: FuzzyMatchCandidate["matchType"]): string {
+  return matchType === "same-id"
+    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+    : "border-violet-200 bg-violet-50 text-violet-700"
 }
 
 function formatSignedDelta(value: number): string {
@@ -224,10 +192,18 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
   const [attendanceSnapshotKey, setAttendanceSnapshotKey] = useState("")
   const [manualData, setManualData] = useState<AttendanceManualSavedDocument | null>(null)
   const [manualSnapshotKey, setManualSnapshotKey] = useState("")
-  const [fuzzyDecisions, setFuzzyDecisions] = useState<AttendanceFuzzyDecisionRecord[]>([])
+  const [nameMappings, setNameMappings] = useState<AttendanceNameMappingRecord[]>([])
   const [hlIdMappings, setHlIdMappings] = useState<AttendanceHlIdMappingRecord[]>([])
   const [systemSearch, setSystemSearch] = useState("")
   const [manualSearch, setManualSearch] = useState("")
+  const [mappingSystemSearch, setMappingSystemSearch] = useState("")
+  const [mappingManualSearch, setMappingManualSearch] = useState("")
+  const [mappingSavedSearch, setMappingSavedSearch] = useState("")
+  const [mappingSuggestionSearch, setMappingSuggestionSearch] = useState("")
+  const [selectedMappingSystemId, setSelectedMappingSystemId] = useState("")
+  const [selectedMappingManualName, setSelectedMappingManualName] = useState("")
+  const [mappingFocusSide, setMappingFocusSide] = useState<NameMappingFocusSide>("system")
+  const [autoMapSameIdEnabled, setAutoMapSameIdEnabled] = useState(false)
   const [selisihSearch, setSelisihSearch] = useState("")
   const [selectedSelisihDate, setSelectedSelisihDate] = useState("")
   const [selisihDetailFilter, setSelisihDetailFilter] = useState<SelisihDetailFilter>("all")
@@ -235,8 +211,8 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
   const [manualOnlySearch, setManualOnlySearch] = useState("")
   const [excludedSearch, setExcludedSearch] = useState("")
   const [duplicateSearch, setDuplicateSearch] = useState("")
-  const [fuzzySearch, setFuzzySearch] = useState("")
-  const [selectedFuzzyIds, setSelectedFuzzyIds] = useState<string[]>([])
+  const [isSavingNameMapping, setIsSavingNameMapping] = useState(false)
+  const [isResettingNameMappings, setIsResettingNameMappings] = useState(false)
   const [isExportingSystemCsv, setIsExportingSystemCsv] = useState(false)
   const [isExportingSystemExcel, setIsExportingSystemExcel] = useState(false)
   const [isExportingManualCsv, setIsExportingManualCsv] = useState(false)
@@ -253,8 +229,10 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
   const [isExportingExcludedExcel, setIsExportingExcludedExcel] = useState(false)
   const [isExportingDuplicateCsv, setIsExportingDuplicateCsv] = useState(false)
   const [isExportingDuplicateExcel, setIsExportingDuplicateExcel] = useState(false)
-  const [isExportingFuzzyCsv, setIsExportingFuzzyCsv] = useState(false)
-  const [isExportingFuzzyExcel, setIsExportingFuzzyExcel] = useState(false)
+  const [isExportingNameMappingsCsv, setIsExportingNameMappingsCsv] = useState(false)
+  const [isExportingNameMappingsExcel, setIsExportingNameMappingsExcel] = useState(false)
+  const [isExportingMappingSuggestionsCsv, setIsExportingMappingSuggestionsCsv] = useState(false)
+  const [isExportingMappingSuggestionsExcel, setIsExportingMappingSuggestionsExcel] = useState(false)
 
   useEffect(() => {
     if (!reportMonthKey) return () => {}
@@ -268,7 +246,7 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
   }, [projectId, reportMonthKey])
 
   useEffect(() => {
-    return subscribeAttendanceFuzzyDecisions(projectId, setFuzzyDecisions)
+    return subscribeAttendanceNameMappings(projectId, setNameMappings)
   }, [projectId])
 
   useEffect(() => {
@@ -300,49 +278,23 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
     [scopedAttendance?.aoa],
   )
   const duplicateNikRows = useMemo(() => buildDuplicateNikRecords(scopedAttendance?.aoa ?? null), [scopedAttendance?.aoa])
-  const fuzzyCandidates = useMemo(() => buildFuzzyMatchCandidates(systemNames, manualNames, 0.7), [manualNames, systemNames])
-  const fuzzyDecisionStatusById = useMemo(() => {
-    const next = new Map<string, "accepted" | "skipped">()
-    for (const row of fuzzyDecisions) {
-      next.set(row.id, row.status)
-    }
-    return next
-  }, [fuzzyDecisions])
-  const autoAcceptedFuzzyIds = useMemo(
-    () => fuzzyCandidates.filter((row) => row.matchType === "auto-id").map((row) => row.id),
-    [fuzzyCandidates],
-  )
-  const persistedAcceptedFuzzyIds = useMemo(
-    () => fuzzyDecisions.filter((row) => row.status === "accepted").map((row) => row.id),
-    [fuzzyDecisions],
-  )
-  const persistedSkippedFuzzyIds = useMemo(
-    () => fuzzyDecisions.filter((row) => row.status === "skipped").map((row) => row.id),
-    [fuzzyDecisions],
-  )
-  const effectiveAcceptedFuzzyIds = useMemo(
-    () => Array.from(new Set([...persistedAcceptedFuzzyIds, ...autoAcceptedFuzzyIds])).filter((id) => !persistedSkippedFuzzyIds.includes(id)),
-    [autoAcceptedFuzzyIds, persistedAcceptedFuzzyIds, persistedSkippedFuzzyIds],
-  )
-  const acceptedFuzzyPairs = useMemo<AcceptedFuzzyPair[]>(() => {
-    return fuzzyCandidates
-      .filter((row) => effectiveAcceptedFuzzyIds.includes(row.id))
-      .map((row) => ({
-        systemNormalizedName: row.systemNormalizedName,
-        manualNormalizedName: row.manualNormalizedName,
-      }))
-  }, [effectiveAcceptedFuzzyIds, fuzzyCandidates])
+  const mappedPairs = useMemo<NameMappingPair[]>(() => {
+    return nameMappings.map((row) => ({
+      systemNormalizedName: row.systemNormalizedName,
+      manualNormalizedName: row.manualNormalizedName,
+    }))
+  }, [nameMappings])
   const stats = useMemo(
-    () => buildNameCompareStats(systemNames, manualNames, acceptedFuzzyPairs),
-    [acceptedFuzzyPairs, manualNames, systemNames],
+    () => buildNameCompareStats(systemNames, manualNames, mappedPairs),
+    [manualNames, mappedPairs, systemNames],
   )
   const systemOnlyRows = useMemo(
-    () => buildSystemOnlyNames(systemNames, manualNames, acceptedFuzzyPairs),
-    [acceptedFuzzyPairs, manualNames, systemNames],
+    () => buildSystemOnlyNames(systemNames, manualNames, mappedPairs),
+    [manualNames, mappedPairs, systemNames],
   )
   const manualOnlyRows = useMemo(
-    () => buildManualOnlyNames(systemNames, manualNames, acceptedFuzzyPairs),
-    [acceptedFuzzyPairs, manualNames, systemNames],
+    () => buildManualOnlyNames(systemNames, manualNames, mappedPairs),
+    [manualNames, mappedPairs, systemNames],
   )
   const categoryAnomalies = useMemo(() => buildCategoryAnomalies(scopedManual?.aoa ?? null), [scopedManual?.aoa])
   const selisihAttendance = useMemo(
@@ -445,29 +397,82 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
     })
   }, [duplicateNikRows, duplicateSearch])
 
-  const filteredFuzzyCandidates = useMemo(() => {
-    const query = fuzzySearch.trim().toLowerCase()
-    if (!query) return fuzzyCandidates
-    return fuzzyCandidates.filter((row) => {
+  const filteredMappingSystemRows = useMemo(() => {
+    const query = mappingSystemSearch.trim().toLowerCase()
+    if (!query) return systemOnlyRows
+    return systemOnlyRows.filter((row) => {
+      return [row.employeeId, row.employeeName, row.normalizedName, row.workGroupName, row.employmentStatus, row.jobTitleName]
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
+    })
+  }, [mappingSystemSearch, systemOnlyRows])
+
+  const filteredMappingManualRows = useMemo(() => {
+    const query = mappingManualSearch.trim().toLowerCase()
+    if (!query) return manualOnlyRows
+    return manualOnlyRows.filter((row) => {
+      return [row.employeeId, row.employeeName, row.normalizedName, row.category, row.section, row.regu, row.line]
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
+    })
+  }, [manualOnlyRows, mappingManualSearch])
+
+  const selectedMappingSystemRow = useMemo(
+    () => systemOnlyRows.find((row) => row.employeeId === selectedMappingSystemId) ?? null,
+    [selectedMappingSystemId, systemOnlyRows],
+  )
+
+  const selectedMappingManualRow = useMemo(
+    () => manualOnlyRows.find((row) => row.normalizedName === selectedMappingManualName) ?? null,
+    [manualOnlyRows, selectedMappingManualName],
+  )
+
+  const mappingSuggestions = useMemo(() => buildFuzzyMatchCandidates(systemOnlyRows, manualOnlyRows, 0.4), [manualOnlyRows, systemOnlyRows])
+
+  const focusedSuggestionRows = useMemo(() => {
+    const sourceRows = mappingFocusSide === "system"
+      ? selectedMappingSystemRow
+        ? mappingSuggestions.filter((row) => row.systemNormalizedName === selectedMappingSystemRow.normalizedName)
+        : []
+      : selectedMappingManualRow
+        ? mappingSuggestions.filter((row) => row.manualNormalizedName === selectedMappingManualRow.normalizedName)
+        : []
+
+    const query = mappingSuggestionSearch.trim().toLowerCase()
+    if (!query) return sourceRows
+    return sourceRows.filter((row) => {
       return [row.systemName, row.systemId, row.manualName, row.manualId, row.reason]
         .join(" ")
         .toLowerCase()
         .includes(query)
     })
-  }, [fuzzyCandidates, fuzzySearch])
+  }, [mappingFocusSide, mappingSuggestionSearch, mappingSuggestions, selectedMappingManualRow, selectedMappingSystemRow])
 
-  const allVisibleFuzzySelected = useMemo(() => {
-    if (filteredFuzzyCandidates.length === 0) return false
-    return filteredFuzzyCandidates.every((row) => selectedFuzzyIds.includes(row.id))
-  }, [filteredFuzzyCandidates, selectedFuzzyIds])
+  const filteredNameMappings = useMemo(() => {
+    const query = mappingSavedSearch.trim().toLowerCase()
+    if (!query) return nameMappings
+    return nameMappings.filter((row) => {
+      return [
+        row.systemId,
+        row.systemName,
+        row.systemNormalizedName,
+        row.manualId,
+        row.manualName,
+        row.manualNormalizedName,
+        row.createdBy?.fullName ?? "",
+      ]
+        .join(" ")
+        .toLowerCase()
+        .includes(query)
+    })
+  }, [mappingSavedSearch, nameMappings])
 
-  const fuzzyStatusTotals = useMemo(() => {
-    return {
-      accepted: fuzzyCandidates.filter((row) => effectiveAcceptedFuzzyIds.includes(row.id)).length,
-      skipped: fuzzyCandidates.filter((row) => persistedSkippedFuzzyIds.includes(row.id)).length,
-      pending: fuzzyCandidates.filter((row) => !effectiveAcceptedFuzzyIds.includes(row.id) && !persistedSkippedFuzzyIds.includes(row.id)).length,
-    }
-  }, [effectiveAcceptedFuzzyIds, fuzzyCandidates, persistedSkippedFuzzyIds])
+  const sameIdSuggestionCount = useMemo(
+    () => mappingSuggestions.filter((row) => row.matchType === "same-id").length,
+    [mappingSuggestions],
+  )
 
   const exportSourceFileName = scopedAttendance?.metadata.fileName ?? scopedManual?.metadata.fileName ?? `attendance-name-compare-${reportMonthKey}.xlsx`
 
@@ -676,27 +681,47 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
     return [header, ...rows]
   }, [filteredDuplicateNikRows])
 
-  const fuzzyExportAoa = useMemo<CellValue[][]>(() => {
-    const header: CellValue[] = ["System Name", "System ID", "Manual Name", "Manual ID", "Similarity", "Reason", "Status"]
-    const rows = filteredFuzzyCandidates.map((row) => [
+  const nameMappingsExportAoa = useMemo<CellValue[][]>(() => {
+    const header: CellValue[] = [
+      "System Name",
+      "System Normalized Name",
+      "System ID",
+      "Manual Name",
+      "Manual Normalized Name",
+      "Manual ID",
+      "Similarity",
+      "Created By",
+      "Created At",
+    ]
+    const rows = filteredNameMappings.map((row) => [
+      row.systemName,
+      row.systemNormalizedName,
+      row.systemId || "-",
+      row.manualName,
+      row.manualNormalizedName,
+      row.manualId || "-",
+      row.similarityScore === null ? "-" : Number((row.similarityScore * 100).toFixed(0)),
+      row.createdBy?.fullName || row.createdBy?.uid || "-",
+      row.createdAt ?? null,
+    ])
+    return [header, ...rows]
+  }, [filteredNameMappings])
+
+  const mappingSuggestionsExportAoa = useMemo<CellValue[][]>(() => {
+    const header: CellValue[] = ["System Name", "System ID", "Manual Name", "Manual ID", "Similarity", "Type", "Reason"]
+    const rows = focusedSuggestionRows.map((row) => [
       row.systemName,
       row.systemId || "-",
       row.manualName,
       row.manualId || "-",
       Number((row.similarity * 100).toFixed(0)),
+      getNameSuggestionTypeLabel(row.matchType),
       row.reason,
-      persistedSkippedFuzzyIds.includes(row.id)
-        ? "Skipped"
-        : row.matchType === "auto-id" || effectiveAcceptedFuzzyIds.includes(row.id)
-          ? row.matchType === "auto-id"
-            ? "Matched (Auto)"
-            : "Matched"
-          : "Pending",
     ])
     return [header, ...rows]
-  }, [effectiveAcceptedFuzzyIds, filteredFuzzyCandidates, persistedSkippedFuzzyIds])
+  }, [focusedSuggestionRows])
 
-  const fuzzyDecisionSavedBy = useMemo<AttendanceFuzzyDecisionSavedBy | null>(() => {
+  const nameMappingSavedBy = useMemo<AttendanceNameMappingSavedBy | null>(() => {
     if (!user) return null
     return {
       uid: user.uid,
@@ -725,89 +750,89 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
   }, [selisihAttendance.dailyRows])
 
   function getPrimarySystemId(candidate: FuzzyMatchCandidate): string {
-    const systemIds = candidate.systemId
+    return candidate.systemId
       .split("|")
       .map((value) => value.trim())
-      .filter(Boolean)
-    return systemIds[0] ?? ""
+      .filter(Boolean)[0] ?? ""
   }
 
-  function canSyncHlMapping(candidate: FuzzyMatchCandidate): boolean {
-    return candidate.matchType === "fuzzy-name" && candidate.manualId.trim() !== "" && candidate.manualId !== "-"
-  }
-
-  async function syncHlMappingForAcceptedCandidate(candidate: FuzzyMatchCandidate): Promise<void> {
-    if (!canSyncHlMapping(candidate)) return
-
-    const systemId = getPrimarySystemId(candidate)
-    if (!systemId) return
+  async function syncHlMappingForNameMapping(params: {
+    systemId: string
+    systemName: string
+    manualId: string
+    manualName: string
+    similarityScore: number | null
+  }): Promise<boolean> {
+    const systemId = params.systemId.trim()
+    const manualId = params.manualId.trim()
+    if (!systemId || !manualId || manualId === "-") return true
 
     const existingSystemMapping = hlIdMappings.find((row) => row.systemId === systemId)
-    if (existingSystemMapping && existingSystemMapping.manualId !== candidate.manualId) {
-      toast.warning(`System ID ${systemId} sudah punya mapping ke ${existingSystemMapping.manualId}. Auto-sync dilewati.`)
-      return
+    if (existingSystemMapping && existingSystemMapping.manualId !== manualId) {
+      toast.warning(`System ID ${systemId} sudah punya mapping HL ke ${existingSystemMapping.manualId}. Auto-sync dilewati.`)
+      return false
     }
 
-    const existingManualMapping = hlIdMappings.find((row) => row.manualId === candidate.manualId && row.systemId !== systemId)
+    const existingManualMapping = hlIdMappings.find((row) => row.manualId === manualId && row.systemId !== systemId)
     if (existingManualMapping) {
-      toast.warning(`Manual ID ${candidate.manualId} sudah dipakai oleh ${existingManualMapping.systemId}. Auto-sync dilewati.`)
-      return
+      toast.warning(`Manual ID ${manualId} sudah dipakai oleh ${existingManualMapping.systemId}. Auto-sync dilewati.`)
+      return false
     }
 
-    if (existingSystemMapping && existingSystemMapping.manualId === candidate.manualId) return
+    if (existingSystemMapping && existingSystemMapping.manualId === manualId) return true
 
     const result = await saveAttendanceHlIdMapping(projectId, {
       systemId,
-      systemName: candidate.systemName,
-      manualId: candidate.manualId,
-      manualName: candidate.manualName,
-      similarityScore: candidate.similarity,
-      createdBy: fuzzyDecisionSavedBy,
+      systemName: params.systemName,
+      manualId,
+      manualName: params.manualName,
+      similarityScore: params.similarityScore,
+      createdBy: nameMappingSavedBy,
     })
-
     if (result.error) {
       toast.error(result.error)
+      return false
     }
+    return true
   }
 
-  async function syncHlMappingRemovalForCandidate(candidate: FuzzyMatchCandidate): Promise<void> {
-    if (!canSyncHlMapping(candidate)) return
-
-    const systemId = getPrimarySystemId(candidate)
-    if (!systemId) return
+  async function syncHlMappingRemovalForRecord(record: AttendanceNameMappingRecord): Promise<void> {
+    const systemId = record.systemId.trim()
+    const manualId = record.manualId.trim()
+    if (!systemId || !manualId || manualId === "-") return
 
     const existingSystemMapping = hlIdMappings.find((row) => row.systemId === systemId)
-    if (!existingSystemMapping || existingSystemMapping.manualId !== candidate.manualId) return
+    if (!existingSystemMapping || existingSystemMapping.manualId !== manualId) return
 
     const result = await deleteAttendanceHlIdMapping(projectId, systemId)
-    if (result.error) {
-      toast.error(result.error)
-    }
+    if (result.error) toast.error(result.error)
   }
 
   useEffect(() => {
-    if (!user) return
+    if (!autoMapSameIdEnabled || !user) return
 
-    const missingAutoAccepts = fuzzyCandidates
-      .filter((row) => row.matchType === "auto-id")
-      .filter((row) => !fuzzyDecisionStatusById.has(row.id))
+    const missingAutoMappings = mappingSuggestions
+      .filter((row) => row.matchType === "same-id")
+      .filter((row) => !nameMappings.some((mapping) => mapping.id === buildAttendanceNameMappingId(row.systemNormalizedName, row.manualNormalizedName)))
 
-    if (missingAutoAccepts.length === 0) return
+    if (missingAutoMappings.length === 0) return
 
-    void saveAttendanceFuzzyDecisionsBatch(
+    void saveAttendanceNameMappingsBatch(
       projectId,
-      missingAutoAccepts.map((row) => ({
+      missingAutoMappings.map((row) => ({
         systemNormalizedName: row.systemNormalizedName,
+        systemName: row.systemName,
+        systemId: getPrimarySystemId(row),
         manualNormalizedName: row.manualNormalizedName,
-        status: "accepted",
-        createdBy: fuzzyDecisionSavedBy,
+        manualName: row.manualName,
+        manualId: row.manualId,
+        similarityScore: row.similarity,
+        createdBy: nameMappingSavedBy,
       })),
     ).then((result) => {
-      if (result.error) {
-        toast.error(result.error)
-      }
+      if (result.error) toast.error(result.error)
     })
-  }, [fuzzyCandidates, fuzzyDecisionSavedBy, fuzzyDecisionStatusById, projectId, user])
+  }, [autoMapSameIdEnabled, mappingSuggestions, nameMappingSavedBy, nameMappings, projectId, user])
 
   async function handleExportSystemCsv() {
     if (systemExportAoa.length <= 1 || isExportingSystemCsv) return
@@ -953,164 +978,174 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
     toast.success("Excel Duplikat NIK berhasil di-export")
   }
 
-  async function handleExportFuzzyCsv() {
-    if (fuzzyExportAoa.length <= 1 || isExportingFuzzyCsv) return
-    setIsExportingFuzzyCsv(true)
+  async function handleExportNameMappingsCsv() {
+    if (nameMappingsExportAoa.length <= 1 || isExportingNameMappingsCsv) return
+    setIsExportingNameMappingsCsv(true)
     await new Promise((resolve) => setTimeout(resolve, 50))
-    downloadExportCsv(fuzzyExportAoa, buildExportBaseFilename(exportSourceFileName, "Nama Fuzzy Match"))
-    setIsExportingFuzzyCsv(false)
-    toast.success("CSV Pencocokan Nama berhasil di-export")
+    downloadExportCsv(nameMappingsExportAoa, buildExportBaseFilename(exportSourceFileName, "Nama Mapping Tersimpan"))
+    setIsExportingNameMappingsCsv(false)
+    toast.success("CSV Mapping Tersimpan berhasil di-export")
   }
 
-  async function handleExportFuzzyExcel() {
-    if (fuzzyExportAoa.length <= 1 || isExportingFuzzyExcel) return
-    setIsExportingFuzzyExcel(true)
+  async function handleExportNameMappingsExcel() {
+    if (nameMappingsExportAoa.length <= 1 || isExportingNameMappingsExcel) return
+    setIsExportingNameMappingsExcel(true)
     await new Promise((resolve) => setTimeout(resolve, 50))
-    downloadExportExcel(fuzzyExportAoa, buildExportBaseFilename(exportSourceFileName, "Nama Fuzzy Match"), "Nama Fuzzy Match")
-    setIsExportingFuzzyExcel(false)
-    toast.success("Excel Pencocokan Nama berhasil di-export")
+    downloadExportExcel(nameMappingsExportAoa, buildExportBaseFilename(exportSourceFileName, "Nama Mapping Tersimpan"), "Nama Mapping Tersimpan")
+    setIsExportingNameMappingsExcel(false)
+    toast.success("Excel Mapping Tersimpan berhasil di-export")
   }
 
-  async function handleAcceptFuzzy(id: string) {
+  async function handleExportMappingSuggestionsCsv() {
+    if (mappingSuggestionsExportAoa.length <= 1 || isExportingMappingSuggestionsCsv) return
+    setIsExportingMappingSuggestionsCsv(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportCsv(mappingSuggestionsExportAoa, buildExportBaseFilename(exportSourceFileName, "Nama Kandidat Mapping"))
+    setIsExportingMappingSuggestionsCsv(false)
+    toast.success("CSV Kandidat Mapping berhasil di-export")
+  }
+
+  async function handleExportMappingSuggestionsExcel() {
+    if (mappingSuggestionsExportAoa.length <= 1 || isExportingMappingSuggestionsExcel) return
+    setIsExportingMappingSuggestionsExcel(true)
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    downloadExportExcel(mappingSuggestionsExportAoa, buildExportBaseFilename(exportSourceFileName, "Nama Kandidat Mapping"), "Nama Kandidat Mapping")
+    setIsExportingMappingSuggestionsExcel(false)
+    toast.success("Excel Kandidat Mapping berhasil di-export")
+  }
+
+  async function handleSaveNameMapping(params?: {
+    systemRow?: SystemNameRecord | null
+    manualRow?: ManualNameRecord | null
+    similarityScore?: number | null
+  }) {
     if (!user) {
       toast.error("User login tidak ditemukan.")
       return
     }
-
-    const candidate = fuzzyCandidates.find((row) => row.id === id)
-    if (!candidate) return
-
-    const result = await saveAttendanceFuzzyDecision(projectId, {
-      systemNormalizedName: candidate.systemNormalizedName,
-      manualNormalizedName: candidate.manualNormalizedName,
-      status: "accepted",
-      createdBy: fuzzyDecisionSavedBy,
-    })
-    if (result.error) {
-      toast.error(result.error)
+    const systemRow = params?.systemRow ?? selectedMappingSystemRow
+    const manualRow = params?.manualRow ?? selectedMappingManualRow
+    if (!systemRow || !manualRow) {
+      toast.error("Pilih 1 nama system dan 1 nama manual terlebih dahulu.")
       return
     }
 
-    await syncHlMappingForAcceptedCandidate(candidate)
-  }
+    setIsSavingNameMapping(true)
+    try {
+      const conflictingIds = Array.from(
+        new Set(
+          nameMappings
+            .filter((row) => {
+              const sameSystem = row.systemNormalizedName === systemRow.normalizedName && row.manualNormalizedName !== manualRow.normalizedName
+              const sameManual = row.manualNormalizedName === manualRow.normalizedName && row.systemNormalizedName !== systemRow.normalizedName
+              return sameSystem || sameManual
+            })
+            .map((row) => row.id),
+        ),
+      )
 
-  async function handleSkipFuzzy(id: string) {
-    if (!user) {
-      toast.error("User login tidak ditemukan.")
-      return
-    }
-
-    const candidate = fuzzyCandidates.find((row) => row.id === id)
-    if (!candidate) return
-
-    const result = await saveAttendanceFuzzyDecision(projectId, {
-      systemNormalizedName: candidate.systemNormalizedName,
-      manualNormalizedName: candidate.manualNormalizedName,
-      status: "skipped",
-      createdBy: fuzzyDecisionSavedBy,
-    })
-    if (result.error) {
-      toast.error(result.error)
-      return
-    }
-
-    await syncHlMappingRemovalForCandidate(candidate)
-  }
-
-  function handleToggleFuzzy(id: string, checked: boolean) {
-    setSelectedFuzzyIds((current) => {
-      if (checked) return current.includes(id) ? current : [...current, id]
-      return current.filter((value) => value !== id)
-    })
-  }
-
-  function handleToggleAllFuzzy(checked: boolean) {
-    const visibleIds = filteredFuzzyCandidates.map((row) => row.id)
-    setSelectedFuzzyIds((current) => {
-      if (checked) return Array.from(new Set([...current, ...visibleIds]))
-      return current.filter((value) => !visibleIds.includes(value))
-    })
-  }
-
-  async function handleAcceptSelectedFuzzy() {
-    if (selectedFuzzyIds.length === 0) return
-
-    if (!user) {
-      toast.error("User login tidak ditemukan.")
-      return
-    }
-
-    const selectedCandidates = fuzzyCandidates.filter((row) => selectedFuzzyIds.includes(row.id))
-    if (selectedCandidates.length === 0) return
-
-    const saveResult = await saveAttendanceFuzzyDecisionsBatch(
-      projectId,
-      selectedCandidates.map((row) => ({
-        systemNormalizedName: row.systemNormalizedName,
-        manualNormalizedName: row.manualNormalizedName,
-        status: "accepted",
-        createdBy: fuzzyDecisionSavedBy,
-      })),
-    )
-
-    if (saveResult.error) {
-      toast.error(saveResult.error)
-      return
-    }
-
-    const skippedAutoSyncSystemIds: string[] = []
-    const hlMappingInputs = selectedCandidates
-      .filter((row) => canSyncHlMapping(row))
-      .map((row) => {
-        const systemId = getPrimarySystemId(row)
-        if (!systemId) return null
-
-        const existingSystemMapping = hlIdMappings.find((mapping) => mapping.systemId === systemId)
-        if (existingSystemMapping && existingSystemMapping.manualId !== row.manualId) {
-          skippedAutoSyncSystemIds.push(systemId)
-          return null
+      if (conflictingIds.length > 0) {
+        const deleteResult = await deleteAttendanceNameMappingsBatch(projectId, conflictingIds)
+        if (deleteResult.error) {
+          toast.error(deleteResult.error)
+          return
         }
+      }
 
-        const existingManualMapping = hlIdMappings.find((mapping) => mapping.manualId === row.manualId && mapping.systemId !== systemId)
-        if (existingManualMapping) {
-          skippedAutoSyncSystemIds.push(systemId)
-          return null
-        }
-
-        if (existingSystemMapping && existingSystemMapping.manualId === row.manualId) return null
-
-        return {
-          systemId,
-          systemName: row.systemName,
-          manualId: row.manualId,
-          manualName: row.manualName,
-          similarityScore: row.similarity,
-          createdBy: fuzzyDecisionSavedBy,
-        }
+      const saveResult = await saveAttendanceNameMapping(projectId, {
+        systemNormalizedName: systemRow.normalizedName,
+        systemName: systemRow.employeeName,
+        systemId: systemRow.employeeId,
+        manualNormalizedName: manualRow.normalizedName,
+        manualName: manualRow.employeeName,
+        manualId: manualRow.employeeId || "-",
+        similarityScore: params?.similarityScore ?? null,
+        createdBy: nameMappingSavedBy,
       })
-      .filter((row): row is {
-        systemId: string
-        systemName: string
-        manualId: string
-        manualName: string
-        similarityScore: number
-        createdBy: AttendanceFuzzyDecisionSavedBy | null
-      } => row !== null)
 
-    if (hlMappingInputs.length > 0) {
-      const mappingResult = await saveAttendanceHlIdMappingsBatch(projectId, hlMappingInputs)
-      if (mappingResult.error) {
-        toast.error(mappingResult.error)
+      if (saveResult.error) {
+        toast.error(saveResult.error)
         return
       }
-    }
 
-    if (skippedAutoSyncSystemIds.length > 0) {
-      toast.warning(`${skippedAutoSyncSystemIds.length} auto-sync HL dilewati karena mapping bentrok.`)
-    }
+      await syncHlMappingForNameMapping({
+        systemId: systemRow.employeeId,
+        systemName: systemRow.employeeName,
+        manualId: manualRow.employeeId || "-",
+        manualName: manualRow.employeeName,
+        similarityScore: params?.similarityScore ?? null,
+      })
 
-    setSelectedFuzzyIds([])
-    toast.success(`${selectedFuzzyIds.length} kandidat fuzzy ditandai sebagai matched.`)
+      setSelectedMappingSystemId("")
+      setSelectedMappingManualName("")
+      setMappingSuggestionSearch("")
+      toast.success(`Mapping nama ${systemRow.employeeName} ↔ ${manualRow.employeeName} berhasil disimpan.`)
+    } finally {
+      setIsSavingNameMapping(false)
+    }
+  }
+
+  async function handleDeleteNameMapping(record: AttendanceNameMappingRecord) {
+    const result = await deleteAttendanceNameMapping(projectId, record.systemNormalizedName, record.manualNormalizedName)
+    if (result.error) {
+      toast.error(result.error)
+      return
+    }
+    await syncHlMappingRemovalForRecord(record)
+    toast.success(`Mapping ${record.systemName} ↔ ${record.manualName} dihapus.`)
+  }
+
+  async function handleResetAllNameMappings() {
+    if (nameMappings.length === 0) return
+    setIsResettingNameMappings(true)
+    try {
+      const deleteMappingsResult = await deleteAttendanceNameMappingsBatch(projectId, nameMappings.map((row) => row.id))
+      if (deleteMappingsResult.error) {
+        toast.error(deleteMappingsResult.error)
+        return
+      }
+
+      const removableHlSystemIds = Array.from(
+        new Set(
+          nameMappings
+            .filter((row) => {
+              return hlIdMappings.some((hlRow) => hlRow.systemId === row.systemId && hlRow.manualId === row.manualId)
+            })
+            .map((row) => row.systemId)
+            .filter(Boolean),
+        ),
+      )
+
+      if (removableHlSystemIds.length > 0) {
+        const deleteHlResult = await deleteAttendanceHlIdMappingsBatch(projectId, removableHlSystemIds)
+        if (deleteHlResult.error) {
+          toast.error(deleteHlResult.error)
+          return
+        }
+      }
+
+      setSelectedMappingSystemId("")
+      setSelectedMappingManualName("")
+      toast.success("Semua mapping nama berhasil di-reset.")
+    } finally {
+      setIsResettingNameMappings(false)
+    }
+  }
+
+  function handleSelectMappingSystem(employeeId: string) {
+    setMappingFocusSide("system")
+    setSelectedMappingSystemId((current) => current === employeeId ? "" : employeeId)
+  }
+
+  function handleSelectMappingManual(normalizedName: string) {
+    setMappingFocusSide("manual")
+    setSelectedMappingManualName((current) => current === normalizedName ? "" : normalizedName)
+  }
+
+  async function handleMapFromSuggestion(candidate: FuzzyMatchCandidate) {
+    const systemRow = systemOnlyRows.find((row) => row.normalizedName === candidate.systemNormalizedName) ?? null
+    const manualRow = manualOnlyRows.find((row) => row.normalizedName === candidate.manualNormalizedName) ?? null
+    await handleSaveNameMapping({ systemRow, manualRow, similarityScore: candidate.similarity })
   }
 
   if (isLoading) {
@@ -1145,7 +1180,7 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
                 Perbandingan Nama
               </CardTitle>
               <CardDescription>
-                Database unik nama karyawan dari source system dan manual. Fokus tahap ini hanya inventaris nama, belum ada matching detail per-row.
+                Database nama karyawan yang sudah disanitasi dari source system dan manual, lengkap dengan area unresolved, duplikat NIK, dan mapping manual dua arah.
               </CardDescription>
             </div>
             <div className="flex flex-wrap gap-1.5">
@@ -1349,59 +1384,194 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
           </Card>
         </TabsContent>
 
-        <TabsContent value="fuzzy-match" className="mt-0">
+        <TabsContent value="fuzzy-match" className="mt-0 space-y-4">
           <Card>
             <CardHeader>
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="space-y-1">
-                  <CardTitle className="text-base">Pencocokan Nama</CardTitle>
-                  <CardDescription>Kandidat nama system-only dan manual-only yang mirip. Kamu bisa tandai sendiri mana yang memang orang yang sama.</CardDescription>
+                  <CardTitle className="text-base">Pencocokan Nama Manual</CardTitle>
+                  <CardDescription>
+                    Pilih nama dari tabel system dan manual, lalu simpan mapping secara manual. Fuzzy hanya dipakai sebagai bantuan rekomendasi untuk nama yang sedang dipilih.
+                  </CardDescription>
                 </div>
                 <div className="flex flex-wrap gap-1.5">
-                  <Badge variant="secondary">Pending: {fuzzyStatusTotals.pending}</Badge>
-                  <Badge variant="outline">Matched: {fuzzyStatusTotals.accepted}</Badge>
-                  <Badge variant="outline">Skipped: {fuzzyStatusTotals.skipped}</Badge>
+                  <Badge variant="outline">Mapped: {nameMappings.length}</Badge>
+                  <Badge variant="secondary">System Belum Match: {systemOnlyRows.length}</Badge>
+                  <Badge variant="secondary">Manual Belum Match: {manualOnlyRows.length}</Badge>
                 </div>
               </div>
             </CardHeader>
-            <CardContent className="space-y-3">
-              <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
-                <div className="space-y-1 lg:max-w-xl lg:flex-1">
-                  <Label className="text-xs">Cari Kandidat Fuzzy</Label>
-                  <div className="relative">
+            <CardContent className="space-y-4">
+              <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
+                <div className="rounded-lg border bg-muted/20 p-3">
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      id="auto-map-same-id"
+                      checked={autoMapSameIdEnabled}
+                      onCheckedChange={(checked) => setAutoMapSameIdEnabled(Boolean(checked))}
+                    />
+                    <Label htmlFor="auto-map-same-id" className="cursor-pointer text-sm font-medium">
+                      Auto-map jika NIK system dan manual sama
+                    </Label>
+                  </div>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Jika aktif, pasangan unresolved dengan NIK yang identik akan langsung dibuatkan mapping. Saat nonaktif, semua mapping tetap manual.
+                  </p>
+                  {sameIdSuggestionCount > 0 ? (
+                    <p className="mt-2 text-xs text-emerald-700">Terdeteksi {sameIdSuggestionCount} kandidat NIK sama.</p>
+                  ) : null}
+                </div>
+                <div className="rounded-lg border bg-muted/20 p-3">
+                  <p className="text-sm font-medium">Aksi Cepat</p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="h-8 gap-1.5"
+                      disabled={!selectedMappingSystemRow || !selectedMappingManualRow || isSavingNameMapping}
+                      onClick={() => void handleSaveNameMapping()}
+                    >
+                      {isSavingNameMapping ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Link2 className="h-3.5 w-3.5" />}
+                      Simpan Mapping Terpilih
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="h-8 gap-1.5"
+                      disabled={nameMappings.length === 0 || isResettingNameMappings}
+                      onClick={() => void handleResetAllNameMappings()}
+                    >
+                      {isResettingNameMappings ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCcw className="h-3.5 w-3.5" />}
+                      Reset Semua Mapping
+                    </Button>
+                  </div>
+                  <p className="mt-2 text-xs text-muted-foreground">
+                    {selectedMappingSystemRow || selectedMappingManualRow
+                      ? `${selectedMappingSystemRow ? `System: ${selectedMappingSystemRow.employeeName}` : "System belum dipilih"} • ${selectedMappingManualRow ? `Manual: ${selectedMappingManualRow.employeeName}` : "Manual belum dipilih"}`
+                      : "Belum ada nama yang dipilih."}
+                  </p>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Database System Belum Match</CardTitle>
+                <CardDescription>Pilih nama system yang ingin dipetakan ke manual.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Cari System Unresolved</Label>
+                  <div className="relative max-w-xl">
                     <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                    <Input value={fuzzySearch} onChange={(event) => setFuzzySearch(event.target.value)} placeholder="Cari nama system, nama manual, atau alasan..." className="h-9 pl-8 text-xs" />
+                    <Input value={mappingSystemSearch} onChange={(event) => setMappingSystemSearch(event.target.value)} placeholder="Cari ID, nama, work group, job title..." className="h-9 pl-8 text-xs" />
                   </div>
                 </div>
+                <div className="overflow-hidden rounded-md border bg-background h-[42vh] min-h-[280px] max-h-[520px] sm:h-[44vh] lg:h-[360px]">
+                  <SelectableSystemNameTable
+                    rows={filteredMappingSystemRows}
+                    isMobile={isMobile}
+                    selectedEmployeeId={selectedMappingSystemId}
+                    onSelect={handleSelectMappingSystem}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle className="text-base">Database Manual Belum Match</CardTitle>
+                <CardDescription>Pilih nama manual yang ingin dipetakan ke system.</CardDescription>
+              </CardHeader>
+              <CardContent className="space-y-3">
+                <div className="space-y-1">
+                  <Label className="text-xs">Cari Manual Unresolved</Label>
+                  <div className="relative max-w-xl">
+                    <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                    <Input value={mappingManualSearch} onChange={(event) => setMappingManualSearch(event.target.value)} placeholder="Cari ID, nama, section, regu, line..." className="h-9 pl-8 text-xs" />
+                  </div>
+                </div>
+                <div className="overflow-hidden rounded-md border bg-background h-[42vh] min-h-[280px] max-h-[520px] sm:h-[44vh] lg:h-[360px]">
+                  <SelectableManualNameTable
+                    rows={filteredMappingManualRows}
+                    isMobile={isMobile}
+                    selectedNormalizedName={selectedMappingManualName}
+                    onSelect={handleSelectMappingManual}
+                  />
+                </div>
+              </CardContent>
+            </Card>
+          </div>
+
+          <Card>
+            <CardHeader>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <CardTitle className="text-base">Bantuan Kandidat</CardTitle>
+                  <CardDescription>
+                    Menampilkan rekomendasi fuzzy untuk nama yang sedang dipilih dari sisi {mappingFocusSide === "system" ? "system" : "manual"}.
+                  </CardDescription>
+                </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" variant="outline" size="sm" onClick={handleAcceptSelectedFuzzy} disabled={selectedFuzzyIds.length === 0} className="h-8 gap-1.5 px-2 sm:px-3">
-                    <Check className="h-3.5 w-3.5" />
-                    <span className="text-xs">Match Selected ({selectedFuzzyIds.length})</span>
-                  </Button>
-                  <Button type="button" variant="outline" size="sm" onClick={handleExportFuzzyCsv} disabled={isExportingFuzzyCsv || fuzzyExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
-                    {isExportingFuzzyCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportMappingSuggestionsCsv} disabled={isExportingMappingSuggestionsCsv || mappingSuggestionsExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingMappingSuggestionsCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
                     <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
                   </Button>
-                  <Button type="button" variant="outline" size="sm" onClick={handleExportFuzzyExcel} disabled={isExportingFuzzyExcel || fuzzyExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
-                    {isExportingFuzzyExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportMappingSuggestionsExcel} disabled={isExportingMappingSuggestionsExcel || mappingSuggestionsExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingMappingSuggestionsExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
                     <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
                   </Button>
                 </div>
               </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Cari Kandidat Bantuan</Label>
+                <div className="relative max-w-xl">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input value={mappingSuggestionSearch} onChange={(event) => setMappingSuggestionSearch(event.target.value)} placeholder="Cari nama system, manual, alasan, atau NIK..." className="h-9 pl-8 text-xs" />
+                </div>
+              </div>
               <div className="overflow-hidden rounded-md border bg-background h-[42vh] min-h-[280px] max-h-[520px] sm:h-[44vh] lg:h-[360px]">
-                  <FuzzyMatchTable
-                    rows={filteredFuzzyCandidates}
-                    isMobile={isMobile}
-                    selectedKeys={selectedFuzzyIds}
-                    allVisibleSelected={allVisibleFuzzySelected}
-                    acceptedIds={effectiveAcceptedFuzzyIds}
-                    skippedIds={persistedSkippedFuzzyIds}
-                    autoAcceptedIds={autoAcceptedFuzzyIds}
-                    onToggle={handleToggleFuzzy}
-                    onToggleAll={handleToggleAllFuzzy}
-                    onAccept={handleAcceptFuzzy}
-                    onSkip={handleSkipFuzzy}
-                  />
+                <NameMappingSuggestionTable rows={focusedSuggestionRows} isMobile={isMobile} onMap={handleMapFromSuggestion} />
+              </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                <div>
+                  <CardTitle className="text-base">Mapping Tersimpan</CardTitle>
+                  <CardDescription>
+                    Database mapping nama yang sudah dipilih manual. Mapping ini akan tetap dipakai lagi saat data bulan ini di-refresh atau di-upload ulang.
+                  </CardDescription>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportNameMappingsCsv} disabled={isExportingNameMappingsCsv || nameMappingsExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingNameMappingsCsv ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">CSV</span>
+                  </Button>
+                  <Button type="button" variant="outline" size="sm" onClick={handleExportNameMappingsExcel} disabled={isExportingNameMappingsExcel || nameMappingsExportAoa.length <= 1} className="h-8 gap-1.5 px-2 sm:px-3">
+                    {isExportingNameMappingsExcel ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileSpreadsheet className="h-3.5 w-3.5" />}
+                    <span className="hidden text-xs sm:inline">Export</span> <span className="text-xs">Excel</span>
+                  </Button>
+                </div>
+              </div>
+            </CardHeader>
+            <CardContent className="space-y-3">
+              <div className="space-y-1">
+                <Label className="text-xs">Cari Mapping Tersimpan</Label>
+                <div className="relative max-w-xl">
+                  <Search className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                  <Input value={mappingSavedSearch} onChange={(event) => setMappingSavedSearch(event.target.value)} placeholder="Cari nama system, manual, NIK, atau pembuat..." className="h-9 pl-8 text-xs" />
+                </div>
+              </div>
+              <div className="overflow-hidden rounded-md border bg-background h-[42vh] min-h-[280px] max-h-[520px] sm:h-[44vh] lg:h-[360px]">
+                <SavedNameMappingTable rows={filteredNameMappings} isMobile={isMobile} onDelete={handleDeleteNameMapping} />
               </div>
             </CardContent>
           </Card>
@@ -2020,6 +2190,405 @@ function ManualNameTable({ rows, isMobile }: { rows: ManualNameRecord[]; isMobil
   )
 }
 
+function SelectableSystemNameTable({
+  rows,
+  isMobile,
+  selectedEmployeeId,
+  onSelect,
+}: {
+  rows: SystemNameRecord[]
+  isMobile: boolean
+  selectedEmployeeId: string
+  onSelect: (employeeId: string) => void
+}) {
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  const widthOwnerStyle = useMemo(() => ({ width: "max-content", minWidth: "max(100%, 1170px)" }), [])
+  const sharedGridStyle = useMemo(
+    () => ({
+      gridTemplateColumns: "140px 220px 260px 150px 220px 90px 90px",
+      width: "100%",
+    }),
+    [],
+  )
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => (isMobile ? 132 : 56),
+    overscan: 8,
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+
+  if (rows.length === 0) {
+    return <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">Tidak ada nama system yang perlu dipetakan.</div>
+  }
+
+  return (
+    <div ref={parentRef} className="h-full overflow-auto" style={{ contain: "strict" }}>
+      {isMobile ? (
+        <div className="relative px-3 py-3" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+          {virtualRows.map((virtualRow) => {
+            const row = rows[virtualRow.index]
+            const active = selectedEmployeeId === row.employeeId
+            return (
+              <button
+                key={row.employeeId}
+                type="button"
+                onClick={() => onSelect(row.employeeId)}
+                className={cn(
+                  "absolute left-3 right-3 top-0 rounded-lg border bg-card p-3 text-left transition-colors hover:bg-muted/50",
+                  active && "border-primary bg-primary/5",
+                )}
+                style={{ transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size - 8}px` }}
+              >
+                <p className="truncate text-sm font-medium">{row.employeeName}</p>
+                <p className="text-xs text-muted-foreground">{row.employeeId}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{row.workGroupName || "-"}</p>
+                <p className="text-xs text-muted-foreground">{row.employmentStatus || "-"} • {row.jobTitleName || "-"}</p>
+                <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-md bg-muted/60 px-2 py-1.5"><p className="text-muted-foreground">Present</p><p className="font-medium">{row.presentCount}</p></div>
+                  <div className="rounded-md bg-muted/60 px-2 py-1.5"><p className="text-muted-foreground">Total</p><p className="font-medium">{row.totalRecords}</p></div>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      ) : (
+        <div style={widthOwnerStyle}>
+          <div className="sticky top-0 z-10 grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={sharedGridStyle}>
+            <div className="border-r px-3 py-2">Employee ID</div>
+            <div className="border-r px-3 py-2">Employee Name</div>
+            <div className="border-r px-3 py-2">Work Group</div>
+            <div className="border-r px-3 py-2">Employment</div>
+            <div className="border-r px-3 py-2">Job Title</div>
+            <div className="border-r px-3 py-2 text-right">Present</div>
+            <div className="px-3 py-2 text-right">Total</div>
+          </div>
+          <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+            {virtualRows.map((virtualRow) => {
+              const row = rows[virtualRow.index]
+              const active = selectedEmployeeId === row.employeeId
+              return (
+                <button
+                  key={row.employeeId}
+                  type="button"
+                  onClick={() => onSelect(row.employeeId)}
+                  className={cn(
+                    "absolute left-0 right-0 top-0 grid border-b text-left text-xs transition-colors hover:bg-muted/50",
+                    active ? "bg-primary/5" : "bg-background",
+                  )}
+                  style={{ ...sharedGridStyle, transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size}px` }}
+                >
+                  <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.employeeId}</div>
+                  <div className="border-r px-3 py-2">{row.employeeName}</div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{row.workGroupName || "-"}</div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{row.employmentStatus || "-"}</div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{row.jobTitleName || "-"}</div>
+                  <div className="border-r px-3 py-2 text-right tabular-nums">{row.presentCount}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.totalRecords}</div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SelectableManualNameTable({
+  rows,
+  isMobile,
+  selectedNormalizedName,
+  onSelect,
+}: {
+  rows: ManualNameRecord[]
+  isMobile: boolean
+  selectedNormalizedName: string
+  onSelect: (normalizedName: string) => void
+}) {
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  const widthOwnerStyle = useMemo(() => ({ width: "max-content", minWidth: "max(100%, 1110px)" }), [])
+  const sharedGridStyle = useMemo(
+    () => ({
+      gridTemplateColumns: "140px 220px 110px 160px 110px 160px 120px 90px",
+      width: "100%",
+    }),
+    [],
+  )
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => (isMobile ? 148 : 56),
+    overscan: 8,
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+
+  if (rows.length === 0) {
+    return <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">Tidak ada nama manual yang perlu dipetakan.</div>
+  }
+
+  return (
+    <div ref={parentRef} className="h-full overflow-auto" style={{ contain: "strict" }}>
+      {isMobile ? (
+        <div className="relative px-3 py-3" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+          {virtualRows.map((virtualRow) => {
+            const row = rows[virtualRow.index]
+            const active = selectedNormalizedName === row.normalizedName
+            return (
+              <button
+                key={row.normalizedName}
+                type="button"
+                onClick={() => onSelect(row.normalizedName)}
+                className={cn(
+                  "absolute left-3 right-3 top-0 rounded-lg border bg-card p-3 text-left transition-colors hover:bg-muted/50",
+                  active && "border-primary bg-primary/5",
+                )}
+                style={{ transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size - 8}px` }}
+              >
+                <p className="truncate text-sm font-medium">{row.employeeName}</p>
+                <p className="text-xs text-muted-foreground">{row.employeeId || "Tanpa ID"}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{row.section || "-"} • {row.regu || "-"} • {row.line || "-"}</p>
+                <p className="text-xs text-muted-foreground">{row.category || "-"}</p>
+                <div className="mt-3 grid grid-cols-2 gap-2 text-xs">
+                  <div className="rounded-md bg-muted/60 px-2 py-1.5"><p className="text-muted-foreground">Needs Review</p><p className="font-medium">{row.needsReviewCount}</p></div>
+                  <div className="rounded-md bg-muted/60 px-2 py-1.5"><p className="text-muted-foreground">Total</p><p className="font-medium">{row.totalRecords}</p></div>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      ) : (
+        <div style={widthOwnerStyle}>
+          <div className="sticky top-0 z-10 grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={sharedGridStyle}>
+            <div className="border-r px-3 py-2">Employee ID</div>
+            <div className="border-r px-3 py-2">Employee Name</div>
+            <div className="border-r px-3 py-2">Category</div>
+            <div className="border-r px-3 py-2">Section</div>
+            <div className="border-r px-3 py-2">Regu</div>
+            <div className="border-r px-3 py-2">Line</div>
+            <div className="border-r px-3 py-2 text-right">Needs Review</div>
+            <div className="px-3 py-2 text-right">Total</div>
+          </div>
+          <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+            {virtualRows.map((virtualRow) => {
+              const row = rows[virtualRow.index]
+              const active = selectedNormalizedName === row.normalizedName
+              return (
+                <button
+                  key={row.normalizedName}
+                  type="button"
+                  onClick={() => onSelect(row.normalizedName)}
+                  className={cn(
+                    "absolute left-0 right-0 top-0 grid border-b text-left text-xs transition-colors hover:bg-muted/50",
+                    active ? "bg-primary/5" : "bg-background",
+                  )}
+                  style={{ ...sharedGridStyle, transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size}px` }}
+                >
+                  <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.employeeId || "-"}</div>
+                  <div className="border-r px-3 py-2">{row.employeeName}</div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{row.category || "-"}</div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{row.section || "-"}</div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{row.regu || "-"}</div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{row.line || "-"}</div>
+                  <div className="border-r px-3 py-2 text-right tabular-nums">{row.needsReviewCount}</div>
+                  <div className="px-3 py-2 text-right tabular-nums">{row.totalRecords}</div>
+                </button>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function NameMappingSuggestionTable({
+  rows,
+  isMobile,
+  onMap,
+}: {
+  rows: FuzzyMatchCandidate[]
+  isMobile: boolean
+  onMap: (candidate: FuzzyMatchCandidate) => void
+}) {
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  const widthOwnerStyle = useMemo(() => ({ width: "max-content", minWidth: "max(100%, 1120px)" }), [])
+  const sharedGridStyle = useMemo(
+    () => ({
+      gridTemplateColumns: "220px 150px 220px 150px 100px 120px 140px",
+      width: "100%",
+    }),
+    [],
+  )
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => (isMobile ? 168 : 56),
+    overscan: 8,
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+
+  if (rows.length === 0) {
+    return <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">Pilih salah satu nama system atau manual untuk melihat kandidat bantuan.</div>
+  }
+
+  return (
+    <div ref={parentRef} className="h-full overflow-auto" style={{ contain: "strict" }}>
+      {isMobile ? (
+        <div className="relative px-3 py-3" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+          {virtualRows.map((virtualRow) => {
+            const row = rows[virtualRow.index]
+            return (
+              <div key={row.id} className="absolute left-3 right-3 top-0 rounded-lg border bg-card p-3" style={{ transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size - 8}px` }}>
+                <p className="truncate text-sm font-medium">{row.systemName} <span className="text-muted-foreground">↔</span> {row.manualName}</p>
+                <p className="text-xs text-muted-foreground">{row.systemId || "-"} • {row.manualId || "-"}</p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <Badge variant="secondary">{Math.round(row.similarity * 100)}%</Badge>
+                  <Badge variant="outline" className={cn("text-[10px]", getNameSuggestionTypeBadgeClassName(row.matchType))}>
+                    {getNameSuggestionTypeLabel(row.matchType)}
+                  </Badge>
+                </div>
+                <p className="mt-2 text-xs text-muted-foreground">{row.reason}</p>
+                <Button type="button" size="sm" className="mt-3 h-8 gap-1.5 text-xs" onClick={() => void onMap(row)}>
+                  <Link2 className="h-3.5 w-3.5" /> Pakai Mapping Ini
+                </Button>
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <div style={widthOwnerStyle}>
+          <div className="sticky top-0 z-10 grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={sharedGridStyle}>
+            <div className="border-r px-3 py-2">System</div>
+            <div className="border-r px-3 py-2">System ID</div>
+            <div className="border-r px-3 py-2">Manual</div>
+            <div className="border-r px-3 py-2">Manual ID</div>
+            <div className="border-r px-3 py-2 text-right">Similarity</div>
+            <div className="border-r px-3 py-2">Type</div>
+            <div className="px-3 py-2 text-right">Aksi</div>
+          </div>
+          <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+            {virtualRows.map((virtualRow) => {
+              const row = rows[virtualRow.index]
+              return (
+                <div key={row.id} className="absolute left-0 right-0 top-0 grid border-b bg-background text-xs" style={{ ...sharedGridStyle, transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size}px` }}>
+                  <div className="border-r px-3 py-2">{row.systemName}</div>
+                  <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.systemId || "-"}</div>
+                  <div className="border-r px-3 py-2">{row.manualName}</div>
+                  <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.manualId || "-"}</div>
+                  <div className="border-r px-3 py-2 text-right tabular-nums">{Math.round(row.similarity * 100)}%</div>
+                  <div className="border-r px-3 py-2">
+                    <Badge variant="outline" className={cn("text-[10px]", getNameSuggestionTypeBadgeClassName(row.matchType))}>
+                      {getNameSuggestionTypeLabel(row.matchType)}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center justify-end px-3 py-2">
+                    <Button type="button" size="sm" className="h-7 gap-1 px-2 text-[11px]" onClick={() => void onMap(row)}>
+                      <Link2 className="h-3 w-3" /> Pakai
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function SavedNameMappingTable({
+  rows,
+  isMobile,
+  onDelete,
+}: {
+  rows: AttendanceNameMappingRecord[]
+  isMobile: boolean
+  onDelete: (record: AttendanceNameMappingRecord) => void
+}) {
+  const parentRef = useRef<HTMLDivElement | null>(null)
+  const widthOwnerStyle = useMemo(() => ({ width: "max-content", minWidth: "max(100%, 1260px)" }), [])
+  const sharedGridStyle = useMemo(
+    () => ({
+      gridTemplateColumns: "220px 140px 220px 140px 100px 180px 120px",
+      width: "100%",
+    }),
+    [],
+  )
+  // eslint-disable-next-line react-hooks/incompatible-library
+  const rowVirtualizer = useVirtualizer({
+    count: rows.length,
+    getScrollElement: () => parentRef.current,
+    estimateSize: () => (isMobile ? 176 : 56),
+    overscan: 8,
+  })
+  const virtualRows = rowVirtualizer.getVirtualItems()
+
+  if (rows.length === 0) {
+    return <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">Belum ada mapping nama yang tersimpan.</div>
+  }
+
+  return (
+    <div ref={parentRef} className="h-full overflow-auto" style={{ contain: "strict" }}>
+      {isMobile ? (
+        <div className="relative px-3 py-3" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+          {virtualRows.map((virtualRow) => {
+            const row = rows[virtualRow.index]
+            return (
+              <div key={row.id} className="absolute left-3 right-3 top-0 rounded-lg border bg-card p-3" style={{ transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size - 8}px` }}>
+                <p className="truncate text-sm font-medium">{row.systemName} <span className="text-muted-foreground">↔</span> {row.manualName}</p>
+                <p className="text-xs text-muted-foreground">{row.systemId || "-"} • {row.manualId || "-"}</p>
+                <p className="mt-1 text-xs text-muted-foreground">{row.createdBy?.fullName || row.createdBy?.uid || "-"}</p>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <Badge variant="secondary">{row.similarityScore === null ? "-" : `${Math.round(row.similarityScore * 100)}%`}</Badge>
+                </div>
+                <Button type="button" size="sm" variant="outline" className="mt-3 h-8 gap-1.5 text-xs" onClick={() => void onDelete(row)}>
+                  <X className="h-3.5 w-3.5" /> Hapus Mapping
+                </Button>
+              </div>
+            )
+          })}
+        </div>
+      ) : (
+        <div style={widthOwnerStyle}>
+          <div className="sticky top-0 z-10 grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={sharedGridStyle}>
+            <div className="border-r px-3 py-2">System</div>
+            <div className="border-r px-3 py-2">System ID</div>
+            <div className="border-r px-3 py-2">Manual</div>
+            <div className="border-r px-3 py-2">Manual ID</div>
+            <div className="border-r px-3 py-2 text-right">Similarity</div>
+            <div className="border-r px-3 py-2">Created By</div>
+            <div className="px-3 py-2 text-right">Aksi</div>
+          </div>
+          <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
+            {virtualRows.map((virtualRow) => {
+              const row = rows[virtualRow.index]
+              return (
+                <div key={row.id} className="absolute left-0 right-0 top-0 grid border-b bg-background text-xs" style={{ ...sharedGridStyle, transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size}px` }}>
+                  <div className="border-r px-3 py-2">{row.systemName}</div>
+                  <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.systemId || "-"}</div>
+                  <div className="border-r px-3 py-2">{row.manualName}</div>
+                  <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.manualId || "-"}</div>
+                  <div className="border-r px-3 py-2 text-right tabular-nums">{row.similarityScore === null ? "-" : `${Math.round(row.similarityScore * 100)}%`}</div>
+                  <div className="border-r px-3 py-2 text-muted-foreground">{row.createdBy?.fullName || row.createdBy?.uid || "-"}</div>
+                  <div className="flex items-center justify-end px-3 py-2">
+                    <Button type="button" size="sm" variant="outline" className="h-7 gap-1 px-2 text-[11px]" onClick={() => void onDelete(row)}>
+                      <X className="h-3 w-3" /> Hapus
+                    </Button>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
 function ExcludedNameTable({ rows, isMobile }: { rows: ExcludedDirectCompareEmployeeRow[]; isMobile: boolean }) {
   const parentRef = useRef<HTMLDivElement | null>(null)
   const widthOwnerStyle = useMemo(() => ({ width: "max-content", minWidth: "max(100%, 920px)" }), [])
@@ -2168,187 +2737,6 @@ function DuplicateNikTable({ rows, isMobile }: { rows: DuplicateNikRecord[]; isM
                   <div className="border-r px-3 py-2 text-right tabular-nums">{second?.presentCount ?? 0}</div>
                   <div className="border-r px-3 py-2 text-right tabular-nums">{second?.totalRecords ?? 0}</div>
                   <div className="px-3 py-2 text-muted-foreground">{row.records.slice(2).map((record) => record.employeeId).join(" | ") || "-"}</div>
-                </div>
-              )
-            })}
-          </div>
-        </div>
-      )}
-    </div>
-  )
-}
-
-function FuzzyMatchTable({
-  rows,
-  isMobile,
-  selectedKeys,
-  allVisibleSelected,
-  acceptedIds,
-  skippedIds,
-  autoAcceptedIds,
-  onToggle,
-  onToggleAll,
-  onAccept,
-  onSkip,
-}: {
-  rows: FuzzyMatchCandidate[]
-  isMobile: boolean
-  selectedKeys: string[]
-  allVisibleSelected: boolean
-  acceptedIds: string[]
-  skippedIds: string[]
-  autoAcceptedIds: string[]
-  onToggle: (id: string, checked: boolean) => void
-  onToggleAll: (checked: boolean) => void
-  onAccept: (id: string) => void
-  onSkip: (id: string) => void
-}) {
-  const parentRef = useRef<HTMLDivElement | null>(null)
-  const widthOwnerStyle = useMemo(() => ({ width: "max-content", minWidth: "max(100%, 1120px)" }), [])
-  const sharedGridStyle = useMemo(
-    () => ({
-      gridTemplateColumns: "48px 220px 160px 220px 160px 100px 180px 140px",
-      width: "100%",
-    }),
-    [],
-  )
-  // eslint-disable-next-line react-hooks/incompatible-library
-  const rowVirtualizer = useVirtualizer({
-    count: rows.length,
-    getScrollElement: () => parentRef.current,
-    estimateSize: () => (isMobile ? 184 : 56),
-    overscan: 8,
-  })
-  const virtualRows = rowVirtualizer.getVirtualItems()
-
-  if (rows.length === 0) {
-    return <div className="flex h-full items-center justify-center px-4 text-center text-sm text-muted-foreground">Tidak ada kandidat pencocokan nama.</div>
-  }
-
-  return (
-    <div ref={parentRef} className="h-full overflow-auto" style={{ contain: "strict" }}>
-      {isMobile ? (
-        <div className="relative px-3 py-3" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
-          {virtualRows.map((virtualRow) => {
-            const row = rows[virtualRow.index]
-            const checked = selectedKeys.includes(row.id)
-            const status = getFuzzyReviewStatus(row.id, acceptedIds, skippedIds, autoAcceptedIds)
-            return (
-              <div
-                key={row.id}
-                className={cn("absolute left-3 right-3 top-0 rounded-lg border p-3", getFuzzyReviewRowClassName(status))}
-                style={{ transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size - 8}px` }}
-              >
-                <div className="flex items-start gap-3">
-                  <Checkbox checked={checked} onCheckedChange={(nextChecked) => onToggle(row.id, Boolean(nextChecked))} aria-label={`Pilih kandidat ${row.systemName}`} />
-                  <div className="min-w-0 flex-1 space-y-1">
-                    <p className="truncate text-sm font-medium">{row.systemName} <span className="text-muted-foreground">↔</span> {row.manualName}</p>
-                    <p className="text-xs text-muted-foreground">{row.systemId || "-"} • {row.manualId || "-"}</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      <Badge variant="secondary">{Math.round(row.similarity * 100)}%</Badge>
-                      <Badge variant="outline" className={cn("gap-1 text-[10px]", getFuzzyReviewStatusBadgeClassName(status))}>
-                        {status === "matched" || status === "matched-auto" ? <Check className="h-3 w-3" /> : status === "skipped" ? <X className="h-3 w-3" /> : null}
-                        {getFuzzyReviewStatusLabel(status)}
-                      </Badge>
-                    </div>
-                    <p className="text-xs text-muted-foreground">{row.reason}</p>
-                  </div>
-                </div>
-                <div className="mt-3 flex gap-2">
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => onAccept(row.id)}
-                    className={cn(
-                      "h-8 gap-1.5 text-xs",
-                      (status === "matched" || status === "matched-auto") && "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
-                    )}
-                  >
-                    <Check className="h-3.5 w-3.5" /> {status === "matched-auto" ? "Auto" : "Match"}
-                  </Button>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    onClick={() => onSkip(row.id)}
-                    className={cn(
-                      "h-8 gap-1.5 text-xs",
-                      status === "skipped" && "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100",
-                    )}
-                  >
-                    <X className="h-3.5 w-3.5" /> {status === "matched-auto" ? "Batal" : "Skip"}
-                  </Button>
-                </div>
-              </div>
-            )
-          })}
-        </div>
-      ) : (
-        <div style={widthOwnerStyle}>
-          <div className="sticky top-0 z-10 grid border-b bg-background text-xs font-medium text-muted-foreground shadow-sm" style={sharedGridStyle}>
-            <div className="flex items-center justify-center border-r px-2 py-2">
-              <Checkbox checked={allVisibleSelected} onCheckedChange={(checked) => onToggleAll(Boolean(checked))} aria-label="Pilih semua kandidat yang terlihat" />
-            </div>
-            <div className="border-r px-3 py-2">System Name</div>
-            <div className="border-r px-3 py-2">System ID</div>
-            <div className="border-r px-3 py-2">Manual Name</div>
-            <div className="border-r px-3 py-2">Manual ID</div>
-            <div className="border-r px-3 py-2 text-right">Similarity</div>
-            <div className="border-r px-3 py-2">Status</div>
-            <div className="px-3 py-2 text-right">Aksi</div>
-          </div>
-          <div className="relative" style={{ height: `${rowVirtualizer.getTotalSize()}px` }}>
-            {virtualRows.map((virtualRow) => {
-              const row = rows[virtualRow.index]
-              const checked = selectedKeys.includes(row.id)
-              const status = getFuzzyReviewStatus(row.id, acceptedIds, skippedIds, autoAcceptedIds)
-              return (
-                <div
-                  key={row.id}
-                  className={cn("absolute left-0 right-0 top-0 grid border-b text-xs", getFuzzyReviewRowClassName(status))}
-                  style={{ ...sharedGridStyle, transform: `translateY(${virtualRow.start}px)`, height: `${virtualRow.size}px` }}
-                >
-                  <div className="flex items-center justify-center border-r px-2 py-2">
-                    <Checkbox checked={checked} onCheckedChange={(nextChecked) => onToggle(row.id, Boolean(nextChecked))} aria-label={`Pilih kandidat ${row.systemName}`} />
-                  </div>
-                  <div className="border-r px-3 py-2">{row.systemName}</div>
-                  <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.systemId || "-"}</div>
-                  <div className="border-r px-3 py-2">{row.manualName}</div>
-                  <div className="border-r px-3 py-2 font-medium whitespace-nowrap">{row.manualId || "-"}</div>
-                  <div className="border-r px-3 py-2 text-right tabular-nums">{Math.round(row.similarity * 100)}%</div>
-                  <div className="border-r px-3 py-2">
-                    <Badge variant="outline" className={cn("gap-1 text-[10px]", getFuzzyReviewStatusBadgeClassName(status))}>
-                      {status === "matched" || status === "matched-auto" ? <Check className="h-3 w-3" /> : status === "skipped" ? <X className="h-3 w-3" /> : null}
-                      {getFuzzyReviewStatusLabel(status)}
-                    </Badge>
-                  </div>
-                  <div className="flex items-center justify-end gap-2 px-3 py-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => onAccept(row.id)}
-                      className={cn(
-                        "h-7 gap-1 px-2 text-[11px]",
-                        (status === "matched" || status === "matched-auto") && "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100",
-                      )}
-                    >
-                      <Check className="h-3 w-3" /> {status === "matched-auto" ? "Auto" : "Match"}
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => onSkip(row.id)}
-                      className={cn(
-                        "h-7 gap-1 px-2 text-[11px]",
-                        status === "skipped" && "border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100",
-                      )}
-                    >
-                      <X className="h-3 w-3" /> {status === "matched-auto" ? "Batal" : "Skip"}
-                    </Button>
-                  </div>
                 </div>
               )
             })}

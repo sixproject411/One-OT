@@ -134,12 +134,8 @@ import {
   type BundleSlotGroupingConfig,
 } from "@/features/production-flow/data/bundle-slot-grouping-config-firestore"
 import {
-  DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG,
-  saveProductionFlowWeekGroupingConfig,
-  subscribeProductionFlowWeekGroupingConfig,
-  type GlobalWeekGroupingMode,
-  type ProductionFlowWeekGroupingConfig,
-} from "@/features/production-flow/data/week-grouping-config-firestore"
+  useWeekGroupingConfig,
+} from "@/features/production-flow/hooks/use-week-grouping-config"
 import {
   DEFAULT_PRESET_VISIBILITY_CONFIG,
   savePresetVisibilityConfig,
@@ -148,7 +144,6 @@ import {
 } from "@/features/production-flow/data/preset-visibility-config-firestore"
 import {
   DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS,
-  DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG,
   ORDERED_PRESET_IDS,
   hasMonthlyDataRows,
   resolveUploadPolicy,
@@ -172,7 +167,6 @@ import {
   computeAutoFitColumnWidths,
   deriveSingleMonthKeyFromOeeReportAoA,
   downloadTextFile,
-  parseCustomEndDaysInput,
   parseMonthKeyFromFilename,
   pxToWch,
   sanitizeSheetNameForExcel,
@@ -320,11 +314,8 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [lhpRows, setLhpRows] = useState<LhpInputFgRow[]>([])
   const [lhpPershiftRows, setLhpPershiftRows] = useState<LhpInputFgPershiftRow[]>([])
   const reportMonthOptions = useMemo(() => buildReportMonthOptions(new Date()), [])
-  const [weekGroupingConfig, setWeekGroupingConfig] = useState<ProductionFlowWeekGroupingConfig>(DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG)
   const [weekGroupingMonth, setWeekGroupingMonth] = useState(reportMonth)
-  const [weekGroupingDraftMode, setWeekGroupingDraftMode] = useState<GlobalWeekGroupingMode>(DEFAULT_PRODUCTION_FLOW_WEEK_GROUPING_CONFIG.mode)
-  const [weekGroupingDraftInput, setWeekGroupingDraftInput] = useState(DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
-  const [isSavingWeekGroupingConfig, setIsSavingWeekGroupingConfig] = useState(false)
+  const weekGrouping = useWeekGroupingConfig(projectId, weekGroupingMonth)
   const [presetVisibilityConfig, setPresetVisibilityConfig] = useState<PresetVisibilityConfig>(DEFAULT_PRESET_VISIBILITY_CONFIG)
   const [presetVisibilityDraft, setPresetVisibilityDraft] = useState<Set<ProductionFlowPresetId>>(
     () => new Set(DEFAULT_PRESET_VISIBILITY_CONFIG.enabledPresets),
@@ -343,6 +334,12 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   const [eepePerGramasiRecords, setEepePerGramasiRecords] = useState<EepeDayRecord[]>([])
   const [eepePerGramasiSheetNames, setEepePerGramasiSheetNames] = useState<string[]>([])
   const [eepePerGramasiFileSummaries, setEepePerGramasiFileSummaries] = useState<EepePerGramasiFileSummary[]>([])
+  const weekGroupingConfig = weekGrouping.config
+  const weekGroupingDraftMode = weekGrouping.draftMode
+  const weekGroupingDraftInput = weekGrouping.draftInput
+  const isSavingWeekGroupingConfig = weekGrouping.isSaving
+  const isWeekGroupingDirty = weekGrouping.isDirty
+  const globalCustomEndDays = weekGrouping.customEndDays
   const [eepeManualFiles, setEepeManualFiles] = useState<File[]>([])
   const [eepeManualFileSummaries, setEepeManualFileSummaries] = useState<EepeManualFileSummary[]>([])
   const [eepeManualRecords, setEepeManualRecords] = useState<EepeDayRecord[]>([])
@@ -365,15 +362,6 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     const capKey = Object.keys(previews).find((k) => k.trim().toUpperCase() === "CAPACITY")
     return capKey ? previews[capKey] : undefined
   }, [previews])
-  const normalizedWeekGroupingSignature = useMemo(() => {
-    const customEndDays = weekGroupingDraftMode === "custom" ? parseCustomEndDaysInput(weekGroupingDraftInput).join(",") : ""
-    return `${weekGroupingDraftMode}::${customEndDays}`
-  }, [weekGroupingDraftInput, weekGroupingDraftMode])
-  const savedWeekGroupingSignature = useMemo(() => {
-    const customEndDays = weekGroupingConfig.mode === "custom" ? weekGroupingConfig.customEndDays.join(",") : ""
-    return `${weekGroupingConfig.mode}::${customEndDays}`
-  }, [weekGroupingConfig.customEndDays, weekGroupingConfig.mode])
-  const isWeekGroupingDirty = normalizedWeekGroupingSignature !== savedWeekGroupingSignature
   const isPresetVisibilityDirty = useMemo(() => {
     const saved = new Set(presetVisibilityConfig.enabledPresets)
     if (saved.size !== presetVisibilityDraft.size) return true
@@ -391,9 +379,6 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
     [bundleSlotGroupingConfig.groups],
   )
   const isBundleSlotGroupingDirty = bundleSlotGroupingDraftSignature !== bundleSlotGroupingSavedSignature
-  const globalCustomEndDays = useMemo(() => {
-    return weekGroupingDraftMode === "custom" ? parseCustomEndDaysInput(weekGroupingDraftInput) : []
-  }, [weekGroupingDraftInput, weekGroupingDraftMode])
   const resolveVerifiedMonth = useCallback((detectedMonthsInput: string[], presetLabel: string) => {
     if (!reportMonth) {
       throw new Error("Pilih bulan verifikasi terlebih dahulu")
@@ -2650,64 +2635,6 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
   }
 
   useEffect(() => {
-    if (!weekGroupingMonth) return
-
-    const unsubscribe = subscribeProductionFlowWeekGroupingConfig(
-      projectId,
-      weekGroupingMonth,
-      (config) => {
-        setWeekGroupingConfig(config)
-        setWeekGroupingDraftMode(config.mode)
-        setWeekGroupingDraftInput(config.mode === "custom" ? config.customEndDays.join(",") : DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault)
-      },
-      () => {
-        toast.error("Gagal memuat konfigurasi week grouping")
-      }
-    )
-
-    return unsubscribe
-  }, [projectId, weekGroupingMonth])
-
-  const handleResetWeekGroupingDraft = useCallback(() => {
-    setWeekGroupingDraftMode(weekGroupingConfig.mode)
-    setWeekGroupingDraftInput(
-      weekGroupingConfig.mode === "custom"
-        ? weekGroupingConfig.customEndDays.join(",")
-        : DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.customEndDaysInputDefault
-    )
-  }, [weekGroupingConfig.customEndDays, weekGroupingConfig.mode])
-
-  const handleSaveWeekGroupingConfig = useCallback(async () => {
-    if (!user) {
-      toast.error("Login diperlukan untuk menyimpan konfigurasi week grouping")
-      return
-    }
-
-    if (!weekGroupingMonth) {
-      toast.error("Pilih bulan terlebih dahulu")
-      return
-    }
-
-    setIsSavingWeekGroupingConfig(true)
-    const result = await saveProductionFlowWeekGroupingConfig(projectId, weekGroupingMonth, {
-      mode: weekGroupingDraftMode,
-      customEndDays: globalCustomEndDays,
-      updatedBy: {
-        uid: user.uid,
-        fullName: userProfile?.fullName ?? undefined,
-      },
-    })
-    setIsSavingWeekGroupingConfig(false)
-
-    if (result.error) {
-      toast.error(result.error)
-      return
-    }
-
-    toast.success("Konfigurasi week grouping berhasil disimpan")
-  }, [globalCustomEndDays, projectId, user, userProfile?.fullName, weekGroupingDraftMode, weekGroupingMonth])
-
-  useEffect(() => {
     const unsubscribe = subscribePresetVisibilityConfig(
       projectId,
       (config) => {
@@ -3123,16 +3050,18 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         weekGroupingMonth={weekGroupingMonth}
         onWeekGroupingMonthChange={setWeekGroupingMonth}
         weekGroupingMode={weekGroupingDraftMode}
-          setWeekGroupingMode={setWeekGroupingDraftMode}
-          weekGroupingCustomEndDaysInput={weekGroupingDraftInput}
-          setWeekGroupingCustomEndDaysInput={setWeekGroupingDraftInput}
-          weekGroupingUpdatedAt={weekGroupingConfig.updatedAt}
-          weekGroupingUpdatedByName={weekGroupingConfig.updatedBy?.fullName ?? null}
-          isSavingWeekGroupingConfig={isSavingWeekGroupingConfig}
-          isWeekGroupingDirty={isWeekGroupingDirty}
-          saveWeekGroupingConfig={handleSaveWeekGroupingConfig}
-          resetWeekGroupingConfig={handleResetWeekGroupingDraft}
-        />
+        setWeekGroupingMode={weekGrouping.setDraftMode}
+        weekGroupingCustomEndDaysInput={weekGroupingDraftInput}
+        setWeekGroupingCustomEndDaysInput={weekGrouping.setDraftInput}
+        weekGroupingUpdatedAt={weekGroupingConfig.updatedAt}
+        weekGroupingUpdatedByName={weekGroupingConfig.updatedBy?.fullName ?? null}
+        isSavingWeekGroupingConfig={isSavingWeekGroupingConfig}
+        isWeekGroupingDirty={isWeekGroupingDirty}
+        saveWeekGroupingConfig={() => {
+          void weekGrouping.save()
+        }}
+        resetWeekGroupingConfig={weekGrouping.reset}
+      />
 
         <BundleSlotGroupingSettings
           draftGroups={bundleSlotGroupingDraft}

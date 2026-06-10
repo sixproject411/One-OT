@@ -1,7 +1,7 @@
 "use client"
 
 import { createElement, useEffect, useMemo, useState } from "react"
-import { ArrowLeftRight, ClipboardList, Cog, Database, FileText, GitCompareArrows, GitGraph, ListChecks, Package, Timer, UploadCloud, Users } from "lucide-react"
+import { ArrowLeftRight, CalendarDays, ClipboardList, Cog, Database, FileText, GitCompareArrows, GitGraph, ListChecks, Package, Timer, UploadCloud, Users } from "lucide-react"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
 import { Badge } from "@/components/ui/badge"
@@ -43,6 +43,7 @@ import { OeeProcessingTab } from "@/features/production-flow/ui/components/oee-p
 import { RencanaProduksiDatabaseTab } from "@/features/production-flow/ui/components/rencana-produksi-database-tab"
 import { RencanaProduksiTab } from "@/features/production-flow/ui/components/rencana-produksi-tab"
 import { SicTab } from "@/features/production-flow/ui/components/sic-tab"
+import { WeeklyReportTab } from "@/features/production-flow/ui/components/weekly-report-tab"
 import { DailyReportTab } from "@/features/production-flow/daily-report/ui/daily-report-tab"
 import { getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
@@ -61,7 +62,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
   const iconElement = createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) })
   const { hasLines, activeLineNumbers, activeLineLabels, loading: linesLoading } = useMasterLines(projectId)
   const [masterView, setMasterView] = useState<"line" | "item" | "mesin">("line")
-  const [reportView, setReportView] = useState<"database" | "item-database" | "data-processing" | "sic" | "daily-report">("database")
+  const [reportView, setReportView] = useState<"database" | "item-database" | "data-processing" | "sic" | "daily-report" | "weekly">("database")
   const [processingView, setProcessingView] = useState<"plan-vs-actual" | "attendance-processing" | "name-compare" | "bs-processing" | "oee-processing" | "downtime-processing" | "mpp-tk-processing" | "analysis">("plan-vs-actual")
   const [reportMonthOptions, setReportMonthOptions] = useState<string[]>([])
   const { month: reportMonthKey, setMonth: setReportMonthKey } = useSharedMonth(projectId)
@@ -75,6 +76,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     "data-processing": false,
     sic: false,
     "daily-report": false,
+    weekly: false,
   })
 
   const masterItems = useMemo(
@@ -93,6 +95,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       { value: "item-database" as const, label: "Item", icon: Package },
       { value: "sic" as const, label: "SIC", icon: Timer },
       { value: "daily-report" as const, label: "Daily Report", icon: ClipboardList },
+      { value: "weekly" as const, label: "Weekly", icon: CalendarDays },
     ],
     [],
   )
@@ -116,7 +119,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     setMountedMasterViews((prev) => ({ ...prev, [value]: true }))
   }
 
-  const handleReportViewChange = (value: "database" | "item-database" | "data-processing" | "sic" | "daily-report") => {
+  const handleReportViewChange = (value: "database" | "item-database" | "data-processing" | "sic" | "daily-report" | "weekly") => {
     setReportView(value)
     setMountedReportViews((prev) => ({ ...prev, [value]: true }))
   }
@@ -596,6 +599,11 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
             {mountedReportViews["daily-report"] ? (
               <div className={cn(reportView === "daily-report" ? "" : "hidden")} aria-hidden={reportView !== "daily-report"}>
                 <DailyReportTab projectId={projectId} reportMonthKey={reportMonthKey} />
+              </div>
+            ) : null}
+            {mountedReportViews.weekly ? (
+              <div className={cn(reportView === "weekly" ? "" : "hidden")} aria-hidden={reportView !== "weekly"}>
+                <WeeklyReportTab projectId={projectId} reportMonthKey={reportMonthKey} />
               </div>
             ) : null}
           </div>

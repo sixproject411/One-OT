@@ -1212,7 +1212,7 @@ export function AttendanceNameCompareTab({ projectId, reportMonthKey }: Attendan
       </div>
 
       <Tabs defaultValue="system" className="space-y-4">
-        <TabsList className="h-9 w-full justify-start overflow-x-auto sm:w-auto">
+        <TabsList className="flex h-auto w-full justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1 sm:w-auto">
           <TabsTrigger value="system" className="gap-1.5 text-xs sm:text-sm">
             <Database className="h-3.5 w-3.5" /> Database System
           </TabsTrigger>

@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { saveBpRekapBsByMonth } from "@/features/production-flow/data/bp-bs/bp-rekap-bs-firestore"
+import { saveEstimasiBsByMonth } from "@/features/production-flow/data/estimasi-bs/estimasi-bs-firestore"
 import { saveDowntimeByMonth } from "@/features/production-flow/data/downtime/downtime-firestore"
 import { saveEepePerGramasiMonthlyByMonth } from "@/features/production-flow/data/eepe/eepe-per-gramasi-monthly-firestore"
 import { saveEepeManualMonthlyByMonth } from "@/features/production-flow/data/eepe/eepe-manual-monthly-firestore"
@@ -69,6 +70,7 @@ import {
   buildPivotPreviewFromBpRekapBs,
   type BpWeeklyOptions,
 } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
+import { buildEstimasiBsAoA } from "@/features/production-flow/model/presets/estimasi-bs-preset"
 import {
   buildPivotPreviewFromInputFgPershiftRows,
   buildPivotPreviewFromInputFgRows,
@@ -1662,6 +1664,46 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       }
       return {
         detectedPreset: "bp-rekap-bs",
+        monthKey,
+        rowCount: aoa.length,
+        colCount: aoa[0]?.length ?? 0,
+        savedCount: 1,
+        message: `${slotConfig.label} tersimpan ke ${slotConfig.saveTargetLabel}`,
+      }
+    }
+
+    if (slotId === "estimasi-bs") {
+      const file = slotState.files[0]
+      const workbookForRun = await readWorkbookFile(file)
+      const detected = detectPreset(workbookForRun)
+      if (detected !== "estimasi-bs") {
+        throw new Error(`Preset terdeteksi ${detected}, bukan Estimasi BS`)
+      }
+      const monthKey = resolveVerifiedMonth([parseMonthKeyFromFilename(file.name) ?? ""], "Estimasi BS")
+      const aoa = buildEstimasiBsAoA(workbookForRun)
+      if (!aoa) {
+        throw new Error("Data Estimasi BS tidak ditemukan")
+      }
+      if (!hasMonthlyDataRows("estimasi-bs", aoa)) {
+        throw new Error("Tidak ada data Estimasi BS untuk bulan terdeteksi")
+      }
+      const saveResult = await saveEstimasiBsByMonth(projectId, monthKey, {
+        aoa: serializeAoa(aoa as unknown[][]),
+        metadata: {
+          fileName: file.name,
+          presetId: "estimasi-bs",
+          monthKey,
+          sheetName: "Estimasi BS ISI",
+          rowCount: aoa.length,
+          colCount: aoa[0]?.length ?? 0,
+        },
+        savedBy,
+      })
+      if (saveResult.error) {
+        throw new Error(saveResult.error)
+      }
+      return {
+        detectedPreset: "estimasi-bs",
         monthKey,
         rowCount: aoa.length,
         colCount: aoa[0]?.length ?? 0,

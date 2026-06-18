@@ -9,6 +9,7 @@ export type ProductionFlowPresetKey =
   | "eepe-per-gramasi"
   | "eepe-manual"
   | "bp-rekap-bs"
+  | "estimasi-bs"
   | "oee-entry"
   | "oee-report"
   | "oee-master-capacity"
@@ -31,6 +32,7 @@ export type ProductionFlowBundleSlotId =
   | "eepe-per-gramasi"
   | "eepe-manual"
   | "bp-rekap-bs"
+  | "estimasi-bs"
   | "oee-entry"
   | "oee-report"
   | "oee-master-capacity"
@@ -134,6 +136,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     "eepe-per-gramasi": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "eepe-manual": { accept: ".xls,.xlsx", multiple: true, browseLabel: "Browse .xls/.xlsx" },
     "bp-rekap-bs": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
+    "estimasi-bs": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "oee-entry": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
     "oee-report": { accept: ".xls,.xlsx", multiple: false, browseLabel: "Browse .xls/.xlsx" },
     "oee-master-capacity": { accept: ".xlsx", multiple: false, browseLabel: "Browse .xlsx" },
@@ -152,6 +155,7 @@ const DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG: ProductionFlowInputConfig = {
     "eepe-per-gramasi": { headerRowCount: 3, metaColCount: 5 },
     "eepe-manual": { headerRowCount: 3, metaColCount: 2 },
     "bp-rekap-bs": { headerRowCount: 3, metaColCount: 4 },
+    "estimasi-bs": { headerRowCount: 1, metaColCount: 4 },
     "oee-entry": { headerRowCount: 1, metaColCount: 8 },
     "oee-report": { headerRowCount: 1, metaColCount: 10 },
     "oee-master-capacity": { headerRowCount: 1, metaColCount: 2 },
@@ -241,6 +245,14 @@ const DEFAULT_PRODUCTION_FLOW_BUNDLE_SLOT_CONFIGS: ProductionFlowBundleSlotConfi
     expectedPreset: "bp-rekap-bs",
     uploadModeKey: "bp-rekap-bs",
     saveTargetLabel: "Rekap Data > BP Rekap BS",
+  },
+  {
+    id: "estimasi-bs",
+    label: "Estimasi BS",
+    description: "Upload file Estimasi BS (sheet Estimasi BS ISI).",
+    expectedPreset: "estimasi-bs",
+    uploadModeKey: "estimasi-bs",
+    saveTargetLabel: "Rekap Data > Estimasi BS",
   },
   {
     id: "oee-entry",
@@ -334,6 +346,10 @@ const PRESET_DISPLAY_CONFIG: Record<ProductionFlowPresetId, PresetDisplayInfo> =
     label: "BP Packing - REKAP_BS",
     description: "BP Rekap Bad Stock — upload file BP Packing untuk analisa BS bulanan.",
   },
+  "estimasi-bs": {
+    label: "Estimasi BS",
+    description: "Estimasi Bad Stock — upload file Estimasi BS untuk data estimasi per plant, line, dan kategori.",
+  },
   "oee-entry": {
     label: "OEE Entry",
     description: "OEE Entry — upload file data entry OEE untuk perhitungan bulanan.",
@@ -370,6 +386,7 @@ const ORDERED_PRESET_IDS: ProductionFlowPresetId[] = [
   "eepe-per-gramasi",
   "eepe-manual",
   "bp-rekap-bs",
+  "estimasi-bs",
   "oee-entry",
   "oee-report",
   "oee-master-capacity",

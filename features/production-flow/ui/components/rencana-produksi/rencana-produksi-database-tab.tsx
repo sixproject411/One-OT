@@ -70,6 +70,11 @@ import {
   type BpRekapBsSavedDocument,
 } from "@/features/production-flow/data/bp-bs/bp-rekap-bs-firestore"
 import {
+  deleteEstimasiBsByMonth,
+  subscribeEstimasiBsByMonth,
+  type EstimasiBsSavedDocument,
+} from "@/features/production-flow/data/estimasi-bs/estimasi-bs-firestore"
+import {
   deleteRpWaferByMonth,
   subscribeRpWaferByMonth,
   type RpWaferSavedDocument,
@@ -171,7 +176,7 @@ const SECTION_GROUPS: Array<{ key: SectionGroupKey; label: string; sectionKeys: 
   {
     key: "eepe-bp",
     label: "EEPE & BP",
-    sectionKeys: ["eepe", "eepe-per-gramasi", "eepe-manual", "eepe-manual-pershift", "eepe-manual-ppic-pershift", "bp-rekap-bs"],
+    sectionKeys: ["eepe", "eepe-per-gramasi", "eepe-manual", "eepe-manual-pershift", "eepe-manual-ppic-pershift", "bp-rekap-bs", "estimasi-bs"],
   },
   {
     key: "oee-downtime",
@@ -210,6 +215,10 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   // BP Rekap BS subscription
   const [bpData, setBpData] = useState<BpRekapBsSavedDocument | null>(null)
   const [bpSnapshotKey, setBpSnapshotKey] = useState("")
+
+  // Estimasi BS subscription
+  const [estimasiBsData, setEstimasiBsData] = useState<EstimasiBsSavedDocument | null>(null)
+  const [estimasiBsSnapshotKey, setEstimasiBsSnapshotKey] = useState("")
 
   // OEE Entry subscription
   const [oeeData, setOeeData] = useState<OeeEntrySavedDocument | null>(null)
@@ -503,6 +512,19 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
     if (!reportMonthKey) return () => {}
     const snapshotKey = `${projectId}:${reportMonthKey}`
 
+    const unsub = subscribeEstimasiBsByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => { setEstimasiBsData(data); setEstimasiBsSnapshotKey(snapshotKey) },
+      () => { setEstimasiBsData(null); setEstimasiBsSnapshotKey(snapshotKey) },
+    )
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
     const unsub = subscribeEepeManualMonthlyByMonth(
       projectId,
       reportMonthKey,
@@ -553,6 +575,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const scopedEepeManualPershiftData = eepeManualPershiftSnapshotKey === activeMonthSnapshotKey ? eepeManualPershiftData : null
   const scopedEepeManualPpicPershiftData = eepeManualPpicPershiftSnapshotKey === activeMonthSnapshotKey ? eepeManualPpicPershiftData : null
   const scopedBpData = bpSnapshotKey === activeMonthSnapshotKey ? bpData : null
+  const scopedEstimasiBsData = estimasiBsSnapshotKey === activeMonthSnapshotKey ? estimasiBsData : null
   const scopedOeeData = oeeSnapshotKey === activeMonthSnapshotKey ? oeeData : null
   const scopedOeeCapacityData = oeeCapacitySnapshotKey === activeMonthSnapshotKey ? oeeCapacityData : null
   const scopedOeeMasterCapacityData = oeeMasterCapacitySnapshotKey === activeMonthSnapshotKey ? oeeMasterCapacityData : null
@@ -633,6 +656,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const eepeManualPershiftLoading = Boolean(activeMonthSnapshotKey) && eepeManualPershiftSnapshotKey !== activeMonthSnapshotKey
   const eepeManualPpicPershiftLoading = Boolean(activeMonthSnapshotKey) && eepeManualPpicPershiftSnapshotKey !== activeMonthSnapshotKey
   const bpLoading = Boolean(activeMonthSnapshotKey) && bpSnapshotKey !== activeMonthSnapshotKey
+  const estimasiBsLoading = Boolean(activeMonthSnapshotKey) && estimasiBsSnapshotKey !== activeMonthSnapshotKey
   const oeeLoading = Boolean(activeMonthSnapshotKey) && oeeSnapshotKey !== activeMonthSnapshotKey
   const oeeCapacityLoading = Boolean(activeMonthSnapshotKey) && oeeCapacitySnapshotKey !== activeMonthSnapshotKey
   const oeeMasterCapacityLoading = Boolean(activeMonthSnapshotKey) && oeeMasterCapacitySnapshotKey !== activeMonthSnapshotKey
@@ -644,7 +668,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const mppRealLoading = Boolean(activeMonthSnapshotKey) && mppRealSnapshotKey !== activeMonthSnapshotKey
   const mppTkLoading = Boolean(activeMonthSnapshotKey) && mppTkSnapshotKey !== activeMonthSnapshotKey
 
-  const isLoading = attendanceLoading || attendanceManualLoading || rpLoading || rpAwalLoading || lhpLoading || lhpCodingGrLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || oeeLoading || oeeCapacityLoading || oeeMasterCapacityLoading || oeeReportLoading || downtimeLoading || mppRencanaLoading || mppRealLoading || mppTkLoading
+  const isLoading = attendanceLoading || attendanceManualLoading || rpLoading || rpAwalLoading || lhpLoading || lhpCodingGrLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || estimasiBsLoading || oeeLoading || oeeCapacityLoading || oeeMasterCapacityLoading || oeeReportLoading || downtimeLoading || mppRencanaLoading || mppRealLoading || mppTkLoading
 
   const scopedLhpPershiftData = lhpPershiftSnapshotKey === activeMonthSnapshotKey ? lhpPershiftData : null
 
@@ -819,6 +843,15 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           deleteTitle: "Hapus Data BP Rekap BS?",
           colorized: true,
           canHideEmptyRows: true,
+        }
+      : null,
+    scopedEstimasiBsData
+      ? {
+          key: "estimasi-bs",
+          label: "Estimasi BS",
+          savedData: scopedEstimasiBsData,
+          onDelete: () => deleteEstimasiBsByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data Estimasi BS?",
         }
       : null,
     scopedOeeData

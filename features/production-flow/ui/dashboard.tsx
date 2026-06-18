@@ -14,6 +14,7 @@ import { useSharedMonth } from "@/hooks/use-shared-month"
 import { useItemUnmatchedCounts } from "@/features/production-flow/ui/hooks/use-item-unmatched-counts"
 import { useMasterLines } from "@/features/production-flow/ui/hooks/use-master-lines"
 import { subscribeBpRekapBsMonthKeys } from "@/features/production-flow/data/bp-bs/bp-rekap-bs-firestore"
+import { subscribeEstimasiBsMonthKeys } from "@/features/production-flow/data/estimasi-bs/estimasi-bs-firestore"
 import { subscribeAttendanceMonthKeys } from "@/features/production-flow/data/attendance/attendance-firestore"
 import { subscribeAttendanceManualMonthKeys } from "@/features/production-flow/data/attendance/attendance-manual-firestore"
 import { subscribeEepePerGramasiMonthKeys } from "@/features/production-flow/data/eepe/eepe-per-gramasi-monthly-firestore"
@@ -242,6 +243,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       eepeManualPershift: [] as string[],
       eepeManualPpicPershift: [] as string[],
       bp: [] as string[],
+      estimasiBs: [] as string[],
       oee: [] as string[],
         oeeReport: [] as string[],
         downtime: [] as string[],
@@ -263,6 +265,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
           ...sourceMonths.eepeManualPershift,
           ...sourceMonths.eepeManualPpicPershift,
           ...sourceMonths.bp,
+          ...sourceMonths.estimasiBs,
           ...sourceMonths.oee,
           ...sourceMonths.oeeReport,
           ...sourceMonths.downtime,
@@ -324,6 +327,10 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       sourceMonths.bp = months
       buildAndSet()
     })
+    const unsubEstimasiBs = subscribeEstimasiBsMonthKeys(projectId, (months) => {
+      sourceMonths.estimasiBs = months
+      buildAndSet()
+    })
     const unsubOee = subscribeOeeEntryMonthKeys(projectId, (months) => {
       sourceMonths.oee = months
       buildAndSet()
@@ -354,6 +361,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       unsubEepeManualPershift()
       unsubEepeManualPpicPershift()
       unsubBp()
+      unsubEstimasiBs()
       unsubOee()
       unsubOeeReport()
       unsubDowntime()

@@ -11,6 +11,10 @@ import {
   isBpRekapBsWorkbook,
 } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import {
+  applyEstimasiBsPreset,
+  isEstimasiBsWorkbook,
+} from "@/features/production-flow/model/presets/estimasi-bs-preset"
+import {
   applyDowntimePreset,
   isDowntimeWorkbook,
 } from "@/features/production-flow/model/presets/downtime-preset"
@@ -54,6 +58,7 @@ export type MonthlyPlanPresetMode =
   | "eepe-per-gramasi"
   | "eepe-manual"
   | "bp-rekap-bs"
+  | "estimasi-bs"
   | "oee-entry"
   | "oee-report"
   | "oee-master-capacity"
@@ -71,6 +76,7 @@ export type MonthlyPlanPresetId =
   | "eepe-per-gramasi"
   | "eepe-manual"
   | "bp-rekap-bs"
+  | "estimasi-bs"
   | "oee-entry"
   | "oee-report"
   | "oee-master-capacity"
@@ -129,6 +135,15 @@ export function applyPresetPostFilter({
     return {
       previewsBySheet: bpRekapBsResult.previewsBySheet,
       defaultSheetName: bpRekapBsResult.defaultSheetName,
+      detectedPreset,
+    }
+  }
+
+  if (detectedPreset === "estimasi-bs") {
+    const estimasiBsResult = applyEstimasiBsPreset(workbook, previewsBySheet, defaultSheetName)
+    return {
+      previewsBySheet: estimasiBsResult.previewsBySheet,
+      defaultSheetName: estimasiBsResult.defaultSheetName,
       detectedPreset,
     }
   }
@@ -203,6 +218,10 @@ export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
 
   if (isLhpInputFgWorkbook(workbook)) {
     return "lhp-input-fg"
+  }
+
+  if (isEstimasiBsWorkbook(workbook)) {
+    return "estimasi-bs"
   }
 
   if (isBpRekapBsWorkbook(workbook)) {

@@ -8,6 +8,9 @@ import type { SanitizedSheetPreview } from "@/features/production-flow/model/xls
 
 const ISI_SHEET = "Estimasi BS ISI"
 const HEADER_MARKER = "PLANT"
+const HEADER_SCAN_ROW_LIMIT = 10
+const REQUIRED_HEADER_MARKERS = ["tonase kg", "tonase bs"] as const
+const SUPPORTING_HEADER_MARKERS = ["line pakai", "kategori", "coding", "karton", "bs line"] as const
 
 // Columns C-J (0-indexed: 2-9)
 const DATA_START_COL = 2
@@ -25,12 +28,31 @@ function findSheetName(workbook: XLSX.WorkBook, expectedName: string): string | 
   return null
 }
 
-function readString(sheet: XLSX.WorkSheet, address: string): string {
-  const cell = sheet[address]
-  if (!cell) return ""
-  if (typeof cell.v === "string") return cell.v
-  if (typeof cell.w === "string") return cell.w
-  return String(cell.v ?? "")
+function readCellText(sheet: XLSX.WorkSheet, row: number, col: number): string {
+  const cell = sheet[XLSX.utils.encode_cell({ r: row, c: col })]
+  return String(cell?.v ?? cell?.w ?? "").trim()
+}
+
+function findHeaderRow(sheet: XLSX.WorkSheet): number | null {
+  const range = XLSX.utils.decode_range(sheet["!ref"] ?? "A1")
+  const maxRow = Math.min(range.e.r, HEADER_SCAN_ROW_LIMIT - 1)
+
+  for (let row = range.s.r; row <= maxRow; row += 1) {
+    const marker = readCellText(sheet, row, DATA_START_COL).toUpperCase()
+    if (marker !== HEADER_MARKER) continue
+
+    const rowText = Array.from({ length: DATA_END_COL - DATA_START_COL + 1 }, (_, index) =>
+      readCellText(sheet, row, DATA_START_COL + index).toLowerCase(),
+    ).join("|")
+
+    const hasRequiredMarkers = REQUIRED_HEADER_MARKERS.every((header) => rowText.includes(header))
+    const supportingMarkerCount = SUPPORTING_HEADER_MARKERS.filter((header) => rowText.includes(header)).length
+    if (hasRequiredMarkers && supportingMarkerCount >= 3) {
+      return row
+    }
+  }
+
+  return null
 }
 
 export function isEstimasiBsWorkbook(workbook: XLSX.WorkBook): boolean {
@@ -40,8 +62,7 @@ export function isEstimasiBsWorkbook(workbook: XLSX.WorkBook): boolean {
   const sheet = workbook.Sheets[sheetName]
   if (!sheet) return false
 
-  const header = readString(sheet, "C4")
-  return header.toUpperCase().includes(HEADER_MARKER)
+  return findHeaderRow(sheet) !== null
 }
 
 // ---------------------------------------------------------------------------
@@ -88,19 +109,20 @@ export function buildEstimasiBsAoA(
   if (!sheet) return null
 
   const range = XLSX.utils.decode_range(sheet["!ref"] ?? "A1")
-  const headerRow = 4 // 1-indexed
-  const dataStartRow = 5 // 1-indexed
+  const headerRow = findHeaderRow(sheet)
+  if (headerRow === null) return null
+  const dataStartRow = headerRow + 1
 
   const headers: string[] = []
   for (let col = DATA_START_COL; col <= DATA_END_COL; col += 1) {
-    const cell = sheet[XLSX.utils.encode_cell({ r: headerRow - 1, c: col })]
+    const cell = sheet[XLSX.utils.encode_cell({ r: headerRow, c: col })]
     const value = cell ? String(cell.v ?? cell.w ?? "") : ""
     headers.push(value)
   }
 
   const rows: (string | number | null)[][] = [headers]
 
-  for (let r = dataStartRow - 1; r <= range.e.r; r += 1) {
+  for (let r = dataStartRow; r <= range.e.r; r += 1) {
     const plantCell = sheet[XLSX.utils.encode_cell({ r, c: DATA_START_COL })]
     const plantValue = plantCell?.v
     if (plantValue === null || plantValue === undefined || String(plantValue).trim() === "") {

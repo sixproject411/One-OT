@@ -176,3 +176,22 @@ export function aggregateEstimasiBsTotalsByLine(
 
   return result
 }
+
+const PND_SITE_LABELS = new Set(["PND", "PDN"])
+
+export function aggregateEstimasiBsWeightedPndTotal(
+  aoa: (string | number | null)[][],
+): number | null {
+  let totalKg = 0
+  let totalBs = 0
+
+  aoa.slice(1).forEach((row) => {
+    const site = String(row[0] ?? "").trim().toUpperCase()
+    if (!PND_SITE_LABELS.has(site)) return
+
+    totalKg += parseEstimasiBsNumber(row[5])
+    totalBs += parseEstimasiBsNumber(row[7])
+  })
+
+  return totalKg > 0 ? (totalBs / totalKg) * 100 : null
+}

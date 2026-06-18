@@ -611,6 +611,11 @@ export function RencanaProduksiUploadPane({
                       {enabledPresets.has("oee-entry") ? <SelectItem value="oee-entry">OEE Entry</SelectItem> : null}
                       {enabledPresets.has("oee-report") ? <SelectItem value="oee-report">OEE Report</SelectItem> : null}
                       {enabledPresets.has("downtime") ? <SelectItem value="downtime">Downtime</SelectItem> : null}
+                      {enabledPresets.has("estimasi-bs") ? <SelectItem value="estimasi-bs">Estimasi BS</SelectItem> : null}
+                      {enabledPresets.has("employee-database") ? <SelectItem value="employee-database">Employee Database</SelectItem> : null}
+                      {enabledPresets.has("oee-master-capacity") ? <SelectItem value="oee-master-capacity">OEE Master Capacity</SelectItem> : null}
+                      {enabledPresets.has("mpp") ? <SelectItem value="mpp">MPP</SelectItem> : null}
+                      {enabledPresets.has("mpp-tk") ? <SelectItem value="mpp-tk">MPP TK</SelectItem> : null}
                       <SelectItem value="none">None (Raw Sanitized)</SelectItem>
                   </SelectContent>
                 </Select>

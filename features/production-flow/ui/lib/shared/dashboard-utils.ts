@@ -152,12 +152,44 @@ export function getPresetLabel(preset: MonthlyPlanPresetId) {
     return "OEE Report"
   }
 
+  if (preset === "oee-master-capacity") {
+    return "OEE Master Capacity"
+  }
+
+  if (preset === "estimasi-bs") {
+    return "Estimasi BS"
+  }
+
+  if (preset === "attendance") {
+    return "Attendance"
+  }
+
+  if (preset === "attendance-manual") {
+    return "Attendance Manual"
+  }
+
+  if (preset === "employee-database") {
+    return "Employee Database"
+  }
+
+  if (preset === "downtime") {
+    return "Downtime"
+  }
+
+  if (preset === "mpp") {
+    return "MPP"
+  }
+
+  if (preset === "mpp-tk") {
+    return "MPP TK"
+  }
+
   return "None"
 }
 
 export function parseMonthKeyFromFilename(fileName: string) {
   const normalized = fileName.toUpperCase()
-  const monthPattern = /(JANUARI|FEBRUARI|MARET|APRIL|MEI|JUNI|JULI|AGUSTUS|SEPTEMBER|OKTOBER|NOVEMBER|DESEMBER)\s+(20\d{2})/
+  const monthPattern = /(JANUARI|FEBRUARI|MARET|APRIL|MEI|JUNI|JULI|AGUSTUS|SEPTEMBER|OKTOBER|NOVEMBER|DESEMBER|JAN|FEB|MAR|APR|MAY|JUN|JUL|AUG|SEP|OCT|NOV|DEC)\s+(20\d{2})/
   const match = normalized.match(monthPattern)
   if (!match) {
     return null
@@ -175,17 +207,29 @@ export function parseMonthKeyFromFilename(fileName: string) {
 export function mapIndonesianMonthToNumber(monthName: string) {
   const map: Record<string, number> = {
     JANUARI: 1,
+    JAN: 1,
     FEBRUARI: 2,
+    FEB: 2,
     MARET: 3,
+    MAR: 3,
     APRIL: 4,
+    APR: 4,
     MEI: 5,
+    MAY: 5,
     JUNI: 6,
+    JUN: 6,
     JULI: 7,
+    JUL: 7,
     AGUSTUS: 8,
+    AUG: 8,
     SEPTEMBER: 9,
+    SEP: 9,
     OKTOBER: 10,
+    OCT: 10,
     NOVEMBER: 11,
+    NOV: 11,
     DESEMBER: 12,
+    DEC: 12,
   }
 
   return map[monthName] ?? null

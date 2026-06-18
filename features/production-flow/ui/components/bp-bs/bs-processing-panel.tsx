@@ -10,6 +10,7 @@ import { saveBpMetricVisibility } from "@/features/production-flow/data/config/b
 import type { BpRekapBsSavedDocument } from "@/features/production-flow/data/bp-bs/bp-rekap-bs-firestore";
 import type { EepeManualSavedDocument } from "@/features/production-flow/data/eepe/eepe-manual-monthly-firestore";
 import type { EepeManualPershiftSavedDocument } from "@/features/production-flow/data/eepe/eepe-manual-pershift-monthly-firestore";
+import type { EstimasiBsSavedDocument } from "@/features/production-flow/data/estimasi-bs/estimasi-bs-firestore";
 import type { OeeEntrySavedDocument } from "@/features/production-flow/data/oee/oee-entry-firestore";
 import { DATE_DISPLAY_MODE_OPTIONS, formatDateTimeIndonesia } from "@/features/production-flow/ui/lib/shared/date-display";
 import type { BpMetricGroup } from "@/features/production-flow/ui/lib/bp-bs/bp-metric-filter";
@@ -39,6 +40,8 @@ interface BsProcessingPanelProps {
   oeeData?: OeeEntrySavedDocument | null;
   oeeLoading?: boolean;
   activeLineNumbers?: Set<number>;
+  estimasiBsData?: EstimasiBsSavedDocument | null;
+  estimasiBsLoading?: boolean;
 }
 
 export function BsProcessingPanel({
@@ -52,6 +55,8 @@ export function BsProcessingPanel({
   oeeData = null,
   oeeLoading = false,
   activeLineNumbers,
+  estimasiBsData = null,
+  estimasiBsLoading = false,
 }: BsProcessingPanelProps) {
   const {
     user,
@@ -111,6 +116,7 @@ export function BsProcessingPanel({
     isSavingEstimations,
     eepeEstimationsLoading,
     isLoadingEstimationsFromTable,
+    isImportingEstimasiBs,
     snapToStepByLine,
     setSnapToStepByLine,
     eepeSubTab,
@@ -178,6 +184,8 @@ export function BsProcessingPanel({
     handleSaveEstimations,
     handleResetEstimationsToDefault,
     handleLoadEstimationsFromTable,
+    handleImportFromEstimasiBs,
+    hasEstimasiBsData,
     handleAutoFit,
     updateRowStyleDraft,
     updateCellStyleDraft,
@@ -204,6 +212,8 @@ export function BsProcessingPanel({
     oeeData,
     oeeLoading,
     activeLineNumbers,
+    estimasiBsData,
+    estimasiBsLoading,
   });
 
   if (loading) {
@@ -546,6 +556,9 @@ export function BsProcessingPanel({
             previewLineTotals={previewLineTotals}
             handleLoadEstimationsFromTable={handleLoadEstimationsFromTable}
             isLoadingEstimationsFromTable={isLoadingEstimationsFromTable}
+            handleImportFromEstimasiBs={handleImportFromEstimasiBs}
+            hasEstimasiBsData={hasEstimasiBsData}
+            isImportingEstimasiBs={isImportingEstimasiBs}
             handleSaveEstimations={handleSaveEstimations}
             hasUser={Boolean(user)}
             isSavingEstimations={isSavingEstimations}

@@ -130,3 +130,49 @@ export function buildEstimasiBsAoA(
 
   return rows.length > 1 ? rows : null
 }
+
+function parseEstimasiBsNumber(value: unknown): number {
+  if (typeof value === "number") return Number.isFinite(value) ? value : 0
+  if (typeof value !== "string") return 0
+  const normalized = value.trim().replace(/\s/g, "").replace(/,/g, ".")
+  if (!normalized) return 0
+  const parsed = Number.parseFloat(normalized)
+  return Number.isFinite(parsed) ? parsed : 0
+}
+
+function normalizeEstimasiBsLineLabel(value: unknown): string | null {
+  if (value === null || value === undefined) return null
+  const raw = String(value).trim()
+  if (!raw) return null
+  const numeric = Number.parseInt(raw.replace(/\.0+$/, ""), 10)
+  if (Number.isFinite(numeric)) {
+    return numeric < 10 ? `0${numeric}` : String(numeric)
+  }
+  return raw
+}
+
+export function aggregateEstimasiBsTotalsByLine(
+  aoa: (string | number | null)[][],
+): Record<string, number> {
+  const totals = new Map<string, { kg: number; bs: number }>()
+
+  aoa.slice(1).forEach((row) => {
+    const lineLabel = normalizeEstimasiBsLineLabel(row[1])
+    if (!lineLabel) return
+
+    const tonaseKg = parseEstimasiBsNumber(row[5])
+    const tonaseBs = parseEstimasiBsNumber(row[7])
+    const current = totals.get(lineLabel) ?? { kg: 0, bs: 0 }
+    totals.set(lineLabel, {
+      kg: current.kg + tonaseKg,
+      bs: current.bs + tonaseBs,
+    })
+  })
+
+  const result: Record<string, number> = {}
+  totals.forEach(({ kg, bs }, lineLabel) => {
+    result[lineLabel] = kg > 0 ? (bs / kg) * 100 : 0
+  })
+
+  return result
+}

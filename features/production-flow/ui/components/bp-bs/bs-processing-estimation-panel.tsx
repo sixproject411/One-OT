@@ -42,6 +42,9 @@ interface BsProcessingEstimationPanelProps {
   previewLineTotals: EepeManualLineTotals;
   handleLoadEstimationsFromTable: () => void | Promise<void>;
   isLoadingEstimationsFromTable: boolean;
+  handleImportFromEstimasiBs: () => void | Promise<void>;
+  hasEstimasiBsData: boolean;
+  isImportingEstimasiBs: boolean;
   handleSaveEstimations: () => void | Promise<void>;
   hasUser: boolean;
   isSavingEstimations: boolean;
@@ -50,7 +53,7 @@ interface BsProcessingEstimationPanelProps {
 }
 
 export function BsProcessingEstimationPanel({
-  source, manualMonthKey, manualLineOrder, lineEstimationModes, lineEstimationInputs, distributedEstimationTotalsByLine, lineMetricEstimationInputs, lineMaxThresholdInputs, lineFixedOverrideInputs, lineAutoAdjustSourceModeInputs, lineAutoAdjustPeriodKeyInputs, lineAutoAdjustYtdKeyInputs, selectedReferenceMetricsByLine, estimationWarningsByLine, referenceHeaderOptions, manualMetricOrder, previewTotalModeConfigByLine, handleLineEstimationModeChange, handleLineEstimationTotalChange, handleAutoAdjustSourceModeChange, handleAutoAdjustPeriodKeyChange, handleAutoAdjustYtdKeyChange, handleFixedOverrideChange, handleMaxThresholdChange, handleMetricEstimationChange, snapToStepByLine, setSnapToStepByLine, previewLineTotals, handleLoadEstimationsFromTable, isLoadingEstimationsFromTable, handleSaveEstimations, hasUser, isSavingEstimations, eepeEstimationsLoading, handleResetEstimationsToDefault,
+  source, manualMonthKey, manualLineOrder, lineEstimationModes, lineEstimationInputs, distributedEstimationTotalsByLine, lineMetricEstimationInputs, lineMaxThresholdInputs, lineFixedOverrideInputs, lineAutoAdjustSourceModeInputs, lineAutoAdjustPeriodKeyInputs, lineAutoAdjustYtdKeyInputs, selectedReferenceMetricsByLine, estimationWarningsByLine, referenceHeaderOptions, manualMetricOrder, previewTotalModeConfigByLine, handleLineEstimationModeChange, handleLineEstimationTotalChange, handleAutoAdjustSourceModeChange, handleAutoAdjustPeriodKeyChange, handleAutoAdjustYtdKeyChange, handleFixedOverrideChange, handleMaxThresholdChange, handleMetricEstimationChange, snapToStepByLine, setSnapToStepByLine, previewLineTotals, handleLoadEstimationsFromTable, isLoadingEstimationsFromTable, handleImportFromEstimasiBs, hasEstimasiBsData, isImportingEstimasiBs, handleSaveEstimations, hasUser, isSavingEstimations, eepeEstimationsLoading, handleResetEstimationsToDefault,
 }: BsProcessingEstimationPanelProps) {
   return (
           <ScrollArea className="h-[60vh] min-h-[400px] rounded-lg border">
@@ -248,6 +251,24 @@ export function BsProcessingEstimationPanel({
                     </span>
                   ) : (
                     <span className="text-xs">Load Estimasi dari Tabel</span>
+                  )}
+                </Button>
+
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={handleImportFromEstimasiBs}
+                  disabled={!hasEstimasiBsData || isImportingEstimasiBs}
+                  className="h-8"
+                >
+                  {isImportingEstimasiBs ? (
+                    <span className="inline-flex items-center gap-1.5 text-xs">
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      Import...
+                    </span>
+                  ) : (
+                    <span className="text-xs">Import dari Estimasi BS</span>
                   )}
                 </Button>
 

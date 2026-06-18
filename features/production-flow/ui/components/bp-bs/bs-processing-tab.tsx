@@ -7,6 +7,7 @@ import { subscribeEepeManualMonthlyByMonth, type EepeManualSavedDocument } from 
 import { subscribeEepeManualPershiftMonthlyByMonth, type EepeManualPershiftSavedDocument } from "@/features/production-flow/data/eepe/eepe-manual-pershift-monthly-firestore";
 import { subscribeEepeManualPpicPershiftMonthlyByMonth, type EepeManualPpicPershiftSavedDocument } from "@/features/production-flow/data/eepe/eepe-manual-ppic-pershift-monthly-firestore";
 import { subscribeEepePerGramasiMonthlyByMonth, type EepePerGramasiSavedDocument } from "@/features/production-flow/data/eepe/eepe-per-gramasi-monthly-firestore";
+import { subscribeEstimasiBsByMonth, type EstimasiBsSavedDocument } from "@/features/production-flow/data/estimasi-bs/estimasi-bs-firestore";
 import { subscribeOeeEntryByMonth, type OeeEntrySavedDocument } from "@/features/production-flow/data/oee/oee-entry-firestore";
 import { useMasterLines } from "@/features/production-flow/ui/hooks/use-master-lines";
 import type { BsProcessingTabProps } from "./bs-processing-types";
@@ -33,6 +34,9 @@ export function BsProcessingTab({
   const [eepePerGramasiData, setEepePerGramasiData] =
     useState<EepePerGramasiSavedDocument | null>(null);
   const [eepePerGramasiSnapshotKey, setEepePerGramasiSnapshotKey] = useState("");
+  const [estimasiBsData, setEstimasiBsData] =
+    useState<EstimasiBsSavedDocument | null>(null);
+  const [estimasiBsSnapshotKey, setEstimasiBsSnapshotKey] = useState("");
   const [oeeData, setOeeData] = useState<OeeEntrySavedDocument | null>(null);
   const [oeeSnapshotKey, setOeeSnapshotKey] = useState("");
   const [styleConfig, setStyleConfig] = useState<BsProcessingStyleConfig>(
@@ -170,6 +174,26 @@ export function BsProcessingTab({
     return unsub;
   }, [projectId, reportMonthKey]);
 
+  useEffect(() => {
+    if (!reportMonthKey) return () => {};
+    const snapshotKey = `${projectId}:${reportMonthKey}`;
+
+    const unsub = subscribeEstimasiBsByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => {
+        setEstimasiBsData(data);
+        setEstimasiBsSnapshotKey(snapshotKey);
+      },
+      () => {
+        setEstimasiBsData(null);
+        setEstimasiBsSnapshotKey(snapshotKey);
+      },
+    );
+
+    return unsub;
+  }, [projectId, reportMonthKey]);
+
   const scopedBpData = bpSnapshotKey === activeMonthSnapshotKey ? bpData : null;
   const scopedEepeManualData =
     eepeManualSnapshotKey === activeMonthSnapshotKey ? eepeManualData : null;
@@ -185,6 +209,8 @@ export function BsProcessingTab({
     eepePerGramasiSnapshotKey === activeMonthSnapshotKey
       ? eepePerGramasiData
       : null;
+  const scopedEstimasiBsData =
+    estimasiBsSnapshotKey === activeMonthSnapshotKey ? estimasiBsData : null;
   const scopedOeeData =
     oeeSnapshotKey === activeMonthSnapshotKey ? oeeData : null;
   const scopedStyleConfig =
@@ -206,6 +232,9 @@ export function BsProcessingTab({
   const eepePerGramasiLoading =
     Boolean(activeMonthSnapshotKey) &&
     eepePerGramasiSnapshotKey !== activeMonthSnapshotKey;
+  const estimasiBsLoading =
+    Boolean(activeMonthSnapshotKey) &&
+    estimasiBsSnapshotKey !== activeMonthSnapshotKey;
   const oeeLoading =
     Boolean(activeMonthSnapshotKey) &&
     oeeSnapshotKey !== activeMonthSnapshotKey;
@@ -232,6 +261,8 @@ export function BsProcessingTab({
         oeeData={scopedOeeData}
         oeeLoading={oeeLoading}
         activeLineNumbers={activeLineNumbers}
+        estimasiBsData={scopedEstimasiBsData}
+        estimasiBsLoading={estimasiBsLoading}
       />
       <BsProcessingPanel
         source="eepe-manual-pershift"

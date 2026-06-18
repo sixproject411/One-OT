@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto"
 import { request } from "http"
 
-import { sanitizeMonthKey } from "@/features/production-flow/data/month-key-utils"
+import { sanitizeMonthKey } from "@/features/production-flow/data/shared/month-key-utils"
 
 interface CliOptions {
   mode: string
@@ -86,8 +86,8 @@ function buildPayload(dataset: "rencana" | "real", monthKey: string, version: nu
 }
 
 async function runSaveLoad(monthKey: string) {
-  const { getMppRencanaByMonth, listMppRencanaMonthKeys, saveMppRencanaByMonth } = await import("@/features/production-flow/data/mpp-rencana-firestore")
-  const { getMppRealByMonth, listMppRealMonthKeys, saveMppRealByMonth } = await import("@/features/production-flow/data/mpp-real-firestore")
+  const { getMppRencanaByMonth, listMppRencanaMonthKeys, saveMppRencanaByMonth } = await import("@/features/production-flow/data/mpp/mpp-rencana-firestore")
+  const { getMppRealByMonth, listMppRealMonthKeys, saveMppRealByMonth } = await import("@/features/production-flow/data/mpp/mpp-real-firestore")
   const projectId = `mpp-firestore-${randomUUID()}`
   const rencana = buildPayload("rencana", monthKey, 1)
   const real = buildPayload("real", monthKey, 2)
@@ -114,8 +114,8 @@ async function runSaveLoad(monthKey: string) {
 }
 
 async function runOverwriteCheck(monthKey: string) {
-  const { getMppRencanaByMonth, saveMppRencanaByMonth } = await import("@/features/production-flow/data/mpp-rencana-firestore")
-  const { getMppRealByMonth, saveMppRealByMonth } = await import("@/features/production-flow/data/mpp-real-firestore")
+  const { getMppRencanaByMonth, saveMppRencanaByMonth } = await import("@/features/production-flow/data/mpp/mpp-rencana-firestore")
+  const { getMppRealByMonth, saveMppRealByMonth } = await import("@/features/production-flow/data/mpp/mpp-real-firestore")
   const projectId = `mpp-firestore-${randomUUID()}`
   await saveMppRencanaByMonth(projectId, monthKey, buildPayload("rencana", monthKey, 1))
   await saveMppRencanaByMonth(projectId, monthKey, buildPayload("rencana", monthKey, 99))

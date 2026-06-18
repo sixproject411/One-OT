@@ -30,7 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
 import { cn } from "@/lib/utils"
-import type { ItemMappingByLine } from "@/features/production-flow/data/item-mapping-by-line-firestore"
+import type { ItemMappingByLine } from "@/features/production-flow/data/item-mapping/item-mapping-by-line-firestore"
 
 import { AutoDraggableChip, AutoDropSlot, ItemCombobox, MappingDraggableChip, MappingDropSlot, confidenceBadgeClass } from "./shared"
 import type {

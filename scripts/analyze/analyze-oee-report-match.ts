@@ -10,7 +10,7 @@ import {
   buildOeeReportAoAFromPreview,
   buildSanitizedCsv,
   deriveSingleMonthKeyFromOeeReportAoA,
-} from "@/features/production-flow/ui/lib/dashboard-utils"
+} from "@/features/production-flow/ui/lib/shared/dashboard-utils"
 
 interface AnalysisResult {
   inputPath: string

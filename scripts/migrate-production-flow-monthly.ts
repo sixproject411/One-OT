@@ -4,7 +4,7 @@ import { getApp, getApps, initializeApp } from "firebase/app"
 import { collection, doc, getDoc, getDocs, serverTimestamp, setDoc } from "firebase/firestore"
 import { getFirestore } from "firebase/firestore"
 
-import { sanitizeMonthKey } from "@/features/production-flow/data/month-key-utils"
+import { sanitizeMonthKey } from "@/features/production-flow/data/shared/month-key-utils"
 
 function loadEnvFile(fileName: string): void {
   const filePath = path.join(process.cwd(), fileName)

@@ -10,7 +10,7 @@ import {
   isRpWaferWorkbook,
 } from "@/features/production-flow/model/presets/rp-wafer-preset"
 import { applyPresetPostFilter, detectPreset } from "@/features/production-flow/model/presets/preset-registry"
-import { buildRoundedAoAWithDateSum, buildSanitizedCsv } from "@/features/production-flow/ui/lib/dashboard-utils"
+import { buildRoundedAoAWithDateSum, buildSanitizedCsv } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
 
 interface AnalysisResult {
   inputPath: string

@@ -1,4 +1,4 @@
-import type { ProductionItem } from "@/features/production-flow/data/production-items-firestore"
+import type { ProductionItem } from "@/features/production-flow/data/master/production-items-firestore"
 
 export interface DeriveMppItemsOptions {
   sourceKey: "rencana" | "real"

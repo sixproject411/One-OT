@@ -12,7 +12,7 @@ import {
 } from "@/features/production-flow/model/presets/downtime-utils"
 import { detectPreset } from "@/features/production-flow/model/presets/preset-registry"
 import { hasMonthlyDataRows } from "@/features/production-flow/input/config"
-import { buildSanitizedCsv } from "@/features/production-flow/ui/lib/dashboard-utils"
+import { buildSanitizedCsv } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
 
 interface CellMismatch {
   row: number

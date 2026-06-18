@@ -6,7 +6,7 @@ import * as XLSX from "xlsx-js-style"
 
 import { createEmptyProductRow, type DailyReportValues } from "@/features/production-flow/daily-report/model/schema"
 import { computeRatioPercent, getBpDailyValue, getEepeManualDailyTotalPercent, toDateLabel, toNumeric, type PlanVsActualCell } from "@/features/production-flow/daily-report/ui/daily-report-utils"
-import { injectEepeManualAllLinesTotalRows, injectEepeManualPercentRows } from "@/features/production-flow/ui/lib/eepe-manual-bs-processing"
+import { injectEepeManualAllLinesTotalRows, injectEepeManualPercentRows } from "@/features/production-flow/ui/lib/eepe/eepe-manual-bs-processing"
 
 interface UseDailyReportTabActionsParams {
   values: DailyReportValues

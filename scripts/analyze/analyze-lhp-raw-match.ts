@@ -6,7 +6,7 @@ import * as XLSX from "xlsx-js-style"
 import { extractInputFgValuesSnapshot } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
 import { isLhpInputFgWorkbook } from "@/features/production-flow/model/presets/lhp-input-fg-preset"
 import { detectPreset } from "@/features/production-flow/model/presets/preset-registry"
-import { buildSanitizedCsv } from "@/features/production-flow/ui/lib/dashboard-utils"
+import { buildSanitizedCsv } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
 
 interface AnalysisResult {
   inputPath: string

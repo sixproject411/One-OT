@@ -27,7 +27,7 @@ import {
   deleteItemMappingGroup,
   updateItemMappingGroup,
   type ItemMappingByLine,
-} from "@/features/production-flow/data/item-mapping-by-line-firestore"
+} from "@/features/production-flow/data/item-mapping/item-mapping-by-line-firestore"
 import {
   addItemMappingCluster,
   assignItemMappingGroupToCluster,
@@ -35,23 +35,23 @@ import {
   renameItemMappingCluster,
   unassignItemMappingGroupFromCluster,
   type ItemMappingCluster,
-} from "@/features/production-flow/data/item-mapping-cluster-firestore"
-import { downloadTextFile } from "@/features/production-flow/ui/lib/dashboard-utils"
+} from "@/features/production-flow/data/item-mapping/item-mapping-cluster-firestore"
+import { downloadTextFile } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
 import { buildQtyByLineItemMap, formatQtyDisplay, itemHasLine, makeLineItemKey, normalizeLineCode } from "./shared"
 import type { ProductionItem } from "./types"
 import { useAuth } from "@/lib/firebase/auth-context"
 import {
   subscribeLhpInputFgByMonth,
   type LhpInputFgSavedDocument,
-} from "@/features/production-flow/data/lhp-input-fg-firestore"
+} from "@/features/production-flow/data/lhp/lhp-input-fg-firestore"
 import {
   subscribeRpWaferAwalByMonth,
   type RpWaferAwalSavedDocument,
-} from "@/features/production-flow/data/rp-wafer-awal-firestore"
+} from "@/features/production-flow/data/rp-wafer/rp-wafer-awal-firestore"
 import {
   subscribeRpWaferByMonth,
   type RpWaferSavedDocument,
-} from "@/features/production-flow/data/rp-wafer-firestore"
+} from "@/features/production-flow/data/rp-wafer/rp-wafer-firestore"
 
 type MappingSource = "rpAwal" | "rpUpdate" | "lhp"
 

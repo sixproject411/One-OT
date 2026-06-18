@@ -43,8 +43,8 @@ import {
   subscribeMppItemMappingsBySource,
   type MppItemMapping,
   type MppItemSourceKey,
-} from "@/features/production-flow/data/mpp-item-mapping-firestore"
-import { useMasterItems } from "@/features/production-flow/hooks/use-master-items"
+} from "@/features/production-flow/data/mpp/mpp-item-mapping-firestore"
+import { useMasterItems } from "@/features/production-flow/ui/hooks/use-master-items"
 import { useIsMobile } from "@/hooks/use-mobile"
 import { cn } from "@/lib/utils"
 

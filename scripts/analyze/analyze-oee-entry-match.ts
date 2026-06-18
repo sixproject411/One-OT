@@ -6,7 +6,7 @@ import * as XLSX from "xlsx-js-style"
 import { sanitizeWorkbookForPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { isOeeEntryWorkbook } from "@/features/production-flow/model/presets/oee-entry-preset"
 import { applyPresetPostFilter, detectPreset } from "@/features/production-flow/model/presets/preset-registry"
-import { buildOeeEntryAoAFromPreview, buildSanitizedCsv } from "@/features/production-flow/ui/lib/dashboard-utils"
+import { buildOeeEntryAoAFromPreview, buildSanitizedCsv } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
 
 interface AnalysisResult {
   inputPath: string

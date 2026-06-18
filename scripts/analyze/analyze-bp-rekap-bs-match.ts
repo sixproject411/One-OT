@@ -10,7 +10,7 @@ import {
   isBpRekapBsWorkbook,
 } from "@/features/production-flow/model/presets/bp-rekap-bs-preset"
 import { detectPreset } from "@/features/production-flow/model/presets/preset-registry"
-import { buildSanitizedCsv } from "@/features/production-flow/ui/lib/dashboard-utils"
+import { buildSanitizedCsv } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
 
 interface AnalysisResult {
   inputPath: string

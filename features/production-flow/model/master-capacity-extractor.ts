@@ -1,7 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
-import { buildAoAFromPreview } from "@/features/production-flow/ui/lib/dashboard-utils"
-import type { CellValue, PreviewTableModel } from "@/features/production-flow/ui/lib/dashboard-utils"
+import { buildAoAFromPreview } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
+import type { CellValue, PreviewTableModel } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 
 const MASTER_CAPACITY_COLUMN_TOKENS: string[] = [

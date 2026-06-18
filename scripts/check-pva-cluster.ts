@@ -1,10 +1,10 @@
 import fs from 'fs'
 import path from 'path'
 import fixture from '@/features/production-flow/data/__fixtures__/cluster-mapping-sample.json'
-import { buildPlanVsActualClusterAoa } from '@/features/production-flow/data/plan-vs-actual-cluster-builder'
-import type { ItemMappingByLine } from '@/features/production-flow/data/item-mapping-by-line-firestore'
-import type { ItemMappingCluster } from '@/features/production-flow/data/item-mapping-cluster-firestore'
-import type { CellValue } from '@/features/production-flow/ui/lib/dashboard-utils'
+import { buildPlanVsActualClusterAoa } from '@/features/production-flow/data/pva/plan-vs-actual-cluster-builder'
+import type { ItemMappingByLine } from '@/features/production-flow/data/item-mapping/item-mapping-by-line-firestore'
+import type { ItemMappingCluster } from '@/features/production-flow/data/item-mapping/item-mapping-cluster-firestore'
+import type { CellValue } from '@/features/production-flow/ui/lib/shared/dashboard-utils'
 
 const jsonPath = path.resolve(__dirname, '../features/production-flow/output/mapping-group-cluster-2026-04.json')
 

@@ -1,6 +1,6 @@
 import { toast } from "sonner"
 
-import { addItemMappingByLine } from "@/features/production-flow/data/item-mapping-by-line-firestore"
+import { addItemMappingByLine } from "@/features/production-flow/data/item-mapping/item-mapping-by-line-firestore"
 
 import type { ProductionItem } from "./types"
 import { makeLineItemKey, normalizeLineCode } from "./shared"

@@ -35,6 +35,7 @@ import { saveAttendanceByMonth } from "@/features/production-flow/data/attendanc
 import { saveAttendanceManualByMonth } from "@/features/production-flow/data/attendance/attendance-manual-firestore"
 import { saveEmployeeDatabaseByMonth } from "@/features/production-flow/data/master/employee-database-firestore"
 import { saveBpRekapBsByMonth } from "@/features/production-flow/data/bp-bs/bp-rekap-bs-firestore"
+import { saveEstimasiBsByMonth } from "@/features/production-flow/data/estimasi-bs/estimasi-bs-firestore"
 import { saveDowntimeByMonth } from "@/features/production-flow/data/downtime/downtime-firestore"
 import { saveMppRencanaByMonth } from "@/features/production-flow/data/mpp/mpp-rencana-firestore"
 import { saveMppRealByMonth } from "@/features/production-flow/data/mpp/mpp-real-firestore"
@@ -1001,6 +1002,59 @@ export function RencanaProduksiPreviewPane({
                         toast.error("Gagal menyimpan ke database", { description: error })
                       } else {
                         toast.success("Data BP Rekap BS berhasil disimpan ke database")
+                      }
+                    }}
+                    disabled={isSavingToDb || !user || !hasDataRows}
+                    className="w-full justify-center sm:w-auto"
+                  >
+                    {isSavingToDb ? (
+                      <span className="inline-flex items-center gap-2">
+                        <Loader2 className="h-4 w-4 animate-spin" /> Menyimpan...
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-2">
+                        <Database className="h-4 w-4" /> Simpan ke Database
+                      </span>
+                    )}
+                  </Button>
+                ) : null}
+                {activePreset === "estimasi-bs" && tablePreviewModel ? (
+                  <Button
+                    type="button"
+                    variant="default"
+                    onClick={async () => {
+                      if (!user || !tablePreviewModel) return
+                      setIsSavingToDb(true)
+                      if (!reportMonth) {
+                        toast.error("Pilih bulan verifikasi terlebih dahulu")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      if (!hasDataRows) {
+                        toast.error("Tidak ada data pada bulan ini. Simpan diblokir.")
+                        setIsSavingToDb(false)
+                        return
+                      }
+                      const { error } = await saveEstimasiBsByMonth(projectId, reportMonth, {
+                        aoa: serializeAoa(tablePreviewModel.aoa as unknown[][]),
+                        metadata: {
+                          fileName: fileName,
+                          presetId: activePreset,
+                          monthKey: reportMonth,
+                          sheetName: sheet,
+                          rowCount: tablePreviewModel.aoa.length,
+                          colCount: tablePreviewModel.aoa.length > 0 ? tablePreviewModel.aoa[0].length : 0,
+                        },
+                        savedBy: {
+                          uid: user.uid,
+                          fullName: userProfile?.fullName ?? undefined,
+                        },
+                      })
+                      setIsSavingToDb(false)
+                      if (error) {
+                        toast.error("Gagal menyimpan ke database", { description: error })
+                      } else {
+                        toast.success("Data Estimasi BS berhasil disimpan ke database")
                       }
                     }}
                     disabled={isSavingToDb || !user || !hasDataRows}

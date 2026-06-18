@@ -1,13 +1,14 @@
 "use client"
 
 import { createElement, useEffect, useMemo, useState } from "react"
-import { ArrowLeftRight, CalendarDays, ClipboardList, Cog, Database, FileText, GitCompareArrows, GitGraph, ListChecks, Package, Timer, UploadCloud, Users } from "lucide-react"
+import { ArrowLeft, ArrowLeftRight, CalendarDays, ClipboardList, Cog, Database, FileText, GitCompareArrows, GitGraph, ListChecks, Package, Timer, UploadCloud, Users } from "lucide-react"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useSharedMonth } from "@/hooks/use-shared-month"
 import { useItemUnmatchedCounts } from "@/features/production-flow/ui/hooks/use-item-unmatched-counts"
@@ -57,21 +58,37 @@ interface ProductionFlowDashboardProps {
   accentColor: "amber" | "sky" | "orange" | "emerald" | "violet" | "rose" | "cyan" | "indigo"
 }
 
+type MasterView = "line" | "item" | "mesin"
+type FeatureView = "master-data" | "input" | "database" | "item-database" | "data-processing" | "sic" | "daily-report" | "weekly"
+type ProcessingView = "plan-vs-actual" | "attendance-processing" | "name-compare" | "bs-processing" | "oee-processing" | "downtime-processing" | "mpp-tk-processing" | "analysis"
+
+const FEATURE_VIEW_LABELS: Record<FeatureView, string> = {
+  "master-data": "Master Data",
+  input: "Upload Data",
+  database: "Rekap Data",
+  "item-database": "Item Database",
+  "data-processing": "Pengolahan Data",
+  sic: "SIC",
+  "daily-report": "Daily Report",
+  weekly: "Weekly Report",
+}
+
 export function ProductionFlowDashboard({ projectId, projectName, projectDescription, iconName, accentColor }: ProductionFlowDashboardProps) {
   const accent = getAccentClasses(accentColor)
   const iconElement = createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) })
   const { hasLines, activeLineNumbers, activeLineLabels, loading: linesLoading } = useMasterLines(projectId)
-  const [masterView, setMasterView] = useState<"line" | "item" | "mesin">("line")
-  const [reportView, setReportView] = useState<"database" | "item-database" | "data-processing" | "sic" | "daily-report" | "weekly">("database")
-  const [processingView, setProcessingView] = useState<"plan-vs-actual" | "attendance-processing" | "name-compare" | "bs-processing" | "oee-processing" | "downtime-processing" | "mpp-tk-processing" | "analysis">("plan-vs-actual")
+  const [activeView, setActiveView] = useState<FeatureView | null>(null)
+  const [masterView, setMasterView] = useState<MasterView>("line")
+  const [processingView, setProcessingView] = useState<ProcessingView>("plan-vs-actual")
   const [reportMonthOptions, setReportMonthOptions] = useState<string[]>([])
   const { month: reportMonthKey, setMonth: setReportMonthKey } = useSharedMonth(projectId)
   const [reportMonthsLoading, setReportMonthsLoading] = useState(true)
-  const { notMatched, loading: countsLoading, rpUnmatched, rpAwalUnmatched, lhpUnmatched } =
-    useItemUnmatchedCounts(projectId, reportMonthKey)
+  const { notMatched, loading: countsLoading } = useItemUnmatchedCounts(projectId, reportMonthKey)
   const [mountedMasterViews, setMountedMasterViews] = useState({ line: true, item: false, mesin: false })
-  const [mountedReportViews, setMountedReportViews] = useState({
-    database: true,
+  const [mountedFeatureViews, setMountedFeatureViews] = useState<Record<FeatureView, boolean>>({
+    "master-data": false,
+    input: false,
+    database: false,
     "item-database": false,
     "data-processing": false,
     sic: false,
@@ -79,23 +96,13 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     weekly: false,
   })
 
+  const activeFeatureLabel = activeView ? FEATURE_VIEW_LABELS[activeView] : "Menu"
+
   const masterItems = useMemo(
     () => [
       { value: "line" as const, label: "LINE", icon: GitGraph },
       { value: "item" as const, label: "Item", icon: Package },
       { value: "mesin" as const, label: "Mesin", icon: Cog },
-    ],
-    [],
-  )
-
-  const reportItems = useMemo(
-    () => [
-      { value: "database" as const, label: "Rekap Data", icon: Database },
-      { value: "data-processing" as const, label: "Pengolahan Data", icon: ClipboardList },
-      { value: "item-database" as const, label: "Item", icon: Package },
-      { value: "sic" as const, label: "SIC", icon: Timer },
-      { value: "daily-report" as const, label: "Daily Report", icon: ClipboardList },
-      { value: "weekly" as const, label: "Weekly", icon: CalendarDays },
     ],
     [],
   )
@@ -114,17 +121,87 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     [],
   )
 
-  const handleMasterViewChange = (value: "line" | "item" | "mesin") => {
+  const featureItems = useMemo(
+    () => [
+      {
+        value: "master-data" as const,
+        label: "Master Data",
+        description: "Kelola LINE, item, dan mesin produksi sebagai fondasi data pabrik.",
+        icon: ListChecks,
+        requiresLines: false,
+        meta: "3 master",
+      },
+      {
+        value: "input" as const,
+        label: "Upload Data",
+        description: "Upload dan proses file Excel bulanan untuk RP, LHP, OEE, attendance, MPP, dan data lain.",
+        icon: UploadCloud,
+        requiresLines: true,
+        meta: "Bundle & single upload",
+      },
+      {
+        value: "database" as const,
+        label: "Rekap Data",
+        description: "Lihat, ekspor, dan hapus snapshot data bulanan yang sudah tersimpan.",
+        icon: Database,
+        requiresLines: true,
+        meta: "Data bulanan",
+      },
+      {
+        value: "item-database" as const,
+        label: "Item Database",
+        description: "Kelola mapping item RP Awal, RP Update, LHP, cluster, dan relasi item produksi.",
+        icon: Package,
+        requiresLines: true,
+        meta: "Mapping item",
+      },
+      {
+        value: "data-processing" as const,
+        label: "Pengolahan Data",
+        description: "Analisis Plan vs Actual, attendance, BS, OEE, downtime, MPP TK, dan ringkasan analisa.",
+        icon: ClipboardList,
+        requiresLines: true,
+        meta: "8 tools",
+      },
+      {
+        value: "sic" as const,
+        label: "SIC",
+        description: "Pantau dan susun Shopfloor Interval Control untuk periode produksi terpilih.",
+        icon: Timer,
+        requiresLines: true,
+        meta: "Control board",
+      },
+      {
+        value: "daily-report" as const,
+        label: "Daily Report",
+        description: "Bangun laporan harian produksi dari data bulanan yang sudah diproses.",
+        icon: FileText,
+        requiresLines: true,
+        meta: "Laporan harian",
+      },
+      {
+        value: "weekly" as const,
+        label: "Weekly Report",
+        description: "Susun laporan mingguan dan rekap performa produksi per periode.",
+        icon: CalendarDays,
+        requiresLines: true,
+        meta: "Laporan mingguan",
+      },
+    ],
+    [],
+  )
+
+  const handleMasterViewChange = (value: MasterView) => {
     setMasterView(value)
     setMountedMasterViews((prev) => ({ ...prev, [value]: true }))
   }
 
-  const handleReportViewChange = (value: "database" | "item-database" | "data-processing" | "sic" | "daily-report" | "weekly") => {
-    setReportView(value)
-    setMountedReportViews((prev) => ({ ...prev, [value]: true }))
+  const handleFeatureViewChange = (value: FeatureView) => {
+    setActiveView(value)
+    setMountedFeatureViews((prev) => ({ ...prev, [value]: true }))
   }
 
-  const handleProcessingViewChange = (value: "plan-vs-actual" | "attendance-processing" | "name-compare" | "bs-processing" | "oee-processing" | "downtime-processing" | "mpp-tk-processing" | "analysis") => {
+  const handleProcessingViewChange = (value: ProcessingView) => {
     setProcessingView(value)
   }
 
@@ -273,342 +350,275 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
         rightContent={<Badge variant="secondary">Project: {projectId}</Badge>}
       />
 
-      <Tabs defaultValue={hasLines ? "input" : "master-data"} className="mt-6 gap-4">
-        <TabsList className="w-full justify-start overflow-x-auto sm:w-fit">
-          <TabsTrigger value="master-data" className="gap-1.5">
-            <ListChecks className="hidden h-3.5 w-3.5 sm:block" />
-            <span className="sm:hidden">Master</span>
-            <span className="hidden sm:inline">Master Data</span>
-          </TabsTrigger>
-
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span>
-                  <TabsTrigger value="input" className="gap-1.5" disabled={!hasLines && !linesLoading}>
-                    <UploadCloud className="hidden h-3.5 w-3.5 sm:block" />
-                    Input
-                  </TabsTrigger>
-                </span>
-              </TooltipTrigger>
-              {!hasLines && !linesLoading && (
-                <TooltipContent>
-                  <p>Tambahkan LINE di Master Data terlebih dahulu</p>
-                </TooltipContent>
-              )}
-            </Tooltip>
-          </TooltipProvider>
-
-          <TooltipProvider>
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span>
-                  <TabsTrigger value="laporan" className="gap-1.5" disabled={!hasLines && !linesLoading}>
-                    <FileText className="hidden h-3.5 w-3.5 sm:block" />
-                    <span className="sm:hidden">Laporan</span>
-                    <span className="hidden sm:inline">Laporan Hasil Produksi</span>
-                  </TabsTrigger>
-                </span>
-              </TooltipTrigger>
-              {!hasLines && !linesLoading && (
-                <TooltipContent>
-                  <p>Tambahkan LINE di Master Data terlebih dahulu</p>
-                </TooltipContent>
-              )}
-            </Tooltip>
-          </TooltipProvider>
-        </TabsList>
-
-        <TabsContent value="master-data">
-          <div className="space-y-4">
-            <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-sm font-medium">Master Data View</p>
-              <div className="sm:hidden">
-                <Select value={masterView} onValueChange={(value) => handleMasterViewChange(value as typeof masterView)}>
-                  <SelectTrigger className="w-full">
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {masterItems.map((item) => (
-                      <SelectItem key={item.value} value={item.value}>
-                        {item.label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="hidden flex-wrap gap-2 sm:flex">
-                {masterItems.map((item) => {
-                  const Icon = item.icon
-                  const active = masterView === item.value
-                  return (
-                    <Button
-                      key={item.value}
-                      type="button"
-                      variant={active ? "default" : "outline"}
-                      size="sm"
-                      className="gap-1.5"
-                      onClick={() => handleMasterViewChange(item.value)}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                      {item.label}
-                    </Button>
-                  )
-                })}
-              </div>
+      <div className="mt-6 space-y-5">
+        <div className="flex flex-col gap-3 rounded-xl border bg-card/80 p-3 shadow-sm sm:flex-row sm:items-center sm:justify-between sm:p-4">
+          <div className="min-w-0 space-y-1">
+            <div className="flex flex-wrap items-center gap-2">
+              {activeView ? (
+                <Button type="button" variant="outline" size="sm" className="gap-1.5" onClick={() => setActiveView(null)}>
+                  <ArrowLeft className="h-3.5 w-3.5" />
+                  Menu
+                </Button>
+              ) : null}
+              <p className="text-sm font-semibold">{activeView ? activeFeatureLabel : "Production Flow Menu"}</p>
             </div>
-
-            {mountedMasterViews.line ? (
-              <div className={cn(masterView === "line" ? "" : "hidden")} aria-hidden={masterView !== "line"}>
-                <MasterLineTab projectId={projectId} />
-              </div>
-            ) : null}
-            {mountedMasterViews.item ? (
-              <div className={cn(masterView === "item" ? "" : "hidden")} aria-hidden={masterView !== "item"}>
-                <MasterItemTab projectId={projectId} />
-              </div>
-            ) : null}
-            {mountedMasterViews.mesin ? (
-              <div className={cn(masterView === "mesin" ? "" : "hidden")} aria-hidden={masterView !== "mesin"}>
-                <MasterMesinTab projectId={projectId} />
-              </div>
-            ) : null}
+            <p className="text-xs text-muted-foreground">
+              {activeView ? "Gunakan menu untuk kembali ke daftar modul." : "Pilih modul kerja utama. Fitur yang membutuhkan LINE aktif akan terkunci sampai Master Data LINE tersedia."}
+            </p>
           </div>
-        </TabsContent>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
+            <Select
+              value={reportMonthKey || undefined}
+              onValueChange={setReportMonthKey}
+              disabled={reportMonthOptions.length === 0 || reportMonthsLoading}
+            >
+              <SelectTrigger className="w-full sm:w-[190px]">
+                <SelectValue placeholder={reportMonthsLoading ? "Memuat bulan..." : "Pilih bulan laporan"} />
+              </SelectTrigger>
+              <SelectContent>
+                {reportMonthOptions.map((monthKey) => (
+                  <SelectItem key={monthKey} value={monthKey}>
+                    {monthKey}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </div>
 
-        <TabsContent value="input">
-          <RencanaProduksiTab
-            projectId={projectId}
-            activeLineNumbers={activeLineNumbers}
-            activeLineLabels={activeLineLabels}
-            reportMonth={reportMonthKey}
-            setReportMonth={setReportMonthKey}
-          />
-        </TabsContent>
-
-        <TabsContent value="laporan">
-          <div className="space-y-4">
-            <div className="flex flex-col gap-3 rounded-lg border bg-card p-3">
-              <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm font-medium">Laporan View</p>
-                <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row sm:items-center">
-                  <div className="w-full sm:w-[190px]">
-                    <Select
-                      value={reportMonthKey || undefined}
-                      onValueChange={setReportMonthKey}
-                      disabled={reportMonthOptions.length === 0 || reportMonthsLoading}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder={reportMonthsLoading ? "Memuat bulan..." : "Pilih bulan laporan"} />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {reportMonthOptions.map((monthKey) => (
-                          <SelectItem key={monthKey} value={monthKey}>
-                            {monthKey}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                  <div className="sm:hidden">
-                    <Select value={reportView} onValueChange={(value) => handleReportViewChange(value as typeof reportView)}>
-                      <SelectTrigger className="w-full">
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        {reportItems.map((item) => (
-                          <SelectItem key={item.value} value={item.value}>
-                            {item.label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-              </div>
-              <div className="hidden flex-wrap gap-2 sm:flex">
-                {reportItems.map((item) => {
-                  const Icon = item.icon
-                  const active = reportView === item.value
-                  const isItemTab = item.value === "item-database"
-                  const showBadge = isItemTab && !countsLoading && notMatched > 0
-                  const button = (
-                    <Button
-                      key={item.value}
-                      type="button"
-                      variant={active ? "default" : "outline"}
-                      size="sm"
-                      className="gap-1.5"
-                      onClick={() => handleReportViewChange(item.value)}
-                    >
-                      <Icon className="h-3.5 w-3.5" />
-                      {item.label}
-                      {showBadge && (
-                        <Badge variant="destructive" className="ml-0.5 h-4 px-1 text-[10px]">
-                          {notMatched}
+        {!activeView ? (
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+            {featureItems.map((item) => {
+              const Icon = item.icon
+              const disabled = item.requiresLines && !hasLines && !linesLoading
+              const showItemBadge = item.value === "item-database" && !countsLoading && notMatched > 0
+              const card = (
+                <Card
+                  key={item.value}
+                  className={cn(
+                    "group h-full border-border/60 bg-card/80 transition focus-within:ring-2 focus-within:ring-primary/40",
+                    disabled ? "opacity-60" : "hover:-translate-y-1 hover:border-primary/40 hover:shadow-lg",
+                  )}
+                >
+                  <button
+                    type="button"
+                    className="flex h-full w-full flex-col gap-4 p-4 text-left sm:p-5"
+                    onClick={() => {
+                      if (!disabled) handleFeatureViewChange(item.value)
+                    }}
+                    disabled={disabled}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-primary/10 text-primary transition group-hover:bg-primary group-hover:text-primary-foreground">
+                        <Icon className="h-5 w-5" />
+                      </div>
+                      <div className="flex flex-wrap justify-end gap-1.5">
+                        <Badge variant="outline" className="text-[10px]">
+                          {item.meta}
                         </Badge>
-                      )}
-                    </Button>
-                  )
-                  if (!showBadge) return button
-                  return (
-                    <TooltipProvider key={item.value}>
-                      <Tooltip delayDuration={300}>
-                        <TooltipTrigger asChild>
-                          {button}
-                        </TooltipTrigger>
-                        <TooltipContent side="bottom" className="text-xs">
-                          <p>{notMatched} item belum match</p>
-                          {(rpUnmatched > 0 || rpAwalUnmatched > 0 || lhpUnmatched > 0) && (
-                            <p className="text-muted-foreground">
-                              RP {rpUnmatched} · Awal {rpAwalUnmatched} · LHP {lhpUnmatched}
-                            </p>
-                          )}
-                        </TooltipContent>
-                      </Tooltip>
-                    </TooltipProvider>
-                  )
-                })}
-              </div>
-            </div>
-
-            {!reportMonthKey ? (
-              <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-                Belum ada data bulanan. Simpan data dari tab Input terlebih dahulu.
-              </div>
-            ) : null}
-
-            {mountedReportViews.database ? (
-              <div className={cn(reportView === "database" ? "" : "hidden")} aria-hidden={reportView !== "database"}>
-                <RencanaProduksiDatabaseTab projectId={projectId} reportMonthKey={reportMonthKey} />
-              </div>
-            ) : null}
-            {mountedReportViews["item-database"] ? (
-              <div className={cn(reportView === "item-database" ? "" : "hidden")} aria-hidden={reportView !== "item-database"}>
-                <ItemDatabaseTab projectId={projectId} reportMonthKey={reportMonthKey} />
-              </div>
-            ) : null}
-            {reportView === "data-processing" ? (
-              <div className={cn(reportView === "data-processing" ? "" : "hidden")} aria-hidden={reportView !== "data-processing"}>
-                <div className="space-y-4">
-                  <div className="flex flex-col gap-3 rounded-lg border bg-card p-3 sm:p-4">
-                    <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
-                      <div className="space-y-1">
-                        <p className="text-sm font-medium">Pengolahan Data</p>
-                        <p className="text-xs text-muted-foreground">
-                          Gabungkan analisis Plan vs Actual, pengolahan BS, pengolahan OEE, dan pengolahan downtime dalam satu area yang lebih ringkas.
-                        </p>
-                      </div>
-                      <div className="sm:hidden">
-                        <Select value={processingView} onValueChange={(value) => handleProcessingViewChange(value as typeof processingView)}>
-                          <SelectTrigger className="w-full">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {processingItems.map((item) => (
-                              <SelectItem key={item.value} value={item.value}>
-                                {item.fullLabel}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                        {showItemBadge ? (
+                          <Badge variant="destructive" className="text-[10px]">
+                            {notMatched} belum match
+                          </Badge>
+                        ) : null}
                       </div>
                     </div>
+                    <div className="space-y-2">
+                      <h2 className="text-base font-semibold tracking-tight sm:text-lg">{item.label}</h2>
+                      <p className="line-clamp-3 text-sm text-muted-foreground">{item.description}</p>
+                    </div>
+                    <div className="mt-auto flex items-center justify-between gap-3 pt-2 text-xs text-muted-foreground">
+                      <span>{disabled ? "Tambahkan LINE terlebih dahulu" : "Buka modul"}</span>
+                      <span className="transition group-hover:translate-x-0.5">→</span>
+                    </div>
+                  </button>
+                </Card>
+              )
 
-                    <div className="hidden sm:block">
-                      <Tabs value={processingView} onValueChange={(value) => handleProcessingViewChange(value as typeof processingView)} className="w-full">
-                        <TabsList className="flex h-auto w-full justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
-                          {processingItems.map((item) => {
-                            const Icon = item.icon
-                            return (
-                              <TabsTrigger key={item.value} value={item.value} className="h-9 whitespace-nowrap rounded-md px-3 text-xs md:text-sm">
-                                <Icon className="mr-1.5 h-3.5 w-3.5" />
-                                {item.fullLabel}
-                              </TabsTrigger>
-                            )
-                          })}
-                        </TabsList>
-                      </Tabs>
+              if (!disabled) return card
+
+              return (
+                <TooltipProvider key={item.value}>
+                  <Tooltip>
+                    <TooltipTrigger asChild>{card}</TooltipTrigger>
+                    <TooltipContent>
+                      <p>Tambahkan LINE di Master Data terlebih dahulu</p>
+                    </TooltipContent>
+                  </Tooltip>
+                </TooltipProvider>
+              )
+            })}
+          </div>
+        ) : null}
+
+        {activeView && activeView !== "master-data" && activeView !== "input" && !reportMonthKey ? (
+          <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
+            Belum ada data bulanan. Simpan data dari Upload Data terlebih dahulu.
+          </div>
+        ) : null}
+
+        {mountedFeatureViews["master-data"] ? (
+          <div className={cn(activeView === "master-data" ? "" : "hidden")} aria-hidden={activeView !== "master-data"}>
+            <div className="space-y-4">
+              <div className="flex flex-col gap-2 rounded-lg border bg-card p-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-sm font-medium">Master Data View</p>
+                <div className="sm:hidden">
+                  <Select value={masterView} onValueChange={(value) => handleMasterViewChange(value as MasterView)}>
+                    <SelectTrigger className="w-full">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {masterItems.map((item) => (
+                        <SelectItem key={item.value} value={item.value}>
+                          {item.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="hidden flex-wrap gap-2 sm:flex">
+                  {masterItems.map((item) => {
+                    const Icon = item.icon
+                    const active = masterView === item.value
+                    return (
+                      <Button
+                        key={item.value}
+                        type="button"
+                        variant={active ? "default" : "outline"}
+                        size="sm"
+                        className="gap-1.5"
+                        onClick={() => handleMasterViewChange(item.value)}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                        {item.label}
+                      </Button>
+                    )
+                  })}
+                </div>
+              </div>
+
+              {mountedMasterViews.line ? (
+                <div className={cn(masterView === "line" ? "" : "hidden")} aria-hidden={masterView !== "line"}>
+                  <MasterLineTab projectId={projectId} />
+                </div>
+              ) : null}
+              {mountedMasterViews.item ? (
+                <div className={cn(masterView === "item" ? "" : "hidden")} aria-hidden={masterView !== "item"}>
+                  <MasterItemTab projectId={projectId} />
+                </div>
+              ) : null}
+              {mountedMasterViews.mesin ? (
+                <div className={cn(masterView === "mesin" ? "" : "hidden")} aria-hidden={masterView !== "mesin"}>
+                  <MasterMesinTab projectId={projectId} />
+                </div>
+              ) : null}
+            </div>
+          </div>
+        ) : null}
+
+        {mountedFeatureViews.input ? (
+          <div className={cn(activeView === "input" ? "" : "hidden")} aria-hidden={activeView !== "input"}>
+            <RencanaProduksiTab
+              projectId={projectId}
+              activeLineNumbers={activeLineNumbers}
+              activeLineLabels={activeLineLabels}
+              reportMonth={reportMonthKey}
+              setReportMonth={setReportMonthKey}
+            />
+          </div>
+        ) : null}
+
+        {mountedFeatureViews.database ? (
+          <div className={cn(activeView === "database" ? "" : "hidden")} aria-hidden={activeView !== "database"}>
+            <RencanaProduksiDatabaseTab projectId={projectId} reportMonthKey={reportMonthKey} />
+          </div>
+        ) : null}
+        {mountedFeatureViews["item-database"] ? (
+          <div className={cn(activeView === "item-database" ? "" : "hidden")} aria-hidden={activeView !== "item-database"}>
+            <ItemDatabaseTab projectId={projectId} reportMonthKey={reportMonthKey} />
+          </div>
+        ) : null}
+        {mountedFeatureViews["data-processing"] ? (
+          <div className={cn(activeView === "data-processing" ? "" : "hidden")} aria-hidden={activeView !== "data-processing"}>
+            <div className="space-y-4">
+              <Card>
+                <CardContent className="flex flex-col gap-3 p-3 sm:p-4">
+                  <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium">Pengolahan Data</p>
+                      <p className="text-xs text-muted-foreground">
+                        Gabungkan analisis Plan vs Actual, pengolahan BS, pengolahan OEE, dan pengolahan downtime dalam satu area yang lebih ringkas.
+                      </p>
+                    </div>
+                    <div className="sm:hidden">
+                      <Select value={processingView} onValueChange={(value) => handleProcessingViewChange(value as ProcessingView)}>
+                        <SelectTrigger className="w-full">
+                          <SelectValue />
+                        </SelectTrigger>
+                        <SelectContent>
+                          {processingItems.map((item) => (
+                            <SelectItem key={item.value} value={item.value}>
+                              {item.fullLabel}
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
                     </div>
                   </div>
 
-                  {processingView === "plan-vs-actual" ? (
-                    <div>
-                      <PlanVsActualTab projectId={projectId} reportMonthKey={reportMonthKey} />
-                    </div>
-                  ) : null}
-                  {processingView === "attendance-processing" ? (
-                    <div>
-                      <AttendanceProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} />
-                    </div>
-                  ) : null}
-                  {processingView === "name-compare" ? (
-                    <div>
-                      <AttendanceNameCompareTab projectId={projectId} reportMonthKey={reportMonthKey} />
-                    </div>
-                  ) : null}
-                  {processingView === "bs-processing" ? (
-                    <div>
-                      <BsProcessingTab
-                        projectId={projectId}
-                        reportMonthKey={reportMonthKey}
-                        monthOptions={reportMonthOptions}
-                      />
-                    </div>
-                  ) : null}
-                  {processingView === "oee-processing" ? (
-                    <div>
-                      <OeeProcessingTab
-                        projectId={projectId}
-                        reportMonthKey={reportMonthKey}
-                        activeLineNumbers={activeLineNumbers}
-                      />
-                    </div>
-                  ) : null}
-                  {processingView === "downtime-processing" ? (
-                    <div>
-                      <DowntimeProcessingTab
-                        projectId={projectId}
-                        reportMonthKey={reportMonthKey}
-                        activeLineNumbers={activeLineNumbers}
-                      />
-                    </div>
-                  ) : null}
-                  {processingView === "mpp-tk-processing" ? (
-                    <div>
-                      <MppTkProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} />
-                    </div>
-                  ) : null}
-                  {processingView === "analysis" ? (
-                    <div>
-                      <AnalisaProcessingTab
-                        projectId={projectId}
-                        reportMonthKey={reportMonthKey}
-                        activeLineNumbers={activeLineNumbers}
-                      />
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-            ) : null}
-            {mountedReportViews.sic ? (
-              <div className={cn(reportView === "sic" ? "" : "hidden")} aria-hidden={reportView !== "sic"}>
-                <SicTab projectId={projectId} reportMonthKey={reportMonthKey} />
-              </div>
-            ) : null}
-            {mountedReportViews["daily-report"] ? (
-              <div className={cn(reportView === "daily-report" ? "" : "hidden")} aria-hidden={reportView !== "daily-report"}>
-                <DailyReportTab projectId={projectId} reportMonthKey={reportMonthKey} />
-              </div>
-            ) : null}
-            {mountedReportViews.weekly ? (
-              <div className={cn(reportView === "weekly" ? "" : "hidden")} aria-hidden={reportView !== "weekly"}>
-                <WeeklyReportTab projectId={projectId} reportMonthKey={reportMonthKey} />
-              </div>
-            ) : null}
+                  <div className="hidden sm:block">
+                    <Tabs value={processingView} onValueChange={(value) => handleProcessingViewChange(value as ProcessingView)} className="w-full">
+                      <TabsList className="flex h-auto w-full justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
+                        {processingItems.map((item) => {
+                          const Icon = item.icon
+                          return (
+                            <TabsTrigger key={item.value} value={item.value} className="h-9 whitespace-nowrap rounded-md px-3 text-xs md:text-sm">
+                              <Icon className="mr-1.5 h-3.5 w-3.5" />
+                              {item.fullLabel}
+                            </TabsTrigger>
+                          )
+                        })}
+                      </TabsList>
+                    </Tabs>
+                  </div>
+                </CardContent>
+              </Card>
+
+              {processingView === "plan-vs-actual" ? <PlanVsActualTab projectId={projectId} reportMonthKey={reportMonthKey} /> : null}
+              {processingView === "attendance-processing" ? <AttendanceProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} /> : null}
+              {processingView === "name-compare" ? <AttendanceNameCompareTab projectId={projectId} reportMonthKey={reportMonthKey} /> : null}
+              {processingView === "bs-processing" ? (
+                <BsProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} monthOptions={reportMonthOptions} />
+              ) : null}
+              {processingView === "oee-processing" ? (
+                <OeeProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} activeLineNumbers={activeLineNumbers} />
+              ) : null}
+              {processingView === "downtime-processing" ? (
+                <DowntimeProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} activeLineNumbers={activeLineNumbers} />
+              ) : null}
+              {processingView === "mpp-tk-processing" ? <MppTkProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} /> : null}
+              {processingView === "analysis" ? (
+                <AnalisaProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} activeLineNumbers={activeLineNumbers} />
+              ) : null}
+            </div>
           </div>
-        </TabsContent>
-      </Tabs>
+        ) : null}
+        {mountedFeatureViews.sic ? (
+          <div className={cn(activeView === "sic" ? "" : "hidden")} aria-hidden={activeView !== "sic"}>
+            <SicTab projectId={projectId} reportMonthKey={reportMonthKey} />
+          </div>
+        ) : null}
+        {mountedFeatureViews["daily-report"] ? (
+          <div className={cn(activeView === "daily-report" ? "" : "hidden")} aria-hidden={activeView !== "daily-report"}>
+            <DailyReportTab projectId={projectId} reportMonthKey={reportMonthKey} />
+          </div>
+        ) : null}
+        {mountedFeatureViews.weekly ? (
+          <div className={cn(activeView === "weekly" ? "" : "hidden")} aria-hidden={activeView !== "weekly"}>
+            <WeeklyReportTab projectId={projectId} reportMonthKey={reportMonthKey} />
+          </div>
+        ) : null}
+      </div>
     </div>
   )
 }

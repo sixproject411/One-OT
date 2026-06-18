@@ -61,6 +61,7 @@ interface ProductionFlowDashboardProps {
 type MasterView = "line" | "item" | "mesin"
 type FeatureView = "master-data" | "input" | "database" | "item-database" | "data-processing" | "sic" | "daily-report" | "weekly"
 type ProcessingView = "plan-vs-actual" | "attendance-processing" | "name-compare" | "bs-processing" | "oee-processing" | "downtime-processing" | "mpp-tk-processing" | "analysis"
+type ProcessingGroup = "perencanaan" | "produksi" | "kehadiran"
 
 const FEATURE_VIEW_LABELS: Record<FeatureView, string> = {
   "master-data": "Master Data",
@@ -73,6 +74,12 @@ const FEATURE_VIEW_LABELS: Record<FeatureView, string> = {
   weekly: "Weekly Report",
 }
 
+const PROCESSING_GROUPS: Array<{ key: ProcessingGroup; label: string; values: ProcessingView[] }> = [
+  { key: "perencanaan", label: "Perencanaan", values: ["plan-vs-actual", "analysis"] },
+  { key: "produksi", label: "Produksi", values: ["bs-processing", "oee-processing", "downtime-processing", "mpp-tk-processing"] },
+  { key: "kehadiran", label: "Kehadiran", values: ["attendance-processing", "name-compare"] },
+]
+
 export function ProductionFlowDashboard({ projectId, projectName, projectDescription, iconName, accentColor }: ProductionFlowDashboardProps) {
   const accent = getAccentClasses(accentColor)
   const iconElement = createElement(getIconComponent(iconName), { className: cn("h-6 w-6", accent.text) })
@@ -80,6 +87,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
   const [activeView, setActiveView] = useState<FeatureView | null>(null)
   const [masterView, setMasterView] = useState<MasterView>("line")
   const [processingView, setProcessingView] = useState<ProcessingView>("plan-vs-actual")
+  const [processingGroup, setProcessingGroup] = useState<ProcessingGroup>("perencanaan")
   const [reportMonthOptions, setReportMonthOptions] = useState<string[]>([])
   const { month: reportMonthKey, setMonth: setReportMonthKey } = useSharedMonth(projectId)
   const [reportMonthsLoading, setReportMonthsLoading] = useState(true)
@@ -161,7 +169,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
         description: "Analisis Plan vs Actual, attendance, BS, OEE, downtime, MPP TK, dan ringkasan analisa.",
         icon: ClipboardList,
         requiresLines: true,
-        meta: "8 tools",
+        meta: "3 kategori",
       },
       {
         value: "sic" as const,
@@ -201,8 +209,23 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
     setMountedFeatureViews((prev) => ({ ...prev, [value]: true }))
   }
 
+  const activeProcessingGroup = PROCESSING_GROUPS.find((group) => group.key === processingGroup) ?? PROCESSING_GROUPS[0]
+  const groupProcessingItems = activeProcessingGroup.values.map((value) => processingItems.find((item) => item.value === value)).filter((item): item is (typeof processingItems)[number] => Boolean(item))
+
+  const handleProcessingGroupChange = (value: ProcessingGroup) => {
+    setProcessingGroup(value)
+    const group = PROCESSING_GROUPS.find((g) => g.key === value)
+    if (group && group.values.length > 0 && !group.values.includes(processingView)) {
+      setProcessingView(group.values[0])
+    }
+  }
+
   const handleProcessingViewChange = (value: ProcessingView) => {
     setProcessingView(value)
+    const containingGroup = PROCESSING_GROUPS.find((group) => group.values.includes(value))
+    if (containingGroup && containingGroup.key !== processingGroup) {
+      setProcessingGroup(containingGroup.key)
+    }
   }
 
   useEffect(() => {
@@ -547,16 +570,57 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                     <div className="space-y-1">
                       <p className="text-sm font-medium">Pengolahan Data</p>
                       <p className="text-xs text-muted-foreground">
-                        Gabungkan analisis Plan vs Actual, pengolahan BS, pengolahan OEE, dan pengolahan downtime dalam satu area yang lebih ringkas.
+                        Pilih kategori pengolahan, lalu pilih tool yang ingin digunakan.
                       </p>
+                    </div>
+                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                      <div className="sm:hidden">
+                        <Select value={processingGroup} onValueChange={(value) => handleProcessingGroupChange(value as ProcessingGroup)}>
+                          <SelectTrigger className="w-full text-xs">
+                            <SelectValue placeholder="Pilih kategori" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            {PROCESSING_GROUPS.map((group) => (
+                              <SelectItem key={group.key} value={group.key}>
+                                {group.label} ({group.values.length})
+                              </SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                      </div>
+                      <div className="hidden sm:block">
+                        <Tabs value={processingGroup} onValueChange={(value) => handleProcessingGroupChange(value as ProcessingGroup)} className="w-full">
+                          <TabsList className="flex h-auto w-full justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
+                            {PROCESSING_GROUPS.map((group) => (
+                              <TabsTrigger key={group.key} value={group.key} className="h-9 whitespace-nowrap rounded-md px-3 text-xs md:text-sm">
+                                {group.label}
+                                <Badge variant="outline" className="ml-1.5 text-[10px]">
+                                  {group.values.length}
+                                </Badge>
+                              </TabsTrigger>
+                            ))}
+                          </TabsList>
+                        </Tabs>
+                      </div>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardContent className="flex flex-col gap-3 p-3 sm:p-4">
+                  <div className="flex flex-col gap-2 lg:flex-row lg:items-center lg:justify-between">
+                    <div className="space-y-1">
+                      <p className="text-sm font-medium">{activeProcessingGroup.label}</p>
+                      <p className="text-xs text-muted-foreground">{groupProcessingItems.length} tool tersedia di kategori ini.</p>
                     </div>
                     <div className="sm:hidden">
                       <Select value={processingView} onValueChange={(value) => handleProcessingViewChange(value as ProcessingView)}>
-                        <SelectTrigger className="w-full">
-                          <SelectValue />
+                        <SelectTrigger className="w-full text-xs">
+                          <SelectValue placeholder="Pilih tool" />
                         </SelectTrigger>
                         <SelectContent>
-                          {processingItems.map((item) => (
+                          {groupProcessingItems.map((item) => (
                             <SelectItem key={item.value} value={item.value}>
                               {item.fullLabel}
                             </SelectItem>
@@ -569,7 +633,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
                   <div className="hidden sm:block">
                     <Tabs value={processingView} onValueChange={(value) => handleProcessingViewChange(value as ProcessingView)} className="w-full">
                       <TabsList className="flex h-auto w-full justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
-                        {processingItems.map((item) => {
+                        {groupProcessingItems.map((item) => {
                           const Icon = item.icon
                           return (
                             <TabsTrigger key={item.value} value={item.value} className="h-9 whitespace-nowrap rounded-md px-3 text-xs md:text-sm">

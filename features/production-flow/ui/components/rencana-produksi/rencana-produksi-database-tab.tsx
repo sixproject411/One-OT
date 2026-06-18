@@ -23,7 +23,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import {
   deleteLhpInputFgByMonth,
   subscribeLhpInputFgByMonth,
@@ -153,6 +153,32 @@ import {
   formatDateTimeIndonesia,
   type DateDisplayMode,
 } from "@/features/production-flow/ui/lib/shared/date-display"
+import { cn } from "@/lib/utils"
+
+type SectionGroupKey = "kehadiran" | "rencana-lhp" | "eepe-bp" | "oee-downtime"
+
+const SECTION_GROUPS: Array<{ key: SectionGroupKey; label: string; sectionKeys: string[] }> = [
+  {
+    key: "kehadiran",
+    label: "Kehadiran & SDM",
+    sectionKeys: ["attendance", "attendance-manual", "employee-database", "mpp-rencana", "mpp-real", "mpp-tk"],
+  },
+  {
+    key: "rencana-lhp",
+    label: "Rencana & LHP",
+    sectionKeys: ["rp-awal", "rp-update", "lhp-input-fg", "lhp-coding-gr", "lhp-input-fg-pershift"],
+  },
+  {
+    key: "eepe-bp",
+    label: "EEPE & BP",
+    sectionKeys: ["eepe", "eepe-per-gramasi", "eepe-manual", "eepe-manual-pershift", "eepe-manual-ppic-pershift", "bp-rekap-bs"],
+  },
+  {
+    key: "oee-downtime",
+    label: "OEE & Downtime",
+    sectionKeys: ["oee-entry", "oee-capacity", "oee-master-capacity", "oee-report", "downtime"],
+  },
+]
 
 export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { projectId: string; reportMonthKey: string }) {
   // RP Wafer subscription
@@ -542,6 +568,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const [isExportingAllDowntimeCsv, setIsExportingAllDowntimeCsv] = useState(false)
   const [isExportingAllDowntimeExcel, setIsExportingAllDowntimeExcel] = useState(false)
   const [selectedSectionKey, setSelectedSectionKey] = useState("")
+  const [activeSectionGroupKey, setActiveSectionGroupKey] = useState<SectionGroupKey>("kehadiran")
 
   const handleExportAllDowntimeCsv = useCallback(async () => {
     if (scopedDowntimeData.length === 0 || isExportingAllDowntimeCsv) {
@@ -886,9 +913,15 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   ] as Array<DatabaseSectionConfig | null>
 
   const availableSections = visibleSections.filter((section): section is DatabaseSectionConfig => section !== null)
+  const availableSectionGroups = SECTION_GROUPS.map((group) => ({
+    ...group,
+    sections: availableSections.filter((section) => group.sectionKeys.includes(section.key)),
+  })).filter((group) => group.sections.length > 0)
+  const activeSectionGroup = availableSectionGroups.find((group) => group.key === activeSectionGroupKey) ?? availableSectionGroups[0] ?? null
+  const groupSections = activeSectionGroup?.sections ?? []
 
-  const activeSectionIndex = availableSections.findIndex((section) => section.key === selectedSectionKey)
-  const activeSection = activeSectionIndex >= 0 ? availableSections[activeSectionIndex] : availableSections[0] ?? null
+  const activeSectionIndex = groupSections.findIndex((section) => section.key === selectedSectionKey)
+  const activeSection = activeSectionIndex >= 0 ? groupSections[activeSectionIndex] : groupSections[0] ?? null
 
   useEffect(() => {
     if (availableSections.length === 0) {
@@ -903,20 +936,35 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
     }
   }, [availableSections, selectedSectionKey])
 
+  useEffect(() => {
+    const selectedGroup = SECTION_GROUPS.find((group) => group.sectionKeys.includes(selectedSectionKey))
+    if (selectedGroup && selectedGroup.key !== activeSectionGroupKey) {
+      setActiveSectionGroupKey(selectedGroup.key)
+    }
+  }, [activeSectionGroupKey, selectedSectionKey])
+
+  function handleSectionGroupChange(value: string) {
+    const nextGroup = availableSectionGroups.find((group) => group.key === value)
+    if (!nextGroup) return
+
+    setActiveSectionGroupKey(nextGroup.key)
+    setSelectedSectionKey(nextGroup.sections[0]?.key ?? "")
+  }
+
   function handleSelectPreviousSection() {
-    if (availableSections.length <= 1 || activeSectionIndex <= 0) {
+    if (groupSections.length <= 1 || activeSectionIndex <= 0) {
       return
     }
 
-    setSelectedSectionKey(availableSections[activeSectionIndex - 1]?.key ?? availableSections[0]?.key ?? "")
+    setSelectedSectionKey(groupSections[activeSectionIndex - 1]?.key ?? groupSections[0]?.key ?? "")
   }
 
   function handleSelectNextSection() {
-    if (availableSections.length <= 1 || activeSectionIndex < 0 || activeSectionIndex >= availableSections.length - 1) {
+    if (groupSections.length <= 1 || activeSectionIndex < 0 || activeSectionIndex >= groupSections.length - 1) {
       return
     }
 
-    setSelectedSectionKey(availableSections[activeSectionIndex + 1]?.key ?? availableSections[availableSections.length - 1]?.key ?? "")
+    setSelectedSectionKey(groupSections[activeSectionIndex + 1]?.key ?? groupSections[groupSections.length - 1]?.key ?? "")
   }
 
   if (isLoading) {
@@ -951,50 +999,28 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   }
 
   return (
-    <Tabs value={activeSection?.key ?? ""} onValueChange={setSelectedSectionKey} className="space-y-4 sm:space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       <Card>
         <CardContent className="space-y-3 p-3 sm:p-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="space-y-1">
-              <p className="text-sm font-medium">Section Rekap Data</p>
-              <p className="text-xs text-muted-foreground">Tampilkan satu dataset per section agar halaman lebih ringkas di mobile, tablet, dan laptop.</p>
+              <p className="text-sm font-medium">Rekap Data</p>
+              <p className="text-xs text-muted-foreground">Pilih kategori, lalu pilih section data yang ingin ditampilkan.</p>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="secondary" className="text-[10px] sm:text-xs">
-                {availableSections.length} section
-              </Badge>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleSelectPreviousSection}
-                disabled={activeSectionIndex <= 0}
-                className="h-8 px-3 text-xs"
-              >
-                Prev
-              </Button>
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={handleSelectNextSection}
-                disabled={activeSectionIndex < 0 || activeSectionIndex >= availableSections.length - 1}
-                className="h-8 px-3 text-xs"
-              >
-                Next
-              </Button>
-            </div>
+            <Badge variant="secondary" className="w-fit text-[10px] sm:text-xs">
+              {availableSections.length} section
+            </Badge>
           </div>
 
           <div className="sm:hidden">
-            <Select value={activeSection?.key ?? ""} onValueChange={setSelectedSectionKey}>
+            <Select value={activeSectionGroup?.key ?? ""} onValueChange={handleSectionGroupChange}>
               <SelectTrigger className="w-full text-xs">
-                <SelectValue placeholder="Pilih section rekap" />
+                <SelectValue placeholder="Pilih kategori rekap" />
               </SelectTrigger>
               <SelectContent>
-                {availableSections.map((section) => (
-                  <SelectItem key={section.key} value={section.key}>
-                    {section.label}
+                {availableSectionGroups.map((group) => (
+                  <SelectItem key={group.key} value={group.key}>
+                    {group.label} ({group.sections.length})
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -1002,23 +1028,86 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
           </div>
 
           <div className="hidden sm:block">
-            <TabsList className="flex h-auto w-full justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
-              {availableSections.map((section) => (
-                <TabsTrigger
-                  key={section.key}
-                  value={section.key}
-                  className="h-9 whitespace-nowrap rounded-md px-3 text-xs md:text-sm"
-                >
-                  {section.label}
-                </TabsTrigger>
-              ))}
-            </TabsList>
+            <Tabs value={activeSectionGroup?.key ?? ""} onValueChange={handleSectionGroupChange}>
+              <TabsList className="flex h-auto w-full justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
+                {availableSectionGroups.map((group) => (
+                  <TabsTrigger key={group.key} value={group.key} className="h-9 whitespace-nowrap rounded-md px-3 text-xs md:text-sm">
+                    {group.label}
+                    <Badge variant="outline" className="ml-1.5 text-[10px]">
+                      {group.sections.length}
+                    </Badge>
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </Tabs>
           </div>
         </CardContent>
       </Card>
 
-      {availableSections.map((section) => (
-        <TabsContent key={section.key} value={section.key} className="mt-0 focus-visible:outline-none">
+      {activeSectionGroup && groupSections.length > 0 ? (
+        <Card>
+          <CardContent className="space-y-3 p-3 sm:p-4">
+            <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+              <div className="space-y-1">
+                <p className="text-sm font-medium">{activeSectionGroup.label}</p>
+                <p className="text-xs text-muted-foreground">{groupSections.length} section tersedia di kategori ini.</p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSelectPreviousSection}
+                  disabled={activeSectionIndex <= 0}
+                  className="h-8 px-3 text-xs"
+                >
+                  Prev
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleSelectNextSection}
+                  disabled={activeSectionIndex < 0 || activeSectionIndex >= groupSections.length - 1}
+                  className="h-8 px-3 text-xs"
+                >
+                  Next
+                </Button>
+              </div>
+            </div>
+
+            <div className="sm:hidden">
+              <Select value={activeSection?.key ?? ""} onValueChange={setSelectedSectionKey}>
+                <SelectTrigger className="w-full text-xs">
+                  <SelectValue placeholder="Pilih section rekap" />
+                </SelectTrigger>
+                <SelectContent>
+                  {groupSections.map((section) => (
+                    <SelectItem key={section.key} value={section.key}>
+                      {section.label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
+            <div className="hidden sm:block">
+              <Tabs value={activeSection?.key ?? ""} onValueChange={setSelectedSectionKey}>
+                <TabsList className="flex h-auto w-full justify-start gap-2 overflow-x-auto rounded-lg bg-muted/60 p-1">
+                  {groupSections.map((section) => (
+                    <TabsTrigger key={section.key} value={section.key} className="h-9 whitespace-nowrap rounded-md px-3 text-xs md:text-sm">
+                      {section.label}
+                    </TabsTrigger>
+                  ))}
+                </TabsList>
+              </Tabs>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {groupSections.map((section) => (
+        <div key={section.key} className={cn(activeSection?.key === section.key ? "" : "hidden")} aria-hidden={activeSection?.key !== section.key}>
           {section.renderCard ? section.renderCard() : (
             <DatabasePresetCard
               label={section.label}
@@ -1031,9 +1120,9 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
               extraActionButtons={section.extraActionButtons}
             />
           )}
-        </TabsContent>
+        </div>
       ))}
-    </Tabs>
+    </div>
   )
 }
 

@@ -1014,6 +1014,71 @@ function buildSnappedBalancedComponentEstimates(
   return out;
 }
 
+function forceComponentEstimatesToTarget(
+  estimates: Partial<Record<string, number>>,
+  targetTotal: number,
+  balanceOrder: string[],
+): Partial<Record<string, number>> {
+  if (!Number.isFinite(targetTotal) || targetTotal < 0) {
+    return estimates;
+  }
+
+  const estimateInts = new Map<string, number>();
+  PERCENT_COMPONENT_METRICS.forEach((metric) => {
+    const value = estimates[metric];
+    if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+      estimateInts.set(metric, toPercentInt(value));
+    }
+  });
+
+  if (estimateInts.size === 0) {
+    return estimates;
+  }
+
+  const orderedMetrics = [
+    ...balanceOrder.filter((metric) => estimateInts.has(metric)),
+    ...PERCENT_COMPONENT_METRICS.filter(
+      (metric) => estimateInts.has(metric) && !balanceOrder.includes(metric),
+    ),
+  ];
+
+  const targetInt = toPercentInt(targetTotal);
+  let sumInt = Array.from(estimateInts.values()).reduce((sum, value) => sum + value, 0);
+  let deltaInt = targetInt - sumInt;
+
+  if (deltaInt > 0) {
+    const receiver = orderedMetrics[0];
+    if (receiver) {
+      estimateInts.set(receiver, (estimateInts.get(receiver) ?? 0) + deltaInt);
+    }
+  } else if (deltaInt < 0) {
+    let remainingDecrease = Math.abs(deltaInt);
+    for (const metric of orderedMetrics) {
+      const current = estimateInts.get(metric) ?? 0;
+      const applied = Math.min(current, remainingDecrease);
+      if (applied <= 0) continue;
+      estimateInts.set(metric, current - applied);
+      remainingDecrease -= applied;
+      if (remainingDecrease === 0) break;
+    }
+  }
+
+  sumInt = Array.from(estimateInts.values()).reduce((sum, value) => sum + value, 0);
+  deltaInt = targetInt - sumInt;
+  if (deltaInt !== 0) {
+    const receiver = orderedMetrics[0];
+    if (receiver) {
+      estimateInts.set(receiver, Math.max(0, (estimateInts.get(receiver) ?? 0) + deltaInt));
+    }
+  }
+
+  const balanced: Partial<Record<string, number>> = { ...estimates };
+  estimateInts.forEach((valueInt, metric) => {
+    balanced[metric] = roundTo2(fromPercentInt(valueInt));
+  });
+  return balanced;
+}
+
 function formatEstimation(value: number | null): string {
   if (value === null || !Number.isFinite(value)) {
     return "";
@@ -1500,9 +1565,20 @@ function buildTotalModeLineEstimates(
   );
 
   if (fixedTotal > targetTotal + 1e-9) {
+    const scaleRatio = targetTotal > 0 ? targetTotal / fixedTotal : 0;
+    Object.keys(fixedByMetric).forEach((metric) => {
+      const value = fixedByMetric[metric];
+      if (typeof value === "number" && Number.isFinite(value)) {
+        fixedByMetric[metric] = value * scaleRatio;
+      }
+    });
+    fixedTotal = Object.values(fixedByMetric).reduce<number>(
+      (sum, value) => sum + (typeof value === "number" && Number.isFinite(value) ? value : 0),
+      0,
+    );
     warnings.push({
-      level: "critical",
-      message: `Total override ${fixedTotal.toFixed(2)}% melebihi target total ${targetTotal.toFixed(2)}%; override diprioritaskan.`,
+      level: "warning",
+      message: `Total override melebihi target ${targetTotal.toFixed(2)}%; override di-scale otomatis agar total estimasi tetap sesuai target.`,
     });
   } else if (fixedTotal > 0) {
     warnings.push({
@@ -1698,8 +1774,18 @@ function buildTotalModeLineEstimates(
     }
   });
 
+  const finalBalanceOrder = [
+    ...unlockedPriorityOrder,
+    ...priorityOrder.filter((metric) => !unlockedPriorityOrder.includes(metric)),
+  ];
+  const balanced = forceComponentEstimatesToTarget(
+    snapped,
+    targetTotal,
+    finalBalanceOrder,
+  );
+
   const finalTotal = metrics.reduce(
-    (sum, metric) => sum + (snapped[metric] ?? 0),
+    (sum, metric) => sum + (balanced[metric] ?? 0),
     0,
   );
 
@@ -1712,7 +1798,7 @@ function buildTotalModeLineEstimates(
 
   metrics.forEach((metric) => {
     const cap = capsByMetric[metric];
-    const value = snapped[metric];
+    const value = balanced[metric];
     if (
       typeof cap === "number" &&
       Number.isFinite(cap) &&
@@ -1729,9 +1815,9 @@ function buildTotalModeLineEstimates(
 
   return {
     estimates:
-      Object.keys(snapped).length > 0
+      Object.keys(balanced).length > 0
         ? {
-            ...snapped,
+            ...balanced,
             "TOTAL BS": roundTo2(finalTotal),
           }
         : ({} as Partial<Record<string, number>>),

@@ -148,6 +148,7 @@ function DetailBody({ row }: { row: OeeDtComparisonRow }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
+        <Badge variant="secondary" className="text-[10px] sm:text-xs">{row.mode === "daily" ? "Mode Harian" : "Mode Per Shift"}</Badge>
         <StatusBadge status={row.status} />
         <Badge variant="outline" className="text-[10px] sm:text-xs">{row.lineLabel}</Badge>
         <Badge variant="outline" className="text-[10px] sm:text-xs">{row.shiftLabel}</Badge>
@@ -158,6 +159,11 @@ function DetailBody({ row }: { row: OeeDtComparisonRow }) {
       <div className="rounded-md border bg-muted/25 p-3">
         <p className="text-[11px] text-muted-foreground">Item OEE</p>
         <p className="mt-1 break-words text-sm font-semibold">{itemLabel}</p>
+        {row.mode === "daily" ? (
+          <p className="mt-2 text-xs leading-relaxed text-muted-foreground">
+            Mode harian menggabungkan seluruh shift pada tanggal dan line yang sama agar event tidak salah terbaca saat cutoff shift OEE dan teknik berbeda.
+          </p>
+        ) : null}
       </div>
 
       <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">

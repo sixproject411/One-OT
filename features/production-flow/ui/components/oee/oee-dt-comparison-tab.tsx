@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Switch } from "@/components/ui/switch"
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { cn } from "@/lib/utils"
 
 import { subscribeDowntimeByMonth, type DowntimeSavedDocument } from "@/features/production-flow/data/downtime/downtime-firestore"
@@ -23,6 +24,7 @@ import {
   buildOeeDtComparisonExportAoA,
   filterOeeDtComparisonRows,
   type OeeDtComparisonRow,
+  type OeeDtComparisonMode,
   type OeeDtComparisonStatus,
 } from "@/features/production-flow/ui/lib/oee/oee-dt-comparison"
 import {
@@ -190,6 +192,7 @@ export function OeeDtComparisonTab({ projectId, reportMonthKey, activeLineNumber
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
   const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null)
+  const [comparisonMode, setComparisonMode] = useState<OeeDtComparisonMode>("daily")
 
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
 
@@ -227,8 +230,8 @@ export function OeeDtComparisonTab({ projectId, reportMonthKey, activeLineNumber
   const isLoading = Boolean(snapshotKey) && (oeeSnapshotKey !== snapshotKey || downtimeSnapshotKey !== snapshotKey)
 
   const comparison = useMemo(
-    () => buildOeeDtComparison(scopedOeeDocument, scopedDowntimeDocuments, activeLineNumbers),
-    [scopedOeeDocument, scopedDowntimeDocuments, activeLineNumbers],
+    () => buildOeeDtComparison(scopedOeeDocument, scopedDowntimeDocuments, activeLineNumbers, comparisonMode),
+    [scopedOeeDocument, scopedDowntimeDocuments, activeLineNumbers, comparisonMode],
   )
 
   const lineOptions = useMemo(() => Array.from(new Set(comparison.rows.map((row) => row.lineNumber))).sort((a, b) => a - b), [comparison.rows])
@@ -270,7 +273,7 @@ export function OeeDtComparisonTab({ projectId, reportMonthKey, activeLineNumber
     setIsExportingCsv(true)
     try {
       const csv = buildSanitizedCsv(exportAoa, "full")
-      const filename = `${buildExportBaseFilename(`oee-dt-comparison-${reportMonthKey}.xlsx`, "Perbandingan DT vs OEE")}.csv`
+      const filename = `${buildExportBaseFilename(`oee-dt-comparison-${reportMonthKey}-${comparisonMode}.xlsx`, "Perbandingan DT vs OEE")}.csv`
       downloadTextFile(filename, `\uFEFF${csv}`, "text/csv;charset=utf-8")
       toast.success("CSV perbandingan DT vs OEE berhasil diunduh")
     } finally {
@@ -285,7 +288,7 @@ export function OeeDtComparisonTab({ projectId, reportMonthKey, activeLineNumber
       const workbook = XLSX.utils.book_new()
       const worksheet = XLSX.utils.aoa_to_sheet(exportAoa)
       XLSX.utils.book_append_sheet(workbook, worksheet, sanitizeSheetNameForExcel("DT vs OEE"))
-      XLSX.writeFile(workbook, `${buildExportBaseFilename(`oee-dt-comparison-${reportMonthKey}.xlsx`, "Perbandingan DT vs OEE")}.xlsx`)
+      XLSX.writeFile(workbook, `${buildExportBaseFilename(`oee-dt-comparison-${reportMonthKey}-${comparisonMode}.xlsx`, "Perbandingan DT vs OEE")}.xlsx`)
       toast.success("Excel perbandingan DT vs OEE berhasil diunduh")
     } finally {
       setIsExportingExcel(false)
@@ -300,7 +303,7 @@ export function OeeDtComparisonTab({ projectId, reportMonthKey, activeLineNumber
             <div className="space-y-1">
               <CardTitle className="text-base sm:text-lg">Perbandingan DT Teknik vs OEE</CardTitle>
               <p className="max-w-3xl text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                Membandingkan `Machine Downtime` di OEE Entry dengan total `Line Stop` dari file downtime teknik per tanggal, line, dan shift.
+                Membandingkan `Machine Downtime` di OEE Entry dengan total `Line Stop` dari file downtime teknik. Mode harian dipakai untuk menghindari false mismatch akibat cutoff shift berbeda.
               </p>
             </div>
             <div className="flex flex-col gap-2 sm:flex-row xl:justify-end">
@@ -315,10 +318,12 @@ export function OeeDtComparisonTab({ projectId, reportMonthKey, activeLineNumber
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
+            <Badge variant="secondary">Mode {comparisonMode === "daily" ? "Harian" : "Per Shift"}</Badge>
             <Badge variant="secondary">{comparison.summary.totalRows} kombinasi</Badge>
             <Badge variant="outline">{filteredRows.length} hasil filter</Badge>
             <Badge variant="outline">OEE Machine {formatNumber(comparison.summary.oeeMachineDowntimeTotal)} menit</Badge>
             <Badge variant="outline">DT Teknik {formatNumber(comparison.summary.technicalLineStopMinutesTotal)} menit</Badge>
+            {comparisonMode === "shift" ? <Badge variant="outline" className="border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900 dark:bg-amber-950 dark:text-amber-300">Cutoff shift OEE dan teknik bisa berbeda</Badge> : null}
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -335,7 +340,19 @@ export function OeeDtComparisonTab({ projectId, reportMonthKey, activeLineNumber
             <SummaryCard label="Gap Total" value={`${formatGap(comparison.summary.totalGapMachineVsTechnical)} menit`} hint="OEE Machine - DT Teknik" />
           </div>
 
-          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,180px)_minmax(0,1fr)_auto] lg:items-end">
+          <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,220px)_minmax(0,180px)_minmax(0,1fr)_auto] lg:items-end">
+            <div className="space-y-1.5">
+              <Label className="text-xs">Mode Perbandingan</Label>
+              <Tabs value={comparisonMode} onValueChange={(value) => setComparisonMode(value as OeeDtComparisonMode)}>
+                <TabsList className="grid h-auto w-full grid-cols-2 rounded-xl border border-border/60 bg-muted/40 p-1">
+                  <TabsTrigger value="daily" className="px-3 py-1.5 text-xs">Harian</TabsTrigger>
+                  <TabsTrigger value="shift" className="px-3 py-1.5 text-xs">Per Shift</TabsTrigger>
+                </TabsList>
+              </Tabs>
+              <p className="text-[10px] leading-relaxed text-muted-foreground">
+                {comparisonMode === "daily" ? "Gabung semua shift pada tanggal dan line yang sama." : "Detail per shift; bisa muncul selisih karena cutoff berbeda."}
+              </p>
+            </div>
             <div className="space-y-1.5">
               <Label className="text-xs">Line</Label>
               <Select value={selectedLine} onValueChange={setSelectedLine}>

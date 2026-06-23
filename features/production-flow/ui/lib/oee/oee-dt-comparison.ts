@@ -13,8 +13,11 @@ export type OeeDtComparisonStatus =
   | "dt_only"
   | "none"
 
+export type OeeDtComparisonMode = "daily" | "shift"
+
 export interface OeeDtComparisonRow {
   key: string
+  mode: OeeDtComparisonMode
   dateKey: string
   lineNumber: number
   lineLabel: string
@@ -65,6 +68,7 @@ interface OeeAggregate {
   dateKey: string
   lineNumber: number
   shiftNumber: number
+  shiftNumbers: Set<number>
   reguKeys: Set<string>
   itemCodes: Set<string>
   machineDowntime: number
@@ -77,6 +81,7 @@ interface TechnicalAggregate {
   dateKey: string
   lineNumber: number
   shiftNumber: number
+  shiftNumbers: Set<number>
   lineStopMinutes: number
   sheets: Set<string>
   events: DowntimeProcessingRow[]
@@ -84,8 +89,16 @@ interface TechnicalAggregate {
 
 const EPSILON = 0.001
 
-function buildKey(dateKey: string, lineNumber: number, shiftNumber: number) {
+function buildKey(dateKey: string, lineNumber: number, shiftNumber: number, mode: OeeDtComparisonMode) {
+  if (mode === "daily") return `${dateKey}__${lineNumber}`
   return `${dateKey}__${lineNumber}__${shiftNumber}`
+}
+
+function buildShiftLabel(shiftNumbers: Set<number>, mode: OeeDtComparisonMode) {
+  const sortedShifts = Array.from(shiftNumbers).sort((a, b) => a - b)
+  if (sortedShifts.length === 0) return "-"
+  if (mode === "shift") return `Shift ${sortedShifts[0]}`
+  return sortedShifts.map((shift) => `S${shift}`).join("-")
 }
 
 function isActiveLine(lineNumber: number, activeLineNumbers: Set<number>) {
@@ -158,6 +171,7 @@ export function buildOeeDtComparison(
   oeeDocument: OeeEntrySavedDocument | null,
   downtimeDocuments: DowntimeSavedDocument[],
   activeLineNumbers: Set<number>,
+  mode: OeeDtComparisonMode = "daily",
 ): OeeDtComparisonResult {
   const oeeGroups = new Map<string, OeeAggregate>()
   const technicalGroups = new Map<string, TechnicalAggregate>()
@@ -166,11 +180,12 @@ export function buildOeeDtComparison(
     const preferredMonth = preferredMonthFromDoc(oeeDocument)
     for (const row of parseOeeEntrySemanticRows(oeeDocument.aoa, preferredMonth)) {
       if (!isActiveLine(row.lineNumber, activeLineNumbers)) continue
-      const key = buildKey(row.dateKey, row.lineNumber, row.shift)
+      const key = buildKey(row.dateKey, row.lineNumber, row.shift, mode)
       const aggregate = oeeGroups.get(key) ?? {
         dateKey: row.dateKey,
         lineNumber: row.lineNumber,
-        shiftNumber: row.shift,
+        shiftNumber: mode === "daily" ? 0 : row.shift,
+        shiftNumbers: new Set<number>(),
         reguKeys: new Set<string>(),
         itemCodes: new Set<string>(),
         machineDowntime: 0,
@@ -178,6 +193,7 @@ export function buildOeeDtComparison(
         materialDowntime: 0,
         otherDowntime: 0,
       }
+      aggregate.shiftNumbers.add(row.shift)
       if (row.regu) aggregate.reguKeys.add(row.regu)
       if (row.item) aggregate.itemCodes.add(row.item)
       aggregate.machineDowntime += safeNumber(row.machineDowntime)
@@ -190,15 +206,17 @@ export function buildOeeDtComparison(
 
   for (const row of buildDowntimeProcessingRows(downtimeDocuments)) {
     if (!isActiveLine(row.line, activeLineNumbers)) continue
-    const key = buildKey(row.dateKey, row.line, row.shift)
+    const key = buildKey(row.dateKey, row.line, row.shift, mode)
     const aggregate = technicalGroups.get(key) ?? {
       dateKey: row.dateKey,
       lineNumber: row.line,
-      shiftNumber: row.shift,
+      shiftNumber: mode === "daily" ? 0 : row.shift,
+      shiftNumbers: new Set<number>(),
       lineStopMinutes: 0,
       sheets: new Set<string>(),
       events: [],
     }
+    aggregate.shiftNumbers.add(row.shift)
     aggregate.lineStopMinutes += row.lineStopMinutes
     aggregate.sheets.add(row.sheetName)
     aggregate.events.push(row)
@@ -212,7 +230,8 @@ export function buildOeeDtComparison(
     const dateKey = oee?.dateKey ?? technical?.dateKey
     const lineNumber = oee?.lineNumber ?? technical?.lineNumber
     const shiftNumber = oee?.shiftNumber ?? technical?.shiftNumber
-    if (!dateKey || !lineNumber || !shiftNumber) return []
+    if (!dateKey || lineNumber === undefined || shiftNumber === undefined) return []
+    const shiftNumbers = new Set<number>([...Array.from(oee?.shiftNumbers ?? []), ...Array.from(technical?.shiftNumbers ?? [])])
 
     const oeeMachineDowntime = oee?.machineDowntime ?? 0
     const oeeProductionDowntime = oee?.productionDowntime ?? 0
@@ -224,11 +243,12 @@ export function buildOeeDtComparison(
 
     return [{
       key,
+      mode,
       dateKey,
       lineNumber,
       lineLabel: `LINE${String(lineNumber).padStart(2, "0")}`,
       shiftNumber,
-      shiftLabel: `Shift ${shiftNumber}`,
+      shiftLabel: buildShiftLabel(shiftNumbers, mode),
       reguKeys: Array.from(oee?.reguKeys ?? []).sort(),
       itemCodes: Array.from(oee?.itemCodes ?? []).sort(),
       oeeMachineDowntime,
@@ -260,6 +280,7 @@ export function filterOeeDtComparisonRows(rows: OeeDtComparisonRow[], options: O
 export function buildOeeDtComparisonExportAoA(rows: OeeDtComparisonRow[]): CellValue[][] {
   return [
     [
+      "Mode",
       "Tanggal",
       "Line",
       "Shift",
@@ -277,6 +298,7 @@ export function buildOeeDtComparisonExportAoA(rows: OeeDtComparisonRow[]): CellV
       "Status",
     ],
     ...rows.map((row) => [
+      row.mode === "daily" ? "Harian" : "Per Shift",
       row.dateKey,
       row.lineLabel,
       row.shiftLabel,

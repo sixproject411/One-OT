@@ -138,7 +138,7 @@ function testClassifiesOeeMachineAgainstTechnicalDowntime(): void {
     downtimeRow(5, 19, 1, "11:00-11:25"),
   ])
 
-  const result = buildOeeDtComparison(oee, [downtime], new Set([19]))
+  const result = buildOeeDtComparison(oee, [downtime], new Set([19]), "shift")
 
   assert.equal(rowByKey(result, "2026-06-01__19__1").status, "exact_match")
   assert.equal(rowByKey(result, "2026-06-02__19__1").status, "match_total_unplan")
@@ -156,14 +156,35 @@ function testFiltersInactiveLines(): void {
   const oee = createOeeDocument([oeeRow(1, 19, 1, 30), oeeRow(1, 20, 1, 30)])
   const downtime = createDowntimeDocument([downtimeRow(1, 19, 1, "08:00-08:30"), downtimeRow(1, 20, 1, "08:00-08:30")])
 
-  const result = buildOeeDtComparison(oee, [downtime], new Set([19]))
+  const result = buildOeeDtComparison(oee, [downtime], new Set([19]), "shift")
 
   assert.deepEqual(result.rows.map((row) => row.lineNumber), [19])
+}
+
+function testDailyModeMatchesAcrossShiftCutoffMismatch(): void {
+  const oee = createOeeDocument([oeeRow(2, 23, 2, 160)])
+  const downtime = createDowntimeDocument([downtimeRow(2, 23, 1, "13:00-15:40")])
+
+  const dailyResult = buildOeeDtComparison(oee, [downtime], new Set([23]), "daily")
+  const shiftResult = buildOeeDtComparison(oee, [downtime], new Set([23]), "shift")
+
+  assert.equal(dailyResult.rows.length, 1)
+  assert.equal(dailyResult.rows[0]?.key, "2026-06-02__23")
+  assert.equal(dailyResult.rows[0]?.mode, "daily")
+  assert.equal(dailyResult.rows[0]?.shiftLabel, "S1-S2")
+  assert.equal(dailyResult.rows[0]?.oeeMachineDowntime, 160)
+  assert.equal(dailyResult.rows[0]?.technicalLineStopMinutes, 160)
+  assert.equal(dailyResult.rows[0]?.status, "exact_match")
+  assert.equal(dailyResult.summary.exactMatchRows, 1)
+
+  assert.equal(rowByKey(shiftResult, "2026-06-02__23__1").status, "dt_only")
+  assert.equal(rowByKey(shiftResult, "2026-06-02__23__2").status, "oee_only")
 }
 
 function run(): void {
   testClassifiesOeeMachineAgainstTechnicalDowntime()
   testFiltersInactiveLines()
+  testDailyModeMatchesAcrossShiftCutoffMismatch()
   console.log("oee-dt-comparison.test.ts: PASS")
 }
 

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState, type KeyboardEvent } from "react"
 import { AlertCircle, Download, FileSpreadsheet, Loader2, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
 import * as XLSX from "xlsx-js-style"
@@ -17,6 +17,7 @@ import { cn } from "@/lib/utils"
 
 import { subscribeDowntimeByMonth, type DowntimeSavedDocument } from "@/features/production-flow/data/downtime/downtime-firestore"
 import { subscribeOeeEntryByMonth, type OeeEntrySavedDocument } from "@/features/production-flow/data/oee/oee-entry-firestore"
+import { OeeDtComparisonDetailView } from "@/features/production-flow/ui/components/oee/oee-dt-comparison-detail-view"
 import {
   buildOeeDtComparison,
   buildOeeDtComparisonExportAoA,
@@ -121,10 +122,21 @@ function SummaryCard({ label, value, hint, tone = "default" }: { label: string; 
   )
 }
 
-function RowCard({ row }: { row: OeeDtComparisonRow }) {
+function RowCard({ row, onOpen }: { row: OeeDtComparisonRow; onOpen: () => void }) {
   const firstEvent = row.technicalEvents[0]
   return (
-    <Card>
+    <Card
+      role="button"
+      tabIndex={0}
+      onClick={onOpen}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault()
+          onOpen()
+        }
+      }}
+      className="cursor-pointer transition-colors hover:bg-muted/35 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2"
+    >
       <CardHeader className="space-y-2 pb-3">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
@@ -177,6 +189,7 @@ export function OeeDtComparisonTab({ projectId, reportMonthKey, activeLineNumber
   const [hideNone, setHideNone] = useState(true)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
+  const [selectedRowKey, setSelectedRowKey] = useState<string | null>(null)
 
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
 
@@ -223,8 +236,19 @@ export function OeeDtComparisonTab({ projectId, reportMonthKey, activeLineNumber
     () => filterOeeDtComparisonRows(comparison.rows, { line: selectedLine, statuses: selectedStatuses, hideNone }),
     [comparison.rows, hideNone, selectedLine, selectedStatuses],
   )
+  const selectedRow = useMemo(
+    () => filteredRows.find((row) => row.key === selectedRowKey) ?? comparison.rows.find((row) => row.key === selectedRowKey) ?? null,
+    [comparison.rows, filteredRows, selectedRowKey],
+  )
 
   const exportAoa = useMemo(() => buildOeeDtComparisonExportAoA(filteredRows), [filteredRows])
+
+  const handleRowKeyDown = (event: KeyboardEvent<HTMLTableRowElement>, rowKey: string) => {
+    if (event.key === "Enter" || event.key === " ") {
+      event.preventDefault()
+      setSelectedRowKey(rowKey)
+    }
+  }
 
   const toggleStatus = (status: OeeDtComparisonStatus, checked: boolean) => {
     setSelectedStatuses((current) => {
@@ -397,7 +421,14 @@ export function OeeDtComparisonTab({ projectId, reportMonthKey, activeLineNumber
                   </thead>
                   <tbody>
                     {filteredRows.map((row) => (
-                      <tr key={row.key} className="border-b hover:bg-muted/40">
+                      <tr
+                        key={row.key}
+                        role="button"
+                        tabIndex={0}
+                        onClick={() => setSelectedRowKey(row.key)}
+                        onKeyDown={(event) => handleRowKeyDown(event, row.key)}
+                        className="cursor-pointer border-b hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                      >
                         <td className="border-b px-3 py-2 font-medium">{formatDate(row.dateKey)}</td>
                         <td className="border-b px-3 py-2">{row.lineLabel}</td>
                         <td className="border-b px-3 py-2">{row.shiftLabel}</td>
@@ -416,12 +447,19 @@ export function OeeDtComparisonTab({ projectId, reportMonthKey, activeLineNumber
                 </table>
               </div>
               <div className="grid gap-3 xl:hidden">
-                {filteredRows.map((row) => <RowCard key={row.key} row={row} />)}
+                {filteredRows.map((row) => <RowCard key={row.key} row={row} onOpen={() => setSelectedRowKey(row.key)} />)}
               </div>
             </>
           )}
         </CardContent>
       </Card>
+      <OeeDtComparisonDetailView
+        row={selectedRow}
+        open={selectedRow !== null}
+        onOpenChange={(open) => {
+          if (!open) setSelectedRowKey(null)
+        }}
+      />
     </div>
   )
 }

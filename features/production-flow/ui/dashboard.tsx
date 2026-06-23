@@ -41,6 +41,7 @@ import { AttendanceProcessingTab } from "@/features/production-flow/ui/component
 import { AttendanceNameCompareTab } from "@/features/production-flow/ui/components/attendance/attendance-name-compare-tab"
 import { PlanVsActualTab } from "@/features/production-flow/ui/components/pva/plan-vs-actual-tab"
 import { BsProcessingTab } from "@/features/production-flow/ui/components/bp-bs/bs-processing-tab"
+import { OeeDtComparisonTab } from "@/features/production-flow/ui/components/oee/oee-dt-comparison-tab"
 import { OeeProcessingTab } from "@/features/production-flow/ui/components/oee/oee-processing-tab"
 import { RencanaProduksiDatabaseTab } from "@/features/production-flow/ui/components/rencana-produksi/rencana-produksi-database-tab"
 import { RencanaProduksiTab } from "@/features/production-flow/ui/components/rencana-produksi/rencana-produksi-tab"
@@ -61,7 +62,7 @@ interface ProductionFlowDashboardProps {
 
 type MasterView = "line" | "item" | "mesin"
 type FeatureView = "master-data" | "input" | "database" | "item-database" | "data-processing" | "sic" | "daily-report" | "weekly"
-type ProcessingView = "plan-vs-actual" | "attendance-processing" | "name-compare" | "bs-processing" | "oee-processing" | "downtime-processing" | "mpp-tk-processing" | "analysis"
+type ProcessingView = "plan-vs-actual" | "attendance-processing" | "name-compare" | "bs-processing" | "oee-processing" | "oee-dt-comparison" | "downtime-processing" | "mpp-tk-processing" | "analysis"
 type ProcessingGroup = "perencanaan" | "produksi" | "kehadiran"
 
 const FEATURE_VIEW_LABELS: Record<FeatureView, string> = {
@@ -77,7 +78,7 @@ const FEATURE_VIEW_LABELS: Record<FeatureView, string> = {
 
 const PROCESSING_GROUPS: Array<{ key: ProcessingGroup; label: string; values: ProcessingView[] }> = [
   { key: "perencanaan", label: "Perencanaan", values: ["plan-vs-actual", "analysis"] },
-  { key: "produksi", label: "Produksi", values: ["bs-processing", "oee-processing", "downtime-processing", "mpp-tk-processing"] },
+  { key: "produksi", label: "Produksi", values: ["bs-processing", "oee-processing", "oee-dt-comparison", "downtime-processing", "mpp-tk-processing"] },
   { key: "kehadiran", label: "Kehadiran", values: ["attendance-processing", "name-compare"] },
 ]
 
@@ -123,6 +124,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       { value: "name-compare" as const, label: "Nama", fullLabel: "Perbandingan Nama", icon: Users },
       { value: "bs-processing" as const, label: "BS", fullLabel: "Pengolahan BS", icon: ClipboardList },
       { value: "oee-processing" as const, label: "OEE", fullLabel: "Pengolahan OEE", icon: Timer },
+      { value: "oee-dt-comparison" as const, label: "DT vs OEE", fullLabel: "Perbandingan DT", icon: GitCompareArrows },
       { value: "downtime-processing" as const, label: "Downtime", fullLabel: "Pengolahan Downtime", icon: Database },
       { value: "mpp-tk-processing" as const, label: "MPP TK", fullLabel: "Pengolahan MPP TK", icon: Database },
       { value: "analysis" as const, label: "Analisa", fullLabel: "Analisa", icon: ListChecks },
@@ -664,6 +666,9 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
               ) : null}
               {processingView === "oee-processing" ? (
                 <OeeProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} activeLineNumbers={activeLineNumbers} />
+              ) : null}
+              {processingView === "oee-dt-comparison" ? (
+                <OeeDtComparisonTab projectId={projectId} reportMonthKey={reportMonthKey} activeLineNumbers={activeLineNumbers} />
               ) : null}
               {processingView === "downtime-processing" ? (
                 <DowntimeProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} activeLineNumbers={activeLineNumbers} />

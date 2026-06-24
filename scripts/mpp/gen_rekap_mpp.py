@@ -136,7 +136,7 @@ def extract_sheet_data(xml_data, strings):
     return regu_totals, grand_total
 
 
-def find_sheet_name(sheet_map, day, month_abbr):
+def find_sheet_name(sheet_map, day, month_abbr, year):
     """Find the correct sheet name for a given date."""
     # Try exact match first: "1 Apr", "2 Mar", etc.
     exact = f'{day} {month_abbr}'
@@ -146,9 +146,13 @@ def find_sheet_name(sheet_map, day, month_abbr):
     padded = f'{day:02d} {month_abbr}'
     if padded in sheet_map:
         return padded
-    # Try full month name variants
+    # Try full month name variants, but only if no year or matching year
     for name in sheet_map:
         if name.startswith(f'{day} ') and month_abbr.lower() in name.lower():
+            # Skip sheets with a different year (e.g. "31 mei 2023" when we want 2026)
+            year_match = re.search(r'\b(20\d{2})\b', name)
+            if year_match and int(year_match.group(1)) != year:
+                continue
             return name
     return None
 
@@ -169,7 +173,7 @@ def generate_recap(mpp_file, output_file, month_abbr, month_num, year, num_days)
             d = datetime.date(year, month_num, day)
             dates.append(d)
 
-            sname = find_sheet_name(sheet_map, day, month_abbr)
+            sname = find_sheet_name(sheet_map, day, month_abbr, year)
             if sname:
                 xml_data = z.read(sheet_map[sname]).decode()
                 regu_totals, grand_total = extract_sheet_data(xml_data, strings)
@@ -292,4 +296,12 @@ if __name__ == '__main__':
         mpp_file=f"{BASE}/04_APRIL/MPP APRIL 2026.xlsx",
         output_file=f"{BASE}/04_APRIL/Rekap_MPP_Apr2026.xlsx",
         month_abbr='Apr', month_num=4, year=2026, num_days=30
+    )
+
+    print("\n" + "=" * 50)
+
+    generate_recap(
+        mpp_file=f"{BASE}/05_MEI/MPP MEI 2026.xlsx",
+        output_file=f"{BASE}/05_MEI/Rekap_MPP_Mei2026.xlsx",
+        month_abbr='Mei', month_num=5, year=2026, num_days=31
     )

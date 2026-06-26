@@ -38,6 +38,7 @@ import {
   isNodeOnline,
 } from "@/features/tray-watcher/ui/tray-watcher-dashboard-utils"
 import { TrayWatcherDetailSheet } from "@/features/tray-watcher/ui/tray-watcher-detail-sheet"
+import { TrayWatcherCrashLogTab } from "@/features/tray-watcher/ui/tray-watcher-crash-log-tab"
 import { TrayWatcherHistoryTab } from "@/features/tray-watcher/ui/tray-watcher-history-tab"
 import { TrayWatcherProductionTable } from "@/features/tray-watcher/ui/tray-watcher-production-table"
 import { TrayWatcherSettingsTab } from "@/features/tray-watcher/ui/tray-watcher-settings-tab"
@@ -177,9 +178,10 @@ export function TrayWatcherNodeDetail({
         ) : (
           <div className="space-y-6">
             <Tabs defaultValue="overview" className="space-y-6">
-              <TabsList className="grid w-full max-w-sm grid-cols-3">
+              <TabsList className="grid w-full max-w-md grid-cols-4">
                 <TabsTrigger value="overview">Overview</TabsTrigger>
                 <TabsTrigger value="history">History</TabsTrigger>
+                <TabsTrigger value="crash-log">Crash Log</TabsTrigger>
                 <TabsTrigger value="settings">Settings</TabsTrigger>
               </TabsList>
 
@@ -238,6 +240,9 @@ export function TrayWatcherNodeDetail({
 
               <TabsContent value="history">
                 <TrayWatcherHistoryTab projectId={projectId} nodeId={nodeId} />
+              </TabsContent>
+              <TabsContent value="crash-log">
+                <TrayWatcherCrashLogTab projectId={projectId} nodeId={nodeId} />
               </TabsContent>
               <TabsContent value="settings">
                 <TrayWatcherSettingsTab node={node} nodeId={nodeId} projectId={projectId} />

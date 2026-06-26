@@ -21,6 +21,24 @@ void handleReceive(uint32_t from, const String &msg) {
     return;
   }
 
+  if (hasType && messageType == "crashContext") {
+    const bool enqueued = canEnqueue();
+    if (enqueued) {
+      createCrashLogEntry(deviceId, fJson);
+      if (fJson.get(fData, "msgId") && fData.success) {
+        FirebaseJson ack;
+        ack.set("type", "crashAck");
+        ack.set("did", deviceId);
+        ack.set("msgId", fData.to<String>());
+        String ackPayload;
+        ack.toString(ackPayload, false);
+        mesh.sendSingle(from, ackPayload);
+      }
+    }
+    printBridgeReceiveLine(from, deviceId, messageType, 0, 0, enqueued);
+    return;
+  }
+
   if (hasType && messageType == "ack") {
     if (!device->pendingActive) {
       return;

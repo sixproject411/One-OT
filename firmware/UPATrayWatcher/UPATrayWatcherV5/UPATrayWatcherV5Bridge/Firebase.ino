@@ -145,6 +145,33 @@ void createResetHistoryEntry(const String &deviceId, uint8_t resetReason, uint32
   Docs.createDocument(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, DocumentMask(), doc, processResult, "resetHistory");
 }
 
+void createCrashLogEntry(const String &deviceId, FirebaseJson &payload) {
+  if (!canEnqueue()) {
+    return;
+  }
+
+  FirebaseJsonData data;
+  Document<Values::Value> doc("deviceId", Values::Value(Values::StringValue(deviceId)));
+  doc.add("eventAt", Values::Value(Values::TimestampValue(getFirestoreTimestamp())));
+  doc.add("bridgeUptimeSeconds", Values::Value(Values::IntegerValue(static_cast<int64_t>(millis() / 1000UL))));
+
+  if (payload.get(data, "b") && data.success) doc.add("b", Values::Value(Values::IntegerValue(data.to<int64_t>())));
+  if (payload.get(data, "prevB") && data.success) doc.add("prevB", Values::Value(Values::IntegerValue(data.to<int64_t>())));
+  if (payload.get(data, "rr") && data.success) doc.add("rr", Values::Value(Values::IntegerValue(data.to<int64_t>())));
+  if (payload.get(data, "upMs") && data.success) doc.add("uptimeMs", Values::Value(Values::IntegerValue(data.to<int64_t>())));
+  if (payload.get(data, "fh") && data.success) doc.add("freeHeap", Values::Value(Values::IntegerValue(data.to<int64_t>())));
+  if (payload.get(data, "mfh") && data.success) doc.add("minFreeHeap", Values::Value(Values::IntegerValue(data.to<int64_t>())));
+  if (payload.get(data, "core") && data.success) doc.add("core", Values::Value(Values::IntegerValue(data.to<int64_t>())));
+  if (payload.get(data, "pc") && data.success) doc.add("programCounter", Values::Value(Values::IntegerValue(data.to<int64_t>())));
+  if (payload.get(data, "bt") && data.success) doc.add("backtrace", Values::Value(Values::StringValue(data.to<String>())));
+  if (payload.get(data, "reason") && data.success) doc.add("reason", Values::Value(Values::StringValue(data.to<String>())));
+  if (payload.get(data, "btCorrupt") && data.success) doc.add("backtraceCorrupt", Values::Value(Values::BooleanValue(data.to<bool>())));
+  if (payload.get(data, "btContinues") && data.success) doc.add("backtraceContinues", Values::Value(Values::BooleanValue(data.to<bool>())));
+
+  String docPath = String("projects/") + FIRESTORE_PROJECT_PREFIX + "/crashLog/" + createRequestId();
+  Docs.createDocument(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, DocumentMask(), doc, processResult, "crashLog");
+}
+
 void processResult(AsyncResult &r) {
   if (!r.isResult()) return;
   if (r.isError()) {

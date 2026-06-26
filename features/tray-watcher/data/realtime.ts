@@ -29,6 +29,8 @@ export interface TrayWatcherNodeStatus {
   al: number
   i2c: boolean
   mu?: number
+  fh?: number
+  mfh?: number
   up: number
   holdMs?: number
   w1?: number
@@ -158,6 +160,8 @@ function normalizeNodeStatus(rawStatus: unknown, fallbackId: string): TrayWatche
     al: toFiniteNumber(status.al),
     i2c: toBoolean(status.i2c),
     mu: status.mu === undefined ? undefined : toFiniteNumber(status.mu),
+    fh: status.fh === undefined ? undefined : toFiniteNumber(status.fh),
+    mfh: status.mfh === undefined ? undefined : toFiniteNumber(status.mfh),
     up: toFiniteNumber(status.up),
     holdMs: status.holdMs === undefined ? undefined : toFiniteNumber(status.holdMs),
     w1: status.w1 === undefined ? undefined : toFiniteNumber(status.w1),

@@ -60,52 +60,70 @@ Bagian ini diisi oleh operator produksi setiap shift selesai.
 
 ## Kolom Hasil Kalkulasi (Formula)
 
+### Referensi Singkat Variabel
+
+| Singkatan | Kolom | Nama |
+|-----------|-------|------|
+| CT | L | Calendar Time |
+| SL | X | Schedule Loss |
+| MPT | Y | Machine Planned Time |
+| PDT | AA | Planned Downtime |
+| UDT | AB | Unplanned Downtime |
+| AT | AC | Available Time |
+| AR | AD | Availability Rate |
+| SO | AG | Standard Output |
+| AO | AH | Actual Output |
+| PR | AJ | Performance Rate |
+| QR | AN | Quality Rate |
+| UR | Z | Utilization Rate |
+| Capacity | AE | Capacity (Design Speed) |
+
 ### Time Breakdown (Waktu)
 
-| Kolom | Nama | Formula | Arti |
-|-------|------|---------|------|
-| X | Schedule Loss | `=SUM(M:P)` | Total waktu hilang karena jadwal |
-| Y | Machine Planned Time | `=IF(CT-SL<=1, 0, CT-SL)` | Waktu tersedia untuk produksi |
-| Z | Utilization Rate | `=MPT/CT` | Persentase waktu yang terpakai |
-| AA | Planned Downtime | `=SUM(Q:S)` | Total henti mesin terencana |
-| AB | Unplanned Downtime | `=SUM(T:W)` | Total henti mesin tidak terencana |
-| AC | Available Time | `=MPT-PDT-UDT` | Waktu benar-benar produksi |
+| Kolom | Nama | Formula | Arti | Penjelasan Formula |
+|-------|------|---------|------|--------------------|
+| X | Schedule Loss | `=SUM(M:P)` | Total waktu hilang karena jadwal | M = No Order, N = Break time, O = Maintenance, P = Trial. Jumlahkan keempatnya: waktu menunggu order + istirahat + maintenance terjadwal + trial. |
+| Y | Machine Planned Time | `=IF(CT-SL<=1, 0, CT-SL)` | Waktu tersedia untuk produksi | CT = Calendar Time (L), SL = Schedule Loss (X). Waktu shift dikurangi waktu hilang jadwal. Jika hasilnya kurang dari 1 menit, anggap 0. |
+| Z | Utilization Rate | `=MPT/CT` | Persentase waktu yang terpakai | MPT = Machine Planned Time (Y), CT = Calendar Time (L). Berapa persen waktu shift yang tersedia untuk produksi. |
+| AA | Planned Downtime | `=SUM(Q:S)` | Total henti mesin terencana | Q = SET UP, R = CHANGE OVER, S = SHUTDOWN. Jumlahkan ketiganya: waktu setup + ganti produk + matikan mesin. |
+| AB | Unplanned Downtime | `=SUM(T:W)` | Total henti mesin tidak terencana | T = Machine DT, U = Production DT, V = Material DT, W = Other DT. Jumlahkan keempatnya: semua jenis henti mesin yang tidak direncanakan. |
+| AC | Available Time | `=MPT-PDT-UDT` | Waktu benar-benar produksi | MPT = Machine Planned Time (Y), PDT = Planned Downtime (AA), UDT = Unplanned Downtime (AB). Sisa waktu setelah dikurangi semua downtime. |
 
 ### Performance Metrics
 
-| Kolom | Nama | Formula | Arti |
-|-------|------|---------|------|
-| AD | Availability Rate (AR) | `=AT/MPT` | Ketersediaan mesin |
-| AE | Capacity (Design Speed) | VLOOKUP dari Capacity | Kecepatan desain mesin (kg/menit) |
-| AF | Planned Output | `=Capacity × (MPT-PDT)` | Output yang direncanakan |
-| AG | Standard Output | `=Capacity × AT` | Output standar |
-| AH | Actual Output | `=Good Output + Rejects` | Output aktual |
-| AI | Speed Loss | `=(SO-AO)/Capacity` | Kehilangan kecepatan |
-| AJ | Performance Rate (PR) | `=AO/SO` | Efisiensi kecepatan mesin |
+| Kolom | Nama | Formula | Arti | Penjelasan Formula |
+|-------|------|---------|------|--------------------|
+| AD | Availability Rate (AR) | `=AT/MPT` | Ketersediaan mesin | AT = Available Time (AC), MPT = Machine Planned Time (Y). Berapa persen waktu produksi yang tidak hilang karena downtime. |
+| AE | Capacity (Design Speed) | VLOOKUP dari Capacity | Kecepatan desain mesin (kg/menit) | Cari kecepatan mesin dari sheet Capacity berdasarkan Destination + Item. Setiap mesin punya kecepatan desain berbeda. |
+| AF | Planned Output | `=Capacity × (MPT-PDT)` | Output yang direncanakan | Capacity = kolom AE, MPT = kolom Y, PDT = Planned Downtime (AA). Kecepatan desain dikalikan waktu setelah planned downtime. |
+| AG | Standard Output | `=Capacity × AT` | Output standar | Capacity = kolom AE, AT = Available Time (AC). Kecepatan desain dikalikan waktu benar-benar produksi. Target output realistis. |
+| AH | Actual Output | `=Good Output + Rejects` | Output aktual | Good Output = kolom AM, Rejects = kolom AK. Total produk keluar dari mesin, bagus dan reject. |
+| AI | Speed Loss | `=(SO-AO)/Capacity` | Kehilangan kecepatan | SO = Standard Output (AG), AO = Actual Output (AH), Capacity = kolom AE. Selisih output dibagi kecepatan desain = berapa menit mesin lambat. |
+| AJ | Performance Rate (PR) | `=AO/SO` | Efisiensi kecepatan mesin | AO = Actual Output (AH), SO = Standard Output (AG). Seberapa dekat mesin berjalan ke kecepatan standar. |
 
 ### Quality & Final
 
-| Kolom | Nama | Formula | Arti |
-|-------|------|---------|------|
-| AK | Rejects | (input) | Jumlah produk reject |
-| AL | Good Output (ctn) | SUMPRODUCT dari INPUT FG | Jumlah karton bagus |
-| AM | Good Output (kg) | `=BeratPerCtn × JumlahCtn` | Berat produk bagus |
-| AN | Quality Rate (QR) | `=Good Output / Actual Output` | Kualitas produk |
-| AO | **OEE** | `=AR × PR × QR` | Overall Equipment Effectiveness |
-| AP | TEEP | `=UR × OEE` | Total Effective Equipment Performance |
+| Kolom | Nama | Formula | Arti | Penjelasan Formula |
+|-------|------|---------|------|--------------------|
+| AK | Rejects | (input) | Jumlah produk reject | Diinput manual. Produk yang tidak memenuhi standar kualitas. |
+| AL | Good Output (ctn) | SUMPRODUCT dari INPUT FG | Jumlah karton bagus | Hitung karton dari sheet INPUT FG: cocokkan tanggal (kolom D), item (kolom E), description (kolom F), shift (kolom I). |
+| AM | Good Output (kg) | `=BeratPerCtn × JumlahCtn` | Berat produk bagus | Berat per karton dari Master FG (VLOOKUP kolom F ke Master FG kolom B:F, kolom 5) dikalikan jumlah karton (AL). |
+| AN | Quality Rate (QR) | `=Good Output / Actual Output` | Kualitas produk | Good Output (AM) dibagi Actual Output (AH). Berapa persen produk bagus dari total output. |
+| AO | **OEE** | `=AR × PR × QR` | Overall Equipment Effectiveness | AR = Availability Rate (AD), PR = Performance Rate (AJ), QR = Quality Rate (AN). Kalikan ketiganya. |
+| AP | TEEP | `=UR × OEE` | Total Effective Equipment Performance | UR = Utilization Rate (Z), OEE = kolom AO. Efektivitas dari total waktu shift (termasuk waktu tidak tersedia). |
 
 ### EPE (Extended metrics)
 
-| Kolom | Nama | Formula | Arti |
-|-------|------|---------|------|
-| AQ | Rencana Produksi (kg) | (input) | Target produksi |
-| AR | Rencana Produksi (ctn) | `=BeratPerCtn × TargetKg` | Target dalam karton |
-| AS | Kapasitas Terpasang | VLOOKUP dari Capacity × No Order | Kapasitas mesin |
-| AT | Efektivitas Mesin | `=Good Output / Kapasitas` | Persentase efektivitas |
-| AU | Efektivitas Produksi | `=Good Output / Rencana` | Persentase pencapaian target |
-| AV | Produktivitas | `=Good Output / Actual Output` | Persentase produk bagus dari aktual |
-| AW | Efisiensi | `=OEE` (copy) | Salinan OEE |
-| AX | EPE | `=Efisiensi × Produktivitas × Efektivitas Produksi` | Extended Performance Effectiveness |
+| Kolom | Nama | Formula | Arti | Penjelasan Formula |
+|-------|------|---------|------|--------------------|
+| AQ | Rencana Produksi (kg) | (input) | Target produksi | Diinput manual oleh perencana. Target berat produk yang harus dicapai. |
+| AR | Rencana Produksi (ctn) | `=BeratPerCtn × TargetKg` | Target dalam karton | Berat per karton dari Master FG (VLOOKUP kolom F ke Master FG kolom B:F, kolom 5) dikalikan target produksi (AQ). |
+| AS | Kapasitas Terpasang | VLOOKUP dari Capacity × No Order | Kapasitas mesin | Kecepatan desain dari Capacity (kolom AE) dikalikan No Order (kolom M). Kapasitas maksimal mesin untuk order tersebut. |
+| AT | Efektivitas Mesin | `=Good Output / Kapasitas` | Persentase efektivitas | Good Output (AM) dibagi Kapasitas Terpasang (AS). Berapa persen kapasitas mesin yang menghasilkan produk bagus. |
+| AU | Efektivitas Produksi | `=Good Output / Rencana` | Persentase pencapaian target | Good Output (AM) dibagi Rencana Produksi (AR). Seberapa dekat aktual dengan target. |
+| AV | Produktivitas | `=Good Output / Actual Output` | Persentase produk bagus dari aktual | Good Output (AM) dibagi Actual Output (AH). Sama dengan QR, dipakai untuk kalkulasi EPE. |
+| AW | Efisiensi | `=OEE` (copy) | Salinan OEE | Nilai OEE (kolom AO) yang disalin untuk kalkulasi EPE. |
+| AX | EPE | `=Efisiensi × Produktivitas × Efektivitas Produksi` | Extended Performance Effectiveness | Efisiensi (AW) × Produktivitas (AV) × Efektivitas Produksi (AU). Metrik lebih luas dari OEE. |
 
 ## Alur Kalkulasi
 

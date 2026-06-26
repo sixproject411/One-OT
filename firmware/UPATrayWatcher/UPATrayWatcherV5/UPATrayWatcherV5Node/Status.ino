@@ -24,7 +24,7 @@ void sendNodeStatus() {
                                                ? 999999UL
                                                : (mutedUntil > now ? ((mutedUntil - now) + 999UL) / 1000UL : 0UL);
   String json;
-  json.reserve(640);
+  json.reserve(720);
   json += "{\"id\":";
   json += mesh.getNodeId();
   json += ",\"did\":\"";
@@ -107,6 +107,10 @@ void sendNodeStatus() {
   json += sensorSubsystemFault ? "true" : "false";
   json += ",\"mu\":";
   json += muteRemainingSeconds;
+  json += ",\"fh\":";
+  json += getCurrentFreeHeap();
+  json += ",\"mfh\":";
+  json += getObservedMinFreeHeap();
   json += ",\"up\":";
   json += now / 1000UL;
   json += "}";

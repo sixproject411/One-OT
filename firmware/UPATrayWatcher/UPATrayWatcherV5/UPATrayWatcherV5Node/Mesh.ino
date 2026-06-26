@@ -66,6 +66,14 @@ void handleMeshReceive(uint32_t from, const String &msg) {
     return;
   }
 
+  if (type == "crashAck") {
+    String msgId;
+    if (getJsonString(json, "msgId", msgId)) {
+      handleCrashContextAck(msgId);
+    }
+    return;
+  }
+
   if (type == "reboot") {
     String targetDeviceId;
     if (getJsonString(json, "did", targetDeviceId) && targetDeviceId != currentDeviceId) {

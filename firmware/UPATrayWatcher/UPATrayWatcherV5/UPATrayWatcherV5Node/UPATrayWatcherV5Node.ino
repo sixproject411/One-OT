@@ -120,7 +120,9 @@ void setup() {
   }
   disableCore1WDT();
   lastResetReason = esp_reset_reason();
+  initCrashLog();
   printResetReason();
+  printPreviousCrashContext();
   bootCount++;
   saveBootCount();
   Serial.printf("BOOT: count: %lu| reason: %u| device: %s\n", bootCount, lastResetReason, currentDeviceId.c_str());
@@ -146,6 +148,7 @@ void loop() {
 
   handleSerialInput();
   mesh.loop();
+  updateHeapMonitor(now);
 
   bool shouldPrint = false;
 
@@ -200,4 +203,5 @@ void loop() {
     sendNodeStatus();
     lastNodeSendAt = now;
   }
+  sendPendingCrashContextIfDue(now);
 }

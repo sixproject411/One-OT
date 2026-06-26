@@ -103,7 +103,9 @@ void setup() {
   initMeshPrefs();
   initDeviceId();
   showAllConfig();
-  if (shouldStartConfigPortal()) {
+  const bool startPortalRequested = shouldStartConfigPortal();
+  xTaskCreatePinnedToCore(buttonTask, "ButtonTask", 4096, NULL, 1, NULL, 0);
+  if (startPortalRequested) {
     startConfigPortal();
     return;
   }
@@ -137,11 +139,8 @@ void setup() {
 
 void loop() {
   unsigned long now = millis();
-  handleConfigButton(now);
 
   if (configPortalActive()) {
-    updateConfigLed(now);
-    updateConfigPortal(now);
     return;
   }
 

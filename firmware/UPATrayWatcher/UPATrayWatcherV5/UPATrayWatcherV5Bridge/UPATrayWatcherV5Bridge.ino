@@ -91,10 +91,13 @@ void setup() {
   initConfigButton();
   initMeshPrefs();
   showAllConfig();
-  if (shouldStartConfigPortal()) {
+  const bool startPortalRequested = shouldStartConfigPortal();
+  xTaskCreatePinnedToCore(buttonTask, "ButtonTask", 4096, NULL, 1, NULL, 0);
+  if (startPortalRequested) {
     startConfigPortal();
     return;
   }
+  disableCore1WDT();
   uint8_t channel = meshChannel;
   mesh.setStationConfig(stationSsid.c_str(), stationPassword.c_str());
   mesh.onReceive(handleReceive);
@@ -104,11 +107,8 @@ void setup() {
 
 void loop() {
   unsigned long nowMs = millis();
-  handleConfigButton(nowMs);
 
   if (configPortalActive()) {
-    updateConfigLed(nowMs);
-    updateConfigPortal(nowMs);
     return;
   }
 

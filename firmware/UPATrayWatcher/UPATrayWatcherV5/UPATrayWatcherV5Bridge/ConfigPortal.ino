@@ -295,6 +295,22 @@ void updateConfigPortal(unsigned long now) {
   }
 }
 
+void buttonTask(void *param) {
+  (void)param;
+
+  for (;;) {
+    unsigned long now = millis();
+    handleConfigButton(now);
+
+    if (configPortalActive()) {
+      updateConfigLed(now);
+      updateConfigPortal(now);
+    }
+
+    vTaskDelay(pdMS_TO_TICKS(10));
+  }
+}
+
 void handleConfigButton(unsigned long now) {
   if (configPortalRestartPending && static_cast<long>(now - configPortalRestartAt) >= 0) {
     ESP.restart();

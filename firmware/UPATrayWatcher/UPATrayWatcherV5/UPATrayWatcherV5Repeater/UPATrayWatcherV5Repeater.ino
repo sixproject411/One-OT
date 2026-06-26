@@ -23,21 +23,21 @@ void setup() {
   initConfigButton();
   initMeshPrefs();
   showAllConfig();
-  if (shouldStartConfigPortal()) {
+  const bool startPortalRequested = shouldStartConfigPortal();
+  xTaskCreatePinnedToCore(buttonTask, "ButtonTask", 4096, NULL, 1, NULL, 0);
+  if (startPortalRequested) {
     startConfigPortal();
     return;
   }
+  disableCore1WDT();
   mesh.setDebugMsgTypes(ERROR | STARTUP | MESH_STATUS);
   mesh.begin(UPA_MESH_REPEATER, meshPrefix.c_str(), meshPassword.c_str(), meshPort, meshChannel, 1);
 }
 
 void loop() {
   unsigned long now = millis();
-  handleConfigButton(now);
 
   if (configPortalActive()) {
-    updateConfigLed(now);
-    updateConfigPortal(now);
     return;
   }
 

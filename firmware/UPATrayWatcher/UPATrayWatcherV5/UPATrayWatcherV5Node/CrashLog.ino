@@ -39,9 +39,7 @@ void handleArduinoPanic(arduino_panic_info_t *info, void *) {
 }
 
 static bool isCrashContextValid() {
-  return previousCrashContext.magic == CRASH_LOG_MAGIC &&
-         previousCrashContext.version == CRASH_LOG_VERSION &&
-         previousCrashContext.length == sizeof(CrashContext);
+  return previousCrashContext.magic == CRASH_LOG_MAGIC && previousCrashContext.version == CRASH_LOG_VERSION && previousCrashContext.length == sizeof(CrashContext);
 }
 
 void initCrashLog() {

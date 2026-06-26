@@ -65,6 +65,31 @@ bool meshDropped = false;
 
 const unsigned long foreverMuteSentinel = 2147483647UL;
 
+struct CrashContext {
+  uint32_t magic;
+  uint16_t version;
+  uint16_t length;
+  uint32_t bootCount;
+  uint32_t uptimeMs;
+  uint32_t freeHeap;
+  uint32_t minFreeHeap;
+  int32_t core;
+  uint32_t pc;
+  uint8_t backtraceLen;
+  bool backtraceCorrupt;
+  bool backtraceContinues;
+  uint32_t backtrace[CRASH_BACKTRACE_MAX];
+  char reason[CRASH_REASON_MAX_LEN];
+};
+
+RTC_NOINIT_ATTR CrashContext previousCrashContext;
+
+static bool crashContextAvailable = false;
+static bool crashContextAwaitingAck = false;
+static unsigned long lastCrashReportAttemptAt = 0;
+static uint32_t observedMinFreeHeap = 0;
+static unsigned long lastHeapMonitorAt = 0;
+
 const unsigned long buzzerPatternS1[BUZZER_PATTERN_S1_LEN] = {
   150UL,
   150UL,

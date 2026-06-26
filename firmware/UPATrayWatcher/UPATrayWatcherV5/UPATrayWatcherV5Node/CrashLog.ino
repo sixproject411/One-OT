@@ -1,28 +1,3 @@
-struct CrashContext {
-  uint32_t magic;
-  uint16_t version;
-  uint16_t length;
-  uint32_t bootCount;
-  uint32_t uptimeMs;
-  uint32_t freeHeap;
-  uint32_t minFreeHeap;
-  int32_t core;
-  uint32_t pc;
-  uint8_t backtraceLen;
-  bool backtraceCorrupt;
-  bool backtraceContinues;
-  uint32_t backtrace[CRASH_BACKTRACE_MAX];
-  char reason[CRASH_REASON_MAX_LEN];
-};
-
-RTC_NOINIT_ATTR CrashContext previousCrashContext;
-
-static bool crashContextAvailable = false;
-static bool crashContextAwaitingAck = false;
-static unsigned long lastCrashReportAttemptAt = 0;
-static uint32_t observedMinFreeHeap = 0;
-static unsigned long lastHeapMonitorAt = 0;
-
 static void copyCrashReason(char *target, size_t targetSize, const char *source) {
   if (targetSize == 0) {
     return;
@@ -100,16 +75,16 @@ uint32_t getObservedMinFreeHeap() {
   return observedMinFreeHeap;
 }
 
-static String buildCrashBacktraceString(const CrashContext &context) {
+static String buildCrashBacktraceString() {
   String backtrace;
-  backtrace.reserve(context.backtraceLen * 11);
+  backtrace.reserve(previousCrashContext.backtraceLen * 11);
   char addressBuffer[12];
 
-  for (uint8_t i = 0; i < context.backtraceLen; i++) {
+  for (uint8_t i = 0; i < previousCrashContext.backtraceLen; i++) {
     if (i > 0) {
       backtrace += ' ';
     }
-    snprintf(addressBuffer, sizeof(addressBuffer), "0x%08lx", static_cast<unsigned long>(context.backtrace[i]));
+    snprintf(addressBuffer, sizeof(addressBuffer), "0x%08lx", static_cast<unsigned long>(previousCrashContext.backtrace[i]));
     backtrace += addressBuffer;
   }
 
@@ -121,7 +96,7 @@ void printPreviousCrashContext() {
     return;
   }
 
-  String backtrace = buildCrashBacktraceString(previousCrashContext);
+  String backtrace = buildCrashBacktraceString();
   Serial.printf("CRASH: device: %s| prevBoot: %lu| uptimeMs: %lu| core: %ld| pc: 0x%08lx| reason: %s| freeHeap: %lu| minFreeHeap: %lu| corrupt: %s| continues: %s\n",
                 currentDeviceId.c_str(),
                 static_cast<unsigned long>(previousCrashContext.bootCount),
@@ -168,7 +143,7 @@ void sendPendingCrashContextIfDue(unsigned long now) {
 
   lastCrashReportAttemptAt = now;
 
-  String backtrace = buildCrashBacktraceString(previousCrashContext);
+  String backtrace = buildCrashBacktraceString();
   String msgId = getPendingCrashContextMsgId();
   String json;
   json.reserve(560 + backtrace.length() + msgId.length());

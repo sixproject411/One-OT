@@ -20,7 +20,11 @@ import {
   subscribeTrayWatcherBridgeCommands,
 } from "@/features/tray-watcher/data/realtime"
 
-export function TrayWatcherBridgeSettingsDialog() {
+interface TrayWatcherBridgeSettingsDialogProps {
+  gatewayId: string
+}
+
+export function TrayWatcherBridgeSettingsDialog({ gatewayId }: TrayWatcherBridgeSettingsDialogProps) {
   const [open, setOpen] = useState(false)
   const [resetting, setResetting] = useState(false)
   const [pendingRequestedAt, setPendingRequestedAt] = useState<number | null>(null)
@@ -32,6 +36,7 @@ export function TrayWatcherBridgeSettingsDialog() {
     }
 
     const unsubscribe = subscribeTrayWatcherBridgeCommands(
+      gatewayId,
       (commands) => {
         if (!commands?.resetHistoryPrefsAckedAt) {
           return
@@ -59,7 +64,7 @@ export function TrayWatcherBridgeSettingsDialog() {
       unsubscribe()
       window.clearTimeout(timeout)
     }
-  }, [open, pendingRequestedAt])
+  }, [gatewayId, open, pendingRequestedAt])
 
   function handleOpenChange(nextOpen: boolean) {
     if (!nextOpen) {
@@ -72,7 +77,7 @@ export function TrayWatcherBridgeSettingsDialog() {
   async function handleResetBridgeCache() {
     try {
       setResetting(true)
-      const requestedAt = await sendTrayWatcherResetBridgeHistoryPrefs()
+      const requestedAt = await sendTrayWatcherResetBridgeHistoryPrefs(gatewayId)
       setPendingRequestedAt(requestedAt)
       toast.success("Perintah reset cache dikirim, menunggu ACK bridge...")
     } catch (error) {
@@ -96,7 +101,7 @@ export function TrayWatcherBridgeSettingsDialog() {
       </DialogTrigger>
       <DialogContent className="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Bridge Settings</DialogTitle>
+          <DialogTitle>Bridge Settings: {gatewayId}</DialogTitle>
           <DialogDescription>
             Reset cache boot-count yang disimpan Bridge agar reset history bisa dihitung ulang dari kondisi node saat ini.
           </DialogDescription>

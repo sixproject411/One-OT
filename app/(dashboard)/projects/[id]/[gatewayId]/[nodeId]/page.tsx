@@ -1,16 +1,16 @@
 import { notFound } from "next/navigation"
 
-import { getProjectById } from "@/lib/firebase/projects"
 import { TrayWatcherNodeDetail } from "@/features/tray-watcher"
+import { getProjectById } from "@/lib/firebase/projects"
 
 interface NodeDetailPageProps {
-  params: Promise<{ id: string; nodeId: string }>
+  params: Promise<{ id: string; gatewayId: string; nodeId: string }>
 }
 
 export default async function NodeDetailPage({
   params,
 }: NodeDetailPageProps) {
-  const { id, nodeId } = await params
+  const { id, gatewayId, nodeId } = await params
   const { data: project, error } = await getProjectById(id)
 
   if (error) {
@@ -28,6 +28,7 @@ export default async function NodeDetailPage({
       iconName={project.iconName}
       accentColor={project.accentColor}
       projectId={id}
+      gatewayId={gatewayId}
       nodeId={nodeId}
     />
   )

@@ -6,8 +6,7 @@ import { AlertTriangle, Package2 } from "lucide-react"
 import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent } from "@/components/ui/card"
-import { subscribeTrayWatcherNodes, type TrayWatcherNodeSnapshot } from "@/features/tray-watcher/data/realtime"
-import { TrayWatcherBridgeSettingsDialog } from "@/features/tray-watcher/ui/tray-watcher-bridge-settings-dialog"
+import { subscribeTrayWatcherGateways, type TrayWatcherGatewayWithDevices } from "@/features/tray-watcher/data/realtime"
 import { TrayWatcherNodeSelector } from "@/features/tray-watcher/ui/tray-watcher-node-selector"
 import { isNodeOnline } from "@/features/tray-watcher/ui/tray-watcher-dashboard-utils"
 import type { AccentColor } from "@/lib/constants/project-config"
@@ -29,7 +28,7 @@ export function TrayWatcherDashboard({
   accentColor,
   projectId,
 }: TrayWatcherDashboardProps) {
-  const [nodes, setNodes] = useState<TrayWatcherNodeSnapshot[]>([])
+  const [gateways, setGateways] = useState<TrayWatcherGatewayWithDevices[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
   const [now, setNow] = useState(() => Date.now())
@@ -37,9 +36,9 @@ export function TrayWatcherDashboard({
   const accent = getAccentClasses(accentColor)
 
   useEffect(() => {
-    const unsubscribe = subscribeTrayWatcherNodes(
+    const unsubscribe = subscribeTrayWatcherGateways(
       (data) => {
-        setNodes(data)
+        setGateways(data)
         setLoading(false)
       },
       (nextError) => {
@@ -59,9 +58,11 @@ export function TrayWatcherDashboard({
     return () => window.clearInterval(interval)
   }, [])
 
-  const onlineNodeCount = useMemo(
-    () => nodes.filter((node) => isNodeOnline(node, now)).length,
-    [nodes, now]
+  const nodes = useMemo(() => gateways.flatMap((gateway) => gateway.devices), [gateways])
+  const onlineNodeCount = useMemo(() => nodes.filter((node) => isNodeOnline(node, now)).length, [nodes, now])
+  const onlineGatewayCount = useMemo(
+    () => gateways.filter(({ gateway }) => gateway.receivedAt !== null && now - gateway.receivedAt <= 20_000).length,
+    [gateways, now]
   )
 
   return (
@@ -75,7 +76,8 @@ export function TrayWatcherDashboard({
           eyebrow="Tray Watcher V4 Mesh"
           rightContent={
             <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:justify-end">
-              <TrayWatcherBridgeSettingsDialog />
+              <Badge variant="outline">Gateways: {gateways.length}</Badge>
+              <Badge variant="outline">Gateway Live: {onlineGatewayCount}</Badge>
               <Badge variant="outline">Nodes: {nodes.length}</Badge>
               <Badge variant="outline">Live: {onlineNodeCount}</Badge>
             </div>
@@ -93,11 +95,11 @@ export function TrayWatcherDashboard({
 
         {loading ? (
           <LoadingState />
-        ) : nodes.length === 0 ? (
+        ) : gateways.length === 0 ? (
           <EmptyState />
         ) : (
           <TrayWatcherNodeSelector
-            nodes={nodes}
+            gateways={gateways}
             now={now}
             basePath={`/projects/${projectId}`}
           />
@@ -121,11 +123,11 @@ function EmptyState() {
   return (
     <Card className="border-border/60">
       <CardContent className="space-y-2 p-6 text-sm text-muted-foreground">
-        <p>Belum ada node tray watcher yang masuk ke Firebase RTDB.</p>
+        <p>Belum ada gateway tray watcher yang masuk ke Firebase RTDB.</p>
         <p>
           Pastikan bridge sudah meneruskan payload mesh ke path
           <code className="mx-1 rounded bg-muted px-1.5 py-0.5 text-xs text-foreground">
-            /projects/UPATrayWatcher/devices/&lt;nodeId&gt;/status
+            /projects/UPATrayWatcher/gateways/&lt;bridgeDevId&gt;/devices/&lt;nodeId&gt;/status
           </code>
         </p>
       </CardContent>

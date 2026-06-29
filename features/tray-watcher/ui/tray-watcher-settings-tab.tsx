@@ -77,12 +77,13 @@ import {
 } from "@/features/tray-watcher/ui/tray-watcher-dashboard-utils"
 
 interface TrayWatcherSettingsTabProps {
+  gatewayId: string
   node: TrayWatcherNodeSnapshot
   nodeId: string
   projectId: string
 }
 
-export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherSettingsTabProps) {
+export function TrayWatcherSettingsTab({ gatewayId, node, nodeId, projectId }: TrayWatcherSettingsTabProps) {
   const [line, setLine] = useState(node.info?.line ?? "")
   const [location, setLocation] = useState(node.info?.location ?? "")
   const [saving, setSaving] = useState(false)
@@ -136,6 +137,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
     }
 
     const unsubscribe = subscribeTrayWatcherControl(
+      gatewayId,
       nodeId,
       (control) => {
         if (!control?.lastAckedAt) {
@@ -163,7 +165,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
       unsubscribe()
       window.clearTimeout(timeout)
     }
-  }, [nodeId, pendingSensorRequestedAt])
+  }, [gatewayId, nodeId, pendingSensorRequestedAt])
 
   const totalResetHistoryPages = resetHistoryTotalCount !== null
     ? Math.max(1, Math.ceil(resetHistoryTotalCount / 20))
@@ -204,7 +206,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
     setSaving(true)
     try {
       const info: TrayWatcherDeviceInfo = { line, location }
-      await updateTrayWatcherInfo(nodeId, info)
+      await updateTrayWatcherInfo(gatewayId, nodeId, info)
       toast.success("Device info saved")
     } catch (err) {
       toast.error("Failed to save device info")
@@ -237,7 +239,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
         throw new Error("Sensor debounce harus 10-5000 ms")
       }
 
-      const requestedAt = await sendTrayWatcherConfig(nodeId, {
+      const requestedAt = await sendTrayWatcherConfig(gatewayId, nodeId, {
         sendIvl,
         dhtIvl,
         detThr,
@@ -290,7 +292,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
 
   async function handleMute(durationMs: number) {
     try {
-      await sendTrayWatcherMute(nodeId, durationMs)
+      await sendTrayWatcherMute(gatewayId, nodeId, durationMs)
       toast.success(durationMs > 0 ? "Mute command sent" : "Outputs unmuted")
     } catch (err) {
       toast.error("Failed to update mute state")
@@ -324,7 +326,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
       rebootConfirmedRef.current = false
       rebootWentOfflineRef.current = false
       rebootWasOnlineRef.current = currentlyOnline
-      await sendTrayWatcherReboot(nodeId)
+      await sendTrayWatcherReboot(gatewayId, nodeId)
       toast.success("Reset command sent, menunggu node reboot...")
       setShowRebootConfirm(false)
     } catch (err) {
@@ -571,7 +573,7 @@ export function TrayWatcherSettingsTab({ node, nodeId, projectId }: TrayWatcherS
                 <Settings className="h-4 w-4 text-primary" />
                 <p className="font-medium">Config</p>
               </div>
-              {isAdmin && <TrayWatcherConfigDialog nodeId={nodeId} status={status} />}
+              {isAdmin && <TrayWatcherConfigDialog gatewayId={gatewayId} nodeId={nodeId} status={status} />}
             </div>
 
             <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

@@ -77,6 +77,7 @@ static String buildBridgeConfigJson() {
   json.set("chan", meshChannel);
   json.set("staSsid", stationSsid);
   json.set("staPass", stationPassword);
+  json.set("bridgeDevId", bridgeDevId);
 
   String payload;
   json.toString(payload, false);
@@ -121,6 +122,7 @@ static void setupBridgeConfigRoutes() {
   configServer.on("/save", HTTP_POST, [](AsyncWebServerRequest *request) {
     String prefix = request->hasParam("prefix", true) ? request->getParam("prefix", true)->value() : "";
     String pass = request->hasParam("pass", true) ? request->getParam("pass", true)->value() : "";
+    String bridgeDevIdValue = request->hasParam("bridgeDevId", true) ? request->getParam("bridgeDevId", true)->value() : "";
     String staSsidValue = request->hasParam("staSsid", true) ? request->getParam("staSsid", true)->value() : "";
     String staPassValue = request->hasParam("staPass", true) ? request->getParam("staPass", true)->value() : "";
     unsigned long portValue = 0;
@@ -128,8 +130,9 @@ static void setupBridgeConfigRoutes() {
 
     prefix.trim();
     pass.trim();
+    bridgeDevIdValue.trim();
 
-    if (prefix.length() == 0 || pass.length() == 0 || !parseUnsignedValue(request, "port", portValue) || !parseUnsignedValue(request, "chan", channelValue) || portValue == 0 || channelValue == 0 || channelValue > 13) {
+    if (prefix.length() == 0 || pass.length() == 0 || !isBridgeDevIdValid(bridgeDevIdValue) || !parseUnsignedValue(request, "port", portValue) || !parseUnsignedValue(request, "chan", channelValue) || portValue == 0 || channelValue == 0 || channelValue > 13) {
       request->send(400, "text/plain", "Invalid config payload");
       return;
     }
@@ -139,6 +142,7 @@ static void setupBridgeConfigRoutes() {
     meshPrefs.putString("pass", pass);
     meshPrefs.putUInt("port", static_cast<uint32_t>(portValue));
     meshPrefs.putUChar("chan", static_cast<uint8_t>(channelValue));
+    meshPrefs.putString("bridgeDevId", bridgeDevIdValue);
     meshPrefs.putString("staSsid", staSsidValue);
     meshPrefs.putString("staPass", staPassValue);
     meshPrefs.end();

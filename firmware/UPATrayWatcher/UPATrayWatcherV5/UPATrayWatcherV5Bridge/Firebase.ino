@@ -53,8 +53,16 @@ String createRequestId() {
   return String(millis()) + "-" + String(random(0xffff), HEX);
 }
 
+String getGatewayPath() {
+  return "/projects/UPATrayWatcher/gateways/" + bridgeDevId;
+}
+
 String getBridgeCommandsPath() {
-  return "/projects/UPATrayWatcher/bridge/commands";
+  return getGatewayPath() + "/commands";
+}
+
+String getBridgeStatusPath() {
+  return getGatewayPath() + "/status";
 }
 
 String getBridgeResetHistoryPrefsAckedAtPath() {
@@ -229,6 +237,43 @@ void pollBridgeCommandsIfDue() {
   Database.get(aClient, getBridgeCommandsPath(), bridgeCommandResult);
 }
 
+void reportBridgeStatusIfDue() {
+  static unsigned long lastBridgeStatusReportMs = 0;
+  unsigned long now = millis();
+
+  if (now - lastBridgeStatusReportMs < BRIDGE_STATUS_REPORT_MS) {
+    return;
+  }
+
+  if (!canEnqueue()) {
+    return;
+  }
+
+  lastBridgeStatusReportMs = now;
+
+  String json;
+  json.reserve(256);
+  json += "{\"online\":true";
+  json += ",\"up\":";
+  json += static_cast<unsigned long>(millis() / 1000UL);
+  json += ",\"rssi\":";
+  json += WiFi.RSSI();
+  json += ",\"fh\":";
+  json += ESP.getFreeHeap();
+  json += ",\"mfh\":";
+  json += ESP.getMinFreeHeap();
+  json += ",\"ip\":\"";
+  json += WiFi.localIP().toString();
+  json += "\",\"fw\":\"UPATrayWatcherV5Bridge\"";
+  json += ",\"ntp\":";
+  json += timeReady ? "true" : "false";
+  json += ",\"nodes\":";
+  json += static_cast<unsigned int>(deviceCount);
+  json += ",\"ts\":{\".sv\":\"timestamp\"}}";
+
+  Database.set<object_t>(aClient, getBridgeStatusPath(), object_t(json), processResult, "bridgeStatus");
+}
+
 bool canEnqueue() {
   return fbInitialized && app.ready() && WiFi.status() == WL_CONNECTED && aClient.taskCount() < FIREBASE_ASYNC_QUEUE_LIMIT;
 }
@@ -271,4 +316,5 @@ void handleFirebaseTasks() {
   handlePendingControlRetries();
   pollControlIfDue();
   pollBridgeCommandsIfDue();
+  reportBridgeStatusIfDue();
 }

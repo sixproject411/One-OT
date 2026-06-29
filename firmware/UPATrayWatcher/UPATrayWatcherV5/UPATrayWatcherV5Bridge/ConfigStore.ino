@@ -5,6 +5,29 @@ static void loadMeshPrefs() {
   meshChannel = meshPrefs.getUChar("chan", DEFAULT_MESH_CHANNEL);
   stationSsid = meshPrefs.getString("staSsid", DEFAULT_STATION_SSID);
   stationPassword = meshPrefs.getString("staPass", DEFAULT_STATION_PASSWORD);
+  bridgeDevId = meshPrefs.getString("bridgeDevId", DEFAULT_BRIDGE_ID);
+}
+
+static String getDefaultBridgeDevId() {
+  uint32_t suffix = static_cast<uint32_t>(ESP.getEfuseMac() & 0xFFFFFF);
+  char buf[10];
+  snprintf(buf, sizeof(buf), "BR-%06lX", static_cast<unsigned long>(suffix));
+  return String(buf);
+}
+
+static bool isBridgeDevIdValid(const String &value) {
+  if (value.length() == 0 || value.length() > BRIDGE_ID_MAX_LEN) {
+    return false;
+  }
+
+  for (size_t i = 0; i < value.length(); i++) {
+    const char c = value.charAt(i);
+    if (!isalnum(c) && c != '-') {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 void initMeshPrefs() {
@@ -27,16 +50,19 @@ void initMeshPrefs() {
   if (!meshPrefs.isKey("staPass")) {
     meshPrefs.putString("staPass", DEFAULT_STATION_PASSWORD);
   }
+  if (!meshPrefs.isKey("bridgeDevId")) {
+    meshPrefs.putString("bridgeDevId", getDefaultBridgeDevId());
+  }
   loadMeshPrefs();
   meshPrefs.end();
 }
 
 static void showConfig() {
-  Serial.printf("CFG: prefix: %s| pass: %s| port: %u| chan: %u| staSsid: %s| staPass: %s\n", meshPrefix.c_str(), meshPassword.c_str(), meshPort, meshChannel, stationSsid.c_str(), stationPassword.c_str());
+  Serial.printf("CFG: bridgeDevId: %s| prefix: %s| pass: %s| port: %u| chan: %u| staSsid: %s| staPass: %s\n", bridgeDevId.c_str(), meshPrefix.c_str(), meshPassword.c_str(), meshPort, meshChannel, stationSsid.c_str(), stationPassword.c_str());
 }
 
 void showAllConfig() {
-  Serial.printf("BOOTCFG: role: bridge| prefix: %s| pass: %s| port: %u| chan: %u| staSsid: %s| staPass: %s\n", meshPrefix.c_str(), meshPassword.c_str(), meshPort, meshChannel, stationSsid.c_str(), stationPassword.c_str());
+  Serial.printf("BOOTCFG: role: bridge| bridgeDevId: %s| prefix: %s| pass: %s| port: %u| chan: %u| staSsid: %s| staPass: %s\n", bridgeDevId.c_str(), meshPrefix.c_str(), meshPassword.c_str(), meshPort, meshChannel, stationSsid.c_str(), stationPassword.c_str());
 }
 
 static bool setConfigValue(const String &key, const String &value) {
@@ -54,6 +80,12 @@ static bool setConfigValue(const String &key, const String &value) {
     meshPrefs.putString("staSsid", value);
   } else if (key == "staPass") {
     meshPrefs.putString("staPass", value);
+  } else if (key == "bridgeDevId") {
+    if (!isBridgeDevIdValid(value)) {
+      updated = false;
+    } else {
+      meshPrefs.putString("bridgeDevId", value);
+    }
   } else {
     updated = false;
   }
@@ -75,7 +107,7 @@ static void resetConfig() {
 
 static void processSerialCommand(const String &command) {
   if (command == "HELP") {
-    Serial.println(F("HELP: commands: SHOW CONFIG, SET CONFIG <key> <value>, RESET CONFIG, REBOOT, PORTAL| keys: prefix, pass, port, chan, staSsid, staPass"));
+    Serial.println(F("HELP: commands: SHOW CONFIG, SET CONFIG <key> <value>, RESET CONFIG, REBOOT, PORTAL| keys: bridgeDevId, prefix, pass, port, chan, staSsid, staPass"));
     return;
   }
 

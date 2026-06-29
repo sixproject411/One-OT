@@ -52,6 +52,7 @@ interface TrayWatcherNodeDetailProps {
   iconName: string
   accentColor: AccentColor
   projectId: string
+  gatewayId: string
   nodeId: string
 }
 
@@ -61,6 +62,7 @@ export function TrayWatcherNodeDetail({
   iconName: _iconName,
   accentColor,
   projectId,
+  gatewayId,
   nodeId,
 }: TrayWatcherNodeDetailProps) {
   const [node, setNode] = useState<TrayWatcherNodeSnapshot | null>(null)
@@ -76,6 +78,7 @@ export function TrayWatcherNodeDetail({
 
   useEffect(() => {
     const unsub = subscribeTrayWatcherNode(
+      gatewayId,
       nodeId,
       (data) => {
         setNode(data)
@@ -88,7 +91,7 @@ export function TrayWatcherNodeDetail({
     )
 
     return () => unsub()
-  }, [nodeId])
+  }, [gatewayId, nodeId])
 
   useEffect(() => {
     const interval = window.setInterval(() => setNow(Date.now()), 1000)
@@ -101,7 +104,7 @@ export function TrayWatcherNodeDetail({
   async function handleDeleteDevice() {
     setDeleting(true)
     try {
-      await deleteTrayWatcherDevice(nodeId)
+      await deleteTrayWatcherDevice(gatewayId, nodeId)
       toast.success("Device deleted")
       router.push(`/projects/${projectId}`)
     } catch (err) {
@@ -116,7 +119,7 @@ export function TrayWatcherNodeDetail({
   async function handleLocateDevice() {
     setLocating(true)
     try {
-      await sendTrayWatcherLocate(nodeId)
+      await sendTrayWatcherLocate(gatewayId, nodeId)
       toast.success(`Locate signal sent to ${nodeId}`)
     } catch (err) {
       toast.error("Gagal mengirim locate signal")
@@ -142,7 +145,7 @@ export function TrayWatcherNodeDetail({
           </div>
           <div className="min-w-0">
             <p className="text-xs font-semibold uppercase tracking-[0.3em] text-muted-foreground">
-              Node {nodeId}
+              Gateway {gatewayId} / Node {nodeId}
             </p>
             <h1 className="text-xl font-semibold text-foreground sm:text-2xl">{projectName}</h1>
           </div>
@@ -234,7 +237,7 @@ export function TrayWatcherNodeDetail({
                       </AlertDialogFooter>
                     </AlertDialogContent>
                   </AlertDialog>
-                  <TrayWatcherDetailSheet node={node} now={now} />
+                  <TrayWatcherDetailSheet gatewayId={gatewayId} node={node} now={now} />
                 </div>
               </TabsContent>
 
@@ -245,7 +248,7 @@ export function TrayWatcherNodeDetail({
                 <TrayWatcherCrashLogTab projectId={projectId} nodeId={nodeId} />
               </TabsContent>
               <TabsContent value="settings">
-                <TrayWatcherSettingsTab node={node} nodeId={nodeId} projectId={projectId} />
+                <TrayWatcherSettingsTab gatewayId={gatewayId} node={node} nodeId={nodeId} projectId={projectId} />
               </TabsContent>
             </Tabs>
           </div>

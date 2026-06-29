@@ -53,6 +53,29 @@ export interface TrayWatcherNodeSnapshot {
   receivedAt: number | null
 }
 
+export interface TrayWatcherGatewayStatus {
+  online: boolean
+  up: number
+  rssi: number
+  fh: number
+  mfh: number
+  ip: string
+  fw: string
+  ntp: boolean
+  nodes: number
+}
+
+export interface TrayWatcherGatewaySnapshot {
+  id: string
+  status: TrayWatcherGatewayStatus | null
+  receivedAt: number | null
+}
+
+export interface TrayWatcherGatewayWithDevices {
+  gateway: TrayWatcherGatewaySnapshot
+  devices: TrayWatcherNodeSnapshot[]
+}
+
 export interface TrayWatcherControlPayload {
   holdMs?: number
   w1?: number
@@ -83,16 +106,29 @@ interface RawNodeEntry {
   info?: TrayWatcherDeviceInfo
 }
 
-function getDevicesPath(): string {
-  return "/projects/UPATrayWatcher/devices"
+interface RawGatewayEntry {
+  status?: Partial<TrayWatcherGatewayStatus>
+  devices?: Record<string, RawNodeEntry | Partial<TrayWatcherNodeStatus>>
 }
 
-function getDeviceControlPath(deviceId: string): string {
-  return `${getDevicesPath()}/${deviceId}/control`
+function getGatewaysPath(): string {
+  return "/projects/UPATrayWatcher/gateways"
 }
 
-function getBridgeCommandsPath(): string {
-  return "/projects/UPATrayWatcher/bridge/commands"
+function getGatewayPath(gatewayId: string): string {
+  return `${getGatewaysPath()}/${gatewayId}`
+}
+
+function getDevicesPath(gatewayId: string): string {
+  return `${getGatewayPath(gatewayId)}/devices`
+}
+
+function getDeviceControlPath(gatewayId: string, deviceId: string): string {
+  return `${getDevicesPath(gatewayId)}/${deviceId}/control`
+}
+
+function getBridgeCommandsPath(gatewayId: string): string {
+  return `${getGatewayPath(gatewayId)}/commands`
 }
 
 function toFiniteNumber(value: unknown, fallback = 0): number {
@@ -213,6 +249,26 @@ function normalizeControlPayload(rawControl: unknown): TrayWatcherControlPayload
   }
 }
 
+function normalizeGatewayStatus(rawStatus: unknown): TrayWatcherGatewayStatus | null {
+  if (!rawStatus || typeof rawStatus !== "object") {
+    return null
+  }
+
+  const status = rawStatus as Partial<TrayWatcherGatewayStatus>
+
+  return {
+    online: toBoolean(status.online),
+    up: toFiniteNumber(status.up),
+    rssi: toFiniteNumber(status.rssi),
+    fh: toFiniteNumber(status.fh),
+    mfh: toFiniteNumber(status.mfh),
+    ip: typeof status.ip === "string" ? status.ip : "-",
+    fw: typeof status.fw === "string" ? status.fw : "-",
+    ntp: toBoolean(status.ntp),
+    nodes: toFiniteNumber(status.nodes),
+  }
+}
+
 function normalizeBridgeCommandsPayload(rawCommands: unknown): TrayWatcherBridgeCommandsPayload | null {
   if (!rawCommands || typeof rawCommands !== "object") {
     return null
@@ -233,10 +289,11 @@ function normalizeBridgeCommandsPayload(rawCommands: unknown): TrayWatcherBridge
 }
 
 export function subscribeTrayWatcherNodes(
+  gatewayId: string,
   onData: (nodes: TrayWatcherNodeSnapshot[]) => void,
   onError?: (error: Error) => void
 ): () => void {
-  const devicesRef = ref(rtdb, getDevicesPath())
+  const devicesRef = ref(rtdb, getDevicesPath(gatewayId))
 
   return onValue(
     devicesRef,
@@ -279,12 +336,84 @@ export function subscribeTrayWatcherNodes(
   )
 }
 
+export function subscribeTrayWatcherGateways(
+  onData: (gateways: TrayWatcherGatewayWithDevices[]) => void,
+  onError?: (error: Error) => void
+): () => void {
+  const gatewaysRef = ref(rtdb, getGatewaysPath())
+
+  return onValue(
+    gatewaysRef,
+    (snapshot) => {
+      const rawData = snapshot.val() as Record<string, RawGatewayEntry> | null
+
+      if (!rawData) {
+        onData([])
+        return
+      }
+
+      const gateways = Object.entries(rawData)
+        .map(([gatewayId, entry]) => {
+          const rawStatus = entry && typeof entry === "object" ? entry.status : null
+          const gatewayReceivedAt = toFiniteNumber(
+            rawStatus && typeof rawStatus === "object" ? (rawStatus as Record<string, unknown>).ts : undefined,
+            Date.now(),
+          )
+
+          const devices = Object.entries(entry.devices ?? {})
+            .map(([id, deviceEntry]) => normalizeNodeEntry(id, deviceEntry))
+            .sort((left, right) => left.id.localeCompare(right.id, undefined, { numeric: true }))
+
+          return {
+            gateway: {
+              id: gatewayId,
+              status: normalizeGatewayStatus(rawStatus),
+              receivedAt: gatewayReceivedAt,
+            },
+            devices,
+          }
+        })
+        .sort((left, right) => left.gateway.id.localeCompare(right.gateway.id, undefined, { numeric: true }))
+
+      onData(gateways)
+    },
+    (error) => {
+      onError?.(error)
+    }
+  )
+}
+
+function normalizeNodeEntry(
+  id: string,
+  entry: RawNodeEntry | Partial<TrayWatcherNodeStatus>
+): TrayWatcherNodeSnapshot {
+  const rawStatus = entry && typeof entry === "object" && "status" in entry ? entry.status : entry
+
+  const rawInfo: TrayWatcherDeviceInfo | null =
+    entry && typeof entry === "object" && "info" in entry && entry.info && typeof entry.info === "object"
+      ? (entry.info as TrayWatcherDeviceInfo)
+      : null
+
+  const nodeReceivedAt = toFiniteNumber(
+    rawStatus && typeof rawStatus === "object" ? (rawStatus as Record<string, unknown>).ts : undefined,
+    Date.now(),
+  )
+
+  return {
+    id,
+    status: normalizeNodeStatus(rawStatus, id),
+    info: rawInfo,
+    receivedAt: nodeReceivedAt,
+  }
+}
+
 export function subscribeTrayWatcherNode(
+  gatewayId: string,
   nodeId: string,
   onData: (node: TrayWatcherNodeSnapshot) => void,
   onError?: (error: Error) => void
 ): () => void {
-  const deviceRef = ref(rtdb, `${getDevicesPath()}/${nodeId}`)
+  const deviceRef = ref(rtdb, `${getDevicesPath(gatewayId)}/${nodeId}`)
 
   return onValue(
     deviceRef,
@@ -318,11 +447,12 @@ export function subscribeTrayWatcherNode(
 }
 
 export function subscribeTrayWatcherControl(
+  gatewayId: string,
   deviceId: string,
   onData: (control: TrayWatcherControlPayload | null) => void,
   onError?: (error: Error) => void
 ): () => void {
-  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
+  const controlRef = ref(rtdb, getDeviceControlPath(gatewayId, deviceId))
 
   return onValue(
     controlRef,
@@ -336,10 +466,11 @@ export function subscribeTrayWatcherControl(
 }
 
 export function subscribeTrayWatcherBridgeCommands(
+  gatewayId: string,
   onData: (commands: TrayWatcherBridgeCommandsPayload | null) => void,
   onError?: (error: Error) => void
 ): () => void {
-  const bridgeCommandsRef = ref(rtdb, getBridgeCommandsPath())
+  const bridgeCommandsRef = ref(rtdb, getBridgeCommandsPath(gatewayId))
 
   return onValue(
     bridgeCommandsRef,
@@ -353,25 +484,27 @@ export function subscribeTrayWatcherBridgeCommands(
 }
 
 export async function updateTrayWatcherInfo(
+  gatewayId: string,
   deviceId: string,
   info: TrayWatcherDeviceInfo
 ): Promise<void> {
-  const infoRef = ref(rtdb, `${getDevicesPath()}/${deviceId}/info`)
+  const infoRef = ref(rtdb, `${getDevicesPath(gatewayId)}/${deviceId}/info`)
   await set(infoRef, info)
 }
 
-export async function deleteTrayWatcherDevice(nodeId: string): Promise<void> {
-  const deviceRef = ref(rtdb, `${getDevicesPath()}/${nodeId}`)
+export async function deleteTrayWatcherDevice(gatewayId: string, nodeId: string): Promise<void> {
+  const deviceRef = ref(rtdb, `${getDevicesPath(gatewayId)}/${nodeId}`)
   await remove(deviceRef)
 }
 
 async function sendWithRetry(
+  gatewayId: string,
   deviceId: string,
   payload: Record<string, unknown>,
   retries = 3,
   delayMs = 1000
 ): Promise<number> {
-  const controlRef = ref(rtdb, getDeviceControlPath(deviceId))
+  const controlRef = ref(rtdb, getDeviceControlPath(gatewayId, deviceId))
   const lastRequestedAt = Date.now()
 
   for (let attempt = 1; attempt <= retries; attempt++) {
@@ -388,29 +521,31 @@ async function sendWithRetry(
 }
 
 export async function sendTrayWatcherConfig(
+  gatewayId: string,
   deviceId: string,
   config: Omit<TrayWatcherControlPayload, "lastRequestedAt" | "lastAckedAt">
 ): Promise<number> {
-  return sendWithRetry(deviceId, { ...config, mute: null, locate: null, reboot: null })
+  return sendWithRetry(gatewayId, deviceId, { ...config, mute: null, locate: null, reboot: null })
 }
 
-export async function sendTrayWatcherReboot(deviceId: string): Promise<number> {
-  return sendWithRetry(deviceId, { mute: null, locate: null, reboot: 1 })
+export async function sendTrayWatcherReboot(gatewayId: string, deviceId: string): Promise<number> {
+  return sendWithRetry(gatewayId, deviceId, { mute: null, locate: null, reboot: 1 })
 }
 
 export async function sendTrayWatcherMute(
+  gatewayId: string,
   deviceId: string,
   durationMs: number
 ): Promise<number> {
-  return sendWithRetry(deviceId, { mute: durationMs, locate: null, reboot: null })
+  return sendWithRetry(gatewayId, deviceId, { mute: durationMs, locate: null, reboot: null })
 }
 
-export async function sendTrayWatcherLocate(deviceId: string): Promise<number> {
-  return sendWithRetry(deviceId, { mute: null, locate: 1, reboot: null })
+export async function sendTrayWatcherLocate(gatewayId: string, deviceId: string): Promise<number> {
+  return sendWithRetry(gatewayId, deviceId, { mute: null, locate: 1, reboot: null })
 }
 
-export async function sendTrayWatcherResetBridgeHistoryPrefs(): Promise<number> {
-  const bridgeCommandsRef = ref(rtdb, getBridgeCommandsPath())
+export async function sendTrayWatcherResetBridgeHistoryPrefs(gatewayId: string): Promise<number> {
+  const bridgeCommandsRef = ref(rtdb, getBridgeCommandsPath(gatewayId))
   const requestedAt = Date.now()
   await update(bridgeCommandsRef, {
     resetHistoryPrefsRequestedAt: requestedAt,

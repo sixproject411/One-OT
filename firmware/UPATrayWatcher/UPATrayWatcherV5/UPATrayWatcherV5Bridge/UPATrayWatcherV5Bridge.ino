@@ -63,6 +63,7 @@ uint16_t meshPort = 0;
 uint8_t meshChannel = DEFAULT_MESH_CHANNEL;
 String stationSsid = "";
 String stationPassword = "";
+String bridgeDevId = "";
 String serialInputBuffer = "";
 
 SSL_CLIENT ssl_client;

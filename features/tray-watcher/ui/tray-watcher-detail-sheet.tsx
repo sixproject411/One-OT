@@ -41,11 +41,12 @@ import {
 import { useRole } from "@/lib/hooks/use-role"
 
 interface TrayWatcherDetailSheetProps {
+  gatewayId: string
   node: TrayWatcherNodeSnapshot
   now: number
 }
 
-export function TrayWatcherDetailSheet({ node, now }: TrayWatcherDetailSheetProps) {
+export function TrayWatcherDetailSheet({ gatewayId, node, now }: TrayWatcherDetailSheetProps) {
   const status = node.status
   const online = isNodeOnline(node, now)
   const { isAdmin } = useRole()
@@ -122,7 +123,7 @@ export function TrayWatcherDetailSheet({ node, now }: TrayWatcherDetailSheetProp
             <SectionCard
               title="Config"
               icon={<Settings className="h-4 w-4" />}
-              action={isAdmin ? <TrayWatcherConfigDialog nodeId={node.id} status={status} /> : null}
+              action={isAdmin ? <TrayWatcherConfigDialog gatewayId={gatewayId} nodeId={node.id} status={status} /> : null}
               items={[
                 { label: "Hold Timer", value: formatConfigMs(status.holdMs) },
                 { label: "Warn 1", value: formatConfigMs(status.w1 ?? 0) },

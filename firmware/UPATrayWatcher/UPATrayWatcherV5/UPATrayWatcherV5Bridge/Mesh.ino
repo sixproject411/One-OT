@@ -226,7 +226,7 @@ void handleReceive(uint32_t from, const String &msg) {
 
   json += ",\"ts\":{\".sv\":\"timestamp\"}}";
 
-  String path = String("/projects/UPATrayWatcher/devices/") + deviceId + "/status";
+  String path = getGatewayPath() + "/devices/" + deviceId + "/status";
   Database.set<object_t>(aClient, path, object_t(json), processResult, "deviceStatus");
   printBridgeReceiveLine(from, deviceId, messageType, alarmValue, bootCount, true);
 }

@@ -1,5 +1,5 @@
 String getDeviceControlPath(const String &deviceId) {
-  return String("/projects/UPATrayWatcher/devices/") + deviceId + "/control";
+  return getGatewayPath() + "/devices/" + deviceId + "/control";
 }
 
 String getDeviceControlAckedAtPath(const String &deviceId) {

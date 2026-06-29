@@ -23,6 +23,7 @@ import {
 } from "@/features/tray-watcher/data/realtime"
 
 interface TrayWatcherConfigDialogProps {
+  gatewayId: string
   nodeId: string
   status: NonNullable<TrayWatcherNodeSnapshot["status"]>
 }
@@ -66,7 +67,7 @@ function parsePositiveMinutes(value: string, label: string): number {
   return Math.round(parsed * MS_PER_MINUTE)
 }
 
-export function TrayWatcherConfigDialog({ nodeId, status }: TrayWatcherConfigDialogProps) {
+export function TrayWatcherConfigDialog({ gatewayId, nodeId, status }: TrayWatcherConfigDialogProps) {
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [form, setForm] = useState<ConfigFormState>(() => buildFormState(status))
@@ -78,6 +79,7 @@ export function TrayWatcherConfigDialog({ nodeId, status }: TrayWatcherConfigDia
     }
 
     const unsubscribe = subscribeTrayWatcherControl(
+      gatewayId,
       nodeId,
       (control) => {
         if (!control?.lastAckedAt) {
@@ -106,7 +108,7 @@ export function TrayWatcherConfigDialog({ nodeId, status }: TrayWatcherConfigDia
       unsubscribe()
       window.clearTimeout(timeout)
     }
-  }, [nodeId, open, pendingRequestedAt])
+  }, [gatewayId, nodeId, open, pendingRequestedAt])
 
   function handleOpenChange(nextOpen: boolean) {
     if (nextOpen) {
@@ -145,7 +147,7 @@ export function TrayWatcherConfigDialog({ nodeId, status }: TrayWatcherConfigDia
         throw new Error("Hold Timer harus lebih besar dari Warn 5")
       }
 
-      const requestedAt = await sendTrayWatcherConfig(nodeId, { holdMs, w1, w2, w3, w4, w5 })
+      const requestedAt = await sendTrayWatcherConfig(gatewayId, nodeId, { holdMs, w1, w2, w3, w4, w5 })
       setPendingRequestedAt(requestedAt)
       waitingForAck = true
       toast.success("Config dikirim, menunggu konfirmasi node...")

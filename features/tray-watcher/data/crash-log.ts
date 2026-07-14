@@ -18,6 +18,7 @@ import { db } from "@/lib/firebase/config"
 
 export interface TrayWatcherCrashLogEvent {
   id: string
+  gatewayId?: string
   deviceId: string
   b?: number
   prevB?: number
@@ -101,4 +102,23 @@ export async function updateTrayWatcherCrashLogEvent(
   data: Partial<Pick<TrayWatcherCrashLogEvent, "notes">>
 ): Promise<void> {
   await updateDoc(doc(db, "projects", projectId, "crashLog", eventId), data)
+}
+
+export async function getTrayWatcherGatewayCrashLog(
+  projectId: string,
+  gatewayId: string,
+  pageSize = 50
+): Promise<TrayWatcherCrashLogEvent[]> {
+  const q = query(
+    collection(db, "projects", projectId, "crashLog"),
+    where("gatewayId", "==", gatewayId),
+    orderBy("eventAt", "desc"),
+    limit(pageSize),
+  )
+  const snapshot = await getDocs(q)
+  return snapshot.docs
+    .map((docSnapshot) => ({
+      ...(docSnapshot.data() as Omit<TrayWatcherCrashLogEvent, "id">),
+      id: docSnapshot.id,
+    }))
 }

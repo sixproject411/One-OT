@@ -4,11 +4,11 @@ import { format } from "date-fns"
 import { Dot, MapPin, Radio, Router, Wifi } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import type { TrayWatcherGatewayWithDevices, TrayWatcherNodeSnapshot } from "@/features/tray-watcher/data/realtime"
 import { formatTimer, isNodeOnline } from "@/features/tray-watcher/ui/tray-watcher-dashboard-utils"
-import { TrayWatcherBridgeSettingsDialog } from "@/features/tray-watcher/ui/tray-watcher-bridge-settings-dialog"
 
 function formatLastSeen(receivedAt: number, now: number): string {
   const diffSec = Math.floor((now - receivedAt) / 1000)
@@ -88,7 +88,9 @@ function TrayWatcherGatewayCard({
               {gateway.receivedAt ? `Last seen ${formatLastSeen(gateway.receivedAt, now)}` : "Waiting for bridge status"}
             </p>
           </div>
-          <TrayWatcherBridgeSettingsDialog gatewayId={gateway.id} />
+          <Button asChild variant="outline" size="sm" className="h-9 rounded-full px-4">
+            <Link href={`${basePath}/${gateway.id}`}>Detail</Link>
+          </Button>
         </div>
 
         <div className="grid gap-2 text-sm sm:grid-cols-2 lg:grid-cols-5">

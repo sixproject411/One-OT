@@ -85,6 +85,7 @@ size_t deviceCount = 0;
 String pendingControlDeviceId = "";
 unsigned long pendingControlSinceMs = 0;
 uint64_t lastBridgeHistoryResetAckedAt = 0;
+uint64_t lastBridgeRebootAckedAt = 0;
 unsigned long lastBridgeCommandPollMs = 0;
 
 void setup() {

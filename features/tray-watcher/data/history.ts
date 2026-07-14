@@ -20,6 +20,7 @@ import { db } from "@/lib/firebase/config"
 
 export interface TrayWatcherAlarmEvent {
   id: string
+  gatewayId?: string
   deviceId: string
   al: number
   s1t: number
@@ -34,6 +35,7 @@ export interface TrayWatcherAlarmEvent {
 
 export interface TrayWatcherResetEvent {
   id: string
+  gatewayId?: string
   deviceId: string
   rr: number
   b: number
@@ -102,6 +104,25 @@ export async function deleteAllTrayWatcherAlarmHistory(
     .filter((d) => d.data().deviceId === deviceId)
     .map((d) => deleteDoc(doc(db, "projects", projectId, "alarmHistory", d.id)))
   await Promise.all(deletes)
+}
+
+export async function getTrayWatcherGatewayAlarmHistory(
+  projectId: string,
+  gatewayId: string,
+  pageSize = 50
+): Promise<TrayWatcherAlarmEvent[]> {
+  const q = query(
+    collection(db, "projects", projectId, "alarmHistory"),
+    where("gatewayId", "==", gatewayId),
+    orderBy("eventAt", "desc"),
+    limit(pageSize),
+  )
+  const snapshot = await getDocs(q)
+  return snapshot.docs
+    .map((docSnapshot) => ({
+      ...(docSnapshot.data() as Omit<TrayWatcherAlarmEvent, "id">),
+      id: docSnapshot.id,
+    }))
 }
 
 export async function deleteTrayWatcherAlarmEvent(
@@ -205,4 +226,23 @@ export function subscribeTrayWatcherResetHistory(
       onError?.(error)
     },
   })
+}
+
+export async function getTrayWatcherGatewayResetHistory(
+  projectId: string,
+  gatewayId: string,
+  pageSize = 50
+): Promise<TrayWatcherResetEvent[]> {
+  const q = query(
+    collection(db, "projects", projectId, "resetHistory"),
+    where("gatewayId", "==", gatewayId),
+    orderBy("eventAt", "desc"),
+    limit(pageSize),
+  )
+  const snapshot = await getDocs(q)
+  return snapshot.docs
+    .map((docSnapshot) => ({
+      ...(docSnapshot.data() as Omit<TrayWatcherResetEvent, "id">),
+      id: docSnapshot.id,
+    }))
 }

@@ -63,11 +63,20 @@ export interface TrayWatcherGatewayStatus {
   fw: string
   ntp: boolean
   nodes: number
+  prefix?: string
+  port?: number
+  chan?: number
+}
+
+export interface TrayWatcherGatewayInfo {
+  name: string
+  location: string
 }
 
 export interface TrayWatcherGatewaySnapshot {
   id: string
   status: TrayWatcherGatewayStatus | null
+  info: TrayWatcherGatewayInfo | null
   receivedAt: number | null
 }
 
@@ -99,6 +108,8 @@ export interface TrayWatcherControlPayload {
 export interface TrayWatcherBridgeCommandsPayload {
   resetHistoryPrefsRequestedAt?: number
   resetHistoryPrefsAckedAt?: number
+  bridgeRebootRequestedAt?: number
+  bridgeRebootAckedAt?: number
 }
 
 interface RawNodeEntry {
@@ -108,6 +119,7 @@ interface RawNodeEntry {
 
 interface RawGatewayEntry {
   status?: Partial<TrayWatcherGatewayStatus>
+  info?: TrayWatcherGatewayInfo
   devices?: Record<string, RawNodeEntry | Partial<TrayWatcherNodeStatus>>
 }
 
@@ -266,6 +278,22 @@ function normalizeGatewayStatus(rawStatus: unknown): TrayWatcherGatewayStatus | 
     fw: typeof status.fw === "string" ? status.fw : "-",
     ntp: toBoolean(status.ntp),
     nodes: toFiniteNumber(status.nodes),
+    prefix: status.prefix === undefined ? undefined : String(status.prefix),
+    port: status.port === undefined ? undefined : toFiniteNumber(status.port),
+    chan: status.chan === undefined ? undefined : toFiniteNumber(status.chan),
+  }
+}
+
+function normalizeGatewayInfo(rawInfo: unknown): TrayWatcherGatewayInfo | null {
+  if (!rawInfo || typeof rawInfo !== "object") {
+    return null
+  }
+
+  const info = rawInfo as Partial<TrayWatcherGatewayInfo>
+
+  return {
+    name: typeof info.name === "string" ? info.name : "",
+    location: typeof info.location === "string" ? info.location : "",
   }
 }
 
@@ -285,6 +313,14 @@ function normalizeBridgeCommandsPayload(rawCommands: unknown): TrayWatcherBridge
       commands.resetHistoryPrefsAckedAt === undefined
         ? undefined
         : toFiniteNumber(commands.resetHistoryPrefsAckedAt),
+    bridgeRebootRequestedAt:
+      commands.bridgeRebootRequestedAt === undefined
+        ? undefined
+        : toFiniteNumber(commands.bridgeRebootRequestedAt),
+    bridgeRebootAckedAt:
+      commands.bridgeRebootAckedAt === undefined
+        ? undefined
+        : toFiniteNumber(commands.bridgeRebootAckedAt),
   }
 }
 
@@ -368,6 +404,7 @@ export function subscribeTrayWatcherGateways(
             gateway: {
               id: gatewayId,
               status: normalizeGatewayStatus(rawStatus),
+              info: normalizeGatewayInfo(entry.info),
               receivedAt: gatewayReceivedAt,
             },
             devices,
@@ -376,6 +413,43 @@ export function subscribeTrayWatcherGateways(
         .sort((left, right) => left.gateway.id.localeCompare(right.gateway.id, undefined, { numeric: true }))
 
       onData(gateways)
+    },
+    (error) => {
+      onError?.(error)
+    }
+  )
+}
+
+export function subscribeTrayWatcherGateway(
+  gatewayId: string,
+  onData: (gateway: TrayWatcherGatewayWithDevices) => void,
+  onError?: (error: Error) => void
+): () => void {
+  const gatewayRef = ref(rtdb, getGatewayPath(gatewayId))
+
+  return onValue(
+    gatewayRef,
+    (snapshot) => {
+      const raw = snapshot.val() as RawGatewayEntry | null
+      const rawStatus = raw?.status ?? null
+      const gatewayReceivedAt = toFiniteNumber(
+        rawStatus && typeof rawStatus === "object" ? (rawStatus as Record<string, unknown>).ts : undefined,
+        Date.now(),
+      )
+
+      const devices = Object.entries(raw?.devices ?? {})
+        .map(([id, deviceEntry]) => normalizeNodeEntry(id, deviceEntry))
+        .sort((left, right) => left.id.localeCompare(right.id, undefined, { numeric: true }))
+
+      onData({
+        gateway: {
+          id: gatewayId,
+          status: normalizeGatewayStatus(rawStatus),
+          info: normalizeGatewayInfo(raw?.info),
+          receivedAt: raw ? gatewayReceivedAt : null,
+        },
+        devices,
+      })
     },
     (error) => {
       onError?.(error)
@@ -492,9 +566,22 @@ export async function updateTrayWatcherInfo(
   await set(infoRef, info)
 }
 
+export async function updateTrayWatcherGatewayInfo(
+  gatewayId: string,
+  info: TrayWatcherGatewayInfo
+): Promise<void> {
+  const infoRef = ref(rtdb, `${getGatewayPath(gatewayId)}/info`)
+  await set(infoRef, info)
+}
+
 export async function deleteTrayWatcherDevice(gatewayId: string, nodeId: string): Promise<void> {
   const deviceRef = ref(rtdb, `${getDevicesPath(gatewayId)}/${nodeId}`)
   await remove(deviceRef)
+}
+
+export async function deleteTrayWatcherGateway(gatewayId: string): Promise<void> {
+  const gatewayRef = ref(rtdb, getGatewayPath(gatewayId))
+  await remove(gatewayRef)
 }
 
 async function sendWithRetry(
@@ -549,6 +636,15 @@ export async function sendTrayWatcherResetBridgeHistoryPrefs(gatewayId: string):
   const requestedAt = Date.now()
   await update(bridgeCommandsRef, {
     resetHistoryPrefsRequestedAt: requestedAt,
+  })
+  return requestedAt
+}
+
+export async function sendTrayWatcherBridgeReboot(gatewayId: string): Promise<number> {
+  const bridgeCommandsRef = ref(rtdb, getBridgeCommandsPath(gatewayId))
+  const requestedAt = Date.now()
+  await update(bridgeCommandsRef, {
+    bridgeRebootRequestedAt: requestedAt,
   })
   return requestedAt
 }

@@ -69,6 +69,10 @@ String getBridgeResetHistoryPrefsAckedAtPath() {
   return getBridgeCommandsPath() + "/resetHistoryPrefsAckedAt";
 }
 
+String getBridgeRebootAckedAtPath() {
+  return getBridgeCommandsPath() + "/bridgeRebootAckedAt";
+}
+
 String getResetBootCountPrefKey(const String &deviceId) {
   String key = "b_" + deviceId;
   if (key.length() > 15) {
@@ -117,6 +121,7 @@ void createAlarmHistoryEntry(const String &deviceId, uint8_t alarmValue, int64_t
   uint32_t uptimeSeconds = millis() / 1000UL;
 
   Document<Values::Value> doc("deviceId", Values::Value(Values::StringValue(deviceId)));
+  doc.add("gatewayId", Values::Value(Values::StringValue(bridgeDevId)));
   doc.add("al", Values::Value(Values::IntegerValue(static_cast<int64_t>(alarmValue))));
   doc.add("s1t", Values::Value(Values::IntegerValue(slot1Timer)));
   doc.add("s2t", Values::Value(Values::IntegerValue(slot2Timer)));
@@ -144,6 +149,7 @@ void createResetHistoryEntry(const String &deviceId, uint8_t resetReason, uint32
   uint32_t uptimeSeconds = millis() / 1000UL;
 
   Document<Values::Value> doc("deviceId", Values::Value(Values::StringValue(deviceId)));
+  doc.add("gatewayId", Values::Value(Values::StringValue(bridgeDevId)));
   doc.add("rr", Values::Value(Values::IntegerValue(static_cast<int64_t>(resetReason))));
   doc.add("b", Values::Value(Values::IntegerValue(static_cast<int64_t>(bootCount))));
   doc.add("uptimeSeconds", Values::Value(Values::IntegerValue(static_cast<int64_t>(uptimeSeconds))));
@@ -160,6 +166,7 @@ void createCrashLogEntry(const String &deviceId, FirebaseJson &payload) {
 
   FirebaseJsonData data;
   Document<Values::Value> doc("deviceId", Values::Value(Values::StringValue(deviceId)));
+  doc.add("gatewayId", Values::Value(Values::StringValue(bridgeDevId)));
   doc.add("eventAt", Values::Value(Values::TimestampValue(getFirestoreTimestamp())));
   doc.add("bridgeUptimeSeconds", Values::Value(Values::IntegerValue(static_cast<int64_t>(millis() / 1000UL))));
 
@@ -201,26 +208,40 @@ void processBridgeCommandResult(AsyncResult &r) {
   FirebaseJson json(payload);
   FirebaseJsonData data;
 
-  if (!(json.get(data, "resetHistoryPrefsRequestedAt") && data.success)) {
-    return;
+  if (json.get(data, "resetHistoryPrefsRequestedAt") && data.success) {
+    int64_t requestedAt = data.to<int64_t>();
+    if (requestedAt > 0 && static_cast<uint64_t>(requestedAt) > lastBridgeHistoryResetAckedAt) {
+      bridgePrefs.begin("upa-reset", false);
+      bridgePrefs.clear();
+      bridgePrefs.end();
+
+      for (size_t i = 0; i < deviceAlarmStateCount; i++) {
+        deviceAlarmStates[i].lastLoggedBootCount = 0;
+      }
+
+      lastBridgeHistoryResetAckedAt = static_cast<uint64_t>(requestedAt);
+      Database.set<number_t>(aClient, getBridgeResetHistoryPrefsAckedAtPath(), number_t(lastBridgeHistoryResetAckedAt), processResult, "bridgeResetAck");
+      Serial.printf("CACHE: scope: bridge reset| requestedAt: %llu| status: acked\n", lastBridgeHistoryResetAckedAt);
+    }
   }
 
-  int64_t requestedAt = data.to<int64_t>();
-  if (requestedAt <= 0 || static_cast<uint64_t>(requestedAt) <= lastBridgeHistoryResetAckedAt) {
-    return;
+  if (json.get(data, "bridgeRebootAckedAt") && data.success) {
+    int64_t ackedAt = data.to<int64_t>();
+    if (ackedAt > 0 && static_cast<uint64_t>(ackedAt) > lastBridgeRebootAckedAt) {
+      lastBridgeRebootAckedAt = static_cast<uint64_t>(ackedAt);
+    }
   }
 
-  bridgePrefs.begin("upa-reset", false);
-  bridgePrefs.clear();
-  bridgePrefs.end();
-
-  for (size_t i = 0; i < deviceAlarmStateCount; i++) {
-    deviceAlarmStates[i].lastLoggedBootCount = 0;
+  if (json.get(data, "bridgeRebootRequestedAt") && data.success) {
+    int64_t requestedAt = data.to<int64_t>();
+    if (requestedAt > 0 && static_cast<uint64_t>(requestedAt) > lastBridgeRebootAckedAt) {
+      lastBridgeRebootAckedAt = static_cast<uint64_t>(requestedAt);
+      Database.set<number_t>(aClient, getBridgeRebootAckedAtPath(), number_t(lastBridgeRebootAckedAt), processResult, "bridgeRebootAck");
+      Serial.printf("CMD: bridge reboot| requestedAt: %llu| status: restarting\n", lastBridgeRebootAckedAt);
+      delay(1000);
+      ESP.restart();
+    }
   }
-
-  lastBridgeHistoryResetAckedAt = static_cast<uint64_t>(requestedAt);
-  Database.set<number_t>(aClient, getBridgeResetHistoryPrefsAckedAtPath(), number_t(lastBridgeHistoryResetAckedAt), processResult, "bridgeResetAck");
-  Serial.printf("CACHE: scope: bridge reset| requestedAt: %llu| status: acked\n", lastBridgeHistoryResetAckedAt);
 }
 
 void pollBridgeCommandsIfDue() {
@@ -269,6 +290,12 @@ void reportBridgeStatusIfDue() {
   json += timeReady ? "true" : "false";
   json += ",\"nodes\":";
   json += static_cast<unsigned int>(deviceCount);
+  json += ",\"prefix\":\"";
+  json += meshPrefix;
+  json += "\",\"port\":";
+  json += meshPort;
+  json += ",\"chan\":";
+  json += meshChannel;
   json += ",\"ts\":{\".sv\":\"timestamp\"}}";
 
   Database.set<object_t>(aClient, getBridgeStatusPath(), object_t(json), processResult, "bridgeStatus");

@@ -110,6 +110,11 @@ import {
   type DowntimeSavedDocument,
 } from "@/features/production-flow/data/downtime/downtime-firestore"
 import {
+  deleteDtOvenByMonth,
+  subscribeDtOvenByMonth,
+  type DtOvenSavedDocument,
+} from "@/features/production-flow/data/downtime-oven/dt-oven-firestore"
+import {
   deleteAttendanceByMonth,
   subscribeAttendanceByMonth,
   type AttendanceSavedDocument,
@@ -181,7 +186,7 @@ const SECTION_GROUPS: Array<{ key: SectionGroupKey; label: string; sectionKeys: 
   {
     key: "oee-downtime",
     label: "OEE & Downtime",
-    sectionKeys: ["oee-entry", "oee-capacity", "oee-master-capacity", "oee-report", "downtime"],
+    sectionKeys: ["oee-entry", "oee-capacity", "oee-master-capacity", "oee-report", "downtime", "downtime-oven"],
   },
 ]
 
@@ -264,6 +269,8 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const [downtimeData, setDowntimeData] = useState<DowntimeSavedDocument[]>([])
   const [downtimeSnapshotKey, setDowntimeSnapshotKey] = useState("")
   const [selectedDowntimeSheet, setSelectedDowntimeSheet] = useState("")
+  const [dtOvenData, setDtOvenData] = useState<DtOvenSavedDocument | null>(null)
+  const [dtOvenSnapshotKey, setDtOvenSnapshotKey] = useState("")
 
   const activeMonthSnapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
 
@@ -276,6 +283,19 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
       reportMonthKey,
       (data) => { setRpData(data); setRpSnapshotKey(snapshotKey) },
       () => { setRpData(null); setRpSnapshotKey(snapshotKey) },
+    )
+    return unsub
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) return () => {}
+    const snapshotKey = `${projectId}:${reportMonthKey}`
+
+    const unsub = subscribeDtOvenByMonth(
+      projectId,
+      reportMonthKey,
+      (data) => { setDtOvenData(data); setDtOvenSnapshotKey(snapshotKey) },
+      () => { setDtOvenData(null); setDtOvenSnapshotKey(snapshotKey) },
     )
     return unsub
   }, [projectId, reportMonthKey])
@@ -584,6 +604,7 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
     () => (downtimeSnapshotKey === activeMonthSnapshotKey ? downtimeData : []),
     [activeMonthSnapshotKey, downtimeData, downtimeSnapshotKey],
   )
+  const scopedDtOvenData = dtOvenSnapshotKey === activeMonthSnapshotKey ? dtOvenData : null
   const selectedDowntimeDocument = useMemo(
     () => scopedDowntimeData.find((document) => document.metadata.sheetName === selectedDowntimeSheet) ?? scopedDowntimeData[0] ?? null,
     [scopedDowntimeData, selectedDowntimeSheet],
@@ -664,11 +685,12 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
   const attendanceLoading = Boolean(activeMonthSnapshotKey) && attendanceSnapshotKey !== activeMonthSnapshotKey
   const attendanceManualLoading = Boolean(activeMonthSnapshotKey) && attendanceManualSnapshotKey !== activeMonthSnapshotKey
   const downtimeLoading = Boolean(activeMonthSnapshotKey) && downtimeSnapshotKey !== activeMonthSnapshotKey
+  const dtOvenLoading = Boolean(activeMonthSnapshotKey) && dtOvenSnapshotKey !== activeMonthSnapshotKey
   const mppRencanaLoading = Boolean(activeMonthSnapshotKey) && mppRencanaSnapshotKey !== activeMonthSnapshotKey
   const mppRealLoading = Boolean(activeMonthSnapshotKey) && mppRealSnapshotKey !== activeMonthSnapshotKey
   const mppTkLoading = Boolean(activeMonthSnapshotKey) && mppTkSnapshotKey !== activeMonthSnapshotKey
 
-  const isLoading = attendanceLoading || attendanceManualLoading || rpLoading || rpAwalLoading || lhpLoading || lhpCodingGrLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || estimasiBsLoading || oeeLoading || oeeCapacityLoading || oeeMasterCapacityLoading || oeeReportLoading || downtimeLoading || mppRencanaLoading || mppRealLoading || mppTkLoading
+  const isLoading = attendanceLoading || attendanceManualLoading || rpLoading || rpAwalLoading || lhpLoading || lhpCodingGrLoading || lhpPershiftLoading || eepeLoading || eepePerGramasiLoading || eepeManualLoading || eepeManualPershiftLoading || eepeManualPpicPershiftLoading || bpLoading || estimasiBsLoading || oeeLoading || oeeCapacityLoading || oeeMasterCapacityLoading || oeeReportLoading || downtimeLoading || dtOvenLoading || mppRencanaLoading || mppRealLoading || mppTkLoading
 
   const scopedLhpPershiftData = lhpPershiftSnapshotKey === activeMonthSnapshotKey ? lhpPershiftData : null
 
@@ -941,6 +963,15 @@ export function RencanaProduksiDatabaseTab({ projectId, reportMonthKey }: { proj
               </Button>
             </>
           ),
+        }
+      : null,
+    scopedDtOvenData
+      ? {
+          key: "downtime-oven",
+          label: "Downtime Oven",
+          savedData: scopedDtOvenData,
+          onDelete: () => deleteDtOvenByMonth(projectId, reportMonthKey),
+          deleteTitle: "Hapus Data Downtime Oven?",
         }
       : null,
   ] as Array<DatabaseSectionConfig | null>

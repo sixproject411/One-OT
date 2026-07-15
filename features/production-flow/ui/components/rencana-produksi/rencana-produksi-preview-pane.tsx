@@ -37,6 +37,7 @@ import { saveEmployeeDatabaseByMonth } from "@/features/production-flow/data/mas
 import { saveBpRekapBsByMonth } from "@/features/production-flow/data/bp-bs/bp-rekap-bs-firestore"
 import { saveEstimasiBsByMonth } from "@/features/production-flow/data/estimasi-bs/estimasi-bs-firestore"
 import { saveDowntimeByMonth } from "@/features/production-flow/data/downtime/downtime-firestore"
+import { saveDtOvenByMonth } from "@/features/production-flow/data/downtime-oven/dt-oven-firestore"
 import { saveMppRencanaByMonth } from "@/features/production-flow/data/mpp/mpp-rencana-firestore"
 import { saveMppRealByMonth } from "@/features/production-flow/data/mpp/mpp-real-firestore"
 import { saveOeeEntryByMonth } from "@/features/production-flow/data/oee/oee-entry-firestore"
@@ -46,6 +47,7 @@ import { saveOeeMasterCapacityByMonth } from "@/features/production-flow/data/oe
 import { deriveMonthKeyFromAttendanceAoA } from "@/features/production-flow/model/presets/attendance-preset"
 import { parseMonthFromFilename } from "@/features/production-flow/model/presets/downtime-utils"
 import { buildDowntimeAoA, type DowntimeSheetData } from "@/features/production-flow/model/presets/downtime-utils"
+import { buildDtOvenAoA, hasDtOvenSheet, parseDtOvenSheet } from "@/features/production-flow/model/presets/dt-oven-utils"
 import type { MonthlyPlanPresetId } from "@/features/production-flow/model/presets/preset-registry"
 import { buildMppMonthlyPivot, type MppExtractResult } from "@/features/production-flow/model/presets/mpp-preset"
 import { buildAoAFromLhpCodingGrRows, extractLhpCodingGrRows } from "@/features/production-flow/model/presets/lhp-input-fg-extractor"
@@ -222,6 +224,10 @@ export function RencanaProduksiPreviewPane({
         .filter(({ aoa }) => hasMonthlyDataRows("downtime", aoa)),
     [downtimeSheetsData],
   )
+  const dtOvenAoa = useMemo(() => {
+    if (!workbook || !hasDtOvenSheet(workbook)) return null
+    return buildDtOvenAoA(parseDtOvenSheet(workbook))
+  }, [workbook])
 
   const { filteredPreview, hiddenRowCount } = useMemo(() => {
     const isBp = activePreset === "bp-rekap-bs"
@@ -1619,6 +1625,23 @@ export function RencanaProduksiPreviewPane({
                           }
                         }),
                       )
+                      const dtOvenResult = dtOvenAoa
+                        ? await saveDtOvenByMonth(projectId, monthKey, {
+                          aoa: dtOvenAoa,
+                          metadata: {
+                            fileName,
+                            presetId: activePreset,
+                            monthKey,
+                            sheetName: "DT Oven",
+                            rowCount: dtOvenAoa.length,
+                            colCount: dtOvenAoa[0]?.length ?? 0,
+                          },
+                          savedBy: {
+                            uid: user.uid,
+                            fullName: userProfile?.fullName ?? undefined,
+                          },
+                        })
+                        : null
 
                       setIsSavingToDb(false)
 
@@ -1629,6 +1652,7 @@ export function RencanaProduksiPreviewPane({
                       if (successCount > 0) {
                         const summary = [
                           `${successCount} sheet berhasil disimpan`,
+                          dtOvenResult && !dtOvenResult.error ? "Downtime Oven tersimpan" : null,
                           skippedCount > 0 ? `${skippedCount} sheet kosong dilewati` : null,
                           failedSheets.length > 0 ? `${failedSheets.length} sheet gagal` : null,
                         ]
@@ -1644,6 +1668,9 @@ export function RencanaProduksiPreviewPane({
                         toast.error("Sebagian sheet downtime gagal disimpan", {
                           description: failedSheets.map((result) => `${result.sheetName}: ${result.error}`).join(" | "),
                         })
+                      }
+                      if (dtOvenResult?.error) {
+                        toast.error("Downtime Oven gagal disimpan", { description: dtOvenResult.error })
                       }
                     }}
                     disabled={isSavingToDb || !user || downtimeSheetsData.length === 0}

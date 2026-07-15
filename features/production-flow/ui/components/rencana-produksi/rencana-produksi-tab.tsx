@@ -8,6 +8,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { saveBpRekapBsByMonth } from "@/features/production-flow/data/bp-bs/bp-rekap-bs-firestore"
 import { saveEstimasiBsByMonth } from "@/features/production-flow/data/estimasi-bs/estimasi-bs-firestore"
 import { saveDowntimeByMonth } from "@/features/production-flow/data/downtime/downtime-firestore"
+import { saveDtOvenByMonth } from "@/features/production-flow/data/downtime-oven/dt-oven-firestore"
 import { saveEepePerGramasiMonthlyByMonth } from "@/features/production-flow/data/eepe/eepe-per-gramasi-monthly-firestore"
 import { saveEepeManualMonthlyByMonth } from "@/features/production-flow/data/eepe/eepe-manual-monthly-firestore"
 import { saveEepeManualPpicPershiftMonthlyByMonth } from "@/features/production-flow/data/eepe/eepe-manual-ppic-pershift-monthly-firestore"
@@ -125,6 +126,7 @@ import {
   type DowntimeSheetData,
   type DowntimeSheetName,
 } from "@/features/production-flow/model/presets/downtime-utils"
+import { buildDtOvenAoA, hasDtOvenSheet, parseDtOvenSheet } from "@/features/production-flow/model/presets/dt-oven-utils"
 import { RencanaProduksiPreviewPane } from "@/features/production-flow/ui/components/rencana-produksi/rencana-produksi-preview-pane"
 import { RencanaProduksiUploadPane } from "@/features/production-flow/ui/components/rencana-produksi/rencana-produksi-upload-pane"
 import {
@@ -1907,12 +1909,30 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       if (failedSheets.length > 0) {
         throw new Error(failedSheets.map(({ sheetName, result }) => `${sheetName}: ${result.error}`).join(" | "))
       }
+      const dtOvenAoa = hasDtOvenSheet(workbookForRun)
+        ? buildDtOvenAoA(parseDtOvenSheet(workbookForRun))
+        : null
+      if (dtOvenAoa) {
+        const { error } = await saveDtOvenByMonth(projectId, monthKey, {
+          aoa: dtOvenAoa,
+          metadata: {
+            fileName: file.name,
+            presetId: "downtime",
+            monthKey,
+            sheetName: "DT Oven",
+            rowCount: dtOvenAoa.length,
+            colCount: dtOvenAoa[0]?.length ?? 0,
+          },
+          savedBy,
+        })
+        if (error) throw new Error(`DT Oven: ${error}`)
+      }
       return {
         detectedPreset: "downtime",
         monthKey,
-        savedCount: sheetsWithData.length,
+        savedCount: sheetsWithData.length + (dtOvenAoa ? 1 : 0),
         sheetCount: sheetsWithData.length,
-        message: `${slotConfig.label} tersimpan untuk ${sheetsWithData.length} sheet`,
+        message: `${slotConfig.label} tersimpan untuk ${sheetsWithData.length} sheet${dtOvenAoa ? " + Downtime Oven" : ""}`,
       }
     }
 

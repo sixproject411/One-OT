@@ -79,16 +79,24 @@ def extract_sheet_data(xml_data, strings):
     if not total_row_rn:
         return regu_totals, 0
 
-    # Pass 2: get grand total from TOTAL row (col L)
+    # Pass 2: get grand total from TOTAL row (col L, or sum F-K if L empty)
     for row in root.findall('.//s:row', NS):
         if int(row.get('r')) != total_row_rn:
             continue
+        l_val = None
+        fk_sum = 0
         for c in row.findall('s:c', NS):
             ref = c.get('r', '')
-            if ref.startswith('L'):
+            col = re.match(r'([A-Z]+)', ref)
+            if col:
+                col_name = col.group(1)
                 val = get_cell_value(c, strings)
                 if isinstance(val, int):
-                    grand_total = val
+                    if col_name == 'L':
+                        l_val = val
+                    elif col_name in 'FGHIJK':
+                        fk_sum += val
+        grand_total = l_val if l_val is not None else fk_sum
         break
 
     # Pass 3: process data rows (skip sub-header and TOTAL)
@@ -304,4 +312,20 @@ if __name__ == '__main__':
         mpp_file=f"{BASE}/05_MEI/MPP MEI 2026.xlsx",
         output_file=f"{BASE}/05_MEI/Rekap_MPP_Mei2026.xlsx",
         month_abbr='Mei', month_num=5, year=2026, num_days=31
+    )
+
+    print("\n" + "=" * 50)
+
+    generate_recap(
+        mpp_file=f"{BASE}/06_JUNI/MPP JUNI 2026.xlsx",
+        output_file=f"{BASE}/06_JUNI/Rekap_MPP_Jun2026.xlsx",
+        month_abbr='Juni', month_num=6, year=2026, num_days=30
+    )
+
+    print("\n" + "=" * 50)
+
+    generate_recap(
+        mpp_file=f"{BASE}/07_JULI/MPP JULI 2026.xlsx",
+        output_file=f"{BASE}/07_JULI/Rekap_MPP_Jul2026.xlsx",
+        month_abbr='Juli', month_num=7, year=2026, num_days=31
     )

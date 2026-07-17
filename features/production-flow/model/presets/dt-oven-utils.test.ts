@@ -52,4 +52,13 @@ assert.deepEqual(buildDtOvenAoA(rows).at(0), [
   "Jam Produksi Efektif (menit)",
 ])
 
+const shiftedDateWorkbook = createDtOvenWorkbook()
+const shiftedDateSheet = shiftedDateWorkbook.Sheets["DT Oven"]
+shiftedDateSheet.D5 = { t: "d", v: new Date("2026-06-30T16:59:56.000Z") }
+shiftedDateSheet.E5 = { t: "d", v: new Date("2026-07-01T16:59:56.000Z") }
+const shiftedDateRows = parseDtOvenSheet(shiftedDateWorkbook)
+
+assert.equal(shiftedDateRows[0]?.dateKey, "2026-07-01")
+assert.equal(shiftedDateRows.at(-1)?.dateKey, "2026-07-02")
+
 console.log("dt-oven-utils tests passed")

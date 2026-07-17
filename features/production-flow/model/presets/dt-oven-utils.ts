@@ -9,6 +9,13 @@ const DT_OVEN_DAILY_HEADERS = [
   "Jam Produksi Efektif (menit)",
 ] as const
 
+const JAKARTA_DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
+  timeZone: "Asia/Jakarta",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+})
+
 export interface DtOvenDailyRow {
   dateKey: string
   line: number
@@ -31,16 +38,21 @@ function normalizeNumber(value: unknown): number {
 }
 
 function toDateKey(value: unknown): string | null {
-  const date = value instanceof Date
-    ? value
-    : typeof value === "number"
-      ? (() => {
-          const parsed = XLSX.SSF.parse_date_code(value)
-          return parsed ? new Date(parsed.y, parsed.m - 1, parsed.d) : null
-        })()
-      : null
-  if (!date || Number.isNaN(date.getTime())) return null
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null
+    // SheetJS cellDates can land date-only Excel values a few seconds before
+    // Jakarta midnight because of its historical Excel epoch conversion.
+    const normalizedDate = new Date(value.getTime() + 60_000)
+    const parts = JAKARTA_DATE_FORMATTER.formatToParts(normalizedDate)
+    const year = parts.find((part) => part.type === "year")?.value
+    const month = parts.find((part) => part.type === "month")?.value
+    const day = parts.find((part) => part.type === "day")?.value
+    return year && month && day ? `${year}-${month}-${day}` : null
+  }
+
+  if (typeof value !== "number") return null
+  const parsed = XLSX.SSF.parse_date_code(value)
+  return parsed ? `${parsed.y}-${String(parsed.m).padStart(2, "0")}-${String(parsed.d).padStart(2, "0")}` : null
 }
 
 function findHeaderRow(rows: unknown[][]): number {

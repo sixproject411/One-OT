@@ -21,8 +21,19 @@ scripts/mpp/
 │   ├── MPP APRIL 2026.xlsx    ← Source: Manpower Planning
 │   ├── Rekap_Harian_Apr2026.xlsx  ← Output rekap absensi
 │   └── Rekap_MPP_Apr2026.xlsx     ← Output rekap MPP
-├── 05_MEI/                        ← (belum ada data)
+├── 05_MEI/
+│   ├── HKHT.xlsx
+│   ├── HL.xlsx
+│   ├── MPP MEI 2026.xlsx
+│   ├── Rekap_Harian_Mei2026.xlsx
+│   └── Rekap_MPP_Mei2026.xlsx
 ├── 06_JUNI/                       ← (belum ada data)
+├── 07_JULI/
+│   ├── HKHT.xlsx
+│   ├── HL.xlsx
+│   ├── MPP JULI 2026.xlsx
+│   ├── Rekap_Harian_Jul2026.xlsx
+│   └── Rekap_MPP_Jul2026.xlsx
 ├── gen_rekap_monthly.py       ← Script generate rekap absensi
 ├── gen_rekap_mpp.py           ← Script generate rekap MPP
 └── README.md
@@ -85,8 +96,9 @@ Hanya **3 jabatan pekerja** (non-staf):
 | Februari | ✓ | 22,208 | 11,582 | 3,866 | 4,043 | 3,673 | **11,582** |
 | Maret | ✓ | 10,690 | 5,558 | 1,944 | 1,897 | 1,717 | **5,558** |
 | April | ✓ | 13,398 | 10,725 | 3,490 | 3,836 | 3,399 | **10,725** |
-| Mei | belum ada data | - | - | - | - | - | - |
+| Mei | ✓ | 11,757 | 8,374 | 2,827 | 2,839 | 2,708 | **8,374** |
 | Juni | belum ada data | - | - | - | - | - | - |
+| Juli | ✓ | 4,091 | 1,583 | 558 | 470 | 555 | **1,583** |
 
 ### Run
 
@@ -98,6 +110,8 @@ python3 scripts/mpp/gen_rekap_monthly.py
 python3 scripts/mpp/gen_rekap_monthly.py 02_FEBRUARI
 python3 scripts/mpp/gen_rekap_monthly.py 03_MARET
 python3 scripts/mpp/gen_rekap_monthly.py 04_APRIL
+python3 scripts/mpp/gen_rekap_monthly.py 05_MEI
+python3 scripts/mpp/gen_rekap_monthly.py 07_JULI
 ```
 
 ---
@@ -152,13 +166,14 @@ Semua output TELAH DIVERIFIKASI — 0 selisih antara recap output dan source MPP
 |-------|------|--------|
 | Maret | 31 hari | ✓ All match |
 | April | 30 hari | ✓ All match |
-| Mei | - | belum ada data |
+| Mei | 31 hari | ✓ All match |
 | Juni | - | belum ada data |
+| Juli | 15 hari (data parsial) | ✓ Internal consistent |
 
 ### Run
 
 ```bash
-# Generate MPP rekap (Maret + April)
+# Generate MPP rekap (semua bulan yang ada data)
 python3 scripts/mpp/gen_rekap_mpp.py
 ```
 

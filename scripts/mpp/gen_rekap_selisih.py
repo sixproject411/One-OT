@@ -33,7 +33,7 @@ def read_recap(path):
             vals = []
             for c in cells:
                 v = c.find('s:v', NS)
-                if v is not None:
+                if v is not None and v.text is not None:
                     vals.append(ss[int(v.text)] if c.get('t') == 's' else int(v.text))
                 else:
                     vals.append('')
@@ -121,7 +121,7 @@ def generate_selisih(folder, abbr, year, ndays):
     sheet_xml += '  <sheetFormatPr defaultRowHeight="15"/>\n'
     sheet_xml += '  <cols>\n'
     sheet_xml += '    <col min="1" max="1" width="10" customWidth="1"/>\n'
-    sheet_xml += f'    <col min="2" max="{ncols+1}" width="7" customWidth="1"/>\n'
+    sheet_xml += f'    <col min="2" max="{ncols+2}" width="7" customWidth="1"/>\n'
     sheet_xml += '  </cols>\n'
     sheet_xml += '  <sheetData>\n'
 
@@ -132,6 +132,9 @@ def generate_selisih(folder, abbr, year, ndays):
         if isinstance(d, str) and d:
             cl = col_letter(i + 2)
             sheet_xml += f'      <c r="{cl}1" t="s" s="4"><v>{str_idx[d]}</v></c>\n'
+    # Total header
+    total_col = col_letter(len(dates) + 2)
+    sheet_xml += f'      <c r="{total_col}1" t="s" s="4"><v>{str_idx["Total"]}</v></c>\n'
     sheet_xml += '    </row>\n'
 
     # Data rows
@@ -144,6 +147,11 @@ def generate_selisih(folder, abbr, year, ndays):
             cl = col_letter(col_i + 2)
             val = diff[group][col_i]
             sheet_xml += f'      <c r="{cl}{r}" s="{style}"><v>{val}</v></c>\n'
+        # Total column formula
+        first_col = col_letter(2)  # B
+        last_col = col_letter(ndays + 1)  # last date column
+        total_col = col_letter(ndays + 2)  # Total column
+        sheet_xml += f'      <c r="{total_col}{r}" s="{style}"><f>SUM({first_col}{r}:{last_col}{r})</f><v></v></c>\n'
         sheet_xml += f'    </row>\n'
 
     sheet_xml += '  </sheetData>\n'

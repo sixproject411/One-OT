@@ -235,7 +235,7 @@ def generate_recap(mpp_file, output_file, month_abbr, month_num, year, num_days)
     sheet_xml += '  <sheetFormatPr defaultRowHeight="15"/>\n'
     sheet_xml += '  <cols>\n'
     sheet_xml += '    <col min="1" max="1" width="10" customWidth="1"/>\n'
-    sheet_xml += f'    <col min="2" max="{ncols+1}" width="7" customWidth="1"/>\n'
+    sheet_xml += f'    <col min="2" max="{ncols+2}" width="7" customWidth="1"/>\n'
     sheet_xml += '  </cols>\n'
     sheet_xml += '  <sheetData>\n'
 
@@ -245,6 +245,9 @@ def generate_recap(mpp_file, output_file, month_abbr, month_num, year, num_days)
     for i, d in enumerate(dates):
         cl = col_letter(i + 2)
         sheet_xml += f'      <c r="{cl}1" t="s" s="4"><v>{str_idx[d.strftime("%d-%b")]}</v></c>\n'
+    # Total header
+    total_col = col_letter(len(dates) + 2)
+    sheet_xml += f'      <c r="{total_col}1" t="s" s="4"><v>{str_idx["Total"]}</v></c>\n'
     sheet_xml += '    </row>\n'
 
     # Data rows
@@ -260,6 +263,11 @@ def generate_recap(mpp_file, output_file, month_abbr, month_num, year, num_days)
             else:
                 val = data[d][group]
             sheet_xml += f'      <c r="{cl}{r}" s="{style}"><v>{val}</v></c>\n'
+        # Total column formula
+        first_col = col_letter(2)  # B
+        last_col = col_letter(len(dates) + 1)  # last date column
+        total_col = col_letter(len(dates) + 2)  # Total column
+        sheet_xml += f'      <c r="{total_col}{r}" s="{style}"><f>SUM({first_col}{r}:{last_col}{r})</f><v></v></c>\n'
         sheet_xml += f'    </row>\n'
 
     sheet_xml += '  </sheetData>\n'

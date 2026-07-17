@@ -155,6 +155,7 @@ def generate_recap(month_folder):
         strings.append(d.strftime("%d-%b"))
     for g in pivot.index:
         strings.append(g)
+    strings.append("Total")  # Total column header
     
     count = len(strings)
     ss_xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n'
@@ -185,7 +186,7 @@ def generate_recap(month_folder):
     sheet_xml += '  <sheetFormatPr defaultRowHeight="15"/>\n'
     sheet_xml += '  <cols>\n'
     sheet_xml += '    <col min="1" max="1" width="10" customWidth="1"/>\n'
-    sheet_xml += f'    <col min="2" max="{ncols+1}" width="7" customWidth="1"/>\n'
+    sheet_xml += f'    <col min="2" max="{ncols+2}" width="7" customWidth="1"/>\n'
     sheet_xml += '  </cols>\n'
     sheet_xml += '  <sheetData>\n'
     
@@ -195,6 +196,9 @@ def generate_recap(month_folder):
     for i, d in enumerate(pivot.columns):
         cl = col_letter(i + 2)
         sheet_xml += f'      <c r="{cl}1" t="s" s="4"><v>{str_idx[d.strftime("%d-%b")]}</v></c>\n'
+    # Total header
+    total_col = col_letter(len(pivot.columns) + 2)
+    sheet_xml += f'      <c r="{total_col}1" t="s" s="4"><v>{str_idx["Total"]}</v></c>\n'
     sheet_xml += '    </row>\n'
     
     # Data rows
@@ -207,6 +211,11 @@ def generate_recap(month_folder):
             cl = col_letter(col_i + 2)
             val = int(pivot.loc[group, d])
             sheet_xml += f'      <c r="{cl}{r}" s="{style}"><v>{val}</v></c>\n'
+        # Total column formula
+        first_col = col_letter(2)  # B
+        last_col = col_letter(len(pivot.columns) + 1)  # last date column
+        total_col = col_letter(len(pivot.columns) + 2)  # Total column
+        sheet_xml += f'      <c r="{total_col}{r}" s="{style}"><f>SUM({first_col}{r}:{last_col}{r})</f><v></v></c>\n'
         sheet_xml += f'    </row>\n'
     
     sheet_xml += '  </sheetData>\n'

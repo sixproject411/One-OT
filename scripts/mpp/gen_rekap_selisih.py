@@ -66,7 +66,9 @@ def generate_selisih(folder, abbr, year, ndays):
     dates_m, rows_m = read_recap(mpp_path)
 
     # Use dates from MPP (or Harian, they should match)
-    dates = dates_m if dates_m else dates_h
+    raw_dates = dates_m if dates_m else dates_h
+    # Filter out non-date strings (e.g. "Total" from source files with Total column)
+    dates = [d for d in raw_dates if isinstance(d, str) and '-' in d]
 
     groups = ['Regu 1', 'Regu 2', 'Regu 3', 'Total']
     diff = {}

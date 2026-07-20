@@ -10,12 +10,26 @@ export interface DtOvenColorStyle {
   text: string
 }
 
+export interface DtOvenRowStyleConfig {
+  headerLight: DtOvenColorStyle
+  headerMedium: DtOvenColorStyle
+  subtotal: DtOvenColorStyle
+  total: DtOvenColorStyle
+}
+
 export interface DtOvenStyleConfig {
+  row: DtOvenRowStyleConfig
   pctGood: DtOvenColorStyle
   pctBad: DtOvenColorStyle
 }
 
 export const DEFAULT_DT_OVEN_STYLE_CONFIG: DtOvenStyleConfig = {
+  row: {
+    headerLight: { bg: "#EBF5FF", text: "#1E3A5F" },
+    headerMedium: { bg: "#DBEAFE", text: "#1E3A5F" },
+    subtotal: { bg: "#DBEAFE", text: "#0F172A" },
+    total: { bg: "#BFDBFE", text: "#0F172A" },
+  },
   pctGood: { bg: "#DCFCE7", text: "#15803D" },
   pctBad: { bg: "#FEE2E2", text: "#B91C1C" },
 }
@@ -40,7 +54,14 @@ function parseColorStyle(raw: unknown, fallback: DtOvenColorStyle): DtOvenColorS
 function parseConfig(raw: unknown): DtOvenStyleConfig {
   if (!raw || typeof raw !== "object") return DEFAULT_DT_OVEN_STYLE_CONFIG
   const source = raw as Record<string, unknown>
+  const rowSource = source.row as Record<string, unknown> | undefined
   return {
+    row: {
+      headerLight: parseColorStyle(rowSource?.headerLight, DEFAULT_DT_OVEN_STYLE_CONFIG.row.headerLight),
+      headerMedium: parseColorStyle(rowSource?.headerMedium, DEFAULT_DT_OVEN_STYLE_CONFIG.row.headerMedium),
+      subtotal: parseColorStyle(rowSource?.subtotal, DEFAULT_DT_OVEN_STYLE_CONFIG.row.subtotal),
+      total: parseColorStyle(rowSource?.total, DEFAULT_DT_OVEN_STYLE_CONFIG.row.total),
+    },
     pctGood: parseColorStyle(source.pctGood, DEFAULT_DT_OVEN_STYLE_CONFIG.pctGood),
     pctBad: parseColorStyle(source.pctBad, DEFAULT_DT_OVEN_STYLE_CONFIG.pctBad),
   }

@@ -119,6 +119,23 @@ export function buildDtOvenProcessingPivotAoA(
   ]
 }
 
+export type DtOvenRowTint = "none" | "header-light" | "header-medium" | "subtotal" | "total"
+
+export function getDtOvenRowTintClass(tint: DtOvenRowTint): string {
+  switch (tint) {
+    case "header-light":
+      return "[background-color:var(--dt-row-header-light-bg)] [color:var(--dt-row-header-light-text)]"
+    case "header-medium":
+      return "[background-color:var(--dt-row-header-medium-bg)] [color:var(--dt-row-header-medium-text)] font-medium"
+    case "total":
+      return "[background-color:var(--dt-row-total-bg)] [color:var(--dt-row-total-text)] font-semibold"
+    case "subtotal":
+      return "[background-color:var(--dt-row-subtotal-bg)] [color:var(--dt-row-subtotal-text)] font-medium"
+    default:
+      return ""
+  }
+}
+
 export function getDtOvenPercentTint(actualPercent: number, estimationPercent: number | null): "pct-good" | "pct-bad" | null {
   if (estimationPercent === null) return null
   return actualPercent > estimationPercent ? "pct-bad" : "pct-good"

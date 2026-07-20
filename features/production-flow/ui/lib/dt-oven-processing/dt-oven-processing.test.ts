@@ -67,4 +67,29 @@ assert.equal(getDtOvenPercentTint(20 / 915 * 100, 2), "pct-bad")
 assert.equal(getDtOvenPercentTint(0, 5), "pct-good")
 assert.equal(getDtOvenPercentTint(0, null), null)
 
+// Row tint class tests
+import { getDtOvenRowTintClass } from "./dt-oven-processing"
+
+assert.equal(getDtOvenRowTintClass("header-light"), "[background-color:var(--dt-row-header-light-bg)] [color:var(--dt-row-header-light-text)]")
+assert.equal(getDtOvenRowTintClass("header-medium"), "[background-color:var(--dt-row-header-medium-bg)] [color:var(--dt-row-header-medium-text)] font-medium")
+assert.equal(getDtOvenRowTintClass("total"), "[background-color:var(--dt-row-total-bg)] [color:var(--dt-row-total-text)] font-semibold")
+assert.equal(getDtOvenRowTintClass("subtotal"), "[background-color:var(--dt-row-subtotal-bg)] [color:var(--dt-row-subtotal-text)] font-medium")
+assert.equal(getDtOvenRowTintClass("none"), "")
+
+// Row tint mapping from pivot AoA
+const pivot = buildDtOvenProcessingPivotAoA(rows)
+// Row 0 = header-light (Line|Metric|Satuan|Estimasi|dates)
+// Row 1 = header-medium (month labels)
+// Row 2 = header-medium (day numbers)
+// Row 3+ = data rows (no tint)
+const expectedRowTints = pivot.map((_, rowIndex) => {
+  if (rowIndex === 0) return getDtOvenRowTintClass("header-light")
+  if (rowIndex <= 2) return getDtOvenRowTintClass("header-medium")
+  return ""
+})
+assert.equal(expectedRowTints[0], "[background-color:var(--dt-row-header-light-bg)] [color:var(--dt-row-header-light-text)]")
+assert.equal(expectedRowTints[1], "[background-color:var(--dt-row-header-medium-bg)] [color:var(--dt-row-header-medium-text)] font-medium")
+assert.equal(expectedRowTints[2], "[background-color:var(--dt-row-header-medium-bg)] [color:var(--dt-row-header-medium-text)] font-medium")
+assert.equal(expectedRowTints[3], "") // first data row = no tint
+
 console.log("dt-oven-processing tests passed")

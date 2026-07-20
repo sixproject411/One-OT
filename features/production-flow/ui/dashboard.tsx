@@ -29,8 +29,10 @@ import { subscribeOeeReportMonthKeys } from "@/features/production-flow/data/oee
 import { subscribeRpWaferAwalMonthKeys } from "@/features/production-flow/data/rp-wafer/rp-wafer-awal-firestore"
 import { subscribeRpWaferMonthKeys } from "@/features/production-flow/data/rp-wafer/rp-wafer-firestore"
 import { subscribeDowntimeMonthKeys } from "@/features/production-flow/data/downtime/downtime-firestore"
+import { subscribeDtOvenMonthKeys } from "@/features/production-flow/data/downtime-oven/dt-oven-firestore"
 import { subscribeMppTkMonthKeys } from "@/features/production-flow/data/mpp/mpp-tk-firestore"
 import { DowntimeProcessingTab } from "@/features/production-flow/ui/components/downtime/downtime-processing-tab"
+import { DtOvenProcessingTab } from "@/features/production-flow/ui/components/dt-oven-processing/dt-oven-processing-tab"
 import { ItemDatabaseTab } from "@/features/production-flow/ui/components/item-database/item-database-tab"
 import { MasterItemTab } from "@/features/production-flow/ui/components/master-data/master-item-tab"
 import { MasterLineTab } from "@/features/production-flow/ui/components/master-data/master-line-tab"
@@ -62,7 +64,7 @@ interface ProductionFlowDashboardProps {
 
 type MasterView = "line" | "item" | "mesin"
 type FeatureView = "master-data" | "input" | "database" | "item-database" | "data-processing" | "sic" | "daily-report" | "weekly"
-type ProcessingView = "plan-vs-actual" | "attendance-processing" | "name-compare" | "bs-processing" | "oee-processing" | "oee-dt-comparison" | "downtime-processing" | "mpp-tk-processing" | "analysis"
+type ProcessingView = "plan-vs-actual" | "attendance-processing" | "name-compare" | "bs-processing" | "oee-processing" | "oee-dt-comparison" | "downtime-processing" | "dt-oven-processing" | "mpp-tk-processing" | "analysis"
 type ProcessingGroup = "perencanaan" | "produksi" | "kehadiran"
 
 const FEATURE_VIEW_LABELS: Record<FeatureView, string> = {
@@ -78,7 +80,7 @@ const FEATURE_VIEW_LABELS: Record<FeatureView, string> = {
 
 const PROCESSING_GROUPS: Array<{ key: ProcessingGroup; label: string; values: ProcessingView[] }> = [
   { key: "perencanaan", label: "Perencanaan", values: ["plan-vs-actual", "analysis"] },
-  { key: "produksi", label: "Produksi", values: ["bs-processing", "oee-processing", "oee-dt-comparison", "downtime-processing", "mpp-tk-processing"] },
+  { key: "produksi", label: "Produksi", values: ["bs-processing", "oee-processing", "oee-dt-comparison", "downtime-processing", "dt-oven-processing", "mpp-tk-processing"] },
   { key: "kehadiran", label: "Kehadiran", values: ["attendance-processing", "name-compare"] },
 ]
 
@@ -126,6 +128,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       { value: "oee-processing" as const, label: "OEE", fullLabel: "Pengolahan OEE", icon: Timer },
       { value: "oee-dt-comparison" as const, label: "DT vs OEE", fullLabel: "Perbandingan DT", icon: GitCompareArrows },
       { value: "downtime-processing" as const, label: "Downtime", fullLabel: "Pengolahan Downtime", icon: Database },
+      { value: "dt-oven-processing" as const, label: "DT Oven", fullLabel: "Pengolahan Downtime Oven", icon: Timer },
       { value: "mpp-tk-processing" as const, label: "MPP TK", fullLabel: "Pengolahan MPP TK", icon: Database },
       { value: "analysis" as const, label: "Analisa", fullLabel: "Analisa", icon: ListChecks },
     ],
@@ -248,8 +251,9 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       estimasiBs: [] as string[],
       oee: [] as string[],
         oeeReport: [] as string[],
-        downtime: [] as string[],
-        mppTk: [] as string[],
+      downtime: [] as string[],
+      downtimeOven: [] as string[],
+      mppTk: [] as string[],
       }
 
     const buildAndSet = () => {
@@ -269,9 +273,10 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
           ...sourceMonths.bp,
           ...sourceMonths.estimasiBs,
           ...sourceMonths.oee,
-          ...sourceMonths.oeeReport,
-          ...sourceMonths.downtime,
-          ...sourceMonths.mppTk,
+           ...sourceMonths.oeeReport,
+           ...sourceMonths.downtime,
+          ...sourceMonths.downtimeOven,
+           ...sourceMonths.mppTk,
         ]),
       ).sort((left, right) => right.localeCompare(left))
       setReportMonthOptions(merged)
@@ -345,6 +350,10 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       sourceMonths.downtime = months
       buildAndSet()
     })
+    const unsubDowntimeOven = subscribeDtOvenMonthKeys(projectId, (months) => {
+      sourceMonths.downtimeOven = months
+      buildAndSet()
+    })
     const unsubMppTk = subscribeMppTkMonthKeys(projectId, (months) => {
       sourceMonths.mppTk = months
       buildAndSet()
@@ -367,6 +376,7 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
       unsubOee()
       unsubOeeReport()
       unsubDowntime()
+      unsubDowntimeOven()
       unsubMppTk()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -672,6 +682,9 @@ export function ProductionFlowDashboard({ projectId, projectName, projectDescrip
               ) : null}
               {processingView === "downtime-processing" ? (
                 <DowntimeProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} activeLineNumbers={activeLineNumbers} />
+              ) : null}
+              {processingView === "dt-oven-processing" ? (
+                <DtOvenProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} />
               ) : null}
               {processingView === "mpp-tk-processing" ? <MppTkProcessingTab projectId={projectId} reportMonthKey={reportMonthKey} /> : null}
               {processingView === "analysis" ? (

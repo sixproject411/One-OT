@@ -38,6 +38,8 @@ const pivotAoa = buildDtOvenProcessingPivotAoA(rows)
 assert.deepEqual(pivotAoa, [
   ["Line", "Metric", "Satuan", "Estimasi", "01/07", "02/07"],
   ["", "", "", "", "2026-07", "2026-07"],
+  ["", "", "", "DOWN TIME OVEN", "", ""],
+  ["", "", "", "SITE: PANDAAN", "", ""],
   ["", "", "", "", 1, 2],
   [20, "Rencana Produksi", "mnt", 2, 915, 0],
   ["", "Waktu Down Time", "mnt", 2, 20, 0],
@@ -52,6 +54,8 @@ assert.deepEqual(pivotAoa, [
 assert.deepEqual(buildDtOvenProcessingPivotAoA(rows, { cutoffDay: 1 }), [
   ["Line", "Metric", "Satuan", "Estimasi", "01/07"],
   ["", "", "", "", "2026-07"],
+  ["", "", "", "DOWN TIME OVEN", ""],
+  ["", "", "", "SITE: PANDAAN", ""],
   ["", "", "", "", 1],
   [20, "Rencana Produksi", "mnt", 2, 915],
   ["", "Waktu Down Time", "mnt", 2, 20],
@@ -76,20 +80,26 @@ assert.equal(getDtOvenRowTintClass("total"), "[background-color:var(--dt-row-tot
 assert.equal(getDtOvenRowTintClass("subtotal"), "[background-color:var(--dt-row-subtotal-bg)] [color:var(--dt-row-subtotal-text)] font-medium")
 assert.equal(getDtOvenRowTintClass("none"), "")
 
-// Row tint mapping from pivot AoA
+// Row tint mapping from pivot AoA (5 header rows)
 const pivot = buildDtOvenProcessingPivotAoA(rows)
 // Row 0 = header-light (Line|Metric|Satuan|Estimasi|dates)
 // Row 1 = header-medium (month labels)
-// Row 2 = header-medium (day numbers)
-// Row 3+ = data rows (no tint)
+// Row 2 = header-light (title "DOWN TIME OVEN")
+// Row 3 = header-light (title "SITE: PANDAAN")
+// Row 4 = header-medium (day numbers)
+// Row 5+ = data rows (no tint)
 const expectedRowTints = pivot.map((_, rowIndex) => {
   if (rowIndex === 0) return getDtOvenRowTintClass("header-light")
-  if (rowIndex <= 2) return getDtOvenRowTintClass("header-medium")
+  if (rowIndex === 1) return getDtOvenRowTintClass("header-medium")
+  if (rowIndex <= 3) return getDtOvenRowTintClass("header-light")
+  if (rowIndex === 4) return getDtOvenRowTintClass("header-medium")
   return ""
 })
 assert.equal(expectedRowTints[0], "[background-color:var(--dt-row-header-light-bg)] [color:var(--dt-row-header-light-text)]")
 assert.equal(expectedRowTints[1], "[background-color:var(--dt-row-header-medium-bg)] [color:var(--dt-row-header-medium-text)] font-medium")
-assert.equal(expectedRowTints[2], "[background-color:var(--dt-row-header-medium-bg)] [color:var(--dt-row-header-medium-text)] font-medium")
-assert.equal(expectedRowTints[3], "") // first data row = no tint
+assert.equal(expectedRowTints[2], "[background-color:var(--dt-row-header-light-bg)] [color:var(--dt-row-header-light-text)]")
+assert.equal(expectedRowTints[3], "[background-color:var(--dt-row-header-light-bg)] [color:var(--dt-row-header-light-text)]")
+assert.equal(expectedRowTints[4], "[background-color:var(--dt-row-header-medium-bg)] [color:var(--dt-row-header-medium-text)] font-medium")
+assert.equal(expectedRowTints[5], "") // first data row = no tint
 
 console.log("dt-oven-processing tests passed")

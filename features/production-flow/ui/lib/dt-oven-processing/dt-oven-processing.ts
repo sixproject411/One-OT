@@ -10,7 +10,7 @@ export interface DtOvenProcessingRow {
   estimationPercent: number | null
 }
 
-export const DT_OVEN_HEADER_ROW_COUNT = 3
+export const DT_OVEN_HEADER_ROW_COUNT = 5
 export const DT_OVEN_DATA_START_COL = 3
 
 const METRICS = [
@@ -92,6 +92,12 @@ export function buildDtOvenProcessingPivotAoA(
   const monthHeaders = dates.map((dateKey) => dateKey.slice(0, 7))
   const dayHeaders = dates.map((dateKey) => Number(dateKey.slice(-2)))
 
+  const titleColumnCount = 4 + dates.length
+  const title1: CellValue[] = Array.from({ length: titleColumnCount }, () => "")
+  const title2: CellValue[] = Array.from({ length: titleColumnCount }, () => "")
+  title1[3] = "DOWN TIME OVEN"
+  title2[3] = "SITE: PANDAAN"
+
   const dataRows = lines.flatMap((line) => {
     const estimation = rows.find((row) => row.line === line)?.estimationPercent ?? null
     return METRICS.map((metric, metricIndex) => [
@@ -114,6 +120,8 @@ export function buildDtOvenProcessingPivotAoA(
   return [
     ["Line", "Metric", "Satuan", "Estimasi", ...dateHeaders],
     ["", "", "", "", ...monthHeaders],
+    title1,
+    title2,
     ["", "", "", "", ...dayHeaders],
     ...dataRows,
   ]

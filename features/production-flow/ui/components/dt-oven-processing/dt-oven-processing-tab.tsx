@@ -176,7 +176,9 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
   const rowTintClassByIndex = useMemo(
     () => filteredPivotAoa.map((_, rowIndex) => {
       if (rowIndex === 0) return getDtOvenRowTintClass("header-light")
-      if (rowIndex <= 2) return getDtOvenRowTintClass("header-medium")
+      if (rowIndex === 1) return getDtOvenRowTintClass("header-medium")
+      if (rowIndex <= 3) return getDtOvenRowTintClass("header-light")
+      if (rowIndex === 4) return getDtOvenRowTintClass("header-medium")
       return ""
     }),
     [filteredPivotAoa],

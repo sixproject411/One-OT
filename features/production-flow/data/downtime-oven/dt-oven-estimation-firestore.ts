@@ -3,6 +3,7 @@ import {
   type Unsubscribe,
   Timestamp,
   doc,
+  getDoc,
   onSnapshot,
   serverTimestamp,
   setDoc,
@@ -93,5 +94,15 @@ function subscribeDtOvenEstimations(
   })
 }
 
-export { saveDtOvenEstimations, subscribeDtOvenEstimations }
+async function getDtOvenEstimations(
+  projectId: string,
+  monthKey: string,
+): Promise<DtOvenEstimationDocument | null> {
+  const normalizedMonthKey = sanitizeMonthKey(monthKey)
+  if (!normalizedMonthKey) return null
+  const snapshot = await getDoc(estimationDocRef(projectId, normalizedMonthKey))
+  return snapshot.exists() ? parseDocument(snapshot.data()) : null
+}
+
+export { getDtOvenEstimations, saveDtOvenEstimations, subscribeDtOvenEstimations }
 export type { DtOvenEstimationDocument, DtOvenEstimationSavedBy }

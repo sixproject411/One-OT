@@ -45,6 +45,8 @@ export function getBsCopyScopeLabel(scope: BsCopyScope): string {
       return "EEPE Manual";
     case "eepe-manual-pershift":
       return "EEPE Manual Pershift";
+    case "dt-oven":
+      return "Downtime Oven";
     default:
       return "EEPE Manual Per Gramasi";
   }

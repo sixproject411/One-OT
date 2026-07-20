@@ -195,6 +195,26 @@ async function listDtOvenMonthKeys(projectId: string): Promise<string[]> {
   }
 }
 
+async function listDtOvenMonthlyDocuments(
+  projectId: string,
+): Promise<Array<{ monthKey: string; data: DtOvenSavedDocument }>> {
+  try {
+    const documents = await getDocs(collectionRef(projectId))
+    const byMonthKey = new Map<string, DtOvenSavedDocument>()
+    documents.docs.forEach((snapshot) => {
+      const data = parseDocument(snapshot.data())
+      const monthKey = sanitizeMonthKey(snapshot.id) ?? sanitizeMonthKey(data.metadata.monthKey)
+      if (monthKey) byMonthKey.set(monthKey, data)
+    })
+    return sortMonthKeysDesc([...byMonthKey.keys()]).map((monthKey) => ({
+      monthKey,
+      data: byMonthKey.get(monthKey) as DtOvenSavedDocument,
+    }))
+  } catch {
+    return []
+  }
+}
+
 function subscribeDtOvenMonthKeys(
   projectId: string,
   onData: (monthKeys: string[]) => void,
@@ -211,6 +231,7 @@ function subscribeDtOvenMonthKeys(
 export {
   deleteDtOvenByMonth,
   getDtOvenByMonth,
+  listDtOvenMonthlyDocuments,
   listDtOvenMonthKeys,
   saveDtOvenByMonth,
   subscribeDtOvenByMonth,

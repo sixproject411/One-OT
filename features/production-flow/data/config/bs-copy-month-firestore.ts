@@ -39,6 +39,14 @@ import {
   getEepePerGramasiMonthlyByMonth,
   saveEepePerGramasiMonthlyByMonth,
 } from "@/features/production-flow/data/eepe/eepe-per-gramasi-monthly-firestore"
+import {
+  getDtOvenByMonth,
+  saveDtOvenByMonth,
+} from "@/features/production-flow/data/downtime-oven/dt-oven-firestore"
+import {
+  getDtOvenEstimations,
+  saveDtOvenEstimations,
+} from "@/features/production-flow/data/downtime-oven/dt-oven-estimation-firestore"
 import { sanitizeMonthKey } from "@/features/production-flow/data/shared/month-key-utils"
 
 type BsCopyScope =
@@ -46,6 +54,7 @@ type BsCopyScope =
   | "eepe-manual"
   | "eepe-manual-pershift"
   | "eepe-manual-per-gramasi"
+  | "dt-oven"
 
 type BsCopyDocumentId =
   | "bp-data"
@@ -60,6 +69,8 @@ type BsCopyDocumentId =
   | "eepe-manual-per-gramasi-ppic-data"
   | "eepe-manual-per-gramasi-data"
   | "eepe-manual-per-gramasi-table-config"
+  | "dt-oven-data"
+  | "dt-oven-estimation"
 
 interface BsCopyDocumentOption {
   id: BsCopyDocumentId
@@ -92,6 +103,10 @@ const BS_COPY_DOCUMENT_OPTIONS: Record<BsCopyScope, BsCopyDocumentOption[]> = {
       id: "eepe-manual-per-gramasi-table-config",
       label: "Konfigurasi tabel Per Gramasi",
     },
+  ],
+  "dt-oven": [
+    { id: "dt-oven-data", label: "Data Downtime Oven" },
+    { id: "dt-oven-estimation", label: "Estimasi Downtime Oven" },
   ],
 }
 
@@ -344,11 +359,51 @@ const copyEepeManualPerGramasiMonth: CopyOperation = async (
   return copiedCount
 }
 
+const copyDtOvenMonth: CopyOperation = async (
+  projectId,
+  sourceMonthKey,
+  targetMonthKey,
+  updatedBy,
+  selectedDocumentIds,
+) => {
+  let copiedCount = 0
+
+  const downtimeOvenDoc = shouldCopyDocument(selectedDocumentIds, "dt-oven-data")
+    ? await getDtOvenByMonth(projectId, sourceMonthKey)
+    : null
+  if (downtimeOvenDoc) {
+    const result = await saveDtOvenByMonth(projectId, targetMonthKey, {
+      aoa: downtimeOvenDoc.aoa,
+      metadata: downtimeOvenDoc.metadata,
+      savedBy: updatedBy,
+    })
+    if (result.error) throw new Error(result.error)
+    copiedCount += 1
+  }
+
+  const estimationDoc = shouldCopyDocument(selectedDocumentIds, "dt-oven-estimation")
+    ? await getDtOvenEstimations(projectId, sourceMonthKey)
+    : null
+  if (estimationDoc) {
+    const result = await saveDtOvenEstimations(
+      projectId,
+      targetMonthKey,
+      estimationDoc.targetsByLine,
+      updatedBy,
+    )
+    if (result.error) throw new Error(result.error)
+    copiedCount += 1
+  }
+
+  return copiedCount
+}
+
 const COPY_OPERATIONS: Record<BsCopyScope, CopyOperation> = {
   bp: copyBpMonth,
   "eepe-manual": copyEepeManualMonth,
   "eepe-manual-pershift": copyEepeManualPershiftMonth,
   "eepe-manual-per-gramasi": copyEepeManualPerGramasiMonth,
+  "dt-oven": copyDtOvenMonth,
 }
 
 async function copyBsMonthData({

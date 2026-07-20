@@ -140,6 +140,7 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
     [pivotAoa, selectedLine],
   )
   const headers = useMemo(() => filteredPivotAoa[0]?.map(String) ?? [], [filteredPivotAoa])
+  const estimasiSourceColumnIndex = headers.findIndex((header) => header === "Estimasi")
 
   useEffect(() => {
     setVisibleColumnIndexes(headers.map((_, index) => index))
@@ -149,9 +150,9 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
   const visibleIndexes = useMemo(() => {
     const allIndexes = headers.map((_, index) => index)
     const selectedIndexes = visibleColumnIndexes.filter((index) => index < headers.length)
-    const fixedIndexes = [0, 1, 2, headers.length - 1].filter((index) => index >= 0)
+    const fixedIndexes = [0, 1, 2, estimasiSourceColumnIndex].filter((index) => index >= 0)
     return allIndexes.filter((index) => selectedIndexes.includes(index) || fixedIndexes.includes(index))
-  }, [headers, visibleColumnIndexes])
+  }, [estimasiSourceColumnIndex, headers, visibleColumnIndexes])
   const displayAoa = useMemo(
     () => buildVisibleAoa(filteredPivotAoa, visibleIndexes),
     [filteredPivotAoa, visibleIndexes],
@@ -160,7 +161,6 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
     () => buildLightweightSheetPreviewModel(displayAoa, "Downtime Oven"),
     [displayAoa],
   )
-  const estimasiSourceColumnIndex = headers.findIndex((header) => header === "Estimasi")
 
   const handleSaveTargets = useCallback(async () => {
     if (!user) return
@@ -303,11 +303,11 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
                 <PopoverContent className="w-64 space-y-2">
                   <div className="flex justify-between">
                     <Button variant="ghost" size="sm" onClick={() => setVisibleColumnIndexes(headers.map((_, index) => index))}>Tampil semua</Button>
-                    <Button variant="ghost" size="sm" onClick={() => setVisibleColumnIndexes([0, 1, 2, headers.length - 1])}>Sembunyikan tanggal</Button>
+                    <Button variant="ghost" size="sm" onClick={() => setVisibleColumnIndexes([0, 1, 2, estimasiSourceColumnIndex])}>Sembunyikan tanggal</Button>
                   </div>
                   <div className="max-h-64 space-y-2 overflow-y-auto">
                     {headers.map((header, index) => {
-                      const fixed = index < DT_OVEN_DATA_START_COL || index === headers.length - 1
+                      const fixed = index < DT_OVEN_DATA_START_COL || index === estimasiSourceColumnIndex
                       return <Label key={`${header}-${index}`} className="flex items-center gap-2 text-xs">
                         <Checkbox checked={visibleIndexes.includes(index)} disabled={fixed} onCheckedChange={(checked) => setVisibleColumnIndexes((current) => checked ? [...new Set([...current, index])] : current.filter((currentIndex) => currentIndex !== index))} />
                         {header || `Kolom ${index + 1}`}

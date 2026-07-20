@@ -98,6 +98,7 @@ export function buildDtOvenProcessingPivotAoA(
       metricIndex === 0 ? line : "",
       metric.label,
       metric.unit,
+      estimation,
       ...dates.map((dateKey) => metric.getValue(rowByLineAndDate.get(`${line}:${dateKey}`) ?? {
         dateKey,
         line,
@@ -107,14 +108,13 @@ export function buildDtOvenProcessingPivotAoA(
         downtimePercent: 0,
         estimationPercent: estimation,
       })),
-      estimation,
     ])
   })
 
   return [
-    ["Line", "Metric", "Satuan", ...dateHeaders, "Estimasi"],
-    ["", "", "", ...monthHeaders, ""],
-    ["", "", "", ...dayHeaders, ""],
+    ["Line", "Metric", "Satuan", "Estimasi", ...dateHeaders],
+    ["", "", "", "", ...monthHeaders],
+    ["", "", "", "", ...dayHeaders],
     ...dataRows,
   ]
 }

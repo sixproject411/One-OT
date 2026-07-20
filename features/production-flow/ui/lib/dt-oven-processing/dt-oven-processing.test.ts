@@ -36,31 +36,31 @@ assert.deepEqual(rows, [
 const pivotAoa = buildDtOvenProcessingPivotAoA(rows)
 
 assert.deepEqual(pivotAoa, [
-  ["Line", "Metric", "Satuan", "01/07", "02/07", "Estimasi"],
-  ["", "", "", "2026-07", "2026-07", ""],
-  ["", "", "", 1, 2, ""],
-  [20, "Rencana Produksi", "mnt", 915, 0, 2],
-  ["", "Waktu Down Time", "mnt", 20, 0, 2],
-  ["", "Jam Produksi Efektif", "mnt", 895, 0, 2],
-  ["", "% Down Time", "%", 20 / 915 * 100, 0, 2],
-  [21, "Rencana Produksi", "mnt", 0, 0, 5],
-  ["", "Waktu Down Time", "mnt", 0, 30, 5],
-  ["", "Jam Produksi Efektif", "mnt", 0, 0, 5],
-  ["", "% Down Time", "%", 0, 0, 5],
+  ["Line", "Metric", "Satuan", "Estimasi", "01/07", "02/07"],
+  ["", "", "", "", "2026-07", "2026-07"],
+  ["", "", "", "", 1, 2],
+  [20, "Rencana Produksi", "mnt", 2, 915, 0],
+  ["", "Waktu Down Time", "mnt", 2, 20, 0],
+  ["", "Jam Produksi Efektif", "mnt", 2, 895, 0],
+  ["", "% Down Time", "%", 2, 20 / 915 * 100, 0],
+  [21, "Rencana Produksi", "mnt", 5, 0, 0],
+  ["", "Waktu Down Time", "mnt", 5, 0, 30],
+  ["", "Jam Produksi Efektif", "mnt", 5, 0, 0],
+  ["", "% Down Time", "%", 5, 0, 0],
 ])
 
 assert.deepEqual(buildDtOvenProcessingPivotAoA(rows, { cutoffDay: 1 }), [
-  ["Line", "Metric", "Satuan", "01/07", "Estimasi"],
-  ["", "", "", "2026-07", ""],
-  ["", "", "", 1, ""],
-  [20, "Rencana Produksi", "mnt", 915, 2],
-  ["", "Waktu Down Time", "mnt", 20, 2],
-  ["", "Jam Produksi Efektif", "mnt", 895, 2],
-  ["", "% Down Time", "%", 20 / 915 * 100, 2],
-  [21, "Rencana Produksi", "mnt", 0, 5],
-  ["", "Waktu Down Time", "mnt", 0, 5],
-  ["", "Jam Produksi Efektif", "mnt", 0, 5],
-  ["", "% Down Time", "%", 0, 5],
+  ["Line", "Metric", "Satuan", "Estimasi", "01/07"],
+  ["", "", "", "", "2026-07"],
+  ["", "", "", "", 1],
+  [20, "Rencana Produksi", "mnt", 2, 915],
+  ["", "Waktu Down Time", "mnt", 2, 20],
+  ["", "Jam Produksi Efektif", "mnt", 2, 895],
+  ["", "% Down Time", "%", 2, 20 / 915 * 100],
+  [21, "Rencana Produksi", "mnt", 5, 0],
+  ["", "Waktu Down Time", "mnt", 5, 0],
+  ["", "Jam Produksi Efektif", "mnt", 5, 0],
+  ["", "% Down Time", "%", 5, 0],
 ])
 
 assert.equal(getDtOvenPercentTint(20 / 915 * 100, 2), "pct-bad")

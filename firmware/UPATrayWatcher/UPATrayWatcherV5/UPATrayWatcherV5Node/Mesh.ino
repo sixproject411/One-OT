@@ -111,6 +111,7 @@ void handleMeshReceive(uint32_t from, const String &msg) {
     } else {
       mutedUntil = durationMs > 0 ? millis() + durationMs : 0;
     }
+    savePendingMute(durationMs);
     stopLocateSignal();
     setBuzzer(false);
     setIndicatorRelay(false);

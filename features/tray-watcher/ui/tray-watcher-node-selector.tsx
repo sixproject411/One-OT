@@ -156,6 +156,14 @@ function TrayWatcherNodeCard({ node, now, href }: { node: TrayWatcherNodeSnapsho
                 </span>
               )}
               <Badge variant={isOnline ? "secondary" : "outline"}>{isOnline ? "LIVE" : "STALE"}</Badge>
+              {Number(node.status?.mu) > 0 && (
+                <Badge
+                  variant="outline"
+                  className="border-destructive/30 bg-destructive/5 text-destructive"
+                >
+                  Muted
+                </Badge>
+              )}
             </div>
           </div>
 

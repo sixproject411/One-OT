@@ -73,7 +73,7 @@ export function TrayWatcherDashboard({
           projectDescription={projectDescription}
           iconElement={<Package2 className={cn("h-6 w-6", accent.text)} />}
           iconContainerClassName={accent.bg}
-          eyebrow="Tray Watcher V4 Mesh"
+          eyebrow="Tray Watcher Mesh"
           rightContent={
             <div className="flex w-full flex-wrap items-center gap-2 md:w-auto md:justify-end">
               <Badge variant="outline">Gateways: {gateways.length}</Badge>

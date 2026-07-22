@@ -112,7 +112,6 @@ bool bridgeResetHistoryPending = false;
 RTC_NOINIT_ATTR CrashContext previousCrashContext;
 
 static bool crashContextAvailable = false;
-static unsigned long lastCrashReportAttemptAt = 0;
 
 void setup() {
   Serial.begin(SERIAL_BAUD);

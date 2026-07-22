@@ -113,7 +113,7 @@ DeviceAlarmState *getOrCreateDeviceAlarmState(const String &deviceId) {
 }
 
 void createAlarmHistoryEntry(const String &deviceId, uint8_t alarmValue, int64_t slot1Timer, int64_t slot2Timer, float temperature, float humidity) {
-  if (!canEnqueue()) {
+  if (!canEnqueueFirestore()) {
     return;
   }
 
@@ -142,7 +142,7 @@ void createAlarmHistoryEntry(const String &deviceId, uint8_t alarmValue, int64_t
 }
 
 void createResetHistoryEntry(const String &deviceId, uint8_t resetReason, uint32_t bootCount) {
-  if (!canEnqueue()) {
+  if (!canEnqueueFirestore()) {
     return;
   }
 
@@ -160,7 +160,7 @@ void createResetHistoryEntry(const String &deviceId, uint8_t resetReason, uint32
 }
 
 bool createBridgeResetHistoryEntry() {
-  if (!canEnqueue()) {
+  if (!canEnqueueFirestore()) {
     return false;
   }
 
@@ -177,7 +177,7 @@ bool createBridgeResetHistoryEntry() {
 }
 
 void createCrashLogEntry(const String &deviceId, FirebaseJson &payload) {
-  if (!canEnqueue()) {
+  if (!canEnqueueFirestore()) {
     return;
   }
 
@@ -205,7 +205,7 @@ void createCrashLogEntry(const String &deviceId, FirebaseJson &payload) {
 }
 
 bool createBridgeCrashLogEntry(const String &backtrace) {
-  if (!canEnqueue()) {
+  if (!canEnqueueFirestore()) {
     return false;
   }
 
@@ -233,6 +233,9 @@ bool createBridgeCrashLogEntry(const String &backtrace) {
 void processResult(AsyncResult &r) {
   if (!r.isResult()) return;
   if (r.isError()) {
+    if (strcmp(r.error().message().c_str(), "operation was cancelled") == 0) {
+      return;
+    }
     Serial.printf("FB: status: error| uid: %s| msg: %s\n", r.uid().c_str(), r.error().message().c_str());
   }
 }
@@ -263,7 +266,9 @@ void processBridgeCommandResult(AsyncResult &r) {
       }
 
       lastBridgeHistoryResetAckedAt = static_cast<uint64_t>(requestedAt);
-      Database.set<number_t>(aClient, getBridgeResetHistoryPrefsAckedAtPath(), number_t(lastBridgeHistoryResetAckedAt), processResult, "bridgeResetAck");
+      if (canEnqueueRtdb()) {
+        Database.set<number_t>(aClient, getBridgeResetHistoryPrefsAckedAtPath(), number_t(lastBridgeHistoryResetAckedAt), processResult, "bridgeResetAck");
+      }
       Serial.printf("CACHE: scope: bridge reset| requestedAt: %llu| status: acked\n", lastBridgeHistoryResetAckedAt);
     }
   }
@@ -279,7 +284,9 @@ void processBridgeCommandResult(AsyncResult &r) {
     int64_t requestedAt = data.to<int64_t>();
     if (requestedAt > 0 && static_cast<uint64_t>(requestedAt) > lastBridgeRebootAckedAt) {
       lastBridgeRebootAckedAt = static_cast<uint64_t>(requestedAt);
-      Database.set<number_t>(aClient, getBridgeRebootAckedAtPath(), number_t(lastBridgeRebootAckedAt), processResult, "bridgeRebootAck");
+      if (canEnqueueRtdb()) {
+        Database.set<number_t>(aClient, getBridgeRebootAckedAtPath(), number_t(lastBridgeRebootAckedAt), processResult, "bridgeRebootAck");
+      }
       Serial.printf("CMD: bridge reboot| requestedAt: %llu| status: restarting\n", lastBridgeRebootAckedAt);
       delay(1000);
       ESP.restart();
@@ -288,7 +295,7 @@ void processBridgeCommandResult(AsyncResult &r) {
 }
 
 void pollBridgeCommandsIfDue() {
-  if (!canEnqueue()) {
+  if (!canEnqueueRtdb()) {
     return;
   }
 
@@ -309,7 +316,7 @@ void reportBridgeStatusIfDue() {
     return;
   }
 
-  if (!canEnqueue()) {
+  if (!canEnqueueRtdb()) {
     return;
   }
 
@@ -344,8 +351,16 @@ void reportBridgeStatusIfDue() {
   Database.set<object_t>(aClient, getBridgeStatusPath(), object_t(json), processResult, "bridgeStatus");
 }
 
-bool canEnqueue() {
-  return fbInitialized && app.ready() && WiFi.status() == WL_CONNECTED && aClient.taskCount() < FIREBASE_ASYNC_QUEUE_LIMIT;
+bool isFirebaseReady() {
+  return fbInitialized && app.ready() && WiFi.status() == WL_CONNECTED;
+}
+
+bool canEnqueueRtdb() {
+  return isFirebaseReady() && aClient.taskCount() < FIREBASE_RTDB_QUEUE_THRESHOLD;
+}
+
+bool canEnqueueFirestore() {
+  return isFirebaseReady() && aClient.taskCount() < FIREBASE_FIRESTORE_QUEUE_THRESHOLD;
 }
 
 void initFirebase() {
@@ -387,8 +402,10 @@ void handleFirebaseTasks() {
   pollControlIfDue();
   pollBridgeCommandsIfDue();
   reportBridgeStatusIfDue();
-  if (bridgeResetHistoryPending && createBridgeResetHistoryEntry()) {
+  if (bridgeResetHistoryPending) {
+    const bool enqueued = createBridgeResetHistoryEntry();
     bridgeResetHistoryPending = false;
+    Serial.printf("FB: bridge reset| status: %s| queue: %u\n", enqueued ? "queued" : "skip", aClient.taskCount());
   }
-  sendPendingCrashContextIfDue(millis());
+  sendPendingCrashContextIfDue();
 }

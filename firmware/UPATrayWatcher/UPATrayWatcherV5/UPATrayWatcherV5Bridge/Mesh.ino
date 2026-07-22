@@ -22,18 +22,18 @@ void handleReceive(uint32_t from, const String &msg) {
   }
 
   if (hasType && messageType == "crashContext") {
-    const bool enqueued = canEnqueue();
+    const bool enqueued = canEnqueueFirestore();
     if (enqueued) {
       createCrashLogEntry(deviceId, fJson);
-      if (fJson.get(fData, "msgId") && fData.success) {
-        FirebaseJson ack;
-        ack.set("type", "crashAck");
-        ack.set("did", deviceId);
-        ack.set("msgId", fData.to<String>());
-        String ackPayload;
-        ack.toString(ackPayload, false);
-        mesh.sendSingle(from, ackPayload);
-      }
+    }
+    if (fJson.get(fData, "msgId") && fData.success) {
+      FirebaseJson ack;
+      ack.set("type", "crashAck");
+      ack.set("did", deviceId);
+      ack.set("msgId", fData.to<String>());
+      String ackPayload;
+      ack.toString(ackPayload, false);
+      mesh.sendSingle(from, ackPayload);
     }
     printBridgeReceiveLine(from, deviceId, messageType, 0, 0, enqueued);
     return;
@@ -54,7 +54,7 @@ void handleReceive(uint32_t from, const String &msg) {
     }
 
     device->lastAckedRequestedAt = device->pendingRequestedAt;
-    if (canEnqueue()) {
+    if (canEnqueueRtdb()) {
       Database.set<number_t>(aClient, getDeviceControlAckedAtPath(device->deviceId), number_t(device->lastAckedRequestedAt), processResult, "controlAck");
     }
     clearPendingControl(device);
@@ -155,24 +155,35 @@ void handleReceive(uint32_t from, const String &msg) {
     humidity = fData.to<float>();
   }
 
-  if (!canEnqueue()) {
+  const bool canWriteFirestore = canEnqueueFirestore();
+  const bool canWriteRtdb = canEnqueueRtdb();
+  if (!canWriteFirestore && !canWriteRtdb) {
     printBridgeReceiveLine(from, deviceId, messageType, alarmValue, bootCount, false);
     return;
   }
 
   DeviceAlarmState *alarmState = getOrCreateDeviceAlarmState(deviceId);
   if (alarmState != nullptr && alarmValue >= 1 && alarmValue <= 3 && alarmState->lastAlarm != static_cast<uint8_t>(alarmValue)) {
-    createAlarmHistoryEntry(deviceId, static_cast<uint8_t>(alarmValue), slot1Timer, slot2Timer, temperature, humidity);
+    if (canWriteFirestore) {
+      createAlarmHistoryEntry(deviceId, static_cast<uint8_t>(alarmValue), slot1Timer, slot2Timer, temperature, humidity);
+    }
   }
 
   if (alarmState != nullptr && device->hasBufferedRR && bootCount > 0 && bootCount > alarmState->lastLoggedBootCount) {
-    createResetHistoryEntry(deviceId, static_cast<uint8_t>(device->bufferedRR), bootCount);
+    if (canWriteFirestore) {
+      createResetHistoryEntry(deviceId, static_cast<uint8_t>(device->bufferedRR), bootCount);
+    }
     alarmState->lastLoggedBootCount = bootCount;
     saveLoggedBootCount(deviceId, bootCount);
   }
 
   if (alarmState != nullptr) {
     alarmState->lastAlarm = static_cast<uint8_t>(alarmValue);
+  }
+
+  if (!canEnqueueRtdb()) {
+    printBridgeReceiveLine(from, deviceId, messageType, alarmValue, bootCount, false);
+    return;
   }
 
   String json;

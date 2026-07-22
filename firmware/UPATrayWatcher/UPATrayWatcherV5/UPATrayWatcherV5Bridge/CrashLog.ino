@@ -92,19 +92,16 @@ static void clearPreviousCrashContext() {
   crashContextAvailable = false;
 }
 
-void sendPendingCrashContextIfDue(unsigned long now) {
-  if (!crashContextAvailable || (lastCrashReportAttemptAt != 0 && now - lastCrashReportAttemptAt < CRASH_REPORT_RETRY_MS)) {
+void sendPendingCrashContextIfDue() {
+  if (!crashContextAvailable) {
     return;
   }
 
-  lastCrashReportAttemptAt = now;
   String backtrace = buildCrashBacktraceString();
-  if (!createBridgeCrashLogEntry(backtrace)) {
-    return;
-  }
+  const bool enqueued = createBridgeCrashLogEntry(backtrace);
 
-  // Firestore client accepted request. Clear retained context to avoid duplicate documents.
+  // Crash report is fire-and-forget so intermittent internet cannot retry it forever.
   const uint32_t previousBootCount = previousCrashContext.bootCount;
   clearPreviousCrashContext();
-  Serial.printf("CRASH: report queued| bridge: %s| boot: %lu| prevBoot: %lu\n", bridgeDevId.c_str(), bridgeBootCount, previousBootCount);
+  Serial.printf("CRASH: report %s| bridge: %s| boot: %lu| prevBoot: %lu\n", enqueued ? "queued" : "skip", bridgeDevId.c_str(), bridgeBootCount, previousBootCount);
 }

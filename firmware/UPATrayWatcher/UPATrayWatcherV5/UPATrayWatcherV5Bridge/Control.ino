@@ -215,7 +215,7 @@ void processControlResult(AsyncResult &aResult) {
 
     device->lastAckedRequestedAt = static_cast<uint64_t>(requestedAt);
     clearPendingControl(device);
-    if (canEnqueue()) {
+    if (canEnqueueRtdb()) {
       Database.set<number_t>(aClient, getDeviceControlAckedAtPath(device->deviceId), number_t(device->lastAckedRequestedAt), processResult, "rebootAck");
     }
     Serial.printf("CMD: reboot sent| device: %s| req: %llu| status: done\n", device->deviceId.c_str(), device->lastAckedRequestedAt);
@@ -241,7 +241,7 @@ void processControlResult(AsyncResult &aResult) {
 
     device->lastAckedRequestedAt = static_cast<uint64_t>(requestedAt);
     clearPendingControl(device);
-    if (canEnqueue()) {
+    if (canEnqueueRtdb()) {
       Database.set<number_t>(aClient, getDeviceControlAckedAtPath(device->deviceId), number_t(device->lastAckedRequestedAt), processResult, "locateAck");
     }
     Serial.printf("CMD: locate sent| device: %s| req: %llu| status: done\n", device->deviceId.c_str(), device->lastAckedRequestedAt);
@@ -366,7 +366,7 @@ void pollControlIfDue() {
     return;
   }
 
-  if (!canEnqueue()) {
+  if (!canEnqueueRtdb()) {
     return;
   }
 

@@ -48,16 +48,14 @@ import {
   type TrayWatcherNodeSnapshot,
 } from "@/features/tray-watcher/data/realtime"
 import {
-  getTrayWatcherGatewayAlarmHistory,
-  getTrayWatcherGatewayResetHistory,
-  type TrayWatcherAlarmEvent,
+  getResetHistoryPage,
   type TrayWatcherResetEvent,
 } from "@/features/tray-watcher/data/history"
 import {
-  getTrayWatcherGatewayCrashLog,
+  getCrashLogPage,
   type TrayWatcherCrashLogEvent,
 } from "@/features/tray-watcher/data/crash-log"
-import { formatTimer, getAlarmPatternLabel, getResetReasonLabel, isNodeOnline } from "@/features/tray-watcher/ui/tray-watcher-dashboard-utils"
+import { formatTimer, getResetReasonLabel, isNodeOnline } from "@/features/tray-watcher/ui/tray-watcher-dashboard-utils"
 import type { AccentColor } from "@/lib/constants/project-config"
 import { getAccentClasses } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
@@ -72,13 +70,11 @@ interface TrayWatcherGatewayDetailProps {
 }
 
 interface GatewayHistoryState {
-  alarms: TrayWatcherAlarmEvent[]
   resets: TrayWatcherResetEvent[]
   crashes: TrayWatcherCrashLogEvent[]
 }
 
 const EMPTY_HISTORY: GatewayHistoryState = {
-  alarms: [],
   resets: [],
   crashes: [],
 }
@@ -348,13 +344,12 @@ function GatewayHistory({ projectId, gatewayId }: { projectId: string; gatewayId
   useEffect(() => {
     let cancelled = false
     Promise.all([
-      getTrayWatcherGatewayAlarmHistory(projectId, gatewayId),
-      getTrayWatcherGatewayResetHistory(projectId, gatewayId),
-      getTrayWatcherGatewayCrashLog(projectId, gatewayId),
+      getResetHistoryPage(projectId, gatewayId, 50),
+      getCrashLogPage(projectId, gatewayId, 50),
     ])
-      .then(([alarms, resets, crashes]) => {
+      .then(([resetPage, crashPage]) => {
         if (!cancelled) {
-          setHistory({ alarms, resets, crashes })
+          setHistory({ resets: resetPage.events, crashes: crashPage.events })
           setError(null)
         }
       })
@@ -381,22 +376,16 @@ function GatewayHistory({ projectId, gatewayId }: { projectId: string; gatewayId
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-3">
-      <HistoryCard title="Alarm" events={history.alarms.map((event) => ({
+    <div className="grid gap-4 lg:grid-cols-2">
+      <HistoryCard title="Bridge Reset" events={history.resets.map((event) => ({
         id: event.id,
-        title: `${event.deviceId} · ${getAlarmPatternLabel(event.al)}`,
-        caption: `S1 ${event.s1t}s · S2 ${event.s2t}s`,
-        date: event.eventAt?.toDate(),
-      }))} />
-      <HistoryCard title="Reset" events={history.resets.map((event) => ({
-        id: event.id,
-        title: `${event.deviceId} · Boot #${event.b}`,
+        title: `Boot #${event.b}`,
         caption: getResetReasonLabel(event.rr),
         date: event.eventAt?.toDate(),
       }))} />
-      <HistoryCard title="Crash" events={history.crashes.map((event) => ({
+      <HistoryCard title="Bridge Crash" events={history.crashes.map((event) => ({
         id: event.id,
-        title: `${event.deviceId} · ${event.reason ?? "Crash"}`,
+        title: event.reason ?? "Crash",
         caption: event.programCounter ? `PC 0x${event.programCounter.toString(16)}` : "No PC captured",
         date: event.eventAt?.toDate(),
       }))} />
@@ -415,7 +404,7 @@ function HistoryCard({
     <Card className="border-border/60">
       <CardHeader>
         <CardTitle className="text-base">{title}</CardTitle>
-        <CardDescription>{events.length} event terbaru dengan gatewayId ini</CardDescription>
+        <CardDescription>{events.length} event terbaru</CardDescription>
       </CardHeader>
       <CardContent className="space-y-2">
         {events.length === 0 ? (

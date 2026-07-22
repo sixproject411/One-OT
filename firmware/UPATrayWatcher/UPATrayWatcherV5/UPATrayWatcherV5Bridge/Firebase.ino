@@ -159,6 +159,23 @@ void createResetHistoryEntry(const String &deviceId, uint8_t resetReason, uint32
   Docs.createDocument(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, DocumentMask(), doc, processResult, "resetHistory");
 }
 
+bool createBridgeResetHistoryEntry() {
+  if (!canEnqueue()) {
+    return false;
+  }
+
+  Document<Values::Value> doc("deviceId", Values::Value(Values::StringValue(bridgeDevId)));
+  doc.add("gatewayId", Values::Value(Values::StringValue(bridgeDevId)));
+  doc.add("rr", Values::Value(Values::IntegerValue(static_cast<int64_t>(lastResetReason))));
+  doc.add("b", Values::Value(Values::IntegerValue(static_cast<int64_t>(bridgeBootCount))));
+  doc.add("uptimeSeconds", Values::Value(Values::IntegerValue(static_cast<int64_t>(millis() / 1000UL))));
+  doc.add("eventAt", Values::Value(Values::TimestampValue(getFirestoreTimestamp())));
+
+  String docPath = String("projects/") + FIRESTORE_PROJECT_PREFIX + "/resetHistory/" + createRequestId();
+  Docs.createDocument(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, DocumentMask(), doc, processResult, "bridgeResetHistory");
+  return true;
+}
+
 void createCrashLogEntry(const String &deviceId, FirebaseJson &payload) {
   if (!canEnqueue()) {
     return;
@@ -185,6 +202,32 @@ void createCrashLogEntry(const String &deviceId, FirebaseJson &payload) {
 
   String docPath = String("projects/") + FIRESTORE_PROJECT_PREFIX + "/crashLog/" + createRequestId();
   Docs.createDocument(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, DocumentMask(), doc, processResult, "crashLog");
+}
+
+bool createBridgeCrashLogEntry(const String &backtrace) {
+  if (!canEnqueue()) {
+    return false;
+  }
+
+  Document<Values::Value> doc("deviceId", Values::Value(Values::StringValue(bridgeDevId)));
+  doc.add("gatewayId", Values::Value(Values::StringValue(bridgeDevId)));
+  doc.add("eventAt", Values::Value(Values::TimestampValue(getFirestoreTimestamp())));
+  doc.add("b", Values::Value(Values::IntegerValue(static_cast<int64_t>(bridgeBootCount))));
+  doc.add("prevB", Values::Value(Values::IntegerValue(static_cast<int64_t>(previousCrashContext.bootCount))));
+  doc.add("rr", Values::Value(Values::IntegerValue(static_cast<int64_t>(lastResetReason))));
+  doc.add("uptimeMs", Values::Value(Values::IntegerValue(static_cast<int64_t>(previousCrashContext.uptimeMs))));
+  doc.add("freeHeap", Values::Value(Values::IntegerValue(static_cast<int64_t>(previousCrashContext.freeHeap))));
+  doc.add("minFreeHeap", Values::Value(Values::IntegerValue(static_cast<int64_t>(previousCrashContext.minFreeHeap))));
+  doc.add("core", Values::Value(Values::IntegerValue(static_cast<int64_t>(previousCrashContext.core))));
+  doc.add("programCounter", Values::Value(Values::IntegerValue(static_cast<int64_t>(previousCrashContext.pc))));
+  doc.add("backtrace", Values::Value(Values::StringValue(backtrace)));
+  doc.add("reason", Values::Value(Values::StringValue(previousCrashContext.reason)));
+  doc.add("backtraceCorrupt", Values::Value(Values::BooleanValue(previousCrashContext.backtraceCorrupt)));
+  doc.add("backtraceContinues", Values::Value(Values::BooleanValue(previousCrashContext.backtraceContinues)));
+
+  String docPath = String("projects/") + FIRESTORE_PROJECT_PREFIX + "/crashLog/" + createRequestId();
+  Docs.createDocument(aClient, Firestore::Parent(FIREBASE_PROJECT_ID), docPath, DocumentMask(), doc, processResult, "bridgeCrashLog");
+  return true;
 }
 
 void processResult(AsyncResult &r) {
@@ -344,4 +387,8 @@ void handleFirebaseTasks() {
   pollControlIfDue();
   pollBridgeCommandsIfDue();
   reportBridgeStatusIfDue();
+  if (bridgeResetHistoryPending && createBridgeResetHistoryEntry()) {
+    bridgeResetHistoryPending = false;
+  }
+  sendPendingCrashContextIfDue(millis());
 }

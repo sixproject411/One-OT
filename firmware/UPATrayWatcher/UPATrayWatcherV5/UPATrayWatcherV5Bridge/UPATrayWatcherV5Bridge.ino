@@ -6,6 +6,7 @@
 #include <time.h>
 #include <Preferences.h>
 #include <WiFi.h>
+#include "esp_system.h"
 #include <FirebaseJson.h>
 #include <UPAMesh.h>
 #include <LittleFS.h>
@@ -54,6 +55,23 @@ struct DeviceEntry {
   bool pendingActive;
 };
 
+struct CrashContext {
+  uint32_t magic;
+  uint16_t version;
+  uint16_t length;
+  uint32_t bootCount;
+  uint32_t uptimeMs;
+  uint32_t freeHeap;
+  uint32_t minFreeHeap;
+  int32_t core;
+  uint32_t pc;
+  uint8_t backtraceLen;
+  bool backtraceCorrupt;
+  bool backtraceContinues;
+  uint32_t backtrace[CRASH_BACKTRACE_MAX];
+  char reason[CRASH_REASON_MAX_LEN];
+};
+
 UPAMesh mesh;
 Preferences bridgePrefs;
 Preferences meshPrefs;
@@ -87,6 +105,14 @@ unsigned long pendingControlSinceMs = 0;
 uint64_t lastBridgeHistoryResetAckedAt = 0;
 uint64_t lastBridgeRebootAckedAt = 0;
 unsigned long lastBridgeCommandPollMs = 0;
+uint8_t lastResetReason = ESP_RST_POWERON;
+uint32_t bridgeBootCount = 0;
+bool bridgeResetHistoryPending = false;
+
+RTC_NOINIT_ATTR CrashContext previousCrashContext;
+
+static bool crashContextAvailable = false;
+static unsigned long lastCrashReportAttemptAt = 0;
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
@@ -100,6 +126,15 @@ void setup() {
     return;
   }
   disableCore1WDT();
+  loadBridgeBootCount();
+  lastResetReason = esp_reset_reason();
+  initCrashLog();
+  printBridgeResetReason();
+  printPreviousCrashContext();
+  bridgeBootCount++;
+  saveBridgeBootCount();
+  bridgeResetHistoryPending = true;
+  Serial.printf("BOOT: count: %lu| reason: %u| bridge: %s\n", bridgeBootCount, lastResetReason, bridgeDevId.c_str());
   uint8_t channel = meshChannel;
   mesh.setStationConfig(stationSsid.c_str(), stationPassword.c_str());
   mesh.onReceive(handleReceive);

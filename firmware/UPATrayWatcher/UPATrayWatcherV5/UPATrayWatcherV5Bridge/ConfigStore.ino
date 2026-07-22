@@ -57,6 +57,18 @@ void initMeshPrefs() {
   meshPrefs.end();
 }
 
+void loadBridgeBootCount() {
+  bridgePrefs.begin("upa-reset", true);
+  bridgeBootCount = bridgePrefs.getULong("bootCnt", 0UL);
+  bridgePrefs.end();
+}
+
+void saveBridgeBootCount() {
+  bridgePrefs.begin("upa-reset", false);
+  bridgePrefs.putULong("bootCnt", bridgeBootCount);
+  bridgePrefs.end();
+}
+
 static void showConfig() {
   Serial.printf("CFG: bridgeDevId: %s| prefix: %s| pass: %s| port: %u| chan: %u| staSsid: %s| staPass: %s\n", bridgeDevId.c_str(), meshPrefix.c_str(), meshPassword.c_str(), meshPort, meshChannel, stationSsid.c_str(), stationPassword.c_str());
 }

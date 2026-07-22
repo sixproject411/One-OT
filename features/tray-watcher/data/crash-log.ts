@@ -2,7 +2,6 @@ import {
   collection,
   deleteDoc,
   doc,
-  getCountFromServer,
   getDocs,
   limit,
   orderBy,
@@ -54,15 +53,6 @@ export function getCrashDecodeCommand(event: TrayWatcherCrashLogEvent): string {
   return `xtensa-esp32-elf-addr2line -pfiaC -e firmware.elf ${addresses}`.trim()
 }
 
-export async function getCrashLogPageCount(projectId: string, deviceId: string): Promise<number> {
-  const countQuery = query(
-    collection(db, "projects", projectId, "crashLog"),
-    where("deviceId", "==", deviceId),
-  )
-  const snapshot = await getCountFromServer(countQuery)
-  return snapshot.data().count
-}
-
 export async function getCrashLogPage(
   projectId: string,
   deviceId: string,
@@ -102,23 +92,4 @@ export async function updateTrayWatcherCrashLogEvent(
   data: Partial<Pick<TrayWatcherCrashLogEvent, "notes">>
 ): Promise<void> {
   await updateDoc(doc(db, "projects", projectId, "crashLog", eventId), data)
-}
-
-export async function getTrayWatcherGatewayCrashLog(
-  projectId: string,
-  gatewayId: string,
-  pageSize = 50
-): Promise<TrayWatcherCrashLogEvent[]> {
-  const q = query(
-    collection(db, "projects", projectId, "crashLog"),
-    where("gatewayId", "==", gatewayId),
-    orderBy("eventAt", "desc"),
-    limit(pageSize),
-  )
-  const snapshot = await getDocs(q)
-  return snapshot.docs
-    .map((docSnapshot) => ({
-      ...(docSnapshot.data() as Omit<TrayWatcherCrashLogEvent, "id">),
-      id: docSnapshot.id,
-    }))
 }

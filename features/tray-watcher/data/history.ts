@@ -17,6 +17,7 @@ import {
 } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
+import { deleteTrayWatcherAlarmHistoryByDevice } from "@/features/tray-watcher/data/cascade-delete"
 
 export interface TrayWatcherAlarmEvent {
   id: string
@@ -99,30 +100,7 @@ export async function deleteAllTrayWatcherAlarmHistory(
   projectId: string,
   deviceId: string
 ): Promise<void> {
-  const snap = await getDocs(collection(db, "projects", projectId, "alarmHistory"))
-  const deletes = snap.docs
-    .filter((d) => d.data().deviceId === deviceId)
-    .map((d) => deleteDoc(doc(db, "projects", projectId, "alarmHistory", d.id)))
-  await Promise.all(deletes)
-}
-
-export async function getTrayWatcherGatewayAlarmHistory(
-  projectId: string,
-  gatewayId: string,
-  pageSize = 50
-): Promise<TrayWatcherAlarmEvent[]> {
-  const q = query(
-    collection(db, "projects", projectId, "alarmHistory"),
-    where("gatewayId", "==", gatewayId),
-    orderBy("eventAt", "desc"),
-    limit(pageSize),
-  )
-  const snapshot = await getDocs(q)
-  return snapshot.docs
-    .map((docSnapshot) => ({
-      ...(docSnapshot.data() as Omit<TrayWatcherAlarmEvent, "id">),
-      id: docSnapshot.id,
-    }))
+  await deleteTrayWatcherAlarmHistoryByDevice(projectId, deviceId)
 }
 
 export async function deleteTrayWatcherAlarmEvent(
@@ -198,51 +176,4 @@ export async function updateTrayWatcherResetEvent(
   data: Partial<Pick<TrayWatcherResetEvent, "notes">>
 ): Promise<void> {
   await updateDoc(doc(db, "projects", projectId, "resetHistory", eventId), data)
-}
-
-export function subscribeTrayWatcherResetHistory(
-  projectId: string,
-  deviceId: string,
-  onData: (events: TrayWatcherResetEvent[]) => void,
-  onError?: (error: Error) => void
-): Unsubscribe {
-  const historyQuery = query(
-    collection(db, "projects", projectId, "resetHistory"),
-    orderBy("eventAt", "desc")
-  )
-
-  return onSnapshot(historyQuery, {
-    next: (snapshot) => {
-      const events = snapshot.docs
-        .map((docSnapshot) => ({
-          ...(docSnapshot.data() as Omit<TrayWatcherResetEvent, "id">),
-          id: docSnapshot.id,
-        }))
-        .filter((event) => event.deviceId === deviceId)
-
-      onData(events)
-    },
-    error: (error) => {
-      onError?.(error)
-    },
-  })
-}
-
-export async function getTrayWatcherGatewayResetHistory(
-  projectId: string,
-  gatewayId: string,
-  pageSize = 50
-): Promise<TrayWatcherResetEvent[]> {
-  const q = query(
-    collection(db, "projects", projectId, "resetHistory"),
-    where("gatewayId", "==", gatewayId),
-    orderBy("eventAt", "desc"),
-    limit(pageSize),
-  )
-  const snapshot = await getDocs(q)
-  return snapshot.docs
-    .map((docSnapshot) => ({
-      ...(docSnapshot.data() as Omit<TrayWatcherResetEvent, "id">),
-      id: docSnapshot.id,
-    }))
 }

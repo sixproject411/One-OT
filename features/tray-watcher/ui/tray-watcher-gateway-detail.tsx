@@ -528,8 +528,8 @@ function GatewaySettings({
   async function handleDeleteGateway() {
     setDeleting(true)
     try {
-      await deleteTrayWatcherGateway(gatewayId)
-      toast.success("Gateway dihapus dari RTDB")
+      await deleteTrayWatcherGateway(projectId, gatewayId)
+      toast.success("Gateway dan seluruh data terkait dihapus")
       router.push(`/projects/${projectId}`)
     } catch (error) {
       toast.error("Gagal menghapus gateway")
@@ -594,7 +594,7 @@ function GatewaySettings({
               <AlertDialogHeader>
                 <AlertDialogTitle>Delete gateway {gatewayId}?</AlertDialogTitle>
                 <AlertDialogDescription>
-                  Ini menghapus subtree RTDB gateway: status, metadata, commands, semua node, info node, dan control node. Firestore history lama tidak ikut terhapus.
+                  Ini menghapus gateway, semua node, status, metadata, commands, control, serta seluruh history alarm, reset, dan crash terkait dari RTDB dan Firestore.
                 </AlertDialogDescription>
               </AlertDialogHeader>
               <div className="space-y-2">

@@ -105,7 +105,7 @@ export function TrayWatcherNodeDetail({
   async function handleDeleteDevice() {
     setDeleting(true)
     try {
-      await deleteTrayWatcherDevice(gatewayId, nodeId)
+      await deleteTrayWatcherDevice(projectId, gatewayId, nodeId)
       toast.success("Device deleted")
       router.push(`/projects/${projectId}`)
     } catch (err) {
@@ -221,7 +221,7 @@ export function TrayWatcherNodeDetail({
                         <AlertDialogTitle>Hapus device?</AlertDialogTitle>
                         <AlertDialogDescription>
                           Seluruh data device <code className="rounded bg-muted px-1.5 py-0.5 text-xs font-semibold text-foreground">{nodeId}</code> akan
-                          dihapus dari database. Tindakan ini tidak bisa dibatalkan.
+                          beserta semua history alarm, reset, dan crash akan dihapus permanen. Tindakan ini tidak bisa dibatalkan.
                         </AlertDialogDescription>
                       </AlertDialogHeader>
                       <AlertDialogFooter>

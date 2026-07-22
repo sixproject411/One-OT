@@ -1,6 +1,10 @@
 import { onValue, ref, remove, set, update } from "firebase/database"
 
 import { rtdb } from "@/lib/firebase/rtdb"
+import {
+  deleteTrayWatcherHistoryByDevice,
+  deleteTrayWatcherHistoryByGateway,
+} from "@/features/tray-watcher/data/cascade-delete"
 
 export interface TrayWatcherDeviceInfo {
   line: string
@@ -324,54 +328,6 @@ function normalizeBridgeCommandsPayload(rawCommands: unknown): TrayWatcherBridge
   }
 }
 
-export function subscribeTrayWatcherNodes(
-  gatewayId: string,
-  onData: (nodes: TrayWatcherNodeSnapshot[]) => void,
-  onError?: (error: Error) => void
-): () => void {
-  const devicesRef = ref(rtdb, getDevicesPath(gatewayId))
-
-  return onValue(
-    devicesRef,
-    (snapshot) => {
-      const rawData = snapshot.val() as Record<string, RawNodeEntry | Partial<TrayWatcherNodeStatus>> | null
-
-      if (!rawData) {
-        onData([])
-        return
-      }
-
-      const nodes = Object.entries(rawData)
-        .map(([id, entry]) => {
-          const rawStatus = entry && typeof entry === "object" && "status" in entry ? entry.status : entry
-
-          const rawInfo: TrayWatcherDeviceInfo | null =
-            entry && typeof entry === "object" && "info" in entry && entry.info && typeof entry.info === "object"
-              ? (entry.info as TrayWatcherDeviceInfo)
-              : null
-
-          const nodeReceivedAt = toFiniteNumber(
-            rawStatus && typeof rawStatus === "object" ? (rawStatus as Record<string, unknown>).ts : undefined,
-            Date.now(),
-          )
-
-          return {
-            id,
-            status: normalizeNodeStatus(rawStatus, id),
-            info: rawInfo,
-            receivedAt: nodeReceivedAt,
-          }
-        })
-        .sort((left, right) => left.id.localeCompare(right.id, undefined, { numeric: true }))
-
-      onData(nodes)
-    },
-    (error) => {
-      onError?.(error)
-    }
-  )
-}
-
 export function subscribeTrayWatcherGateways(
   onData: (gateways: TrayWatcherGatewayWithDevices[]) => void,
   onError?: (error: Error) => void
@@ -574,12 +530,14 @@ export async function updateTrayWatcherGatewayInfo(
   await set(infoRef, info)
 }
 
-export async function deleteTrayWatcherDevice(gatewayId: string, nodeId: string): Promise<void> {
+export async function deleteTrayWatcherDevice(projectId: string, gatewayId: string, nodeId: string): Promise<void> {
+  await deleteTrayWatcherHistoryByDevice(projectId, nodeId)
   const deviceRef = ref(rtdb, `${getDevicesPath(gatewayId)}/${nodeId}`)
   await remove(deviceRef)
 }
 
-export async function deleteTrayWatcherGateway(gatewayId: string): Promise<void> {
+export async function deleteTrayWatcherGateway(projectId: string, gatewayId: string): Promise<void> {
+  await deleteTrayWatcherHistoryByGateway(projectId, gatewayId)
   const gatewayRef = ref(rtdb, getGatewayPath(gatewayId))
   await remove(gatewayRef)
 }

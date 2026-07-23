@@ -40,5 +40,5 @@ export const DtOvenProcessingGridPreview = memo(function DtOvenProcessingGridPre
     return <div className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">Tidak ada data yang bisa ditampilkan untuk filter saat ini.</div>
   }
 
-  return <div style={styleCssVars}><VirtualizedGrid preview={preview} tableModel={tableModel} density={density} jumpRowInput={jumpRowInput} jumpColInput={jumpColInput} headerMode={headerMode} dateDisplayMode={dateDisplayMode} columnWidths={columnWidths} decimalPlaces={2} getRowClassName={getRowClassName} getCellClassName={getCellClassName} wrapCellContent={wrapCellContent} rowHeightMultiplier={rowHeightMultiplier} /></div>
+  return <div style={styleCssVars}><VirtualizedGrid preview={preview} tableModel={tableModel} density={density} jumpRowInput={jumpRowInput} jumpColInput={jumpColInput} headerMode={headerMode} columnWidths={columnWidths} dateDisplayMode={dateDisplayMode} decimalPlaces={2} percentValuesAreAlreadyScaled getRowClassName={getRowClassName} getCellClassName={getCellClassName} wrapCellContent={wrapCellContent} rowHeightMultiplier={rowHeightMultiplier} /></div>
 })

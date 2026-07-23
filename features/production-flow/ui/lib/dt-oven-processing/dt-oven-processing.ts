@@ -229,6 +229,29 @@ export function buildDtOvenProcessingPivotAoA(
         : buildDtOvenAggregateValue(metricIndex, lineRows, def.dateIndexes)),
     ])
   })
+  const totalRows = dates.map((dateKey) => {
+    const rowsForDate = rows.filter((row) => row.dateKey === dateKey)
+    const rencanaProduksiMinutes = rowsForDate.reduce((sum, row) => sum + row.rencanaProduksiMinutes, 0)
+    const downtimeMinutes = rowsForDate.reduce((sum, row) => sum + row.downtimeMinutes, 0)
+    return {
+      dateKey,
+      line: 0,
+      rencanaProduksiMinutes,
+      downtimeMinutes,
+      effectiveProductionMinutes: rowsForDate.reduce((sum, row) => sum + row.effectiveProductionMinutes, 0),
+      downtimePercent: rencanaProduksiMinutes > 0 ? downtimeMinutes / rencanaProduksiMinutes * 100 : 0,
+      estimationPercent: null,
+    }
+  })
+  const totalMetricRows = METRICS.map((metric, metricIndex) => [
+    "Total",
+    metric.label,
+    metric.unit,
+    "",
+    ...columnDefs.map((def) => def.kind === "date"
+      ? metric.getValue(totalRows[def.dateIndex]!)
+      : buildDtOvenAggregateValue(metricIndex, totalRows, def.dateIndexes)),
+  ])
 
   return [
     ["KPI", "", "", "", ...dateHeaders],
@@ -237,6 +260,7 @@ export function buildDtOvenProcessingPivotAoA(
     title2,
     categoryRow,
     ...dataRows,
+    ...totalMetricRows,
   ]
 }
 
@@ -260,7 +284,7 @@ export function filterDtOvenProcessingDisplayMode(
 export function filterDtOvenProcessingPivotByLine(aoa: CellValue[][], line: number): CellValue[][] {
   return [
     ...aoa.slice(0, DT_OVEN_HEADER_ROW_COUNT),
-    ...aoa.slice(DT_OVEN_HEADER_ROW_COUNT).filter((row) => getLineNumber(row[0]) === line),
+    ...aoa.slice(DT_OVEN_HEADER_ROW_COUNT).filter((row) => row[0] === "Total" || getLineNumber(row[0]) === line),
   ]
 }
 
@@ -335,6 +359,7 @@ export function getDtOvenCellTint(aoa: CellValue[][], rowIndex: number, columnIn
   if (rowIndex < DT_OVEN_HEADER_ROW_COUNT) return getAggregateColumnTint(headerLabel)
 
   const row = aoa[rowIndex]
+  if (row?.[0] === "Total") return "none"
   if (String(row?.[1] ?? "") === "% Down Time") {
     const actual = row?.[columnIndex]
     const estimation = row?.[3]

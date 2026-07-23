@@ -699,24 +699,25 @@ export function getDisplayValue(
   dateDisplayMode: DateDisplayMode = "full",
   decimalPlaces: number = 2,
   percentDecimalPlaces: number = 2,
+  percentValuesAreAlreadyScaled: boolean = false,
 ) {
   const cellAddress = XLSX.utils.encode_cell({ r: actualRow, c: actualCol })
   const cell = preview.worksheet[cellAddress]
 
   if (!tableModel) {
     const fallbackValue = getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
-    return formatPreviewDisplayValue(fallbackValue, null, null, cell, dateDisplayMode, decimalPlaces, percentDecimalPlaces)
+    return formatPreviewDisplayValue(fallbackValue, null, null, cell, dateDisplayMode, decimalPlaces, percentDecimalPlaces, percentValuesAreAlreadyScaled)
   }
 
   const rowPos = tableModel.rowPosByActual.get(actualRow)
   const colPos = tableModel.colPosByActual.get(actualCol)
   if (rowPos === undefined || colPos === undefined) {
     const fallbackValue = getPreviewCellDisplay(preview.worksheet, actualRow, actualCol)
-    return formatPreviewDisplayValue(fallbackValue, null, null, cell, dateDisplayMode, decimalPlaces, percentDecimalPlaces)
+    return formatPreviewDisplayValue(fallbackValue, null, null, cell, dateDisplayMode, decimalPlaces, percentDecimalPlaces, percentValuesAreAlreadyScaled)
   }
 
   const value = tableModel.aoa[rowPos]?.[colPos] ?? null
-  return formatPreviewDisplayValue(value, tableModel, { rowPos, colPos }, cell, dateDisplayMode, decimalPlaces, percentDecimalPlaces)
+  return formatPreviewDisplayValue(value, tableModel, { rowPos, colPos }, cell, dateDisplayMode, decimalPlaces, percentDecimalPlaces, percentValuesAreAlreadyScaled)
 }
 
 function formatPreviewDisplayValue(
@@ -727,6 +728,7 @@ function formatPreviewDisplayValue(
   dateDisplayMode: DateDisplayMode,
   decimalPlaces: number = 2,
   percentDecimalPlaces: number = 2,
+  percentValuesAreAlreadyScaled: boolean = false,
 ) {
   if (typeof value === "string") {
     const normalizedPercent = normalizePercentString(value)
@@ -753,7 +755,7 @@ function formatPreviewDisplayValue(
     }
 
     if (isPercentContext(tableModel, position)) {
-      const asPercent = Math.abs(value) <= 1.5 ? value * 100 : value
+      const asPercent = percentValuesAreAlreadyScaled || Math.abs(value) > 1.5 ? value : value * 100
       return formatPercentDisplay(asPercent, percentDecimalPlaces)
     }
   }

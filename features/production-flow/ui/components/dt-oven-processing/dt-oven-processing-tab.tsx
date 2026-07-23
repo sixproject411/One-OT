@@ -266,6 +266,7 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
       if (rowIndex === 1) return getDtOvenRowTintClass("header-medium")
       if (rowIndex <= 3) return getDtOvenRowTintClass("header-light")
       if (rowIndex === 4) return getDtOvenRowTintClass("header-medium")
+      if (filteredPivotAoa[rowIndex]?.[0] === "Total") return getDtOvenRowTintClass("total")
       return ""
     }),
     [filteredPivotAoa],

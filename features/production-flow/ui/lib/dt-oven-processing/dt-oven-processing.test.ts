@@ -1,5 +1,8 @@
 import assert from "node:assert/strict"
 
+import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { getDisplayValue, type PreviewTableModel } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
+
 import {
   buildDtOvenDateGroups,
   buildDtOvenExportAoA,
@@ -10,6 +13,22 @@ import {
   filterDtOvenProcessingPivotByLine,
   getDtOvenPercentTint,
 } from "./dt-oven-processing"
+
+const percentPreview = {
+  worksheet: {},
+  visibleRows: [0],
+  visibleCols: [4],
+} as SanitizedSheetPreview
+const percentTableModel: PreviewTableModel = {
+  aoa: [["Line 24", "% Down Time", "%", 2, 1.2346]],
+  rowPosByActual: new Map([[0, 0]]),
+  colPosByActual: new Map([[4, 4]]),
+}
+
+assert.equal(
+  getDisplayValue(percentPreview, percentTableModel, 0, 4, "full", 2, 2, true),
+  "1.23%",
+)
 
 const rows = buildDtOvenProcessingRows([
   ["Tanggal", "Line", "Rencana Produksi (menit)", "Waktu Down Time (menit)", "Jam Produksi Efektif (menit)"],
@@ -49,6 +68,12 @@ assert.deepEqual(pivotAoa.slice(0, 5), [
 ])
 assert.deepEqual(pivotAoa[5], ["Line 20", "Rencana Produksi", "mnt", 2, 915, 0, 915, 915, 915])
 assert.deepEqual(pivotAoa[6], ["Line 20", "Waktu Down Time", "mnt", 2, 20, 0, 20, 20, 20])
+assert.deepEqual(pivotAoa.slice(-4), [
+  ["Total", "Rencana Produksi", "mnt", "", 915, 0, 915, 915, 915],
+  ["Total", "Waktu Down Time", "mnt", "", 20, 30, 50, 50, 50],
+  ["Total", "Jam Produksi Efektif", "mnt", "", 895, 0, 895, 895, 895],
+  ["Total", "% Down Time", "%", "", 20 / 915 * 100, 0, 50 / 915 * 100, 50 / 915 * 100, 50 / 915 * 100],
+])
 
 /* Legacy header assertions replaced by Copy-style assertions above.
 assert.deepEqual(pivotAoa, [
@@ -145,10 +170,11 @@ assert.deepEqual(weightedPivotAoa[5], ["Line 20", "Rencana Produksi", "mnt", 5, 
 assert.deepEqual(weightedPivotAoa[6], ["Line 20", "Waktu Down Time", "mnt", 5, 90, 0, 100, 190, 190, 190])
 assert.deepEqual(weightedPivotAoa[8], ["Line 20", "% Down Time", "%", 5, 10, 0, 20, 9.5, 9.5, 9.5])
 
-assert.equal(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "values").length, 8)
-assert.equal(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "percent").length, 6)
+assert.equal(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "values").length, 11)
+assert.equal(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "percent").length, 7)
 assert.equal(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "percent")[5]?.[1], "% Down Time")
-assert.equal(filterDtOvenProcessingPivotByLine(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "percent"), 20).length, 6)
+assert.equal(filterDtOvenProcessingPivotByLine(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "percent"), 20).length, 7)
+assert.equal(filterDtOvenProcessingPivotByLine(pivotAoa, 20).at(-1)?.[0], "Total")
 assert.equal(buildDtOvenExportAoA(weightedPivotAoa, "day")[0]?.[4], "1")
 assert.equal(buildDtOvenExportAoA(weightedPivotAoa, "month")[0]?.[4], "07")
 

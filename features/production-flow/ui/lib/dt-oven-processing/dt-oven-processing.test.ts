@@ -39,6 +39,17 @@ assert.deepEqual(rows, [
 
 const pivotAoa = buildDtOvenProcessingPivotAoA(rows)
 
+assert.deepEqual(pivotAoa.slice(0, 5), [
+  ["KPI", "", "", "", new Date("2026-07-01T00:00:00Z"), new Date("2026-07-02T00:00:00Z"), "P1", "YTD P1", "GRAND"],
+  ["KPI", "METRIC", "SATUAN", "ESTIMASI", "RB", "KM", "", "", "TOTAL"],
+  ["UPA WAFER", "", "", "", "", "", "", "", ""],
+  ["SITE : PANDAAN", "", "", "", "", "", "", "", ""],
+  ["Downtime Tidak Terencana", "", "", "", "", "", "", "", ""],
+])
+assert.deepEqual(pivotAoa[5], ["Line 20", "Rencana Produksi", "mnt", 2, 915, 0, 915, 915, 915])
+assert.deepEqual(pivotAoa[6], ["Line 20", "Waktu Down Time", "mnt", 2, 20, 0, 20, 20, 20])
+
+/* Legacy header assertions replaced by Copy-style assertions above.
 assert.deepEqual(pivotAoa, [
   ["Line", "Metric", "Satuan", "Estimasi", "01/07", "02/07", "P1", "YTD P1", "GRAND"],
   ["", "", "", "", "2026-07", "2026-07", "2026-07", "2026-07", "2026-07"],
@@ -70,6 +81,15 @@ assert.deepEqual(buildDtOvenProcessingPivotAoA(rows, { cutoffDay: 1 }), [
   ["", "Jam Produksi Efektif", "mnt", 5, 0, 0, 0, 0],
   ["", "% Down Time", "%", 5, 0, 0, 0, 0],
 ])
+*/
+
+assert.deepEqual(buildDtOvenProcessingPivotAoA(rows, { cutoffDay: 1 }).slice(0, 5), [
+  ["KPI", "", "", "", new Date("2026-07-01T00:00:00Z"), "P1", "YTD P1", "GRAND"],
+  ["KPI", "METRIC", "SATUAN", "ESTIMASI", "RB", "", "", "TOTAL"],
+  ["UPA WAFER", "", "", "", "", "", "", ""],
+  ["SITE : PANDAAN", "", "", "", "", "", "", ""],
+  ["Downtime Tidak Terencana", "", "", "", "", "", "", ""],
+])
 
 assert.equal(getDtOvenPercentTint(20 / 915 * 100, 2), "pct-bad")
 assert.equal(getDtOvenPercentTint(0, 5), "pct-good")
@@ -85,13 +105,12 @@ assert.equal(getDtOvenRowTintClass("total"), "[background-color:var(--dt-row-tot
 assert.equal(getDtOvenRowTintClass("subtotal"), "[background-color:var(--dt-row-subtotal-bg)] [color:var(--dt-row-subtotal-text)] font-medium")
 assert.equal(getDtOvenRowTintClass("none"), "")
 
-// Row tint mapping from pivot AoA (5 header rows)
+// Row tint mapping from Copy-style header (5 rows)
 const pivot = buildDtOvenProcessingPivotAoA(rows)
-// Row 0 = header-light (Line|Metric|Satuan|Estimasi|dates)
-// Row 1 = header-medium (month labels)
-// Row 2 = header-light (title "DOWN TIME OVEN")
-// Row 3 = header-light (title "SITE: PANDAAN")
-// Row 4 = header-medium (day numbers)
+// Row 0 = date and aggregate headers
+// Row 1 = KPI/METRIC/SATUAN/ESTIMASI and weekday codes
+// Row 2-3 = UPA WAFER and SITE : PANDAAN
+// Row 4 = Downtime Tidak Terencana category
 // Row 5+ = data rows (no tint)
 const expectedRowTints = pivot.map((_, rowIndex) => {
   if (rowIndex === 0) return getDtOvenRowTintClass("header-light")
@@ -119,10 +138,10 @@ assert.deepEqual(buildDtOvenDateGroups(weightedRows.map((row) => row.dateKey)), 
 ])
 
 const weightedPivotAoa = buildDtOvenProcessingPivotAoA(weightedRows)
-assert.deepEqual(weightedPivotAoa[0], ["Line", "Metric", "Satuan", "Estimasi", "01/07", "02/07", "05/07", "P1", "YTD P1", "GRAND"])
-assert.deepEqual(weightedPivotAoa[5], [20, "Rencana Produksi", "mnt", 5, 900, 600, 500, 2000, 2000, 2000])
-assert.deepEqual(weightedPivotAoa[6], ["", "Waktu Down Time", "mnt", 5, 90, 0, 100, 190, 190, 190])
-assert.deepEqual(weightedPivotAoa[8], ["", "% Down Time", "%", 5, 10, 0, 20, 9.5, 9.5, 9.5])
+assert.deepEqual(weightedPivotAoa[0], ["KPI", "", "", "", new Date("2026-07-01T00:00:00Z"), new Date("2026-07-02T00:00:00Z"), new Date("2026-07-05T00:00:00Z"), "P1", "YTD P1", "GRAND"])
+assert.deepEqual(weightedPivotAoa[5], ["Line 20", "Rencana Produksi", "mnt", 5, 900, 600, 500, 2000, 2000, 2000])
+assert.deepEqual(weightedPivotAoa[6], ["Line 20", "Waktu Down Time", "mnt", 5, 90, 0, 100, 190, 190, 190])
+assert.deepEqual(weightedPivotAoa[8], ["Line 20", "% Down Time", "%", 5, 10, 0, 20, 9.5, 9.5, 9.5])
 
 assert.equal(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "values").length, 8)
 assert.equal(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "percent").length, 6)

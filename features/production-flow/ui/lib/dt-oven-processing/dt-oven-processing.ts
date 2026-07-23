@@ -142,6 +142,22 @@ function buildDtOvenAggregateValue(
   return sumValues(lineRows, dateIndexes, METRICS[metricIndex].getValue)
 }
 
+function formatLineLabel(line: number): string {
+  return `Line ${String(line).padStart(2, "0")}`
+}
+
+function getLineNumber(value: CellValue | undefined): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value
+  if (typeof value !== "string") return null
+  const match = value.match(/^Line\s+(\d{1,2})$/i)
+  return match ? Number(match[1]) : null
+}
+
+function mapDayCode(dateKey: string): string {
+  const day = new Date(`${dateKey}T00:00:00Z`).getUTCDay()
+  return ["MG", "SN", "SL", "RB", "KM", "JM", "SB"][day] ?? ""
+}
+
 export function buildDtOvenProcessingPivotAoA(
   rows: DtOvenProcessingRow[],
   options: { cutoffDay?: number | null } = {},
@@ -163,28 +179,24 @@ export function buildDtOvenProcessingPivotAoA(
   const dateHeaders = columnDefs.map((def) => {
     if (def.kind === "date") {
       const dateKey = dates[def.dateIndex]!
-      return `${dateKey.slice(-2)}/${dateKey.slice(5, 7)}`
+      return new Date(`${dateKey}T00:00:00Z`)
     }
     if (def.kind === "period") return `P${def.periodIndex}`
     if (def.kind === "ytd") return `YTD P${def.periodIndex}`
     return "GRAND"
   })
-  const monthHeaders = columnDefs.map((def) => {
-    const dateIndex = def.kind === "date" ? def.dateIndex : def.dateIndexes[0]
-    return dateIndex === undefined ? "" : dates[dateIndex]!.slice(0, 7)
-  })
   const dayHeaders = columnDefs.map((def) => {
-    if (def.kind === "date") return Number(dates[def.dateIndex]!.slice(-2))
-    if (def.kind === "period") return `P${def.periodIndex}`
-    if (def.kind === "ytd") return `YTD P${def.periodIndex}`
-    return "GRAND"
+    if (def.kind === "date") return mapDayCode(dates[def.dateIndex]!)
+    return def.kind === "grand" ? "TOTAL" : ""
   })
 
   const titleColumnCount = DT_OVEN_DATA_START_COL + columnDefs.length
   const title1: CellValue[] = Array.from({ length: titleColumnCount }, () => "")
   const title2: CellValue[] = Array.from({ length: titleColumnCount }, () => "")
-  title1[3] = "DOWN TIME OVEN"
-  title2[3] = "SITE: PANDAAN"
+  title1[0] = "UPA WAFER"
+  title2[0] = "SITE : PANDAAN"
+  const categoryRow: CellValue[] = Array.from({ length: titleColumnCount }, () => "")
+  categoryRow[0] = "Downtime Tidak Terencana"
 
   const dataRows = lines.flatMap((line) => {
     const estimation = rows.find((row) => row.line === line)?.estimationPercent ?? null
@@ -198,7 +210,7 @@ export function buildDtOvenProcessingPivotAoA(
       estimationPercent: estimation,
     })
     return METRICS.map((metric, metricIndex) => [
-      metricIndex === 0 ? line : "",
+      formatLineLabel(line),
       metric.label,
       metric.unit,
       estimation,
@@ -209,11 +221,11 @@ export function buildDtOvenProcessingPivotAoA(
   })
 
   return [
-    ["Line", "Metric", "Satuan", "Estimasi", ...dateHeaders],
-    ["", "", "", "", ...monthHeaders],
+    ["KPI", "", "", "", ...dateHeaders],
+    ["KPI", "METRIC", "SATUAN", "ESTIMASI", ...dayHeaders],
     title1,
     title2,
-    ["", "", "", "", ...dayHeaders],
+    categoryRow,
     ...dataRows,
   ]
 }
@@ -224,41 +236,32 @@ export function filterDtOvenProcessingDisplayMode(
 ): CellValue[][] {
   if (displayMode === "all" || aoa.length <= DT_OVEN_HEADER_ROW_COUNT) return aoa
 
-  let currentLine: CellValue = ""
-  let hasVisibleRowInGroup = false
   return [
     ...aoa.slice(0, DT_OVEN_HEADER_ROW_COUNT),
     ...aoa.slice(DT_OVEN_HEADER_ROW_COUNT).flatMap((row) => {
-      if (typeof row[0] === "number") {
-        currentLine = row[0]
-        hasVisibleRowInGroup = false
-      }
       const isPercentRow = String(row[1] ?? "") === "% Down Time"
       const keep = displayMode === "percent" ? isPercentRow : !isPercentRow
       if (!keep) return []
-      const nextRow = row.slice()
-      if (!hasVisibleRowInGroup && nextRow[0] === "") nextRow[0] = currentLine
-      hasVisibleRowInGroup = true
-      return [nextRow]
+      return [row]
     }),
   ]
 }
 
 export function filterDtOvenProcessingPivotByLine(aoa: CellValue[][], line: number): CellValue[][] {
-  let currentLine: number | null = null
   return [
     ...aoa.slice(0, DT_OVEN_HEADER_ROW_COUNT),
-    ...aoa.slice(DT_OVEN_HEADER_ROW_COUNT).filter((row) => {
-      if (typeof row[0] === "number") currentLine = row[0]
-      return currentLine === line
-    }),
+    ...aoa.slice(DT_OVEN_HEADER_ROW_COUNT).filter((row) => getLineNumber(row[0]) === line),
   ]
 }
 
 export function buildDtOvenExportAoA(aoa: CellValue[][], dateDisplayMode: "full" | "day" | "month"): CellValue[][] {
   if (dateDisplayMode === "full") return aoa
   return aoa.map((row, rowIndex) => row.map((value, columnIndex) => {
-    if (rowIndex !== 0 || columnIndex < DT_OVEN_DATA_START_COL || typeof value !== "string") return value
+    if (rowIndex !== 0 || columnIndex < DT_OVEN_DATA_START_COL) return value
+    if (value instanceof Date) {
+      return dateDisplayMode === "day" ? String(value.getUTCDate()) : String(value.getUTCMonth() + 1).padStart(2, "0")
+    }
+    if (typeof value !== "string") return value
     const dateMatch = value.match(/^(\d{2})\/(\d{2})$/)
     if (!dateMatch) return value
     return dateDisplayMode === "day" ? String(Number(dateMatch[1])) : dateMatch[2]

@@ -26,11 +26,13 @@ import {
   buildDtOvenProcessingPivotAoA,
   buildDtOvenProcessingRows,
   buildDtOvenExportAoA,
+  applyDtOvenFixedColumnVisibility,
   DT_OVEN_HEADER_ROW_COUNT,
   filterDtOvenProcessingDisplayMode,
   filterDtOvenProcessingPivotByLine,
   getDtOvenCellTint,
   getDtOvenRowTintClass,
+  getDtOvenVisibleColumnIndexes,
 } from "@/features/production-flow/ui/lib/dt-oven-processing/dt-oven-processing"
 import { buildLightweightSheetPreviewModel } from "@/features/production-flow/ui/lib/shared/lightweight-sheet-preview"
 import { applyBsColumnVisibility } from "@/features/production-flow/ui/lib/shared/monthly-cutoff"
@@ -208,9 +210,17 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
     () => filterDtOvenProcessingDisplayMode(visibilityAoa, tableConfig.displayMode),
     [tableConfig.displayMode, visibilityAoa],
   )
-  const filteredPivotAoa = useMemo(
+  const lineFilteredAoa = useMemo(
     () => selectedLine === "all" ? displayModeAoa : filterDtOvenProcessingPivotByLine(displayModeAoa, Number(selectedLine)),
     [displayModeAoa, selectedLine],
+  )
+  const fixedColumnIndexes = useMemo(
+    () => getDtOvenVisibleColumnIndexes(lineFilteredAoa, tableConfig.fixedVisibility),
+    [lineFilteredAoa, tableConfig.fixedVisibility],
+  )
+  const filteredPivotAoa = useMemo(
+    () => applyDtOvenFixedColumnVisibility(lineFilteredAoa, tableConfig.fixedVisibility),
+    [lineFilteredAoa, tableConfig.fixedVisibility],
   )
   const visibleCutoffDayCount = useMemo(() => {
     const dates = new Set(allRows.map((row) => row.dateKey))
@@ -225,7 +235,7 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
     setColumnWidths([])
     setJumpRowInput("1")
     setJumpColInput("1")
-  }, [tableConfig.columnVisibility, tableConfig.cutoffDay, tableConfig.displayMode])
+  }, [tableConfig.columnVisibility, tableConfig.cutoffDay, tableConfig.displayMode, tableConfig.fixedVisibility])
   const styleCssVars = useMemo(() => ({
     "--dt-row-header-light-bg": hexToRgba(styleConfig.row.headerLight.bg, 1),
     "--dt-row-header-light-text": styleConfig.row.headerLight.text,
@@ -388,7 +398,8 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
           dataStartCol: 4,
           visibility: settings?.tableConfig.columnVisibility ?? DEFAULT_DT_OVEN_TABLE_CONFIG.columnVisibility,
         })
-        const aoa = filterDtOvenProcessingDisplayMode(visible, settings?.tableConfig.displayMode ?? DEFAULT_DT_OVEN_TABLE_CONFIG.displayMode)
+        const display = filterDtOvenProcessingDisplayMode(visible, settings?.tableConfig.displayMode ?? DEFAULT_DT_OVEN_TABLE_CONFIG.displayMode)
+        const aoa = applyDtOvenFixedColumnVisibility(display, settings?.tableConfig.fixedVisibility ?? DEFAULT_DT_OVEN_TABLE_CONFIG.fixedVisibility)
         return aoa.length > 0 ? [{ aoa: buildDtOvenExportAoA(aoa, settings?.tableConfig.dateDisplayMode ?? "full"), sheetName: `DT Oven ${monthKey}` }] : []
       })
       if (sheets.length === 0) {
@@ -472,6 +483,11 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
                 ...current,
                 columnVisibility: { ...current.columnVisibility, [key]: checked },
               }))}
+              fixedVisibility={tableConfig.fixedVisibility}
+              handleFixedVisibilityChange={(key, checked) => updateTableConfig((current) => ({
+                ...current,
+                fixedVisibility: { ...current.fixedVisibility, [key]: checked },
+              }))}
               displayMode={tableConfig.displayMode}
               setDisplayMode={(value) => updateTableConfig((current) => ({ ...current, displayMode: value }))}
               onResetFilter={() => {
@@ -502,7 +518,8 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
               rowHeightMultiplier={1.2}
               getRowClassName={getRowClassName}
               getCellClassName={(rowIndex, columnIndex) => {
-                const tint = getDtOvenCellTint(displayAoa, rowIndex, columnIndex)
+                const sourceColumnIndex = fixedColumnIndexes[columnIndex] ?? columnIndex
+                const tint = getDtOvenCellTint(lineFilteredAoa, rowIndex, sourceColumnIndex)
                 switch (tint) {
                   case "period": return "[background-color:var(--dt-oven-period-bg)] [color:var(--dt-oven-period-text)]"
                   case "ytd": return "[background-color:var(--dt-oven-ytd-bg)] [color:var(--dt-oven-ytd-text)]"

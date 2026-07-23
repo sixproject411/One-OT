@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import {
   buildDtOvenDateGroups,
   buildDtOvenExportAoA,
+  applyDtOvenFixedColumnVisibility,
   buildDtOvenProcessingPivotAoA,
   buildDtOvenProcessingRows,
   filterDtOvenProcessingDisplayMode,
@@ -150,5 +151,16 @@ assert.equal(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "percent")[5]?.
 assert.equal(filterDtOvenProcessingPivotByLine(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "percent"), 20).length, 6)
 assert.equal(buildDtOvenExportAoA(weightedPivotAoa, "day")[0]?.[4], "1")
 assert.equal(buildDtOvenExportAoA(weightedPivotAoa, "month")[0]?.[4], "07")
+
+assert.deepEqual(
+  applyDtOvenFixedColumnVisibility([
+    ["KPI", "METRIC", "SATUAN", "ESTIMASI", "P1"],
+    ["Line 20", "Rencana Produksi", "mnt", 5, 2000],
+  ], { metric: false, satuan: true }),
+  [
+    ["KPI", "SATUAN", "ESTIMASI", "P1"],
+    ["Line 20", "mnt", 5, 2000],
+  ],
+)
 
 console.log("dt-oven-processing tests passed")

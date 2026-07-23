@@ -10,7 +10,11 @@ import {
 } from "firebase/firestore"
 
 import { sanitizeMonthKey } from "@/features/production-flow/data/shared/month-key-utils"
-import type { DtOvenProcessingDisplayMode } from "@/features/production-flow/ui/lib/dt-oven-processing/dt-oven-processing"
+import {
+  DEFAULT_DT_OVEN_FIXED_COLUMN_VISIBILITY,
+  type DtOvenFixedColumnVisibility,
+  type DtOvenProcessingDisplayMode,
+} from "@/features/production-flow/ui/lib/dt-oven-processing/dt-oven-processing"
 import type { Density, HeaderMode } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
 import type { DateDisplayMode } from "@/features/production-flow/ui/lib/shared/date-display"
 import type { BsColumnVisibility } from "@/features/production-flow/ui/lib/shared/monthly-cutoff"
@@ -29,6 +33,7 @@ export interface DtOvenTableConfig {
   dateDisplayMode: DateDisplayMode
   cutoffDay: number | null
   columnVisibility: BsColumnVisibility
+  fixedVisibility: DtOvenFixedColumnVisibility
   displayMode: DtOvenProcessingDisplayMode
 }
 
@@ -62,6 +67,7 @@ export const DEFAULT_DT_OVEN_TABLE_CONFIG: DtOvenTableConfig = {
   dateDisplayMode: "full",
   cutoffDay: null,
   columnVisibility: DEFAULT_DT_OVEN_COLUMN_VISIBILITY,
+  fixedVisibility: DEFAULT_DT_OVEN_FIXED_COLUMN_VISIBILITY,
   displayMode: "all",
 }
 
@@ -92,6 +98,14 @@ function parseColumnVisibility(raw: unknown): BsColumnVisibility {
   return Object.values(visibility).some(Boolean) ? visibility : { ...DEFAULT_DT_OVEN_COLUMN_VISIBILITY }
 }
 
+function parseFixedVisibility(raw: unknown): DtOvenFixedColumnVisibility {
+  const source = isRecord(raw) ? raw : {}
+  return {
+    metric: typeof source.metric === "boolean" ? source.metric : DEFAULT_DT_OVEN_FIXED_COLUMN_VISIBILITY.metric,
+    satuan: typeof source.satuan === "boolean" ? source.satuan : DEFAULT_DT_OVEN_FIXED_COLUMN_VISIBILITY.satuan,
+  }
+}
+
 function parseConfig(raw: unknown): DtOvenTableConfig {
   if (!isRecord(raw)) return DEFAULT_DT_OVEN_TABLE_CONFIG
   const cutoff = typeof raw.cutoffDay === "number" ? Math.trunc(raw.cutoffDay) : null
@@ -101,6 +115,7 @@ function parseConfig(raw: unknown): DtOvenTableConfig {
     dateDisplayMode: raw.dateDisplayMode === "day" || raw.dateDisplayMode === "month" ? raw.dateDisplayMode : "full",
     cutoffDay: cutoff !== null && cutoff >= 1 && cutoff <= 31 ? cutoff : null,
     columnVisibility: parseColumnVisibility(raw.columnVisibility),
+    fixedVisibility: parseFixedVisibility(raw.fixedVisibility),
     displayMode: raw.displayMode === "values" || raw.displayMode === "percent" ? raw.displayMode : "all",
   }
 }

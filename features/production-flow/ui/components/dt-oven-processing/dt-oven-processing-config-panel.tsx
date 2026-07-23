@@ -5,7 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import type { DtOvenProcessingDisplayMode } from "@/features/production-flow/ui/lib/dt-oven-processing/dt-oven-processing"
+import type { DtOvenFixedColumnVisibility, DtOvenProcessingDisplayMode } from "@/features/production-flow/ui/lib/dt-oven-processing/dt-oven-processing"
 import type { Density, HeaderMode } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
 import { DATE_DISPLAY_MODE_OPTIONS, type DateDisplayMode } from "@/features/production-flow/ui/lib/shared/date-display"
 import type { BsColumnVisibility } from "@/features/production-flow/ui/lib/shared/monthly-cutoff"
@@ -32,6 +32,8 @@ interface DtOvenProcessingConfigPanelProps {
   columnVisibility: BsColumnVisibility
   activeColumnVisibilityCount: number
   handleColumnVisibilityChange: (key: keyof BsColumnVisibility, checked: boolean) => void
+  fixedVisibility: DtOvenFixedColumnVisibility
+  handleFixedVisibilityChange: (key: keyof DtOvenFixedColumnVisibility, checked: boolean) => void
   displayMode: DtOvenProcessingDisplayMode
   setDisplayMode: (value: DtOvenProcessingDisplayMode) => void
   onResetFilter: () => void
@@ -59,6 +61,8 @@ export function DtOvenProcessingConfigPanel({
   columnVisibility,
   activeColumnVisibilityCount,
   handleColumnVisibilityChange,
+  fixedVisibility,
+  handleFixedVisibilityChange,
   displayMode,
   setDisplayMode,
   onResetFilter,
@@ -123,6 +127,23 @@ export function DtOvenProcessingConfigPanel({
               </Select>
             </div>
             <div className="flex items-end"><Button variant="outline" size="sm" className="h-8 w-full text-xs" onClick={onResetFilter}>Reset Filter</Button></div>
+            <div className="space-y-2 sm:col-span-2 lg:col-span-2 xl:col-span-2">
+              <Label className="text-xs">Kolom Identitas</Label>
+              <div className="grid grid-cols-2 gap-2">
+                {[
+                  { key: "metric", label: "METRIC" },
+                  { key: "satuan", label: "SATUAN" },
+                ].map((item) => {
+                  const key = item.key as keyof DtOvenFixedColumnVisibility
+                  return (
+                    <label key={key} className="flex min-h-10 items-center gap-2 rounded-md border bg-background px-3 py-2 text-xs">
+                      <Checkbox checked={fixedVisibility[key]} onCheckedChange={(value) => handleFixedVisibilityChange(key, value === true)} />
+                      <span className="font-medium">{item.label}</span>
+                    </label>
+                  )
+                })}
+              </div>
+            </div>
             <div className="space-y-2 sm:col-span-2 lg:col-span-4 xl:col-span-2">
               <div className="flex items-center justify-between gap-2"><Label className="text-xs">Kolom Data</Label><Badge variant="outline" className="text-[10px] sm:text-xs">{activeColumnVisibilityCount}/4 aktif</Badge></div>
               <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-2">

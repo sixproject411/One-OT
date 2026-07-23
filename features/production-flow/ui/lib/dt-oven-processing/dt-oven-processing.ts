@@ -15,6 +15,16 @@ export const DT_OVEN_DATA_START_COL = 4
 
 export type DtOvenProcessingDisplayMode = "all" | "values" | "percent"
 
+export interface DtOvenFixedColumnVisibility {
+  metric: boolean
+  satuan: boolean
+}
+
+export const DEFAULT_DT_OVEN_FIXED_COLUMN_VISIBILITY: DtOvenFixedColumnVisibility = {
+  metric: true,
+  satuan: true,
+}
+
 export interface DtOvenDateGroup {
   periodIndex: number
   dateIndexes: number[]
@@ -254,10 +264,30 @@ export function filterDtOvenProcessingPivotByLine(aoa: CellValue[][], line: numb
   ]
 }
 
+export function getDtOvenVisibleColumnIndexes(
+  aoa: CellValue[][],
+  visibility: DtOvenFixedColumnVisibility,
+): number[] {
+  const columnCount = Math.max(...aoa.map((row) => row.length), 0)
+  return Array.from({ length: columnCount }, (_, index) => index).filter((index) => {
+    if (index === 1) return visibility.metric
+    if (index === 2) return visibility.satuan
+    return true
+  })
+}
+
+export function applyDtOvenFixedColumnVisibility(
+  aoa: CellValue[][],
+  visibility: DtOvenFixedColumnVisibility,
+): CellValue[][] {
+  const visibleIndexes = new Set(getDtOvenVisibleColumnIndexes(aoa, visibility))
+  return aoa.map((row) => row.filter((_, index) => visibleIndexes.has(index)))
+}
+
 export function buildDtOvenExportAoA(aoa: CellValue[][], dateDisplayMode: "full" | "day" | "month"): CellValue[][] {
   if (dateDisplayMode === "full") return aoa
-  return aoa.map((row, rowIndex) => row.map((value, columnIndex) => {
-    if (rowIndex !== 0 || columnIndex < DT_OVEN_DATA_START_COL) return value
+  return aoa.map((row, rowIndex) => row.map((value) => {
+    if (rowIndex !== 0) return value
     if (value instanceof Date) {
       return dateDisplayMode === "day" ? String(value.getUTCDate()) : String(value.getUTCMonth() + 1).padStart(2, "0")
     }

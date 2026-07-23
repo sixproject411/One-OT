@@ -22,6 +22,7 @@ export interface DtOvenStyleConfig {
   period: DtOvenColorStyle
   ytd: DtOvenColorStyle
   grand: DtOvenColorStyle
+  pctZero: DtOvenColorStyle
   pctGood: DtOvenColorStyle
   pctEqual: DtOvenColorStyle
   pctBad: DtOvenColorStyle
@@ -37,6 +38,7 @@ export const DEFAULT_DT_OVEN_STYLE_CONFIG: DtOvenStyleConfig = {
   period: { bg: "#EFF6FF", text: "#0F172A" },
   ytd: { bg: "#F0FDF4", text: "#0F172A" },
   grand: { bg: "#FFFBEB", text: "#0F172A" },
+  pctZero: { bg: "#D1FAE5", text: "#065F46" },
   pctGood: { bg: "#DCFCE7", text: "#15803D" },
   pctEqual: { bg: "#FEF3C7", text: "#B45309" },
   pctBad: { bg: "#FEE2E2", text: "#B91C1C" },
@@ -73,6 +75,7 @@ function parseConfig(raw: unknown): DtOvenStyleConfig {
     period: parseColorStyle(source.period, DEFAULT_DT_OVEN_STYLE_CONFIG.period),
     ytd: parseColorStyle(source.ytd, DEFAULT_DT_OVEN_STYLE_CONFIG.ytd),
     grand: parseColorStyle(source.grand, DEFAULT_DT_OVEN_STYLE_CONFIG.grand),
+    pctZero: parseColorStyle(source.pctZero, DEFAULT_DT_OVEN_STYLE_CONFIG.pctZero),
     pctGood: parseColorStyle(source.pctGood, DEFAULT_DT_OVEN_STYLE_CONFIG.pctGood),
     pctEqual: parseColorStyle(source.pctEqual, DEFAULT_DT_OVEN_STYLE_CONFIG.pctEqual),
     pctBad: parseColorStyle(source.pctBad, DEFAULT_DT_OVEN_STYLE_CONFIG.pctBad),

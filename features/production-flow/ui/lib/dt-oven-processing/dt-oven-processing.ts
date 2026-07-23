@@ -269,7 +269,7 @@ export function buildDtOvenExportAoA(aoa: CellValue[][], dateDisplayMode: "full"
 }
 
 export type DtOvenRowTint = "none" | "header-light" | "header-medium" | "subtotal" | "total"
-export type DtOvenCellTint = "none" | "period" | "ytd" | "grand" | "pct-good" | "pct-equal" | "pct-bad"
+export type DtOvenCellTint = "none" | "period" | "ytd" | "grand" | "pct-zero" | "pct-good" | "pct-equal" | "pct-bad"
 
 export function getDtOvenRowTintClass(tint: DtOvenRowTint): string {
   switch (tint) {
@@ -286,7 +286,8 @@ export function getDtOvenRowTintClass(tint: DtOvenRowTint): string {
   }
 }
 
-export function getDtOvenPercentTint(actualPercent: number, estimationPercent: number | null): "pct-good" | "pct-equal" | "pct-bad" | null {
+export function getDtOvenPercentTint(actualPercent: number, estimationPercent: number | null): "pct-zero" | "pct-good" | "pct-equal" | "pct-bad" | null {
+  if (Math.abs(actualPercent) < 1e-9) return "pct-zero"
   if (estimationPercent === null) return null
   if (Math.abs(actualPercent - estimationPercent) < 1e-9) return "pct-equal"
   return actualPercent > estimationPercent ? "pct-bad" : "pct-good"

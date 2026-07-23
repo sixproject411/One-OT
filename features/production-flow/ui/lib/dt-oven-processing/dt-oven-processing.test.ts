@@ -92,9 +92,10 @@ assert.deepEqual(buildDtOvenProcessingPivotAoA(rows, { cutoffDay: 1 }).slice(0, 
 ])
 
 assert.equal(getDtOvenPercentTint(20 / 915 * 100, 2), "pct-bad")
-assert.equal(getDtOvenPercentTint(0, 5), "pct-good")
+assert.equal(getDtOvenPercentTint(0, 5), "pct-zero")
+assert.equal(getDtOvenPercentTint(1, 5), "pct-good")
 assert.equal(getDtOvenPercentTint(5, 5), "pct-equal")
-assert.equal(getDtOvenPercentTint(0, null), null)
+assert.equal(getDtOvenPercentTint(0, null), "pct-zero")
 
 // Row tint class tests
 import { getDtOvenRowTintClass } from "./dt-oven-processing"

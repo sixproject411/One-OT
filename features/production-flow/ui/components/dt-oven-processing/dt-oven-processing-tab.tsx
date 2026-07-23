@@ -241,6 +241,8 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
     "--dt-oven-ytd-text": styleConfig.ytd.text,
     "--dt-oven-grand-bg": hexToRgba(styleConfig.grand.bg, 0.7),
     "--dt-oven-grand-text": styleConfig.grand.text,
+    "--dt-oven-pct-zero-bg": hexToRgba(styleConfig.pctZero.bg, 0.7),
+    "--dt-oven-pct-zero-text": styleConfig.pctZero.text,
     "--dt-oven-pct-good-bg": hexToRgba(styleConfig.pctGood.bg, 0.7),
     "--dt-oven-pct-good-text": styleConfig.pctGood.text,
     "--dt-oven-pct-equal-bg": hexToRgba(styleConfig.pctEqual.bg, 0.7),
@@ -505,6 +507,7 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
                   case "period": return "[background-color:var(--dt-oven-period-bg)] [color:var(--dt-oven-period-text)]"
                   case "ytd": return "[background-color:var(--dt-oven-ytd-bg)] [color:var(--dt-oven-ytd-text)]"
                   case "grand": return "[background-color:var(--dt-oven-grand-bg)] [color:var(--dt-oven-grand-text)]"
+                  case "pct-zero": return "[background-color:var(--dt-oven-pct-zero-bg)] [color:var(--dt-oven-pct-zero-text)]"
                   case "pct-good": return "[background-color:var(--dt-oven-pct-good-bg)] [color:var(--dt-oven-pct-good-text)]"
                   case "pct-equal": return "[background-color:var(--dt-oven-pct-equal-bg)] [color:var(--dt-oven-pct-equal-text)]"
                   case "pct-bad": return "[background-color:var(--dt-oven-pct-bad-bg)] [color:var(--dt-oven-pct-bad-text)]"

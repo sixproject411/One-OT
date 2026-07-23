@@ -1,7 +1,6 @@
 "use client"
 
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
-import * as XLSX from "xlsx-js-style"
 import { Loader2, Settings2 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -12,35 +11,35 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { BsMonthCopyDialog } from "@/features/production-flow/ui/components/bp-bs/bs-month-copy-dialog"
+import { DEFAULT_DT_OVEN_TABLE_CONFIG, getDtOvenTableConfig, saveDtOvenTableConfig, subscribeDtOvenTableConfig, type DtOvenTableConfig } from "@/features/production-flow/data/config/dt-oven-table-config-firestore"
 import { DEFAULT_DT_OVEN_STYLE_CONFIG, saveDtOvenStyleConfig, subscribeDtOvenStyleConfig, type DtOvenStyleConfig } from "@/features/production-flow/data/config/dt-oven-style-firestore"
 import { listDtOvenMonthlyDocuments, subscribeDtOvenByMonth, subscribeDtOvenMonthKeys, type DtOvenSavedDocument } from "@/features/production-flow/data/downtime-oven/dt-oven-firestore"
 import { getDtOvenEstimations, saveDtOvenEstimations, subscribeDtOvenEstimations } from "@/features/production-flow/data/downtime-oven/dt-oven-estimation-firestore"
 import {
-  buildDateFormattedAoA,
   buildExportBaseFilename,
   buildSanitizedCsv,
   computeAutoFitColumnWidths,
   downloadTextFile,
-  sanitizeSheetNameForExcel,
-  type CellValue,
-  type Density,
-  type HeaderMode,
 } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
-import { formatDateTimeIndonesia, type DateDisplayMode } from "@/features/production-flow/ui/lib/shared/date-display"
+import { formatDateTimeIndonesia } from "@/features/production-flow/ui/lib/shared/date-display"
 import {
   buildDtOvenProcessingPivotAoA,
   buildDtOvenProcessingRows,
-  DT_OVEN_DATA_START_COL,
+  buildDtOvenExportAoA,
   DT_OVEN_HEADER_ROW_COUNT,
-  getDtOvenPercentTint,
+  filterDtOvenProcessingDisplayMode,
+  filterDtOvenProcessingPivotByLine,
+  getDtOvenCellTint,
   getDtOvenRowTintClass,
 } from "@/features/production-flow/ui/lib/dt-oven-processing/dt-oven-processing"
 import { buildLightweightSheetPreviewModel } from "@/features/production-flow/ui/lib/shared/lightweight-sheet-preview"
+import { applyBsColumnVisibility } from "@/features/production-flow/ui/lib/shared/monthly-cutoff"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { cloneDtOvenStyle, hexToRgba, normalizeDtOvenStyle } from "./dt-oven-processing-style-utils"
 import { DtOvenProcessingConfigPanel } from "./dt-oven-processing-config-panel"
 import { DtOvenProcessingGridPreview } from "./dt-oven-processing-grid-preview"
 import { DtOvenProcessingToolbar } from "./dt-oven-processing-toolbar"
+import { exportStyledDtOvenExcel, exportStyledDtOvenWorkbook } from "./dt-oven-excel-export"
 
 interface DtOvenProcessingTabProps {
   projectId: string
@@ -59,37 +58,20 @@ function parseCutoffDay(value: string): number | null {
   return Number.isInteger(parsed) && parsed >= 1 && parsed <= 31 ? parsed : null
 }
 
-function buildVisibleAoa(aoa: CellValue[][], indexes: number[]): CellValue[][] {
-  return aoa.map((row) => indexes.map((index) => row[index] ?? null))
-}
-
-function filterPivotByLine(aoa: CellValue[][], line: number): CellValue[][] {
-  const headers = aoa.slice(0, DT_OVEN_HEADER_ROW_COUNT)
-  const dataRows = aoa.slice(DT_OVEN_HEADER_ROW_COUNT)
-  const metricRowsPerLine = 4
-  const matchingRows = dataRows.filter((_, index) => {
-    const groupStart = Math.floor(index / metricRowsPerLine) * metricRowsPerLine
-    return dataRows[groupStart]?.[0] === line
-  })
-  return [...headers, ...matchingRows]
-}
-
 export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcessingTabProps) {
   const { user, userProfile } = useAuth()
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const [data, setData] = useState<DtOvenSavedDocument | null>(null)
   const [dataSnapshotKey, setDataSnapshotKey] = useState("")
+  const [tableConfig, setTableConfig] = useState<DtOvenTableConfig>(DEFAULT_DT_OVEN_TABLE_CONFIG)
+  const [tableConfigSnapshotKey, setTableConfigSnapshotKey] = useState("")
   const [savedTargets, setSavedTargets] = useState<Record<number, number>>({})
   const [targetInputs, setTargetInputs] = useState<Record<number, string>>({})
   const [selectedLine, setSelectedLine] = useState("all")
   const [cutoffDayInput, setCutoffDayInput] = useState("")
   const [jumpRowInput, setJumpRowInput] = useState("1")
   const [jumpColInput, setJumpColInput] = useState("1")
-  const [density, setDensity] = useState<Density>("compact")
-  const [headerMode, setHeaderMode] = useState<HeaderMode>("excel")
-  const [dateDisplayMode, setDateDisplayMode] = useState<DateDisplayMode>("full")
   const [columnWidths, setColumnWidths] = useState<number[]>([])
-  const [visibleColumnIndexes, setVisibleColumnIndexes] = useState<number[]>([])
   const [isSavingTargets, setIsSavingTargets] = useState(false)
   const [isExportingCsv, setIsExportingCsv] = useState(false)
   const [isExportingExcel, setIsExportingExcel] = useState(false)
@@ -101,6 +83,18 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
   const [isStyleOpen, setIsStyleOpen] = useState(false)
   const [isSavingStyle, setIsSavingStyle] = useState(false)
   const autoFitRef = useRef(false)
+  const tableConfigCurrentSignatureRef = useRef(JSON.stringify(DEFAULT_DT_OVEN_TABLE_CONFIG))
+  const tableConfigDirtyRef = useRef(false)
+  const activeTableConfigKeyRef = useRef("")
+
+  const updateTableConfig = useCallback((updater: (current: DtOvenTableConfig) => DtOvenTableConfig) => {
+    setTableConfig((current) => {
+      const nextConfig = updater(current)
+      tableConfigCurrentSignatureRef.current = JSON.stringify(nextConfig)
+      tableConfigDirtyRef.current = true
+      return nextConfig
+    })
+  }, [])
 
   useEffect(() => {
     if (!reportMonthKey) {
@@ -127,6 +121,37 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
 
   useEffect(() => {
     if (!reportMonthKey) {
+      setTableConfig(DEFAULT_DT_OVEN_TABLE_CONFIG)
+      setTableConfigSnapshotKey("")
+      tableConfigCurrentSignatureRef.current = JSON.stringify(DEFAULT_DT_OVEN_TABLE_CONFIG)
+      tableConfigDirtyRef.current = false
+      activeTableConfigKeyRef.current = ""
+      setCutoffDayInput("")
+      return () => {}
+    }
+    const currentSnapshotKey = `${projectId}:${reportMonthKey}`
+    activeTableConfigKeyRef.current = currentSnapshotKey
+    tableConfigCurrentSignatureRef.current = JSON.stringify(DEFAULT_DT_OVEN_TABLE_CONFIG)
+    tableConfigDirtyRef.current = false
+    setTableConfig(DEFAULT_DT_OVEN_TABLE_CONFIG)
+    setTableConfigSnapshotKey("")
+    setCutoffDayInput("")
+    return subscribeDtOvenTableConfig(projectId, reportMonthKey, (document) => {
+      if (activeTableConfigKeyRef.current !== currentSnapshotKey) return
+      const nextConfig = document?.config ?? DEFAULT_DT_OVEN_TABLE_CONFIG
+      const nextSignature = JSON.stringify(nextConfig)
+      setTableConfigSnapshotKey(currentSnapshotKey)
+      if (tableConfigDirtyRef.current && nextSignature !== tableConfigCurrentSignatureRef.current) return
+      if (document?.metadata.hasPendingWrites && nextSignature === tableConfigCurrentSignatureRef.current) return
+      tableConfigCurrentSignatureRef.current = nextSignature
+      tableConfigDirtyRef.current = false
+      setTableConfig(nextConfig)
+      setCutoffDayInput(nextConfig.cutoffDay === null ? "" : String(nextConfig.cutoffDay))
+    })
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
+    if (!reportMonthKey) {
       setSavedTargets({})
       setTargetInputs({})
       return () => {}
@@ -138,8 +163,26 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
     })
   }, [projectId, reportMonthKey])
 
+  useEffect(() => {
+    if (!reportMonthKey || !user || !tableConfigDirtyRef.current || tableConfigSnapshotKey !== `${projectId}:${reportMonthKey}`) return
+    const timer = window.setTimeout(() => {
+      void saveDtOvenTableConfig(projectId, {
+        monthKey: reportMonthKey,
+        config: tableConfig,
+        updatedBy: { uid: user.uid, fullName: userProfile?.fullName ?? user.displayName ?? undefined },
+      }).then((result) => {
+        if (result.error) {
+          toast.error(result.error)
+          return
+        }
+      })
+    }, 600)
+    return () => window.clearTimeout(timer)
+  }, [projectId, reportMonthKey, tableConfig, tableConfigSnapshotKey, user, userProfile?.fullName, user?.displayName])
+
   const scopedData = dataSnapshotKey === snapshotKey ? data : null
   const loading = Boolean(snapshotKey) && dataSnapshotKey !== snapshotKey
+  const { density, headerMode, dateDisplayMode } = tableConfig
   const allRows = useMemo(
     () => buildDtOvenProcessingRows(scopedData?.aoa ?? [], savedTargets),
     [savedTargets, scopedData],
@@ -148,17 +191,41 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
     () => [...new Set(allRows.map((row) => row.line))].sort((left, right) => left - right),
     [allRows],
   )
-  const cutoffDay = parseCutoffDay(cutoffDayInput)
+  const cutoffDay = tableConfig.cutoffDay
   const pivotAoa = useMemo(
     () => buildDtOvenProcessingPivotAoA(allRows, { cutoffDay }),
     [allRows, cutoffDay],
   )
-  const filteredPivotAoa = useMemo(
-    () => selectedLine === "all" ? pivotAoa : filterPivotByLine(pivotAoa, Number(selectedLine)),
-    [pivotAoa, selectedLine],
+  const visibilityAoa = useMemo(
+    () => applyBsColumnVisibility(pivotAoa, {
+      headerRowCount: DT_OVEN_HEADER_ROW_COUNT,
+      dataStartCol: 4,
+      visibility: tableConfig.columnVisibility,
+    }),
+    [pivotAoa, tableConfig.columnVisibility],
   )
-  const headers = useMemo(() => filteredPivotAoa[0]?.map(String) ?? [], [filteredPivotAoa])
-  const estimasiSourceColumnIndex = headers.findIndex((header) => header === "Estimasi")
+  const displayModeAoa = useMemo(
+    () => filterDtOvenProcessingDisplayMode(visibilityAoa, tableConfig.displayMode),
+    [tableConfig.displayMode, visibilityAoa],
+  )
+  const filteredPivotAoa = useMemo(
+    () => selectedLine === "all" ? displayModeAoa : filterDtOvenProcessingPivotByLine(displayModeAoa, Number(selectedLine)),
+    [displayModeAoa, selectedLine],
+  )
+  const visibleCutoffDayCount = useMemo(() => {
+    const dates = new Set(allRows.map((row) => row.dateKey))
+    return cutoffDay === null ? dates.size : [...dates].filter((dateKey) => Number(dateKey.slice(-2)) <= cutoffDay).length
+  }, [allRows, cutoffDay])
+  const activeColumnVisibilityCount = useMemo(
+    () => Object.values(tableConfig.columnVisibility).filter(Boolean).length,
+    [tableConfig.columnVisibility],
+  )
+
+  useEffect(() => {
+    setColumnWidths([])
+    setJumpRowInput("1")
+    setJumpColInput("1")
+  }, [tableConfig.columnVisibility, tableConfig.cutoffDay, tableConfig.displayMode])
   const styleCssVars = useMemo(() => ({
     "--dt-row-header-light-bg": hexToRgba(styleConfig.row.headerLight.bg, 1),
     "--dt-row-header-light-text": styleConfig.row.headerLight.text,
@@ -168,8 +235,16 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
     "--dt-row-subtotal-text": styleConfig.row.subtotal.text,
     "--dt-row-total-bg": hexToRgba(styleConfig.row.total.bg, 1),
     "--dt-row-total-text": styleConfig.row.total.text,
+    "--dt-oven-period-bg": hexToRgba(styleConfig.period.bg, 0.7),
+    "--dt-oven-period-text": styleConfig.period.text,
+    "--dt-oven-ytd-bg": hexToRgba(styleConfig.ytd.bg, 0.7),
+    "--dt-oven-ytd-text": styleConfig.ytd.text,
+    "--dt-oven-grand-bg": hexToRgba(styleConfig.grand.bg, 0.7),
+    "--dt-oven-grand-text": styleConfig.grand.text,
     "--dt-oven-pct-good-bg": hexToRgba(styleConfig.pctGood.bg, 0.7),
     "--dt-oven-pct-good-text": styleConfig.pctGood.text,
+    "--dt-oven-pct-equal-bg": hexToRgba(styleConfig.pctEqual.bg, 0.7),
+    "--dt-oven-pct-equal-text": styleConfig.pctEqual.text,
     "--dt-oven-pct-bad-bg": hexToRgba(styleConfig.pctBad.bg, 0.7),
     "--dt-oven-pct-bad-text": styleConfig.pctBad.text,
   }) as unknown as CSSProperties, [styleConfig])
@@ -188,27 +263,13 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
     [rowTintClassByIndex],
   )
   const configSummaryItems = useMemo(() => [
-    density === "compact" ? "Compact" : "Comfortable",
-    headerMode === "excel" ? "Excel" : "Sequential",
-    dateDisplayMode === "full" ? "Tanggal penuh" : dateDisplayMode === "day" ? "Hari" : "Bulan",
+    tableConfig.density === "compact" ? "Compact" : "Comfortable",
+    tableConfig.headerMode === "excel" ? "Excel" : "Sequential",
+    tableConfig.dateDisplayMode === "full" ? "Tanggal penuh" : tableConfig.dateDisplayMode === "day" ? "Hari" : "Bulan",
     cutoffDay ? `Cutoff ${cutoffDay}` : "Cutoff Semua",
-  ], [cutoffDay, dateDisplayMode, density, headerMode])
+  ], [cutoffDay, tableConfig.dateDisplayMode, tableConfig.density, tableConfig.headerMode])
 
-  useEffect(() => {
-    setVisibleColumnIndexes(headers.map((_, index) => index))
-    setColumnWidths([])
-  }, [headers, reportMonthKey])
-
-  const visibleIndexes = useMemo(() => {
-    const allIndexes = headers.map((_, index) => index)
-    const selectedIndexes = visibleColumnIndexes.filter((index) => index < headers.length)
-    const fixedIndexes = [0, 1, 2, estimasiSourceColumnIndex].filter((index) => index >= 0)
-    return allIndexes.filter((index) => selectedIndexes.includes(index) || fixedIndexes.includes(index))
-  }, [estimasiSourceColumnIndex, headers, visibleColumnIndexes])
-  const displayAoa = useMemo(
-    () => buildVisibleAoa(filteredPivotAoa, visibleIndexes),
-    [filteredPivotAoa, visibleIndexes],
-  )
+  const displayAoa = filteredPivotAoa
   const gridData = useMemo(
     () => buildLightweightSheetPreviewModel(displayAoa, "Downtime Oven"),
     [displayAoa],
@@ -287,53 +348,57 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
     }
   }, [dateDisplayMode, displayAoa, isExportingCsv, reportMonthKey])
 
-  const handleExportExcel = useCallback(() => {
+  const handleExportExcel = useCallback(async () => {
     if (isExportingExcel || displayAoa.length === 0) return
     setIsExportingExcel(true)
     try {
-      const workbook = XLSX.utils.book_new()
-      const worksheet = XLSX.utils.aoa_to_sheet(buildDateFormattedAoA(displayAoa, dateDisplayMode))
-      XLSX.utils.book_append_sheet(workbook, worksheet, sanitizeSheetNameForExcel("Downtime Oven"))
-      XLSX.writeFile(workbook, `${buildExportBaseFilename(`downtime-oven-${reportMonthKey}`, "processing")}.xlsx`)
+      await exportStyledDtOvenExcel(
+        buildExportBaseFilename(`downtime-oven-${reportMonthKey}`, "processing"),
+        buildDtOvenExportAoA(displayAoa, dateDisplayMode),
+        styleConfig,
+      )
       toast.success("Excel Downtime Oven berhasil diexport")
     } finally {
       setIsExportingExcel(false)
     }
-  }, [dateDisplayMode, displayAoa, isExportingExcel, reportMonthKey])
+  }, [dateDisplayMode, displayAoa, isExportingExcel, reportMonthKey, styleConfig])
 
   const handleExportAllExcel = useCallback(async () => {
     if (isExportingAllExcel || monthKeys.length === 0) return
     setIsExportingAllExcel(true)
     try {
-      const workbook = XLSX.utils.book_new()
       const documents = await listDtOvenMonthlyDocuments(projectId)
-      const estimationsByMonth = await Promise.all(documents.map(async ({ monthKey }) => ({
+      const monthSettings = await Promise.all(documents.map(async ({ monthKey }) => ({
         monthKey,
         estimations: await getDtOvenEstimations(projectId, monthKey),
+        tableConfig: await getDtOvenTableConfig(projectId, monthKey),
       })))
-      const estimationByMonthKey = new Map(estimationsByMonth.map(({ monthKey, estimations }) => [monthKey, estimations]))
-      let sheetCount = 0
-      for (const { monthKey, data: document } of documents) {
-        const rows = buildDtOvenProcessingRows(document.aoa, estimationByMonthKey.get(monthKey)?.targetsByLine ?? {})
-        const aoa = buildDtOvenProcessingPivotAoA(rows)
-        if (aoa.length === 0) continue
-        XLSX.utils.book_append_sheet(
-          workbook,
-          XLSX.utils.aoa_to_sheet(buildDateFormattedAoA(aoa, "full")),
-          sanitizeSheetNameForExcel(`DT Oven ${monthKey}`),
-        )
-        sheetCount += 1
-      }
-      if (sheetCount === 0) {
+      const settingsByMonthKey = new Map(monthSettings.map(({ monthKey, estimations, tableConfig: monthTableConfig }) => [monthKey, {
+        estimations,
+        tableConfig: monthTableConfig?.config ?? DEFAULT_DT_OVEN_TABLE_CONFIG,
+      }]))
+      const sheets = documents.flatMap(({ monthKey, data: document }) => {
+        const settings = settingsByMonthKey.get(monthKey)
+        const rows = buildDtOvenProcessingRows(document.aoa, settings?.estimations?.targetsByLine ?? {})
+        const pivot = buildDtOvenProcessingPivotAoA(rows, { cutoffDay: settings?.tableConfig.cutoffDay })
+        const visible = applyBsColumnVisibility(pivot, {
+          headerRowCount: DT_OVEN_HEADER_ROW_COUNT,
+          dataStartCol: 4,
+          visibility: settings?.tableConfig.columnVisibility ?? DEFAULT_DT_OVEN_TABLE_CONFIG.columnVisibility,
+        })
+        const aoa = filterDtOvenProcessingDisplayMode(visible, settings?.tableConfig.displayMode ?? DEFAULT_DT_OVEN_TABLE_CONFIG.displayMode)
+        return aoa.length > 0 ? [{ aoa: buildDtOvenExportAoA(aoa, settings?.tableConfig.dateDisplayMode ?? "full"), sheetName: `DT Oven ${monthKey}` }] : []
+      })
+      if (sheets.length === 0) {
         toast.error("Tidak ada data Downtime Oven untuk diexport.")
         return
       }
-      XLSX.writeFile(workbook, `${buildExportBaseFilename("downtime-oven", "all-months")}.xlsx`)
-      toast.success(`${sheetCount} bulan Downtime Oven berhasil diexport`)
+      await exportStyledDtOvenWorkbook(buildExportBaseFilename("downtime-oven", "all-months"), sheets, styleConfig)
+      toast.success(`${sheets.length} bulan Downtime Oven berhasil diexport`)
     } finally {
       setIsExportingAllExcel(false)
     }
-  }, [isExportingAllExcel, monthKeys, projectId])
+  }, [isExportingAllExcel, monthKeys, projectId, styleConfig])
 
   const savedAtLabel = scopedData?.savedAt ? formatDateTimeIndonesia(scopedData.savedAt) : "-"
   const savedByLabel = scopedData?.savedBy?.fullName ?? scopedData?.savedBy?.uid ?? "-"
@@ -375,7 +440,44 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
             </div>
           </CardHeader>
           <CardContent className="space-y-4">
-            <DtOvenProcessingConfigPanel configSummaryItems={configSummaryItems} density={density} setDensity={setDensity} headerMode={headerMode} setHeaderMode={setHeaderMode} dateDisplayMode={dateDisplayMode} setDateDisplayMode={setDateDisplayMode} jumpRowInput={jumpRowInput} setJumpRowInput={setJumpRowInput} jumpColInput={jumpColInput} setJumpColInput={setJumpColInput} selectedLine={selectedLine} setSelectedLine={setSelectedLine} lineOptions={lineOptions} cutoffDayInput={cutoffDayInput} setCutoffDayInput={setCutoffDayInput} cutoffDay={cutoffDay} headers={headers} visibleIndexes={visibleIndexes} estimasiSourceColumnIndex={estimasiSourceColumnIndex} setVisibleColumnIndexes={setVisibleColumnIndexes} onResetFilter={() => { setSelectedLine("all"); setCutoffDayInput("") }} />
+            <DtOvenProcessingConfigPanel
+              configSummaryItems={configSummaryItems}
+              density={density}
+              setDensity={(value) => updateTableConfig((current) => ({ ...current, density: value }))}
+              headerMode={headerMode}
+              setHeaderMode={(value) => updateTableConfig((current) => ({ ...current, headerMode: value }))}
+              dateDisplayMode={dateDisplayMode}
+              setDateDisplayMode={(value) => updateTableConfig((current) => ({ ...current, dateDisplayMode: value }))}
+              jumpRowInput={jumpRowInput}
+              setJumpRowInput={setJumpRowInput}
+              jumpColInput={jumpColInput}
+              setJumpColInput={setJumpColInput}
+              selectedLine={selectedLine}
+              setSelectedLine={setSelectedLine}
+              lineOptions={lineOptions}
+              cutoffDayInput={cutoffDayInput}
+              setCutoffDayInput={(value) => {
+                setCutoffDayInput(value)
+                if (!value.trim() || parseCutoffDay(value) !== null) {
+                  updateTableConfig((current) => ({ ...current, cutoffDay: parseCutoffDay(value) }))
+                }
+              }}
+              cutoffDay={cutoffDay}
+              visibleCutoffDayCount={visibleCutoffDayCount}
+              columnVisibility={tableConfig.columnVisibility}
+              activeColumnVisibilityCount={activeColumnVisibilityCount}
+              handleColumnVisibilityChange={(key, checked) => updateTableConfig((current) => ({
+                ...current,
+                columnVisibility: { ...current.columnVisibility, [key]: checked },
+              }))}
+              displayMode={tableConfig.displayMode}
+              setDisplayMode={(value) => updateTableConfig((current) => ({ ...current, displayMode: value }))}
+              onResetFilter={() => {
+                setSelectedLine("all")
+                setCutoffDayInput("")
+                updateTableConfig((current) => ({ ...current, cutoffDay: null }))
+              }}
+            />
             <DtOvenProcessingToolbar handleAutoFit={handleAutoFit} isAutoFitting={isAutoFitting} resetColumnWidths={() => setColumnWidths([])} isStyleOpen={isStyleOpen} setIsStyleOpen={setIsStyleOpen} styleDraft={styleDraft} activeStyle={styleConfig} updateStyleDraft={(section, key, field, value) => setStyleDraft((current) => section === "row"
   ? { ...current, row: { ...current.row, [key]: { ...current.row[key as keyof typeof current.row], [field]: value } } }
   : { ...current, [key]: { ...current[key as keyof typeof current], [field]: value } }
@@ -384,22 +486,32 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
         </Card>
         <Card>
           <CardContent className="pt-6">
-            <DtOvenProcessingGridPreview preview={gridData.preview} tableModel={gridData.tableModel} styleCssVars={styleCssVars} density={density} jumpRowInput={jumpRowInput} jumpColInput={jumpColInput} headerMode={headerMode} dateDisplayMode={dateDisplayMode} columnWidths={columnWidths} getRowClassName={getRowClassName} getCellClassName={(rowIndex, columnIndex) => {
-              const sourceRowIndex = rowIndex
-              const sourceColumnIndex = visibleIndexes[columnIndex]
-              if (sourceRowIndex < DT_OVEN_HEADER_ROW_COUNT || sourceColumnIndex < DT_OVEN_DATA_START_COL || sourceColumnIndex === estimasiSourceColumnIndex) return ""
-              const sourceRow = filteredPivotAoa[sourceRowIndex]
-              if (String(sourceRow?.[1] ?? "") !== "% Down Time") return ""
-              const actual = sourceRow?.[sourceColumnIndex]
-              const estimation = sourceRow?.[estimasiSourceColumnIndex]
-              if (typeof actual !== "number" || typeof estimation !== "number") return ""
-              const tint = getDtOvenPercentTint(actual, estimation)
-              return tint === "pct-bad"
-                ? "[background-color:var(--dt-oven-pct-bad-bg)] [color:var(--dt-oven-pct-bad-text)]"
-                : tint === "pct-good"
-                  ? "[background-color:var(--dt-oven-pct-good-bg)] [color:var(--dt-oven-pct-good-text)]"
-                  : ""
-            }} />
+            <DtOvenProcessingGridPreview
+              preview={gridData.preview}
+              tableModel={gridData.tableModel}
+              styleCssVars={styleCssVars}
+              density={density}
+              jumpRowInput={jumpRowInput}
+              jumpColInput={jumpColInput}
+              headerMode={headerMode}
+              dateDisplayMode={dateDisplayMode}
+              columnWidths={columnWidths}
+              wrapCellContent
+              rowHeightMultiplier={1.2}
+              getRowClassName={getRowClassName}
+              getCellClassName={(rowIndex, columnIndex) => {
+                const tint = getDtOvenCellTint(displayAoa, rowIndex, columnIndex)
+                switch (tint) {
+                  case "period": return "[background-color:var(--dt-oven-period-bg)] [color:var(--dt-oven-period-text)]"
+                  case "ytd": return "[background-color:var(--dt-oven-ytd-bg)] [color:var(--dt-oven-ytd-text)]"
+                  case "grand": return "[background-color:var(--dt-oven-grand-bg)] [color:var(--dt-oven-grand-text)]"
+                  case "pct-good": return "[background-color:var(--dt-oven-pct-good-bg)] [color:var(--dt-oven-pct-good-text)]"
+                  case "pct-equal": return "[background-color:var(--dt-oven-pct-equal-bg)] [color:var(--dt-oven-pct-equal-text)]"
+                  case "pct-bad": return "[background-color:var(--dt-oven-pct-bad-bg)] [color:var(--dt-oven-pct-bad-text)]"
+                  default: return ""
+                }
+              }}
+            />
           </CardContent>
         </Card>
       </TabsContent>

@@ -17,6 +17,8 @@ interface DtOvenProcessingGridPreviewProps {
   columnWidths: number[]
   getRowClassName?: (rowIndex: number) => string
   getCellClassName: (rowIndex: number, colIndex: number) => string
+  wrapCellContent?: boolean
+  rowHeightMultiplier?: number
 }
 
 export const DtOvenProcessingGridPreview = memo(function DtOvenProcessingGridPreview({
@@ -31,8 +33,12 @@ export const DtOvenProcessingGridPreview = memo(function DtOvenProcessingGridPre
   columnWidths,
   getRowClassName,
   getCellClassName,
+  wrapCellContent = false,
+  rowHeightMultiplier = 1,
 }: DtOvenProcessingGridPreviewProps) {
-  if (!preview || !tableModel) return null
+  if (!preview || !tableModel) {
+    return <div className="rounded-lg border border-dashed px-4 py-12 text-center text-sm text-muted-foreground">Tidak ada data yang bisa ditampilkan untuk filter saat ini.</div>
+  }
 
-  return <div style={styleCssVars}><VirtualizedGrid preview={preview} tableModel={tableModel} density={density} jumpRowInput={jumpRowInput} jumpColInput={jumpColInput} headerMode={headerMode} dateDisplayMode={dateDisplayMode} columnWidths={columnWidths} decimalPlaces={2} getRowClassName={getRowClassName} getCellClassName={getCellClassName} /></div>
+  return <div style={styleCssVars}><VirtualizedGrid preview={preview} tableModel={tableModel} density={density} jumpRowInput={jumpRowInput} jumpColInput={jumpColInput} headerMode={headerMode} dateDisplayMode={dateDisplayMode} columnWidths={columnWidths} decimalPlaces={2} getRowClassName={getRowClassName} getCellClassName={getCellClassName} wrapCellContent={wrapCellContent} rowHeightMultiplier={rowHeightMultiplier} /></div>
 })

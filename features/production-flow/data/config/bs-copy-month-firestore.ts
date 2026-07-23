@@ -47,6 +47,10 @@ import {
   getDtOvenEstimations,
   saveDtOvenEstimations,
 } from "@/features/production-flow/data/downtime-oven/dt-oven-estimation-firestore"
+import {
+  getDtOvenTableConfig,
+  saveDtOvenTableConfig,
+} from "@/features/production-flow/data/config/dt-oven-table-config-firestore"
 import { sanitizeMonthKey } from "@/features/production-flow/data/shared/month-key-utils"
 
 type BsCopyScope =
@@ -71,6 +75,7 @@ type BsCopyDocumentId =
   | "eepe-manual-per-gramasi-table-config"
   | "dt-oven-data"
   | "dt-oven-estimation"
+  | "dt-oven-table-config"
 
 interface BsCopyDocumentOption {
   id: BsCopyDocumentId
@@ -107,6 +112,7 @@ const BS_COPY_DOCUMENT_OPTIONS: Record<BsCopyScope, BsCopyDocumentOption[]> = {
   "dt-oven": [
     { id: "dt-oven-data", label: "Data Downtime Oven" },
     { id: "dt-oven-estimation", label: "Estimasi Downtime Oven" },
+    { id: "dt-oven-table-config", label: "Konfigurasi tabel Downtime Oven" },
   ],
 }
 
@@ -391,6 +397,19 @@ const copyDtOvenMonth: CopyOperation = async (
       estimationDoc.targetsByLine,
       updatedBy,
     )
+    if (result.error) throw new Error(result.error)
+    copiedCount += 1
+  }
+
+  const tableConfigDoc = shouldCopyDocument(selectedDocumentIds, "dt-oven-table-config")
+    ? await getDtOvenTableConfig(projectId, sourceMonthKey)
+    : null
+  if (tableConfigDoc) {
+    const result = await saveDtOvenTableConfig(projectId, {
+      monthKey: targetMonthKey,
+      config: tableConfigDoc.config,
+      updatedBy,
+    })
     if (result.error) throw new Error(result.error)
     copiedCount += 1
   }

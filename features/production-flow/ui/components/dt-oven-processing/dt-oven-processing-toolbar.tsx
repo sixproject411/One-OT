@@ -83,7 +83,7 @@ export function DtOvenProcessingToolbar({
             </div>
           </div>
           <div className="space-y-2">
-            <p className="text-xs font-semibold tracking-wide text-muted-foreground">Cell % DT</p>
+            <p className="text-xs font-semibold tracking-wide text-muted-foreground">Period, YTD, GRAND, Persentase</p>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
               {DT_OVEN_CELL_STYLE_ITEMS.map((item) => (
                 <div key={item.key} className="space-y-2 rounded-md border p-2.5">

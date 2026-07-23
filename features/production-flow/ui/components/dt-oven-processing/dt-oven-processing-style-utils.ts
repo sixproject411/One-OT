@@ -8,7 +8,11 @@ export const DT_OVEN_ROW_STYLE_ITEMS = [
 ]
 
 export const DT_OVEN_CELL_STYLE_ITEMS = [
+  { key: "period" as const, label: "Period (P1/P2/...)" },
+  { key: "ytd" as const, label: "YTD" },
+  { key: "grand" as const, label: "GRAND" },
   { key: "pctGood" as const, label: "% DT sesuai estimasi" },
+  { key: "pctEqual" as const, label: "% DT sama estimasi" },
   { key: "pctBad" as const, label: "% DT melebihi estimasi" },
 ]
 
@@ -43,7 +47,11 @@ export function cloneDtOvenStyle(config: DtOvenStyleConfig): DtOvenStyleConfig {
       subtotal: { ...config.row.subtotal },
       total: { ...config.row.total },
     },
+    period: { ...config.period },
+    ytd: { ...config.ytd },
+    grand: { ...config.grand },
     pctGood: { ...config.pctGood },
+    pctEqual: { ...config.pctEqual },
     pctBad: { ...config.pctBad },
   }
 }
@@ -54,11 +62,12 @@ export function normalizeDtOvenStyle(config: DtOvenStyleConfig): DtOvenStyleConf
     const text = normalizeColorInputToHex(config.row[key].text)
     if (!bg || !text) return null
   }
-  const pctGoodBg = normalizeColorInputToHex(config.pctGood.bg)
-  const pctGoodText = normalizeColorInputToHex(config.pctGood.text)
-  const pctBadBg = normalizeColorInputToHex(config.pctBad.bg)
-  const pctBadText = normalizeColorInputToHex(config.pctBad.text)
-  if (!pctGoodBg || !pctGoodText || !pctBadBg || !pctBadText) return null
+  const normalizedCells = Object.fromEntries(DT_OVEN_CELL_STYLE_ITEMS.map(({ key }) => {
+    const bg = normalizeColorInputToHex(config[key].bg)
+    const text = normalizeColorInputToHex(config[key].text)
+    return [key, bg && text ? { bg, text } : null]
+  })) as Record<(typeof DT_OVEN_CELL_STYLE_ITEMS)[number]["key"], { bg: string; text: string } | null>
+  if (Object.values(normalizedCells).some((style) => style === null)) return null
   return {
     row: {
       headerLight: { bg: normalizeColorInputToHex(config.row.headerLight.bg)!, text: normalizeColorInputToHex(config.row.headerLight.text)! },
@@ -66,7 +75,11 @@ export function normalizeDtOvenStyle(config: DtOvenStyleConfig): DtOvenStyleConf
       subtotal: { bg: normalizeColorInputToHex(config.row.subtotal.bg)!, text: normalizeColorInputToHex(config.row.subtotal.text)! },
       total: { bg: normalizeColorInputToHex(config.row.total.bg)!, text: normalizeColorInputToHex(config.row.total.text)! },
     },
-    pctGood: { bg: pctGoodBg, text: pctGoodText },
-    pctBad: { bg: pctBadBg, text: pctBadText },
+    period: normalizedCells.period!,
+    ytd: normalizedCells.ytd!,
+    grand: normalizedCells.grand!,
+    pctGood: normalizedCells.pctGood!,
+    pctEqual: normalizedCells.pctEqual!,
+    pctBad: normalizedCells.pctBad!,
   }
 }

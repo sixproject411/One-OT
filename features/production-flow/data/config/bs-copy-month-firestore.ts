@@ -395,6 +395,7 @@ const copyDtOvenMonth: CopyOperation = async (
       projectId,
       targetMonthKey,
       estimationDoc.targetsByLine,
+      estimationDoc.totalTarget,
       updatedBy,
     )
     if (result.error) throw new Error(result.error)

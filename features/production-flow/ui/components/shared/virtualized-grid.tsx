@@ -439,6 +439,7 @@ export function VirtualizedGrid({
                           hasCellActions
                             ? "cursor-pointer transition-colors hover:bg-accent/50 active:bg-accent"
                             : "",
+                          rowClassName,
                           getCellClassName?.(actualRow, actualCol),
                         )
                         const cellStyle = {

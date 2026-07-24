@@ -11,6 +11,7 @@ import {
   buildDtOvenProcessingRows,
   filterDtOvenProcessingDisplayMode,
   filterDtOvenProcessingPivotByLine,
+  getDtOvenCellTint,
   getDtOvenPercentTint,
 } from "./dt-oven-processing"
 
@@ -74,6 +75,11 @@ assert.deepEqual(pivotAoa.slice(-4), [
   ["Total", "Jam Produksi Efektif", "mnt", "", 895, 0, 895, 895, 895],
   ["Total", "% Down Time", "%", "", 20 / 915 * 100, 0, 50 / 915 * 100, 50 / 915 * 100, 50 / 915 * 100],
 ])
+assert.equal(buildDtOvenProcessingPivotAoA(rows, { totalEstimation: 3 }).at(-1)?.[3], 3)
+assert.equal(getDtOvenCellTint(pivotAoa, pivotAoa.length - 1, 0), "total")
+assert.equal(getDtOvenCellTint(pivotAoa, pivotAoa.length - 1, 3), "total")
+const totalEstimatedPivotAoa = buildDtOvenProcessingPivotAoA(rows, { totalEstimation: 3 })
+assert.equal(getDtOvenCellTint(totalEstimatedPivotAoa, totalEstimatedPivotAoa.length - 1, 4), "pct-good")
 
 /* Legacy header assertions replaced by Copy-style assertions above.
 assert.deepEqual(pivotAoa, [

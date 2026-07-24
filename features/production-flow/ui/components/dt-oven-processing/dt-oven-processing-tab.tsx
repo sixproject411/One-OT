@@ -68,7 +68,9 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
   const [tableConfig, setTableConfig] = useState<DtOvenTableConfig>(DEFAULT_DT_OVEN_TABLE_CONFIG)
   const [tableConfigSnapshotKey, setTableConfigSnapshotKey] = useState("")
   const [savedTargets, setSavedTargets] = useState<Record<number, number>>({})
+  const [savedTotalTarget, setSavedTotalTarget] = useState<number | null>(null)
   const [targetInputs, setTargetInputs] = useState<Record<number, string>>({})
+  const [totalTargetInput, setTotalTargetInput] = useState("")
   const [selectedLine, setSelectedLine] = useState("all")
   const [cutoffDayInput, setCutoffDayInput] = useState("")
   const [jumpRowInput, setJumpRowInput] = useState("1")
@@ -155,13 +157,17 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
   useEffect(() => {
     if (!reportMonthKey) {
       setSavedTargets({})
+      setSavedTotalTarget(null)
       setTargetInputs({})
+      setTotalTargetInput("")
       return () => {}
     }
     return subscribeDtOvenEstimations(projectId, reportMonthKey, (document) => {
       const targets = document?.targetsByLine ?? {}
       setSavedTargets(targets)
+      setSavedTotalTarget(document?.totalTarget ?? null)
       setTargetInputs(Object.fromEntries(Object.entries(targets).map(([line, target]) => [Number(line), String(target)])))
+      setTotalTargetInput(document?.totalTarget === null || document?.totalTarget === undefined ? "" : String(document.totalTarget))
     })
   }, [projectId, reportMonthKey])
 
@@ -195,8 +201,8 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
   )
   const cutoffDay = tableConfig.cutoffDay
   const pivotAoa = useMemo(
-    () => buildDtOvenProcessingPivotAoA(allRows, { cutoffDay }),
-    [allRows, cutoffDay],
+    () => buildDtOvenProcessingPivotAoA(allRows, { cutoffDay, totalEstimation: savedTotalTarget }),
+    [allRows, cutoffDay, savedTotalTarget],
   )
   const visibilityAoa = useMemo(
     () => applyBsColumnVisibility(pivotAoa, {
@@ -295,8 +301,9 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
       if (target !== null) nextTargets[Number(line)] = target
       return nextTargets
     }, {})
+    const totalTarget = parseTarget(totalTargetInput)
     setIsSavingTargets(true)
-    const result = await saveDtOvenEstimations(projectId, reportMonthKey, targets, {
+    const result = await saveDtOvenEstimations(projectId, reportMonthKey, targets, totalTarget, {
       uid: user.uid,
       fullName: userProfile?.fullName ?? undefined,
     })
@@ -306,7 +313,7 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
       return
     }
     toast.success("Estimasi Downtime Oven tersimpan")
-  }, [projectId, reportMonthKey, targetInputs, user, userProfile?.fullName])
+  }, [projectId, reportMonthKey, targetInputs, totalTargetInput, user, userProfile?.fullName])
 
   const handleSaveStyle = useCallback(async () => {
     const normalizedStyle = normalizeDtOvenStyle(styleDraft)
@@ -393,7 +400,10 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
       const sheets = documents.flatMap(({ monthKey, data: document }) => {
         const settings = settingsByMonthKey.get(monthKey)
         const rows = buildDtOvenProcessingRows(document.aoa, settings?.estimations?.targetsByLine ?? {})
-        const pivot = buildDtOvenProcessingPivotAoA(rows, { cutoffDay: settings?.tableConfig.cutoffDay })
+        const pivot = buildDtOvenProcessingPivotAoA(rows, {
+          cutoffDay: settings?.tableConfig.cutoffDay,
+          totalEstimation: settings?.estimations?.totalTarget ?? null,
+        })
         const visible = applyBsColumnVisibility(pivot, {
           headerRowCount: DT_OVEN_HEADER_ROW_COUNT,
           dataStartCol: 4,
@@ -522,6 +532,7 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
                 const sourceColumnIndex = fixedColumnIndexes[columnIndex] ?? columnIndex
                 const tint = getDtOvenCellTint(lineFilteredAoa, rowIndex, sourceColumnIndex)
                 switch (tint) {
+                  case "total": return getDtOvenRowTintClass("total")
                   case "period": return "[background-color:var(--dt-oven-period-bg)] [color:var(--dt-oven-period-text)]"
                   case "ytd": return "[background-color:var(--dt-oven-ytd-bg)] [color:var(--dt-oven-ytd-text)]"
                   case "grand": return "[background-color:var(--dt-oven-grand-bg)] [color:var(--dt-oven-grand-text)]"
@@ -544,6 +555,10 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
           </CardHeader>
           <CardContent className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+              <div className="space-y-1 rounded-lg border p-3">
+                <Label htmlFor="dt-oven-target-total">TOTAL (%)</Label>
+                <Input id="dt-oven-target-total" inputMode="decimal" value={totalTargetInput} placeholder="Contoh: 5" onChange={(event) => setTotalTargetInput(event.target.value)} />
+              </div>
               {lineOptions.map((line) => <div key={line} className="space-y-1 rounded-lg border p-3">
                 <Label htmlFor={`dt-oven-target-${line}`}>LINE{String(line).padStart(2, "0")} (%)</Label>
                 <Input id={`dt-oven-target-${line}`} inputMode="decimal" value={targetInputs[line] ?? ""} placeholder="Contoh: 5" onChange={(event) => setTargetInputs((current) => ({ ...current, [line]: event.target.value }))} />

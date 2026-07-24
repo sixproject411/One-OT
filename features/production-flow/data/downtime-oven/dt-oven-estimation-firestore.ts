@@ -22,6 +22,7 @@ interface DtOvenEstimationSavedBy {
 interface DtOvenEstimationDocument {
   monthKey: string
   targetsByLine: Record<number, number>
+  totalTarget: number | null
   updatedAt: Date | null
   updatedBy: DtOvenEstimationSavedBy | null
 }
@@ -41,6 +42,10 @@ function parseTargets(value: unknown): Record<number, number> {
   }, {})
 }
 
+function parseTarget(value: unknown): number | null {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null
+}
+
 function parseDocument(data: DocumentData): DtOvenEstimationDocument {
   const rawSavedBy = data.updatedBy
   const updatedBy = rawSavedBy && typeof rawSavedBy === "object" && typeof rawSavedBy.uid === "string"
@@ -49,6 +54,7 @@ function parseDocument(data: DocumentData): DtOvenEstimationDocument {
   return {
     monthKey: typeof data.monthKey === "string" ? data.monthKey : "",
     targetsByLine: parseTargets(data.targetsByLine),
+    totalTarget: parseTarget(data.totalTarget),
     updatedAt: data.updatedAt instanceof Timestamp ? data.updatedAt.toDate() : null,
     updatedBy,
   }
@@ -58,6 +64,7 @@ async function saveDtOvenEstimations(
   projectId: string,
   monthKey: string,
   targetsByLine: Record<number, number>,
+  totalTarget: number | null,
   updatedBy: DtOvenEstimationSavedBy,
 ): Promise<{ error: string | null }> {
   const normalizedMonthKey = sanitizeMonthKey(monthKey)
@@ -66,6 +73,7 @@ async function saveDtOvenEstimations(
     await setDoc(estimationDocRef(projectId, normalizedMonthKey), {
       monthKey: normalizedMonthKey,
       targetsByLine,
+      totalTarget,
       updatedAt: serverTimestamp(),
       updatedBy,
     })

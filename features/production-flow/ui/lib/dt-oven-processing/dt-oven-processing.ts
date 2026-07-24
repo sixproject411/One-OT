@@ -170,7 +170,7 @@ function mapDayCode(dateKey: string): string {
 
 export function buildDtOvenProcessingPivotAoA(
   rows: DtOvenProcessingRow[],
-  options: { cutoffDay?: number | null } = {},
+  options: { cutoffDay?: number | null; totalEstimation?: number | null } = {},
 ): CellValue[][] {
   if (rows.length === 0) return []
 
@@ -240,14 +240,14 @@ export function buildDtOvenProcessingPivotAoA(
       downtimeMinutes,
       effectiveProductionMinutes: rowsForDate.reduce((sum, row) => sum + row.effectiveProductionMinutes, 0),
       downtimePercent: rencanaProduksiMinutes > 0 ? downtimeMinutes / rencanaProduksiMinutes * 100 : 0,
-      estimationPercent: null,
+      estimationPercent: options.totalEstimation ?? null,
     }
   })
   const totalMetricRows = METRICS.map((metric, metricIndex) => [
     "Total",
     metric.label,
     metric.unit,
-    "",
+    metricIndex === METRICS.length - 1 ? options.totalEstimation ?? "" : "",
     ...columnDefs.map((def) => def.kind === "date"
       ? metric.getValue(totalRows[def.dateIndex]!)
       : buildDtOvenAggregateValue(metricIndex, totalRows, def.dateIndexes)),
@@ -324,7 +324,7 @@ export function buildDtOvenExportAoA(aoa: CellValue[][], dateDisplayMode: "full"
 }
 
 export type DtOvenRowTint = "none" | "header-light" | "header-medium" | "subtotal" | "total"
-export type DtOvenCellTint = "none" | "period" | "ytd" | "grand" | "pct-zero" | "pct-good" | "pct-equal" | "pct-bad"
+export type DtOvenCellTint = "none" | "total" | "period" | "ytd" | "grand" | "pct-zero" | "pct-good" | "pct-equal" | "pct-bad"
 
 export function getDtOvenRowTintClass(tint: DtOvenRowTint): string {
   switch (tint) {
@@ -355,12 +355,13 @@ function getAggregateColumnTint(label: string): DtOvenCellTint {
 }
 
 export function getDtOvenCellTint(aoa: CellValue[][], rowIndex: number, columnIndex: number): DtOvenCellTint {
+  const row = aoa[rowIndex]
+  const isTotalPercentRow = row?.[0] === "Total" && String(row[1] ?? "") === "% Down Time"
+  if (row?.[0] === "Total" && (!isTotalPercentRow || columnIndex < DT_OVEN_DATA_START_COL)) return "total"
   if (columnIndex < DT_OVEN_DATA_START_COL) return "none"
   const headerLabel = String(aoa[0]?.[columnIndex] ?? "").trim()
   if (rowIndex < DT_OVEN_HEADER_ROW_COUNT) return getAggregateColumnTint(headerLabel)
 
-  const row = aoa[rowIndex]
-  if (row?.[0] === "Total") return "none"
   if (String(row?.[1] ?? "") === "% Down Time") {
     const actual = row?.[columnIndex]
     const estimation = row?.[3]

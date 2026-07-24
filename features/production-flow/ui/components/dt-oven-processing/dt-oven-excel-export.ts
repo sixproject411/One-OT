@@ -32,9 +32,10 @@ function downloadBlobFile(fileName: string, blob: Blob): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-function getRowTint(rowIndex: number): DtOvenRowTint {
+function getRowTint(aoa: CellValue[][], rowIndex: number): DtOvenRowTint {
   if (rowIndex === 0 || rowIndex === 2 || rowIndex === 3) return "header-light"
   if (rowIndex === 1 || rowIndex === 4) return "header-medium"
+  if (aoa[rowIndex]?.[0] === "Total") return "total"
   return "none"
 }
 
@@ -95,7 +96,7 @@ function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet
   }
 
   for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
-    const rowTint = getRowTint(rowIndex)
+    const rowTint = getRowTint(sheet.aoa, rowIndex)
     for (let columnIndex = 0; columnIndex < cols; columnIndex += 1) {
       const cell = worksheet.getCell(rowIndex + 1, columnIndex + 1)
       const value = toExportValue(sheet.aoa, rowIndex, columnIndex)

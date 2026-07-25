@@ -273,9 +273,8 @@ export function filterDtOvenProcessingDisplayMode(
   return [
     ...aoa.slice(0, DT_OVEN_HEADER_ROW_COUNT),
     ...aoa.slice(DT_OVEN_HEADER_ROW_COUNT).flatMap((row) => {
-      const isTotalRow = row[0] === "Total"
       const isPercentRow = String(row[1] ?? "") === "% Down Time"
-      const keep = isTotalRow || (displayMode === "percent" ? isPercentRow : !isPercentRow)
+      const keep = displayMode === "percent" ? isPercentRow : !isPercentRow
       if (!keep) return []
       return [row]
     }),

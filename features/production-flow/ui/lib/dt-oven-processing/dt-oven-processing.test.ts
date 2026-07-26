@@ -1,6 +1,10 @@
 import assert from "node:assert/strict"
 
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import {
+  getDtOvenExcelCellNumberFormat,
+  getDtOvenExcelCellValue,
+} from "@/features/production-flow/ui/components/dt-oven-processing/dt-oven-excel-export"
 import { getDisplayValue, type PreviewTableModel } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
 
 import {
@@ -30,6 +34,10 @@ assert.equal(
   getDisplayValue(percentPreview, percentTableModel, 0, 4, "full", 2, 2, true),
   "1.23%",
 )
+
+const excelPercentAoa = [[], [], [], [], [], ["Line 20", "% Down Time", "%", 2, 1.23]]
+assert.equal(getDtOvenExcelCellValue(excelPercentAoa, 5, 3), 0.02)
+assert.equal(getDtOvenExcelCellNumberFormat(excelPercentAoa, 5, 3), "[$-en-US]0.00%")
 
 const rows = buildDtOvenProcessingRows([
   ["Tanggal", "Line", "Rencana Produksi (menit)", "Waktu Down Time (menit)", "Jam Produksi Efektif (menit)"],

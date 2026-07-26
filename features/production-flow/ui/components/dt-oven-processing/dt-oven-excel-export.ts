@@ -39,11 +39,20 @@ function getRowTint(aoa: CellValue[][], rowIndex: number): DtOvenRowTint {
   return "none"
 }
 
-function toExportValue(aoa: CellValue[][], rowIndex: number, columnIndex: number): CellValue {
+export function getDtOvenExcelCellValue(aoa: CellValue[][], rowIndex: number, columnIndex: number): CellValue {
   const value = aoa[rowIndex]?.[columnIndex] ?? null
-  if (rowIndex < DT_OVEN_HEADER_ROW_COUNT || columnIndex < DT_OVEN_DATA_START_COL) return value
-  if (String(aoa[rowIndex]?.[2] ?? "") === "%" && typeof value === "number") return value / 100
+  const isPercentValue = String(aoa[rowIndex]?.[2] ?? "") === "%"
+  const isPercentColumn = columnIndex === DT_OVEN_DATA_START_COL - 1 || columnIndex >= DT_OVEN_DATA_START_COL
+  if (rowIndex >= DT_OVEN_HEADER_ROW_COUNT && isPercentValue && isPercentColumn && typeof value === "number") return value / 100
   return value
+}
+
+export function getDtOvenExcelCellNumberFormat(aoa: CellValue[][], rowIndex: number, columnIndex: number): string | undefined {
+  if (rowIndex < DT_OVEN_HEADER_ROW_COUNT) return undefined
+  const isPercentValue = String(aoa[rowIndex]?.[2] ?? "") === "%"
+  if (columnIndex === DT_OVEN_DATA_START_COL - 1 && isPercentValue) return "[$-en-US]0.00%"
+  if (columnIndex >= DT_OVEN_DATA_START_COL) return isPercentValue ? "[$-en-US]0.00%" : "[$-en-US]#,##0"
+  return undefined
 }
 
 function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet, styleConfig: DtOvenStyleConfig): void {
@@ -99,7 +108,7 @@ function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet
     const rowTint = getRowTint(sheet.aoa, rowIndex)
     for (let columnIndex = 0; columnIndex < cols; columnIndex += 1) {
       const cell = worksheet.getCell(rowIndex + 1, columnIndex + 1)
-      const value = toExportValue(sheet.aoa, rowIndex, columnIndex)
+      const value = getDtOvenExcelCellValue(sheet.aoa, rowIndex, columnIndex)
       const cellTint = getDtOvenCellTint(sheet.aoa, rowIndex, columnIndex)
       cell.value = value === null || value === undefined ? null : value as string | number | boolean | Date
       cell.border = border
@@ -115,8 +124,9 @@ function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet
       }
       if (rowIndex >= DT_OVEN_HEADER_ROW_COUNT && columnIndex >= DT_OVEN_DATA_START_COL) {
         cell.alignment = centerAlign
-        cell.numFmt = String(sheet.aoa[rowIndex]?.[2] ?? "") === "%" ? "[$-en-US]0.00%" : "[$-en-US]#,##0"
       }
+      const numberFormat = getDtOvenExcelCellNumberFormat(sheet.aoa, rowIndex, columnIndex)
+      if (numberFormat) cell.numFmt = numberFormat
     }
   }
 

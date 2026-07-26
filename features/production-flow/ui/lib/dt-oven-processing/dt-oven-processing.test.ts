@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { DEFAULT_DT_OVEN_EXCEL_FONT, isDtOvenExcelFont } from "@/features/production-flow/data/config/dt-oven-excel-font"
 import {
   getDtOvenExcelCellNumberFormat,
   getDtOvenExcelCellValue,
@@ -42,6 +43,9 @@ assert.equal(getDtOvenExcelCellValue(excelPercentAoa, 5, 3), 0.02)
 assert.equal(getDtOvenExcelCellNumberFormat(excelPercentAoa, 5, 3), "[$-en-US]0.00%")
 assert.equal(getDtOvenExportDataStartColumn([0, 3, 4]), 2)
 assert.equal(getDtOvenExcelColumnWidth([["Line 20", 2, new Date("2026-07-01T00:00:00Z")]], 2, 2), 12)
+assert.equal(DEFAULT_DT_OVEN_EXCEL_FONT, "Calibri")
+assert.equal(isDtOvenExcelFont("Arial"), true)
+assert.equal(isDtOvenExcelFont("Inter"), false)
 
 const rows = buildDtOvenProcessingRows([
   ["Tanggal", "Line", "Rencana Produksi (menit)", "Waktu Down Time (menit)", "Jam Produksi Efektif (menit)"],

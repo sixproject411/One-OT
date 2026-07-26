@@ -96,7 +96,7 @@ function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet
     right: { style: "thin", color: { argb: "FFB0B0B0" } },
   }
   const centerAlign: Partial<Alignment> = { horizontal: "center", vertical: "middle", wrapText: true }
-  const headerFont: Partial<Font> = { bold: true, size: 10 }
+  const headerFont: Partial<Font> = { name: styleConfig.font, bold: true, size: 10 }
   const fills: Record<Exclude<DtOvenRowTint, "none"> | Exclude<DtOvenCellTint, "none">, Fill> = {
     "header-light": { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(styleConfig.row.headerLight.bg) } },
     "header-medium": { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(styleConfig.row.headerMedium.bg) } },
@@ -143,6 +143,7 @@ function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet
         cell.fill = fills[cellTint]
         cell.font = { ...(cell.font ?? {}), color: { argb: textColors[cellTint] } }
       }
+      cell.font = { name: styleConfig.font, ...(cell.font ?? {}) }
       if (rowIndex >= DT_OVEN_HEADER_ROW_COUNT && columnIndex >= dataStartColumn) {
         cell.alignment = centerAlign
       }

@@ -516,7 +516,7 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
             />
             <DtOvenProcessingToolbar handleAutoFit={handleAutoFit} isAutoFitting={isAutoFitting} resetColumnWidths={() => setColumnWidths([])} isStyleOpen={isStyleOpen} setIsStyleOpen={setIsStyleOpen} styleDraft={styleDraft} activeStyle={styleConfig} updateStyleDraft={(section, key, field, value) => setStyleDraft((current) => section === "row"
   ? { ...current, row: { ...current.row, [key]: { ...current.row[key as keyof typeof current.row], [field]: value } } }
-  : { ...current, [key]: { ...current[key as keyof typeof current], [field]: value } }
+  : { ...current, [key]: { ...current[key as keyof Omit<typeof current, "font" | "row">], [field]: value } }
 )} setStyleDraft={setStyleDraft} handleSaveStyle={handleSaveStyle} isSavingStyle={isSavingStyle} handleExportCsv={handleExportCsv} isExportingCsv={isExportingCsv} handleExportAllExcel={handleExportAllExcel} isExportingAllExcel={isExportingAllExcel} handleExportExcel={handleExportExcel} isExportingExcel={isExportingExcel} hasData={displayAoa.length > 0} hasMonthKeys={monthKeys.length > 0} />
           </CardContent>
         </Card>

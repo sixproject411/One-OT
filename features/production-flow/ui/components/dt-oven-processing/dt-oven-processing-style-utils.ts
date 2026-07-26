@@ -1,4 +1,5 @@
 import type { DtOvenStyleConfig } from "@/features/production-flow/data/config/dt-oven-style-firestore"
+import { isDtOvenExcelFont } from "@/features/production-flow/data/config/dt-oven-excel-font"
 
 export const DT_OVEN_ROW_STYLE_ITEMS = [
   { key: "headerLight" as const, label: "Header Light" },
@@ -42,6 +43,7 @@ export function hexToRgba(hex: string, alpha: number): string {
 
 export function cloneDtOvenStyle(config: DtOvenStyleConfig): DtOvenStyleConfig {
   return {
+    font: config.font,
     row: {
       headerLight: { ...config.row.headerLight },
       headerMedium: { ...config.row.headerMedium },
@@ -59,6 +61,7 @@ export function cloneDtOvenStyle(config: DtOvenStyleConfig): DtOvenStyleConfig {
 }
 
 export function normalizeDtOvenStyle(config: DtOvenStyleConfig): DtOvenStyleConfig | null {
+  if (!isDtOvenExcelFont(config.font)) return null
   for (const { key } of DT_OVEN_ROW_STYLE_ITEMS) {
     const bg = normalizeColorInputToHex(config.row[key].bg)
     const text = normalizeColorInputToHex(config.row[key].text)
@@ -71,6 +74,7 @@ export function normalizeDtOvenStyle(config: DtOvenStyleConfig): DtOvenStyleConf
   })) as Record<(typeof DT_OVEN_CELL_STYLE_ITEMS)[number]["key"], { bg: string; text: string } | null>
   if (Object.values(normalizedCells).some((style) => style === null)) return null
   return {
+    font: config.font,
     row: {
       headerLight: { bg: normalizeColorInputToHex(config.row.headerLight.bg)!, text: normalizeColorInputToHex(config.row.headerLight.text)! },
       headerMedium: { bg: normalizeColorInputToHex(config.row.headerMedium.bg)!, text: normalizeColorInputToHex(config.row.headerMedium.text)! },

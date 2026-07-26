@@ -1,6 +1,7 @@
 import { doc, onSnapshot, setDoc, type Unsubscribe } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
+import { DEFAULT_DT_OVEN_EXCEL_FONT, isDtOvenExcelFont, type DtOvenExcelFont } from "./dt-oven-excel-font"
 
 const COLLECTION_NAME = "productionFlowDtOvenStyle"
 const DOC_ID = "latest"
@@ -18,6 +19,7 @@ export interface DtOvenRowStyleConfig {
 }
 
 export interface DtOvenStyleConfig {
+  font: DtOvenExcelFont
   row: DtOvenRowStyleConfig
   period: DtOvenColorStyle
   ytd: DtOvenColorStyle
@@ -29,6 +31,7 @@ export interface DtOvenStyleConfig {
 }
 
 export const DEFAULT_DT_OVEN_STYLE_CONFIG: DtOvenStyleConfig = {
+  font: DEFAULT_DT_OVEN_EXCEL_FONT,
   row: {
     headerLight: { bg: "#EBF5FF", text: "#1E3A5F" },
     headerMedium: { bg: "#DBEAFE", text: "#1E3A5F" },
@@ -66,6 +69,7 @@ function parseConfig(raw: unknown): DtOvenStyleConfig {
   const source = raw as Record<string, unknown>
   const rowSource = source.row as Record<string, unknown> | undefined
   return {
+    font: isDtOvenExcelFont(source.font) ? source.font : DEFAULT_DT_OVEN_EXCEL_FONT,
     row: {
       headerLight: parseColorStyle(rowSource?.headerLight, DEFAULT_DT_OVEN_STYLE_CONFIG.row.headerLight),
       headerMedium: parseColorStyle(rowSource?.headerMedium, DEFAULT_DT_OVEN_STYLE_CONFIG.row.headerMedium),

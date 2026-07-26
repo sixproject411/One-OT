@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { DT_OVEN_EXCEL_FONT_OPTIONS, type DtOvenExcelFont } from "@/features/production-flow/data/config/dt-oven-excel-font"
 import { DEFAULT_DT_OVEN_STYLE_CONFIG, type DtOvenStyleConfig } from "@/features/production-flow/data/config/dt-oven-style-firestore"
 import { cloneDtOvenStyle, DT_OVEN_CELL_STYLE_ITEMS, DT_OVEN_ROW_STYLE_ITEMS, toColorInputHex } from "./dt-oven-processing-style-utils"
 
@@ -59,10 +61,17 @@ export function DtOvenProcessingToolbar({
       <Popover open={isStyleOpen} onOpenChange={setIsStyleOpen}>
         <PopoverTrigger asChild><Button variant="outline" size="sm" className="h-8 gap-1.5 px-2 sm:px-3"><Palette className="h-3.5 w-3.5" /><span className="hidden text-xs sm:inline">Style</span></Button></PopoverTrigger>
         <PopoverContent align="start" className="w-[min(96vw,760px)] max-h-[82vh] space-y-3 overflow-y-auto p-3">
-          <div className="space-y-1">
-            <p className="text-sm font-semibold">Style Downtime Oven</p>
-            <p className="text-xs text-muted-foreground">Gunakan HEX (#RRGGBB) atau RGB (rgb(r,g,b)).</p>
-          </div>
+           <div className="space-y-1">
+             <p className="text-sm font-semibold">Style Downtime Oven</p>
+             <p className="text-xs text-muted-foreground">Gunakan HEX (#RRGGBB) atau RGB (rgb(r,g,b)).</p>
+           </div>
+           <div className="space-y-1">
+             <Label className="text-xs">Font Export Excel</Label>
+             <Select value={styleDraft.font} onValueChange={(value) => setStyleDraft((current) => ({ ...current, font: value as DtOvenExcelFont }))}>
+               <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+               <SelectContent>{DT_OVEN_EXCEL_FONT_OPTIONS.map((option) => <SelectItem key={option.value} value={option.value}>{option.label}</SelectItem>)}</SelectContent>
+             </Select>
+           </div>
           <div className="space-y-2">
             <p className="text-xs font-semibold tracking-wide text-muted-foreground">Header Baris</p>
             <div className="grid grid-cols-1 gap-3 md:grid-cols-2">

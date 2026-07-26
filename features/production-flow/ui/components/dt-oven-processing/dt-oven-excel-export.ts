@@ -77,6 +77,12 @@ export function isDtOvenExcelCategoryCell(aoa: CellValue[][], rowIndex: number, 
   return columnIndex === 0 && aoa[rowIndex]?.[0] === "Downtime Tidak Terencana"
 }
 
+export function getDtOvenExcelCellAlignment(aoa: CellValue[][], rowIndex: number, columnIndex: number): Partial<Alignment> {
+  const value = String(aoa[rowIndex]?.[columnIndex] ?? "").trim()
+  const isLeftAlignedKpi = columnIndex === 0 && (/^Line\s+\d{1,2}$/i.test(value) || value === "Total")
+  return { horizontal: isLeftAlignedKpi ? "left" : "center", vertical: "middle", wrapText: true }
+}
+
 function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet, styleConfig: DtOvenStyleConfig): void {
   const rows = sheet.aoa.length
   const cols = sheet.aoa[0]?.length ?? 0
@@ -99,7 +105,6 @@ function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet
     left: { style: "thin", color: { argb: "FFB0B0B0" } },
     right: { style: "thin", color: { argb: "FFB0B0B0" } },
   }
-  const centerAlign: Partial<Alignment> = { horizontal: "center", vertical: "middle", wrapText: true }
   const headerFont: Partial<Font> = { name: styleConfig.font, bold: true, size: 10 }
   const fills: Record<Exclude<DtOvenRowTint, "none"> | Exclude<DtOvenCellTint, "none">, Fill> = {
     "header-light": { type: "pattern", pattern: "solid", fgColor: { argb: hexToExcelArgb(styleConfig.row.headerLight.bg) } },
@@ -141,7 +146,6 @@ function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet
       if (rowTint !== "none") {
         cell.fill = fills[rowTint]
         cell.font = { ...headerFont, color: { argb: textColors[rowTint] } }
-        cell.alignment = centerAlign
       }
       if (cellTint !== "none") {
         cell.fill = fills[cellTint]
@@ -151,9 +155,7 @@ function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet
         cell.font = { ...(cell.font ?? {}), underline: "single" }
       }
       cell.font = { name: styleConfig.font, ...(cell.font ?? {}) }
-      if (rowIndex >= DT_OVEN_HEADER_ROW_COUNT && columnIndex >= dataStartColumn) {
-        cell.alignment = centerAlign
-      }
+      cell.alignment = getDtOvenExcelCellAlignment(sourceAoa, rowIndex, sourceColumnIndex)
       const numberFormat = getDtOvenExcelCellNumberFormat(sourceAoa, rowIndex, sourceColumnIndex)
       if (numberFormat) cell.numFmt = numberFormat
     }

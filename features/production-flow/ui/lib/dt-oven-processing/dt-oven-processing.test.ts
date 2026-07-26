@@ -6,6 +6,7 @@ import {
   getDtOvenExcelCellNumberFormat,
   getDtOvenExcelCellValue,
   getDtOvenExcelColumnWidth,
+  getDtOvenExcelCellAlignment,
   getDtOvenExportDataStartColumn,
   isDtOvenExcelCategoryCell,
 } from "@/features/production-flow/ui/components/dt-oven-processing/dt-oven-excel-export"
@@ -46,6 +47,9 @@ assert.equal(getDtOvenExportDataStartColumn([0, 3, 4]), 2)
 assert.equal(getDtOvenExcelColumnWidth([["Line 20", 2, new Date("2026-07-01T00:00:00Z")]], 2, 2), 12)
 assert.equal(isDtOvenExcelCategoryCell([["Downtime Tidak Terencana"]], 0, 0), true)
 assert.equal(isDtOvenExcelCategoryCell([["Downtime Tidak Terencana"]], 0, 1), false)
+assert.equal(getDtOvenExcelCellAlignment([["Line 20"]], 0, 0).horizontal, "left")
+assert.equal(getDtOvenExcelCellAlignment([["Total"]], 0, 0).horizontal, "left")
+assert.equal(getDtOvenExcelCellAlignment([["Downtime Tidak Terencana"]], 0, 0).horizontal, "center")
 assert.equal(DEFAULT_DT_OVEN_EXCEL_FONT, "Calibri")
 assert.equal(isDtOvenExcelFont("Arial"), true)
 assert.equal(isDtOvenExcelFont("Inter"), false)

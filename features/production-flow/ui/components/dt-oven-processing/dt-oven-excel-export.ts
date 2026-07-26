@@ -68,6 +68,11 @@ export function getDtOvenExportDataStartColumn(sourceColumnIndexes?: number[]): 
   return dataStartColumn === -1 ? sourceColumnIndexes.length : dataStartColumn
 }
 
+export function getDtOvenExcelColumnWidth(aoa: CellValue[][], columnIndex: number, dataStartColumn: number): number {
+  if (columnIndex >= dataStartColumn) return 12
+  return Math.min(40, Math.max(8, ...aoa.map((row) => String(row[columnIndex] ?? "").length + 2)))
+}
+
 function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet, styleConfig: DtOvenStyleConfig): void {
   const rows = sheet.aoa.length
   const cols = sheet.aoa[0]?.length ?? 0
@@ -147,12 +152,7 @@ function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet
   }
 
   for (let columnIndex = 0; columnIndex < cols; columnIndex += 1) {
-    if (columnIndex >= DT_OVEN_DATA_START_COL) {
-      worksheet.getColumn(columnIndex + 1).width = 12
-      continue
-    }
-    const width = Math.min(40, Math.max(8, ...sheet.aoa.map((row) => String(row[columnIndex] ?? "").length + 2)))
-    worksheet.getColumn(columnIndex + 1).width = width
+    worksheet.getColumn(columnIndex + 1).width = getDtOvenExcelColumnWidth(sheet.aoa, columnIndex, dataStartColumn)
   }
 }
 

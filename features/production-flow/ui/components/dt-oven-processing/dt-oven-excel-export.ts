@@ -73,6 +73,10 @@ export function getDtOvenExcelColumnWidth(aoa: CellValue[][], columnIndex: numbe
   return Math.min(40, Math.max(8, ...aoa.map((row) => String(row[columnIndex] ?? "").length + 2)))
 }
 
+export function isDtOvenExcelCategoryCell(aoa: CellValue[][], rowIndex: number, columnIndex: number): boolean {
+  return columnIndex === 0 && aoa[rowIndex]?.[0] === "Downtime Tidak Terencana"
+}
+
 function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet, styleConfig: DtOvenStyleConfig): void {
   const rows = sheet.aoa.length
   const cols = sheet.aoa[0]?.length ?? 0
@@ -142,6 +146,9 @@ function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet
       if (cellTint !== "none") {
         cell.fill = fills[cellTint]
         cell.font = { ...(cell.font ?? {}), color: { argb: textColors[cellTint] } }
+      }
+      if (isDtOvenExcelCategoryCell(sourceAoa, rowIndex, sourceColumnIndex)) {
+        cell.font = { ...(cell.font ?? {}), underline: "single" }
       }
       cell.font = { name: styleConfig.font, ...(cell.font ?? {}) }
       if (rowIndex >= DT_OVEN_HEADER_ROW_COUNT && columnIndex >= dataStartColumn) {

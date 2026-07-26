@@ -15,6 +15,13 @@ import { sanitizeFileName, sanitizeSheetNameForExcel } from "@/features/producti
 interface DtOvenWorkbookSheet {
   aoa: CellValue[][]
   sheetName: string
+  sourceAoa?: CellValue[][]
+  sourceColumnIndexes?: number[]
+}
+
+interface DtOvenExcelExportOptions {
+  sourceAoa?: CellValue[][]
+  sourceColumnIndexes?: number[]
 }
 
 function hexToExcelArgb(hex: string): string {
@@ -55,14 +62,22 @@ export function getDtOvenExcelCellNumberFormat(aoa: CellValue[][], rowIndex: num
   return undefined
 }
 
+export function getDtOvenExportDataStartColumn(sourceColumnIndexes?: number[]): number {
+  if (!sourceColumnIndexes) return DT_OVEN_DATA_START_COL
+  const dataStartColumn = sourceColumnIndexes.findIndex((columnIndex) => columnIndex >= DT_OVEN_DATA_START_COL)
+  return dataStartColumn === -1 ? sourceColumnIndexes.length : dataStartColumn
+}
+
 function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet, styleConfig: DtOvenStyleConfig): void {
   const rows = sheet.aoa.length
   const cols = sheet.aoa[0]?.length ?? 0
-  const topLeftCell = XLSX.utils.encode_cell({ r: DT_OVEN_HEADER_ROW_COUNT, c: DT_OVEN_DATA_START_COL })
+  const sourceAoa = sheet.sourceAoa ?? sheet.aoa
+  const dataStartColumn = getDtOvenExportDataStartColumn(sheet.sourceColumnIndexes)
+  const topLeftCell = XLSX.utils.encode_cell({ r: DT_OVEN_HEADER_ROW_COUNT, c: dataStartColumn })
   const worksheet = workbook.addWorksheet(sanitizeSheetNameForExcel(sheet.sheetName), {
     views: [{
       state: "frozen",
-      xSplit: DT_OVEN_DATA_START_COL,
+      xSplit: dataStartColumn,
       ySplit: DT_OVEN_HEADER_ROW_COUNT,
       topLeftCell,
       activeCell: topLeftCell,
@@ -105,11 +120,12 @@ function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet
   }
 
   for (let rowIndex = 0; rowIndex < rows; rowIndex += 1) {
-    const rowTint = getRowTint(sheet.aoa, rowIndex)
+    const rowTint = getRowTint(sourceAoa, rowIndex)
     for (let columnIndex = 0; columnIndex < cols; columnIndex += 1) {
+      const sourceColumnIndex = sheet.sourceColumnIndexes?.[columnIndex] ?? columnIndex
       const cell = worksheet.getCell(rowIndex + 1, columnIndex + 1)
-      const value = getDtOvenExcelCellValue(sheet.aoa, rowIndex, columnIndex)
-      const cellTint = getDtOvenCellTint(sheet.aoa, rowIndex, columnIndex)
+      const value = getDtOvenExcelCellValue(sourceAoa, rowIndex, sourceColumnIndex)
+      const cellTint = getDtOvenCellTint(sourceAoa, rowIndex, sourceColumnIndex)
       cell.value = value === null || value === undefined ? null : value as string | number | boolean | Date
       cell.border = border
 
@@ -122,10 +138,10 @@ function addStyledDtOvenWorksheet(workbook: Workbook, sheet: DtOvenWorkbookSheet
         cell.fill = fills[cellTint]
         cell.font = { ...(cell.font ?? {}), color: { argb: textColors[cellTint] } }
       }
-      if (rowIndex >= DT_OVEN_HEADER_ROW_COUNT && columnIndex >= DT_OVEN_DATA_START_COL) {
+      if (rowIndex >= DT_OVEN_HEADER_ROW_COUNT && columnIndex >= dataStartColumn) {
         cell.alignment = centerAlign
       }
-      const numberFormat = getDtOvenExcelCellNumberFormat(sheet.aoa, rowIndex, columnIndex)
+      const numberFormat = getDtOvenExcelCellNumberFormat(sourceAoa, rowIndex, sourceColumnIndex)
       if (numberFormat) cell.numFmt = numberFormat
     }
   }
@@ -148,6 +164,11 @@ export async function exportStyledDtOvenWorkbook(fileName: string, sheets: DtOve
   downloadBlobFile(`${sanitizeFileName(fileName)}.xlsx`, new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }))
 }
 
-export async function exportStyledDtOvenExcel(fileName: string, aoa: CellValue[][], styleConfig: DtOvenStyleConfig): Promise<void> {
-  await exportStyledDtOvenWorkbook(fileName, [{ aoa, sheetName: "Downtime Oven" }], styleConfig)
+export async function exportStyledDtOvenExcel(
+  fileName: string,
+  aoa: CellValue[][],
+  styleConfig: DtOvenStyleConfig,
+  options: DtOvenExcelExportOptions = {},
+): Promise<void> {
+  await exportStyledDtOvenWorkbook(fileName, [{ aoa, sheetName: "Downtime Oven", ...options }], styleConfig)
 }

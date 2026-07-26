@@ -31,8 +31,8 @@ import {
   filterDtOvenProcessingDisplayMode,
   filterDtOvenProcessingPivotByLine,
   getDtOvenCellTint,
-  getDtOvenRowTintClass,
   getDtOvenVisibleColumnIndexes,
+  getDtOvenRowTintClass,
 } from "@/features/production-flow/ui/lib/dt-oven-processing/dt-oven-processing"
 import { buildLightweightSheetPreviewModel } from "@/features/production-flow/ui/lib/shared/lightweight-sheet-preview"
 import { applyBsColumnVisibility } from "@/features/production-flow/ui/lib/shared/monthly-cutoff"
@@ -376,12 +376,16 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
         buildExportBaseFilename(`downtime-oven-${reportMonthKey}`, "processing"),
         buildDtOvenExportAoA(displayAoa, dateDisplayMode),
         styleConfig,
+        {
+          sourceAoa: buildDtOvenExportAoA(lineFilteredAoa, dateDisplayMode),
+          sourceColumnIndexes: fixedColumnIndexes,
+        },
       )
       toast.success("Excel Downtime Oven berhasil diexport")
     } finally {
       setIsExportingExcel(false)
     }
-  }, [dateDisplayMode, displayAoa, isExportingExcel, reportMonthKey, styleConfig])
+  }, [dateDisplayMode, displayAoa, fixedColumnIndexes, isExportingExcel, lineFilteredAoa, reportMonthKey, styleConfig])
 
   const handleExportAllExcel = useCallback(async () => {
     if (isExportingAllExcel || monthKeys.length === 0) return
@@ -410,8 +414,11 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
           visibility: settings?.tableConfig.columnVisibility ?? DEFAULT_DT_OVEN_TABLE_CONFIG.columnVisibility,
         })
         const display = filterDtOvenProcessingDisplayMode(visible, settings?.tableConfig.displayMode ?? DEFAULT_DT_OVEN_TABLE_CONFIG.displayMode)
-        const aoa = applyDtOvenFixedColumnVisibility(display, settings?.tableConfig.fixedVisibility ?? DEFAULT_DT_OVEN_TABLE_CONFIG.fixedVisibility)
-        return aoa.length > 0 ? [{ aoa: buildDtOvenExportAoA(aoa, settings?.tableConfig.dateDisplayMode ?? "full"), sheetName: `DT Oven ${monthKey}` }] : []
+        const fixedVisibility = settings?.tableConfig.fixedVisibility ?? DEFAULT_DT_OVEN_TABLE_CONFIG.fixedVisibility
+        const sourceAoa = buildDtOvenExportAoA(display, settings?.tableConfig.dateDisplayMode ?? "full")
+        const aoa = applyDtOvenFixedColumnVisibility(sourceAoa, fixedVisibility)
+        const sourceColumnIndexes = getDtOvenVisibleColumnIndexes(sourceAoa, fixedVisibility)
+        return aoa.length > 0 ? [{ aoa, sheetName: `DT Oven ${monthKey}`, sourceAoa, sourceColumnIndexes }] : []
       })
       if (sheets.length === 0) {
         toast.error("Tidak ada data Downtime Oven untuk diexport.")

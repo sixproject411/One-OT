@@ -4,6 +4,7 @@ import type { SanitizedSheetPreview } from "@/features/production-flow/model/xls
 import {
   getDtOvenExcelCellNumberFormat,
   getDtOvenExcelCellValue,
+  getDtOvenExportDataStartColumn,
 } from "@/features/production-flow/ui/components/dt-oven-processing/dt-oven-excel-export"
 import { getDisplayValue, type PreviewTableModel } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
 
@@ -38,6 +39,7 @@ assert.equal(
 const excelPercentAoa = [[], [], [], [], [], ["Line 20", "% Down Time", "%", 2, 1.23]]
 assert.equal(getDtOvenExcelCellValue(excelPercentAoa, 5, 3), 0.02)
 assert.equal(getDtOvenExcelCellNumberFormat(excelPercentAoa, 5, 3), "[$-en-US]0.00%")
+assert.equal(getDtOvenExportDataStartColumn([0, 3, 4]), 2)
 
 const rows = buildDtOvenProcessingRows([
   ["Tanggal", "Line", "Rencana Produksi (menit)", "Waktu Down Time (menit)", "Jam Produksi Efektif (menit)"],

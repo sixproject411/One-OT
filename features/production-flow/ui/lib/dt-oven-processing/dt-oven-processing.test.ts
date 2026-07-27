@@ -84,7 +84,7 @@ assert.deepEqual(rows, [
 const pivotAoa = buildDtOvenProcessingPivotAoA(rows)
 
 assert.deepEqual(pivotAoa.slice(0, 5), [
-  ["KPI", "", "", "", new Date("2026-07-01T00:00:00Z"), new Date("2026-07-02T00:00:00Z"), "P1", "YTD P1", "GRAND"],
+  ["KPI", "", "", "JUL'26", new Date("2026-07-01T00:00:00Z"), new Date("2026-07-02T00:00:00Z"), "P1", "YTD P1", "GRAND"],
   ["KPI", "METRIC", "SATUAN", "ESTIMASI", "RB", "KM", "", "", "TOTAL"],
   ["UPA WAFER", "", "", "", "", "", "", "", ""],
   ["SITE : PANDAAN", "", "", "", "", "", "", "", ""],
@@ -139,7 +139,7 @@ assert.deepEqual(buildDtOvenProcessingPivotAoA(rows, { cutoffDay: 1 }), [
 */
 
 assert.deepEqual(buildDtOvenProcessingPivotAoA(rows, { cutoffDay: 1 }).slice(0, 5), [
-  ["KPI", "", "", "", new Date("2026-07-01T00:00:00Z"), "P1", "YTD P1", "GRAND"],
+  ["KPI", "", "", "JUL'26", new Date("2026-07-01T00:00:00Z"), "P1", "YTD P1", "GRAND"],
   ["KPI", "METRIC", "SATUAN", "ESTIMASI", "RB", "", "", "TOTAL"],
   ["UPA WAFER", "", "", "", "", "", "", ""],
   ["SITE : PANDAAN", "", "", "", "", "", "", ""],
@@ -194,7 +194,7 @@ assert.deepEqual(buildDtOvenDateGroups(weightedRows.map((row) => row.dateKey)), 
 ])
 
 const weightedPivotAoa = buildDtOvenProcessingPivotAoA(weightedRows)
-assert.deepEqual(weightedPivotAoa[0], ["KPI", "", "", "", new Date("2026-07-01T00:00:00Z"), new Date("2026-07-02T00:00:00Z"), new Date("2026-07-05T00:00:00Z"), "P1", "YTD P1", "GRAND"])
+assert.deepEqual(weightedPivotAoa[0], ["KPI", "", "", "JUL'26", new Date("2026-07-01T00:00:00Z"), new Date("2026-07-02T00:00:00Z"), new Date("2026-07-05T00:00:00Z"), "P1", "YTD P1", "GRAND"])
 assert.deepEqual(weightedPivotAoa[5], ["Line 20", "Rencana Produksi", "mnt", 5, 900, 600, 500, 2000, 2000, 2000])
 assert.deepEqual(weightedPivotAoa[6], ["Line 20", "Waktu Down Time", "mnt", 5, 90, 0, 100, 190, 190, 190])
 assert.deepEqual(weightedPivotAoa[8], ["Line 20", "% Down Time", "%", 5, 10, 0, 20, 9.5, 9.5, 9.5])
@@ -207,7 +207,7 @@ const twoPeriodRows = buildDtOvenProcessingRows([
 ], { 20: 5 })
 assert.deepEqual(
   buildDtOvenProcessingPivotAoA(twoPeriodRows, { columnLayout: "flat" })[0],
-  ["KPI", "", "", "", new Date("2026-07-01T00:00:00Z"), new Date("2026-07-05T00:00:00Z"), new Date("2026-07-06T00:00:00Z"), "P1", "P2", "YTD P1", "YTD P2", "GRAND"],
+  ["KPI", "", "", "JUL'26", new Date("2026-07-01T00:00:00Z"), new Date("2026-07-05T00:00:00Z"), new Date("2026-07-06T00:00:00Z"), "P1", "P2", "YTD P1", "YTD P2", "GRAND"],
 )
 
 assert.equal(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "values").length, 11)

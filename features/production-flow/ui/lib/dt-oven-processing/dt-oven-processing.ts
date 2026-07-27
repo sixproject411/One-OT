@@ -188,6 +188,12 @@ function mapDayCode(dateKey: string): string {
   return ["MG", "SN", "SL", "RB", "KM", "JM", "SB"][day] ?? ""
 }
 
+function formatMonthYearHeader(dateKey: string): string {
+  const date = new Date(`${dateKey}T00:00:00Z`)
+  const month = ["JAN", "FEB", "MAR", "APR", "MEI", "JUN", "JUL", "AGU", "SEP", "OKT", "NOV", "DES"][date.getUTCMonth()]
+  return `${month}'${String(date.getUTCFullYear()).slice(-2)}`
+}
+
 export function buildDtOvenProcessingPivotAoA(
   rows: DtOvenProcessingRow[],
   options: { cutoffDay?: number | null; totalEstimation?: number | null; columnLayout?: DtOvenColumnLayout } = {},
@@ -274,7 +280,7 @@ export function buildDtOvenProcessingPivotAoA(
   ])
 
   return [
-    ["KPI", "", "", "", ...dateHeaders],
+    ["KPI", "", "", formatMonthYearHeader(dates[0]!), ...dateHeaders],
     ["KPI", "METRIC", "SATUAN", "ESTIMASI", ...dayHeaders],
     title1,
     title2,

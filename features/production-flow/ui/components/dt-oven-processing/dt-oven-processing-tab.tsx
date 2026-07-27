@@ -201,8 +201,8 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
   )
   const cutoffDay = tableConfig.cutoffDay
   const pivotAoa = useMemo(
-    () => buildDtOvenProcessingPivotAoA(allRows, { cutoffDay, totalEstimation: savedTotalTarget }),
-    [allRows, cutoffDay, savedTotalTarget],
+    () => buildDtOvenProcessingPivotAoA(allRows, { cutoffDay, totalEstimation: savedTotalTarget, columnLayout: tableConfig.columnLayout }),
+    [allRows, cutoffDay, savedTotalTarget, tableConfig.columnLayout],
   )
   const visibilityAoa = useMemo(
     () => applyBsColumnVisibility(pivotAoa, {
@@ -241,7 +241,7 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
     setColumnWidths([])
     setJumpRowInput("1")
     setJumpColInput("1")
-  }, [tableConfig.columnVisibility, tableConfig.cutoffDay, tableConfig.displayMode, tableConfig.fixedVisibility])
+  }, [tableConfig.columnLayout, tableConfig.columnVisibility, tableConfig.cutoffDay, tableConfig.displayMode, tableConfig.fixedVisibility])
   const styleCssVars = useMemo(() => ({
     "--dt-row-header-light-bg": hexToRgba(styleConfig.row.headerLight.bg, 1),
     "--dt-row-header-light-text": styleConfig.row.headerLight.text,
@@ -285,8 +285,9 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
     tableConfig.density === "compact" ? "Compact" : "Comfortable",
     tableConfig.headerMode === "excel" ? "Excel" : "Sequential",
     tableConfig.dateDisplayMode === "full" ? "Tanggal penuh" : tableConfig.dateDisplayMode === "day" ? "Hari" : "Bulan",
+    tableConfig.columnLayout === "interleaved" ? "Urutan per period" : "Urutan dikelompokkan",
     cutoffDay ? `Cutoff ${cutoffDay}` : "Cutoff Semua",
-  ], [cutoffDay, tableConfig.dateDisplayMode, tableConfig.density, tableConfig.headerMode])
+  ], [cutoffDay, tableConfig.columnLayout, tableConfig.dateDisplayMode, tableConfig.density, tableConfig.headerMode])
 
   const displayAoa = filteredPivotAoa
   const gridData = useMemo(
@@ -407,6 +408,7 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
         const pivot = buildDtOvenProcessingPivotAoA(rows, {
           cutoffDay: settings?.tableConfig.cutoffDay,
           totalEstimation: settings?.estimations?.totalTarget ?? null,
+          columnLayout: settings?.tableConfig.columnLayout ?? DEFAULT_DT_OVEN_TABLE_CONFIG.columnLayout,
         })
         const visible = applyBsColumnVisibility(pivot, {
           headerRowCount: DT_OVEN_HEADER_ROW_COUNT,
@@ -508,6 +510,8 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
               }))}
               displayMode={tableConfig.displayMode}
               setDisplayMode={(value) => updateTableConfig((current) => ({ ...current, displayMode: value }))}
+              columnLayout={tableConfig.columnLayout}
+              setColumnLayout={(value) => updateTableConfig((current) => ({ ...current, columnLayout: value }))}
               onResetFilter={() => {
                 setSelectedLine("all")
                 setCutoffDayInput("")

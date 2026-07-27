@@ -5,7 +5,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import type { DtOvenFixedColumnVisibility, DtOvenProcessingDisplayMode } from "@/features/production-flow/ui/lib/dt-oven-processing/dt-oven-processing"
+import type { DtOvenColumnLayout, DtOvenFixedColumnVisibility, DtOvenProcessingDisplayMode } from "@/features/production-flow/ui/lib/dt-oven-processing/dt-oven-processing"
 import type { Density, HeaderMode } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
 import { DATE_DISPLAY_MODE_OPTIONS, type DateDisplayMode } from "@/features/production-flow/ui/lib/shared/date-display"
 import type { BsColumnVisibility } from "@/features/production-flow/ui/lib/shared/monthly-cutoff"
@@ -36,6 +36,8 @@ interface DtOvenProcessingConfigPanelProps {
   handleFixedVisibilityChange: (key: keyof DtOvenFixedColumnVisibility, checked: boolean) => void
   displayMode: DtOvenProcessingDisplayMode
   setDisplayMode: (value: DtOvenProcessingDisplayMode) => void
+  columnLayout: DtOvenColumnLayout
+  setColumnLayout: (value: DtOvenColumnLayout) => void
   onResetFilter: () => void
 }
 
@@ -65,6 +67,8 @@ export function DtOvenProcessingConfigPanel({
   handleFixedVisibilityChange,
   displayMode,
   setDisplayMode,
+  columnLayout,
+  setColumnLayout,
   onResetFilter,
 }: DtOvenProcessingConfigPanelProps) {
   return (
@@ -123,6 +127,16 @@ export function DtOvenProcessingConfigPanel({
                   <SelectItem value="all">Nilai + Persentase</SelectItem>
                   <SelectItem value="values">Nilai saja</SelectItem>
                   <SelectItem value="percent">Persentase saja</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label className="text-xs">Urutan Kolom</Label>
+              <Select value={columnLayout} onValueChange={(value) => setColumnLayout(value as DtOvenColumnLayout)}>
+                <SelectTrigger className="h-8 text-xs"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="interleaved">Tanggal → P → YTD per period</SelectItem>
+                  <SelectItem value="flat">Tanggal → semua P → semua YTD</SelectItem>
                 </SelectContent>
               </Select>
             </div>

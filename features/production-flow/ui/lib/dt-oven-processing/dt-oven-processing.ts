@@ -14,6 +14,7 @@ export const DT_OVEN_HEADER_ROW_COUNT = 5
 export const DT_OVEN_DATA_START_COL = 4
 
 export type DtOvenProcessingDisplayMode = "all" | "values" | "percent"
+export type DtOvenColumnLayout = "interleaved" | "flat"
 
 export interface DtOvenFixedColumnVisibility {
   metric: boolean
@@ -117,9 +118,28 @@ export function buildDtOvenDateGroups(dateKeys: string[]): DtOvenDateGroup[] {
   ]
 }
 
-function buildDtOvenColumnDefs(dateGroups: DtOvenDateGroup[]): DtOvenColumnDef[] {
+function buildDtOvenColumnDefs(dateGroups: DtOvenDateGroup[], columnLayout: DtOvenColumnLayout): DtOvenColumnDef[] {
   const defs: DtOvenColumnDef[] = []
   const includedDateIndexes: number[] = []
+
+  if (columnLayout === "flat") {
+    for (const group of dateGroups) {
+      for (const dateIndex of group.dateIndexes) {
+        defs.push({ kind: "date", dateIndex })
+        includedDateIndexes.push(dateIndex)
+      }
+    }
+    for (const group of dateGroups) {
+      defs.push({ kind: "period", periodIndex: group.periodIndex, dateIndexes: group.dateIndexes })
+    }
+    const ytdDateIndexes: number[] = []
+    for (const group of dateGroups) {
+      ytdDateIndexes.push(...group.dateIndexes)
+      defs.push({ kind: "ytd", periodIndex: group.periodIndex, dateIndexes: [...ytdDateIndexes] })
+    }
+    defs.push({ kind: "grand", dateIndexes: includedDateIndexes })
+    return defs
+  }
 
   for (const group of dateGroups) {
     for (const dateIndex of group.dateIndexes) {
@@ -170,7 +190,7 @@ function mapDayCode(dateKey: string): string {
 
 export function buildDtOvenProcessingPivotAoA(
   rows: DtOvenProcessingRow[],
-  options: { cutoffDay?: number | null; totalEstimation?: number | null } = {},
+  options: { cutoffDay?: number | null; totalEstimation?: number | null; columnLayout?: DtOvenColumnLayout } = {},
 ): CellValue[][] {
   if (rows.length === 0) return []
 
@@ -183,7 +203,7 @@ export function buildDtOvenProcessingPivotAoA(
   if (dates.length === 0) return []
 
   const dateGroups = buildDtOvenDateGroups(dates)
-  const columnDefs = buildDtOvenColumnDefs(dateGroups)
+  const columnDefs = buildDtOvenColumnDefs(dateGroups, options.columnLayout ?? "interleaved")
   const lines = [...new Set(rows.map((row) => row.line))].sort((left, right) => left - right)
   const rowByLineAndDate = new Map(rows.map((row) => [`${row.line}:${row.dateKey}`, row]))
   const dateHeaders = columnDefs.map((def) => {

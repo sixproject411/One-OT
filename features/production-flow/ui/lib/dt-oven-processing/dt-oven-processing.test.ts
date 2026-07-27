@@ -199,6 +199,17 @@ assert.deepEqual(weightedPivotAoa[5], ["Line 20", "Rencana Produksi", "mnt", 5, 
 assert.deepEqual(weightedPivotAoa[6], ["Line 20", "Waktu Down Time", "mnt", 5, 90, 0, 100, 190, 190, 190])
 assert.deepEqual(weightedPivotAoa[8], ["Line 20", "% Down Time", "%", 5, 10, 0, 20, 9.5, 9.5, 9.5])
 
+const twoPeriodRows = buildDtOvenProcessingRows([
+  ["Tanggal", "Line", "Rencana Produksi (menit)", "Waktu Down Time (menit)", "Jam Produksi Efektif (menit)"],
+  ["2026-07-01", 20, 900, 90, 810],
+  ["2026-07-05", 20, 900, 45, 855],
+  ["2026-07-06", 20, 900, 135, 765],
+], { 20: 5 })
+assert.deepEqual(
+  buildDtOvenProcessingPivotAoA(twoPeriodRows, { columnLayout: "flat" })[0],
+  ["KPI", "", "", "", new Date("2026-07-01T00:00:00Z"), new Date("2026-07-05T00:00:00Z"), new Date("2026-07-06T00:00:00Z"), "P1", "P2", "YTD P1", "YTD P2", "GRAND"],
+)
+
 assert.equal(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "values").length, 11)
 assert.equal(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "percent").length, 7)
 assert.equal(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "percent")[5]?.[1], "% Down Time")

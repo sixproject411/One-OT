@@ -13,6 +13,7 @@ import { sanitizeMonthKey } from "@/features/production-flow/data/shared/month-k
 import {
   DEFAULT_DT_OVEN_FIXED_COLUMN_VISIBILITY,
   type DtOvenFixedColumnVisibility,
+  type DtOvenColumnLayout,
   type DtOvenProcessingDisplayMode,
 } from "@/features/production-flow/ui/lib/dt-oven-processing/dt-oven-processing"
 import type { Density, HeaderMode } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
@@ -35,6 +36,7 @@ export interface DtOvenTableConfig {
   columnVisibility: BsColumnVisibility
   fixedVisibility: DtOvenFixedColumnVisibility
   displayMode: DtOvenProcessingDisplayMode
+  columnLayout: DtOvenColumnLayout
 }
 
 export interface DtOvenTableConfigDocument {
@@ -69,6 +71,7 @@ export const DEFAULT_DT_OVEN_TABLE_CONFIG: DtOvenTableConfig = {
   columnVisibility: DEFAULT_DT_OVEN_COLUMN_VISIBILITY,
   fixedVisibility: DEFAULT_DT_OVEN_FIXED_COLUMN_VISIBILITY,
   displayMode: "all",
+  columnLayout: "interleaved",
 }
 
 function docRef(projectId: string, monthKey: string) {
@@ -117,6 +120,7 @@ function parseConfig(raw: unknown): DtOvenTableConfig {
     columnVisibility: parseColumnVisibility(raw.columnVisibility),
     fixedVisibility: parseFixedVisibility(raw.fixedVisibility),
     displayMode: raw.displayMode === "values" || raw.displayMode === "percent" ? raw.displayMode : "all",
+    columnLayout: raw.columnLayout === "flat" ? "flat" : "interleaved",
   }
 }
 

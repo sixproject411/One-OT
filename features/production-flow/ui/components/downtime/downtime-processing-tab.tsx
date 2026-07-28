@@ -15,6 +15,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { subscribeDowntimeByMonth, type DowntimeSavedDocument } from "@/features/production-flow/data/downtime/downtime-firestore"
+import { subscribeLhpInputFgByMonth, type LhpInputFgSavedDocument } from "@/features/production-flow/data/lhp/lhp-input-fg-firestore"
 import {
   saveDowntimeColumnVisibility,
   subscribeDowntimeColumnVisibility,
@@ -35,6 +36,7 @@ import { type DateDisplayMode } from "@/features/production-flow/ui/lib/shared/d
 import { buildLightweightSheetPreviewModel } from "@/features/production-flow/ui/lib/shared/lightweight-sheet-preview"
 import {
   buildDowntimeFilterRange,
+  buildDowntimeProductLookup,
   buildDowntimeProcessingDerivedResult,
 } from "@/features/production-flow/ui/lib/downtime/downtime-processing"
 
@@ -154,6 +156,8 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   const snapshotKey = reportMonthKey ? `${projectId}:${reportMonthKey}` : ""
   const [documents, setDocuments] = useState<DowntimeSavedDocument[]>([])
   const [documentsSnapshotKey, setDocumentsSnapshotKey] = useState("")
+  const [lhpData, setLhpData] = useState<LhpInputFgSavedDocument | null>(null)
+  const [lhpSnapshotKey, setLhpSnapshotKey] = useState("")
   const [selectedLine, setSelectedLine] = useState("all")
   const [lineStopFilter, setLineStopFilter] = useState<"all" | "with-line-stop" | "without-line-stop">("all")
   const [dateSortOrder, setDateSortOrder] = useState<"asc" | "desc">("asc")
@@ -203,6 +207,20 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
   }, [projectId, reportMonthKey])
 
   useEffect(() => {
+    if (!reportMonthKey) {
+      setLhpData(null)
+      setLhpSnapshotKey("")
+      return () => {}
+    }
+
+    const currentSnapshotKey = `${projectId}:${reportMonthKey}`
+    return subscribeLhpInputFgByMonth(projectId, reportMonthKey, (data) => {
+      setLhpData(data)
+      setLhpSnapshotKey(currentSnapshotKey)
+    })
+  }, [projectId, reportMonthKey])
+
+  useEffect(() => {
     const nextRange = buildDowntimeFilterRange(reportMonthKey)
     setStartDate(nextRange.startDate)
     setEndDate(nextRange.endDate)
@@ -231,6 +249,11 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
     () => (documentsSnapshotKey === snapshotKey ? documents : []),
     [documents, documentsSnapshotKey, snapshotKey],
   )
+  const scopedLhp = lhpSnapshotKey === snapshotKey ? lhpData : null
+  const productLookup = useMemo(
+    () => buildDowntimeProductLookup(scopedLhp?.inputFgValuesAoa ?? scopedLhp?.aoa ?? []),
+    [scopedLhp],
+  )
   const loading = Boolean(snapshotKey) && documentsSnapshotKey !== snapshotKey
   const derived = useMemo(
     () =>
@@ -241,8 +264,9 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
         startDate,
         endDate,
         dateSortOrder,
+        productLookup,
       }),
-    [activeLineNumbers, dateSortOrder, endDate, lineStopFilter, scopedDocuments, selectedLine, startDate],
+    [activeLineNumbers, dateSortOrder, endDate, lineStopFilter, productLookup, scopedDocuments, selectedLine, startDate],
   )
   const rows = derived.rows
   const lineOptions = derived.lineOptions
@@ -351,6 +375,8 @@ export function DowntimeProcessingTab({ projectId, reportMonthKey, activeLineNum
       if (current.length > 0) {
         const nextKeys = current.filter((key) => validKeys.has(key))
         if (nextKeys.length === 0) return columnOptions.map((column) => column.key)
+        const produkKey = columnOptions.find((column) => column.label === "Produk")?.key
+        if (produkKey && !nextKeys.includes(produkKey)) return [...nextKeys, produkKey]
         return nextKeys.length !== current.length ? nextKeys : current
       }
 

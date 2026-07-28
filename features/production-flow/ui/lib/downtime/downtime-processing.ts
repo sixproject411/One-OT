@@ -26,6 +26,7 @@ export interface DowntimeProcessingRow {
   lineStopMinutes: number
   startAwal: string
   stopKarena: string
+  produk: string
 }
 
 interface DowntimeFilterOptions {
@@ -52,6 +53,70 @@ export interface DowntimeProcessingDerivedResult {
 function normalizeText(value: string | number | null | undefined): string {
   if (value === null || value === undefined) return ""
   return String(value).trim()
+}
+
+function parseDateKey(value: string | number | null | undefined): string | null {
+  const text = normalizeText(value)
+  if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text
+  const match = text.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/)
+  if (!match) return null
+  return `${match[3]}-${match[2]!.padStart(2, "0")}-${match[1]!.padStart(2, "0")}`
+}
+
+function parseLineNumber(value: string | number | null | undefined): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return Math.trunc(value)
+  const match = normalizeText(value).match(/\d+/)
+  return match ? Number(match[0]) : null
+}
+
+function parsePositiveNumber(value: string | number | null | undefined): number | null {
+  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : null
+  const parsed = Number(normalizeText(value).replace(",", "."))
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null
+}
+
+function addProductToLookup(lookup: Map<string, string[]>, dateKey: string, line: number, description: string): void {
+  const key = `${dateKey}:${line}`
+  const products = lookup.get(key) ?? []
+  if (!products.includes(description)) {
+    products.push(description)
+    lookup.set(key, products)
+  }
+}
+
+export function buildDowntimeProductLookup(lhpAoa: (string | number | null)[][]): Map<string, string[]> {
+  const lookup = new Map<string, string[]>()
+  const isFlatLhp = normalizeText(lhpAoa[0]?.[0]).toLowerCase() === "tgl" && normalizeText(lhpAoa[0]?.[1]).toLowerCase() === "line"
+
+  if (isFlatLhp) {
+    for (const row of lhpAoa.slice(1)) {
+      const dateKey = parseDateKey(row[0])
+      const line = parseLineNumber(row[1])
+      const description = normalizeText(row[3])
+      if (dateKey && line && description && parsePositiveNumber(row[4]) !== null) {
+        addProductToLookup(lookup, dateKey, line, description)
+      }
+    }
+    return lookup
+  }
+
+  const itemHeaderRowIndex = lhpAoa.findIndex((row) => normalizeText(row[0]).toUpperCase() === "LINE" && normalizeText(row[1]).toUpperCase() === "ITEM NO")
+  if (itemHeaderRowIndex < 2) return lookup
+  const dateHeaderRow = lhpAoa[itemHeaderRowIndex - 2] ?? []
+
+  for (let columnIndex = 3; columnIndex < dateHeaderRow.length; columnIndex += 1) {
+    const dateKey = parseDateKey(dateHeaderRow[columnIndex])
+    if (!dateKey) continue
+    for (const row of lhpAoa.slice(itemHeaderRowIndex + 1)) {
+      const line = parseLineNumber(row[0])
+      const description = normalizeText(row[2])
+      if (line && description && parsePositiveNumber(row[columnIndex]) !== null) {
+        addProductToLookup(lookup, dateKey, line, description)
+      }
+    }
+  }
+
+  return lookup
 }
 
 function normalizeNumber(value: string | number | null | undefined): number | null {
@@ -163,7 +228,10 @@ function buildDateKey(monthKey: string | null, dayValue: string | number | null 
   return `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`
 }
 
-export function buildDowntimeProcessingRows(documents: DowntimeSavedDocument[]): DowntimeProcessingRow[] {
+export function buildDowntimeProcessingRows(
+  documents: DowntimeSavedDocument[],
+  productLookup: ReadonlyMap<string, string[]> = new Map(),
+): DowntimeProcessingRow[] {
   const getLineStopMinutes = buildLineStopMinutesResolver()
 
   return documents.flatMap((document) => {
@@ -202,6 +270,7 @@ export function buildDowntimeProcessingRows(documents: DowntimeSavedDocument[]):
           lineStopMinutes: getLineStopMinutes(normalizeText(row[16])),
           startAwal: normalizeText(row[17]),
           stopKarena: normalizeText(row[18]),
+          produk: productLookup.get(`${dateKey}:${line}`)?.join(", ") ?? "",
         },
       ]
     })
@@ -281,6 +350,7 @@ export const DOWNTIME_PROCESSING_EXPORT_HEADERS = [
   "Stop Line (menit)",
   ...DOWNTIME_HEADERS.slice(17),
   "Sheet",
+  "Produk",
 ] as const
 
 export function buildDowntimeProcessingAoA(rows: DowntimeProcessingRow[]): (string | number | null)[][] {
@@ -308,6 +378,7 @@ export function buildDowntimeProcessingAoA(rows: DowntimeProcessingRow[]): (stri
       row.startAwal,
       row.stopKarena,
       row.sheetName,
+      row.produk,
     ]),
   ]
 }
@@ -317,9 +388,10 @@ export function buildDowntimeProcessingDerivedResult(
   options: DowntimeFilterOptions & {
     activeLineNumbers: Set<number>
     dateSortOrder: "asc" | "desc"
+    productLookup?: ReadonlyMap<string, string[]>
   },
 ): DowntimeProcessingDerivedResult {
-  const rows = buildDowntimeProcessingRows(documents)
+  const rows = buildDowntimeProcessingRows(documents, options.productLookup)
   const lineOptions = getDowntimeLineOptions(rows, options.activeLineNumbers)
   const filteredRows = filterDowntimeProcessingRows(rows, options)
   const sortedRows = [...filteredRows].sort((left, right) => {

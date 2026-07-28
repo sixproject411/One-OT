@@ -104,8 +104,8 @@ assert.deepEqual(rows, [
 const pivotAoa = buildDtOvenProcessingPivotAoA(rows)
 
 assert.deepEqual(pivotAoa.slice(0, 5), [
-  ["KPI", "", "", "JUL'26", new Date("2026-07-01T00:00:00Z"), new Date("2026-07-02T00:00:00Z"), "P1", "YTD P1", "GRAND"],
-  ["KPI", "METRIC", "SATUAN", "ESTIMASI", "RB", "KM", "", "", "TOTAL"],
+  ["KPI", "", "", "JUL'26", new Date("2026-07-01T00:00:00Z"), new Date("2026-07-02T00:00:00Z"), "P1", "", "GRAND"],
+  ["KPI", "METRIC", "SATUAN", "ESTIMASI", "RB", "KM", "", "YTD P1", "TOTAL"],
   ["UPA WAFER", "", "", "", "", "", "", "", ""],
   ["SITE : PANDAAN", "", "", "", "", "", "", "", ""],
   ["Downtime Tidak Terencana", "", "", "", "", "", "", "", ""],
@@ -123,6 +123,10 @@ assert.equal(getDtOvenCellTint(pivotAoa, pivotAoa.length - 1, 0), "total")
 assert.equal(getDtOvenCellTint(pivotAoa, pivotAoa.length - 1, 3), "total")
 const totalEstimatedPivotAoa = buildDtOvenProcessingPivotAoA(rows, { totalEstimation: 3 })
 assert.equal(getDtOvenCellTint(totalEstimatedPivotAoa, totalEstimatedPivotAoa.length - 1, 4), "pct-good")
+
+// YTD labels must be on row 1 (dayHeaders), not row 0 (dateHeaders)
+assert.deepEqual(pivotAoa[0]?.slice(6, 8), ["P1", ""])
+assert.deepEqual(pivotAoa[1]?.slice(6, 8), ["", "YTD P1"])
 
 /* Legacy header assertions replaced by Copy-style assertions above.
 assert.deepEqual(pivotAoa, [
@@ -159,8 +163,8 @@ assert.deepEqual(buildDtOvenProcessingPivotAoA(rows, { cutoffDay: 1 }), [
 */
 
 assert.deepEqual(buildDtOvenProcessingPivotAoA(rows, { cutoffDay: 1 }).slice(0, 5), [
-  ["KPI", "", "", "JUL'26", new Date("2026-07-01T00:00:00Z"), "P1", "YTD P1", "GRAND"],
-  ["KPI", "METRIC", "SATUAN", "ESTIMASI", "RB", "", "", "TOTAL"],
+  ["KPI", "", "", "JUL'26", new Date("2026-07-01T00:00:00Z"), "P1", "", "GRAND"],
+  ["KPI", "METRIC", "SATUAN", "ESTIMASI", "RB", "", "YTD P1", "TOTAL"],
   ["UPA WAFER", "", "", "", "", "", "", ""],
   ["SITE : PANDAAN", "", "", "", "", "", "", ""],
   ["Downtime Tidak Terencana", "", "", "", "", "", "", ""],
@@ -214,7 +218,7 @@ assert.deepEqual(buildDtOvenDateGroups(weightedRows.map((row) => row.dateKey)), 
 ])
 
 const weightedPivotAoa = buildDtOvenProcessingPivotAoA(weightedRows)
-assert.deepEqual(weightedPivotAoa[0], ["KPI", "", "", "JUL'26", new Date("2026-07-01T00:00:00Z"), new Date("2026-07-02T00:00:00Z"), new Date("2026-07-05T00:00:00Z"), "P1", "YTD P1", "GRAND"])
+assert.deepEqual(weightedPivotAoa[0], ["KPI", "", "", "JUL'26", new Date("2026-07-01T00:00:00Z"), new Date("2026-07-02T00:00:00Z"), new Date("2026-07-05T00:00:00Z"), "P1", "", "GRAND"])
 assert.deepEqual(weightedPivotAoa[5], ["Line 20", "Rencana Produksi", "mnt", 5, 900, 600, 500, 2000, 2000, 2000])
 assert.deepEqual(weightedPivotAoa[6], ["Line 20", "Waktu Down Time", "mnt", 5, 90, 0, 100, 190, 190, 190])
 assert.deepEqual(weightedPivotAoa[8], ["Line 20", "% Down Time", "%", 5, 10, 0, 20, 9.5, 9.5, 9.5])
@@ -227,8 +231,11 @@ const twoPeriodRows = buildDtOvenProcessingRows([
 ], { 20: 5 })
 assert.deepEqual(
   buildDtOvenProcessingPivotAoA(twoPeriodRows, { columnLayout: "flat" })[0],
-  ["KPI", "", "", "JUL'26", new Date("2026-07-01T00:00:00Z"), new Date("2026-07-05T00:00:00Z"), new Date("2026-07-06T00:00:00Z"), "P1", "P2", "YTD P1", "YTD P2", "GRAND"],
+  ["KPI", "", "", "JUL'26", new Date("2026-07-01T00:00:00Z"), new Date("2026-07-05T00:00:00Z"), new Date("2026-07-06T00:00:00Z"), "P1", "P2", "", "", "GRAND"],
 )
+const flatPivotAoa = buildDtOvenProcessingPivotAoA(twoPeriodRows, { columnLayout: "flat" })
+assert.deepEqual(flatPivotAoa[0]?.slice(8, 11), ["P2", "", ""])
+assert.deepEqual(flatPivotAoa[1]?.slice(8, 11), ["", "YTD P1", "YTD P2"])
 
 assert.equal(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "values").length, 11)
 assert.equal(filterDtOvenProcessingDisplayMode(weightedPivotAoa, "percent").length, 7)

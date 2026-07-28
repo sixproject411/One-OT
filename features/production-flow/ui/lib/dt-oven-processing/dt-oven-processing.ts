@@ -218,11 +218,12 @@ export function buildDtOvenProcessingPivotAoA(
       return new Date(`${dateKey}T00:00:00Z`)
     }
     if (def.kind === "period") return `P${def.periodIndex}`
-    if (def.kind === "ytd") return `YTD P${def.periodIndex}`
+    if (def.kind === "ytd") return ""
     return "GRAND"
   })
   const dayHeaders = columnDefs.map((def) => {
     if (def.kind === "date") return mapDayCode(dates[def.dateIndex]!)
+    if (def.kind === "ytd") return `YTD P${def.periodIndex}`
     return def.kind === "grand" ? "TOTAL" : ""
   })
 

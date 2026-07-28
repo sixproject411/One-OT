@@ -24,6 +24,7 @@ export interface DowntimeProcessingRow {
   sparePart: string
   lineStop: string
   lineStopMinutes: number
+  effectiveProductionMinutes: number | null
   startAwal: string
   stopKarena: string
   produk: string
@@ -228,13 +229,32 @@ function buildDateKey(monthKey: string | null, dayValue: string | number | null 
   return `${year}-${String(monthIndex + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`
 }
 
+function getStandardShiftMinutes(dateKey: string, shift: number): number | null {
+  const match = dateKey.match(/^(\d{4})-(\d{2})-(\d{2})$/)
+  if (!match) return null
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])))
+  if (Number.isNaN(date.getTime())) return null
+
+  const weekday = date.getUTCDay()
+  if (weekday >= 1 && weekday <= 5) return shift >= 1 && shift <= 3 ? 480 : null
+  if (weekday === 6) {
+    if (shift === 1 || shift === 2) return 300
+    if (shift === 3) return 840
+  }
+  return null
+}
+
+function buildShiftGroupKey(row: Pick<DowntimeProcessingRow, "dateKey" | "line" | "shift">): string {
+  return `${row.dateKey}:${row.line}:${row.shift}`
+}
+
 export function buildDowntimeProcessingRows(
   documents: DowntimeSavedDocument[],
   productLookup: ReadonlyMap<string, string[]> = new Map(),
 ): DowntimeProcessingRow[] {
   const getLineStopMinutes = buildLineStopMinutesResolver()
 
-  return documents.flatMap((document) => {
+  const rawRows = documents.flatMap((document) => {
     const rows = document.aoa.slice(1)
 
     return rows.flatMap((row, rowIndex) => {
@@ -268,12 +288,28 @@ export function buildDowntimeProcessingRows(
           sparePart: normalizeText(row[15]),
           lineStop: normalizeText(row[16]),
           lineStopMinutes: getLineStopMinutes(normalizeText(row[16])),
+          effectiveProductionMinutes: null,
           startAwal: normalizeText(row[17]),
           stopKarena: normalizeText(row[18]),
           produk: productLookup.get(`${dateKey}:${line}`)?.join(", ") ?? "",
         },
       ]
     })
+  })
+
+  const lineStopMinutesByShift = new Map<string, number>()
+  for (const row of rawRows) {
+    const key = buildShiftGroupKey(row)
+    lineStopMinutesByShift.set(key, (lineStopMinutesByShift.get(key) ?? 0) + row.lineStopMinutes)
+  }
+
+  return rawRows.map((row) => {
+    const standardShiftMinutes = getStandardShiftMinutes(row.dateKey, row.shift)
+    if (standardShiftMinutes === null) return row
+    return {
+      ...row,
+      effectiveProductionMinutes: Math.max(0, standardShiftMinutes - (lineStopMinutesByShift.get(buildShiftGroupKey(row)) ?? 0)),
+    }
   })
 }
 
@@ -348,6 +384,7 @@ export const DOWNTIME_PROCESSING_EXPORT_HEADERS = [
   "Tanggal",
   ...DOWNTIME_HEADERS.slice(1, 17),
   "Stop Line (menit)",
+  "Jam Produksi Efektif (mnt)",
   ...DOWNTIME_HEADERS.slice(17),
   "Sheet",
   "Produk",
@@ -375,6 +412,7 @@ export function buildDowntimeProcessingAoA(rows: DowntimeProcessingRow[]): (stri
       row.sparePart,
       row.lineStop,
       row.lineStopMinutes,
+      row.effectiveProductionMinutes,
       row.startAwal,
       row.stopKarena,
       row.sheetName,

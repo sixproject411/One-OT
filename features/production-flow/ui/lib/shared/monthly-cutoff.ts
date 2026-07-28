@@ -30,6 +30,18 @@ function isPeriodLabel(label: string): boolean {
   return /^P\d+$/i.test(label.trim());
 }
 
+function getPeriodNumber(
+  aoa: CellValue[][],
+  columnIndex: number,
+  headerRowCount: number,
+): number | null {
+  for (let rowIndex = 0; rowIndex < Math.min(headerRowCount, aoa.length); rowIndex += 1) {
+    const match = String(aoa[rowIndex]?.[columnIndex] ?? "").trim().match(/^P(\d+)$/i);
+    if (match) return Number(match[1]);
+  }
+  return null;
+}
+
 function classifyBsColumnType(
   aoa: CellValue[][],
   columnIndex: number,
@@ -365,6 +377,7 @@ export function applyBsColumnVisibility(
     dataStartCol: number;
     visibility: BsColumnVisibility;
     preferredMonth?: number;
+    selectedPeriods?: number[];
   },
 ): CellValue[][] {
   if (aoa.length === 0) return [];
@@ -392,7 +405,11 @@ export function applyBsColumnVisibility(
       continue;
     }
 
-    if (options.visibility[columnType]) {
+    const periodOnly = options.visibility.period && !options.visibility.daily && !options.visibility.ytd && !options.visibility.grand;
+    if (
+      options.visibility[columnType] &&
+      (columnType !== "period" || !periodOnly || !options.selectedPeriods?.length || options.selectedPeriods.includes(getPeriodNumber(aoa, colIndex, options.headerRowCount) ?? -1))
+    ) {
       keepColIndexes.add(colIndex);
     }
   }

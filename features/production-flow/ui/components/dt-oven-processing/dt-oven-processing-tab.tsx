@@ -204,13 +204,21 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
     () => buildDtOvenProcessingPivotAoA(allRows, { cutoffDay, totalEstimation: savedTotalTarget, columnLayout: tableConfig.columnLayout }),
     [allRows, cutoffDay, savedTotalTarget, tableConfig.columnLayout],
   )
+  const availablePeriods = useMemo(
+    () => [...new Set((pivotAoa[0] ?? []).flatMap((value) => {
+      const match = String(value ?? "").trim().match(/^P(\d+)$/i)
+      return match ? [Number(match[1])] : []
+    }))].sort((left, right) => left - right),
+    [pivotAoa],
+  )
   const visibilityAoa = useMemo(
     () => applyBsColumnVisibility(pivotAoa, {
       headerRowCount: DT_OVEN_HEADER_ROW_COUNT,
       dataStartCol: 4,
       visibility: tableConfig.columnVisibility,
+      selectedPeriods: tableConfig.periodFilter,
     }),
-    [pivotAoa, tableConfig.columnVisibility],
+    [pivotAoa, tableConfig.columnVisibility, tableConfig.periodFilter],
   )
   const displayModeAoa = useMemo(
     () => filterDtOvenProcessingDisplayMode(visibilityAoa, tableConfig.displayMode),
@@ -414,6 +422,7 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
           headerRowCount: DT_OVEN_HEADER_ROW_COUNT,
           dataStartCol: 4,
           visibility: settings?.tableConfig.columnVisibility ?? DEFAULT_DT_OVEN_TABLE_CONFIG.columnVisibility,
+          selectedPeriods: settings?.tableConfig.periodFilter ?? DEFAULT_DT_OVEN_TABLE_CONFIG.periodFilter,
         })
         const display = filterDtOvenProcessingDisplayMode(visible, settings?.tableConfig.displayMode ?? DEFAULT_DT_OVEN_TABLE_CONFIG.displayMode)
         const fixedVisibility = settings?.tableConfig.fixedVisibility ?? DEFAULT_DT_OVEN_TABLE_CONFIG.fixedVisibility
@@ -502,6 +511,7 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
               handleColumnVisibilityChange={(key, checked) => updateTableConfig((current) => ({
                 ...current,
                 columnVisibility: { ...current.columnVisibility, [key]: checked },
+                periodFilter: key === "period" || checked ? [] : current.periodFilter,
               }))}
               fixedVisibility={tableConfig.fixedVisibility}
               handleFixedVisibilityChange={(key, checked) => updateTableConfig((current) => ({
@@ -512,6 +522,9 @@ export function DtOvenProcessingTab({ projectId, reportMonthKey }: DtOvenProcess
               setDisplayMode={(value) => updateTableConfig((current) => ({ ...current, displayMode: value }))}
               columnLayout={tableConfig.columnLayout}
               setColumnLayout={(value) => updateTableConfig((current) => ({ ...current, columnLayout: value }))}
+              availablePeriods={availablePeriods}
+              selectedPeriods={tableConfig.periodFilter}
+              setSelectedPeriods={(value) => updateTableConfig((current) => ({ ...current, periodFilter: value }))}
               onResetFilter={() => {
                 setSelectedLine("all")
                 setCutoffDayInput("")

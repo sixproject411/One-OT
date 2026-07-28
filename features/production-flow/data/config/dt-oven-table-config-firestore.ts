@@ -37,6 +37,7 @@ export interface DtOvenTableConfig {
   fixedVisibility: DtOvenFixedColumnVisibility
   displayMode: DtOvenProcessingDisplayMode
   columnLayout: DtOvenColumnLayout
+  periodFilter: number[]
 }
 
 export interface DtOvenTableConfigDocument {
@@ -72,6 +73,7 @@ export const DEFAULT_DT_OVEN_TABLE_CONFIG: DtOvenTableConfig = {
   fixedVisibility: DEFAULT_DT_OVEN_FIXED_COLUMN_VISIBILITY,
   displayMode: "all",
   columnLayout: "interleaved",
+  periodFilter: [],
 }
 
 function docRef(projectId: string, monthKey: string) {
@@ -109,6 +111,11 @@ function parseFixedVisibility(raw: unknown): DtOvenFixedColumnVisibility {
   }
 }
 
+function parsePeriodFilter(raw: unknown): number[] {
+  if (!Array.isArray(raw)) return []
+  return [...new Set(raw.filter((value): value is number => typeof value === "number" && Number.isInteger(value) && value > 0))].sort((left, right) => left - right)
+}
+
 function parseConfig(raw: unknown): DtOvenTableConfig {
   if (!isRecord(raw)) return DEFAULT_DT_OVEN_TABLE_CONFIG
   const cutoff = typeof raw.cutoffDay === "number" ? Math.trunc(raw.cutoffDay) : null
@@ -121,6 +128,7 @@ function parseConfig(raw: unknown): DtOvenTableConfig {
     fixedVisibility: parseFixedVisibility(raw.fixedVisibility),
     displayMode: raw.displayMode === "values" || raw.displayMode === "percent" ? raw.displayMode : "all",
     columnLayout: raw.columnLayout === "flat" ? "flat" : "interleaved",
+    periodFilter: parsePeriodFilter(raw.periodFilter),
   }
 }
 

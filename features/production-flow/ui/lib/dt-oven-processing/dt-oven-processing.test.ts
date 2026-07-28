@@ -11,6 +11,7 @@ import {
   isDtOvenExcelCategoryCell,
 } from "@/features/production-flow/ui/components/dt-oven-processing/dt-oven-excel-export"
 import { getDisplayValue, type PreviewTableModel } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
+import { applyBsColumnVisibility } from "@/features/production-flow/ui/lib/shared/monthly-cutoff"
 
 import {
   buildDtOvenDateGroups,
@@ -44,6 +45,25 @@ const excelPercentAoa = [[], [], [], [], [], ["Line 20", "% Down Time", "%", 2, 
 assert.equal(getDtOvenExcelCellValue(excelPercentAoa, 5, 3), 0.02)
 assert.equal(getDtOvenExcelCellNumberFormat(excelPercentAoa, 5, 3), "[$-en-US]0.00%")
 assert.equal(getDtOvenExportDataStartColumn([0, 3, 4]), 2)
+
+const periodColumnsAoa = [
+  ["KPI", "", "", "", "P1", "P2", "P3", "P4"],
+  ["KPI", "METRIC", "SATUAN", "ESTIMASI", "", "", "", ""],
+  ["Line 20", "Rencana Produksi", "mnt", 5, 100, 200, 300, 400],
+]
+assert.deepEqual(
+  applyBsColumnVisibility(periodColumnsAoa, {
+    headerRowCount: 2,
+    dataStartCol: 4,
+    visibility: { daily: false, period: true, ytd: false, grand: false },
+    selectedPeriods: [1, 3],
+  }),
+  [
+    ["KPI", "", "", "", "P1", "P3"],
+    ["KPI", "METRIC", "SATUAN", "ESTIMASI", "", ""],
+    ["Line 20", "Rencana Produksi", "mnt", 5, 100, 300],
+  ],
+)
 assert.equal(getDtOvenExcelColumnWidth([["Line 20", 2, new Date("2026-07-01T00:00:00Z")]], 2, 2), 12)
 assert.equal(isDtOvenExcelCategoryCell([["Downtime Tidak Terencana"]], 0, 0), true)
 assert.equal(isDtOvenExcelCategoryCell([["Downtime Tidak Terencana"]], 0, 1), false)

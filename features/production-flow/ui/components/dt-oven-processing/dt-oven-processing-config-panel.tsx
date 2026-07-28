@@ -1,14 +1,20 @@
+import { useState } from "react"
+import { Check, ChevronsUpDown } from "lucide-react"
+
 import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/components/ui/accordion"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { Command, CommandGroup, CommandItem, CommandList } from "@/components/ui/command"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { DtOvenColumnLayout, DtOvenFixedColumnVisibility, DtOvenProcessingDisplayMode } from "@/features/production-flow/ui/lib/dt-oven-processing/dt-oven-processing"
 import type { Density, HeaderMode } from "@/features/production-flow/ui/lib/shared/dashboard-utils"
 import { DATE_DISPLAY_MODE_OPTIONS, type DateDisplayMode } from "@/features/production-flow/ui/lib/shared/date-display"
 import type { BsColumnVisibility } from "@/features/production-flow/ui/lib/shared/monthly-cutoff"
+import { cn } from "@/lib/utils"
 
 interface DtOvenProcessingConfigPanelProps {
   configSummaryItems: string[]
@@ -38,6 +44,9 @@ interface DtOvenProcessingConfigPanelProps {
   setDisplayMode: (value: DtOvenProcessingDisplayMode) => void
   columnLayout: DtOvenColumnLayout
   setColumnLayout: (value: DtOvenColumnLayout) => void
+  availablePeriods: number[]
+  selectedPeriods: number[]
+  setSelectedPeriods: (value: number[]) => void
   onResetFilter: () => void
 }
 
@@ -69,8 +78,26 @@ export function DtOvenProcessingConfigPanel({
   setDisplayMode,
   columnLayout,
   setColumnLayout,
+  availablePeriods,
+  selectedPeriods,
+  setSelectedPeriods,
   onResetFilter,
 }: DtOvenProcessingConfigPanelProps) {
+  const [periodPopoverOpen, setPeriodPopoverOpen] = useState(false)
+  const periodOnly = columnVisibility.period && !columnVisibility.daily && !columnVisibility.ytd && !columnVisibility.grand
+  const effectiveSelectedPeriods = selectedPeriods.length > 0 ? selectedPeriods : availablePeriods
+  const periodSummary = selectedPeriods.length === 0 || selectedPeriods.length === availablePeriods.length
+    ? "Semua P"
+    : selectedPeriods.map((period) => `P${period}`).join(", ")
+
+  const togglePeriod = (period: number) => {
+    const nextPeriods = effectiveSelectedPeriods.includes(period)
+      ? effectiveSelectedPeriods.filter((value) => value !== period)
+      : [...effectiveSelectedPeriods, period].sort((left, right) => left - right)
+    if (nextPeriods.length === 0) return
+    setSelectedPeriods(nextPeriods.length === availablePeriods.length ? [] : nextPeriods)
+  }
+
   return (
     <Accordion type="single" collapsible className="w-full">
       <AccordionItem value="config" className="rounded-lg border bg-muted/20 px-4">
@@ -176,8 +203,40 @@ export function DtOvenProcessingConfigPanel({
                     </label>
                   )
                 })}
-              </div>
-              <p className="text-[10px] text-muted-foreground sm:text-[11px]">Minimal 1 grup kolom tetap aktif. Cut-Off memengaruhi hari aktif dan agregat P/YTD/GRAND yang dihitung dari hari tersebut.</p>
+               </div>
+               {periodOnly && availablePeriods.length > 0 && (
+                 <div className="space-y-1">
+                   <Label className="text-xs">Pilih Period</Label>
+                   <Popover open={periodPopoverOpen} onOpenChange={setPeriodPopoverOpen}>
+                     <PopoverTrigger asChild>
+                       <Button variant="outline" role="combobox" aria-expanded={periodPopoverOpen} className="h-8 w-full justify-between text-xs font-normal">
+                         <span className="truncate">{periodSummary}</span>
+                         <ChevronsUpDown className="h-3.5 w-3.5 shrink-0 opacity-50" />
+                       </Button>
+                     </PopoverTrigger>
+                     <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0" align="start">
+                       <Command>
+                         <CommandList>
+                           <CommandGroup>
+                             {availablePeriods.map((period) => {
+                               const selected = effectiveSelectedPeriods.includes(period)
+                               return (
+                                 <CommandItem key={period} value={`P${period}`} onSelect={() => togglePeriod(period)}>
+                                   <div className={cn("mr-2 flex h-4 w-4 items-center justify-center rounded-sm border", selected ? "border-primary bg-primary text-primary-foreground" : "border-muted-foreground/30 bg-transparent")}>
+                                     {selected && <Check className="h-3 w-3" />}
+                                   </div>
+                                   P{period}
+                                 </CommandItem>
+                               )
+                             })}
+                           </CommandGroup>
+                         </CommandList>
+                       </Command>
+                     </PopoverContent>
+                   </Popover>
+                 </div>
+               )}
+               <p className="text-[10px] text-muted-foreground sm:text-[11px]">Minimal 1 grup kolom tetap aktif. Cut-Off memengaruhi hari aktif dan agregat P/YTD/GRAND yang dihitung dari hari tersebut.</p>
             </div>
           </div>
         </AccordionContent>

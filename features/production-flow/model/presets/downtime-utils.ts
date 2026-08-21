@@ -1,5 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
+
 export const DOWNTIME_TARGET_SHEETS = [
   "Oven",
   "ATM",
@@ -104,7 +106,7 @@ export function findHeaderRow(worksheet: XLSX.WorkSheet): number {
 }
 
 export function hasDowntimeSheet(workbook: XLSX.WorkBook, sheetName: DowntimeSheetName): boolean {
-  const ws = workbook.Sheets[sheetName]
+  const ws = findSheet(workbook, sheetName)
   if (!ws) return false
 
   const headerRow = findHeaderRow(ws)
@@ -262,7 +264,7 @@ export function extractAllDowntimeData(
 
   for (const sheetName of DOWNTIME_TARGET_SHEETS) {
     if (hasDowntimeSheet(workbook, sheetName)) {
-      const ws = workbook.Sheets[sheetName]
+      const ws = findSheet(workbook, sheetName)
       if (ws) {
         const records = parseDowntimeSheet(ws, sheetName)
         results.push({
@@ -281,7 +283,7 @@ export function getDowntimeRecordCount(workbook: XLSX.WorkBook): number {
   let total = 0
   for (const sheetName of DOWNTIME_TARGET_SHEETS) {
     if (hasDowntimeSheet(workbook, sheetName)) {
-      const ws = workbook.Sheets[sheetName]
+      const ws = findSheet(workbook, sheetName)
       if (ws) {
         const records = parseDowntimeSheet(ws, sheetName)
         total += records.length
@@ -295,7 +297,7 @@ export function getDowntimeRecordCountBySheet(workbook: XLSX.WorkBook, _sheetNam
   let total = 0
   for (const name of DOWNTIME_TARGET_SHEETS) {
     if (hasDowntimeSheet(workbook, name)) {
-      const ws = workbook.Sheets[name]
+      const ws = findSheet(workbook, name)
       if (ws) {
         const records = parseDowntimeSheet(ws, name)
         total += records.length

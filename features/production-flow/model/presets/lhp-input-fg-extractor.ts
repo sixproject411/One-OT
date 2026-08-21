@@ -3,6 +3,7 @@ import * as XLSX from "xlsx-js-style"
 import { type SanitizedSheetPreview, type SanitizedSheetReport } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG } from "@/features/production-flow/input/config"
 import { resolveLhpInputFgLayout } from "@/features/production-flow/model/presets/lhp-input-fg-preset"
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
 
 const INPUT_FG_SHEET_NAME = "Input FG"
 const CODING_GR_SHEET_NAME = "coding gr"
@@ -64,7 +65,7 @@ export async function extractInputFgRows(
   workbook: XLSX.WorkBook,
   options: ExtractRowsOptions = {}
 ): Promise<LhpInputFgRow[]> {
-  const worksheet = workbook.Sheets[INPUT_FG_SHEET_NAME]
+  const worksheet = findSheet(workbook, INPUT_FG_SHEET_NAME)
   if (!worksheet) {
     return []
   }
@@ -114,7 +115,7 @@ export async function extractInputFgPershiftRows(
   workbook: XLSX.WorkBook,
   options: ExtractRowsOptions = {},
 ): Promise<LhpInputFgPershiftRow[]> {
-  const worksheet = workbook.Sheets[INPUT_FG_SHEET_NAME]
+  const worksheet = findSheet(workbook, INPUT_FG_SHEET_NAME)
   if (!worksheet) {
     return []
   }
@@ -182,7 +183,7 @@ export async function extractInputFgPershiftRows(
 export async function extractInputFgValuesSnapshot(
   workbook: XLSX.WorkBook,
 ): Promise<LhpInputFgValuesSnapshot | null> {
-  const worksheet = workbook.Sheets[INPUT_FG_SHEET_NAME]
+  const worksheet = findSheet(workbook, INPUT_FG_SHEET_NAME)
   if (!worksheet) {
     return null
   }
@@ -214,7 +215,7 @@ export async function extractInputFgValuesSnapshot(
 }
 
 export async function extractLhpCodingGrRows(workbook: XLSX.WorkBook): Promise<LhpCodingGrRow[]> {
-  const worksheet = workbook.Sheets[CODING_GR_SHEET_NAME]
+  const worksheet = findSheet(workbook, CODING_GR_SHEET_NAME)
   if (!worksheet) {
     return []
   }

@@ -99,6 +99,7 @@ import {
   deriveMonthKeyFromAttendanceAoA,
   ATTENDANCE_SHEET_NAME,
 } from "@/features/production-flow/model/presets/attendance-preset"
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
 import {
   buildAttendanceManualAoA,
   buildAttendanceManualPreview,
@@ -2000,7 +2001,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         if (detected !== "attendance") {
           continue
         }
-        const ws = workbookForRun.Sheets[ATTENDANCE_SHEET_NAME]
+        const ws = findSheet(workbookForRun, ATTENDANCE_SHEET_NAME)
         if (!ws) continue
         const aoa = buildAttendanceAoAFromWorksheet(ws)
         if (aoa.length <= 1) continue

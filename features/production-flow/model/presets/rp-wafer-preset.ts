@@ -5,6 +5,7 @@ import {
   type SanitizedSheetPreview,
 } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, markerMatches } from "@/features/production-flow/input/config"
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
 
 import { applyRpWaferFilter } from "./rp-wafer-filter"
 import {
@@ -50,7 +51,7 @@ export function isRpWaferWorkbook(workbook: XLSX.WorkBook) {
     return false
   }
 
-  const worksheet = workbook.Sheets[sheetName]
+  const worksheet = findSheet(workbook, sheetName)
   if (!worksheet) {
     return false
   }

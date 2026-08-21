@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
 
 const MASTER_CAPACITY_SHEET_NAME = "KAPASITAS WF"
 
@@ -42,7 +43,7 @@ export function isOeeMasterCapacityWorkbook(workbook: XLSX.WorkBook): boolean {
   const sheetName = findMasterCapacitySheetName(workbook)
   if (!sheetName) return false
 
-  const worksheet = workbook.Sheets[sheetName]
+  const worksheet = findSheet(workbook, sheetName)
   if (!worksheet) return false
 
   const range = XLSX.utils.decode_range(worksheet["!ref"] ?? "A1")

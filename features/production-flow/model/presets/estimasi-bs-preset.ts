@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
 
 // ---------------------------------------------------------------------------
 // Constants
@@ -59,7 +60,7 @@ export function isEstimasiBsWorkbook(workbook: XLSX.WorkBook): boolean {
   const sheetName = findSheetName(workbook, ISI_SHEET)
   if (!sheetName) return false
 
-  const sheet = workbook.Sheets[sheetName]
+  const sheet = findSheet(workbook, sheetName)
   if (!sheet) return false
 
   return findHeaderRow(sheet) !== null
@@ -105,7 +106,7 @@ export function buildEstimasiBsAoA(
   const sheetName = findSheetName(workbook, ISI_SHEET)
   if (!sheetName) return null
 
-  const sheet = workbook.Sheets[sheetName]
+  const sheet = findSheet(workbook, sheetName)
   if (!sheet) return null
 
   const range = XLSX.utils.decode_range(sheet["!ref"] ?? "A1")

@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
 import { getSanitizedCellValue, type SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
 
 type EepeWorkbookKind = "daily" | "weekly"
 
@@ -28,7 +29,7 @@ export function isEepeWorkbook(workbook: XLSX.WorkBook) {
   }
 
   if (periodicallySheetName) {
-    const periodicallySheet = workbook.Sheets[periodicallySheetName]
+    const periodicallySheet = findSheet(workbook, periodicallySheetName)
     if (periodicallySheet && hasEepePeriodicHeader(periodicallySheet)) {
       return true
     }
@@ -39,7 +40,7 @@ export function isEepeWorkbook(workbook: XLSX.WorkBook) {
     return false
   }
 
-  const sheet1 = workbook.Sheets[sheet1Name]
+  const sheet1 = findSheet(workbook, sheet1Name)
   return Boolean(sheet1 && hasEepePeriodicHeader(sheet1))
 }
 
@@ -96,14 +97,14 @@ function buildWorkbook(
 ) {
   const nextWorkbook = XLSX.utils.book_new()
 
-  const periodicSheet = sourceWorkbook.Sheets[periodicSheetName]
+  const periodicSheet = findSheet(sourceWorkbook, periodicSheetName)
   if (!periodicSheet) {
     throw new Error("Sheet PERIODICALLY tidak ditemukan")
   }
   XLSX.utils.book_append_sheet(nextWorkbook, periodicSheet, PERIODICALLY)
 
   if (pershiftSheetName) {
-    const pershiftSheet = sourceWorkbook.Sheets[pershiftSheetName]
+    const pershiftSheet = findSheet(sourceWorkbook, pershiftSheetName)
     if (pershiftSheet) {
       XLSX.utils.book_append_sheet(nextWorkbook, pershiftSheet, PERSHIFT)
     }

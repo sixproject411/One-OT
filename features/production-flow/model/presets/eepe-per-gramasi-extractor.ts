@@ -4,6 +4,7 @@ import {
   EEPE_ACTUAL_METRICS,
   type EepeDayRecord,
 } from "@/features/production-flow/model/presets/eepe-pershift-actual-extractor"
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
 
 const GRAMASI_SHEET_PATTERN = /^GRAMASI\s+PERSHIFT\s+L(\d{1,2})$/i
 const IGNORED_TOTAL_METRICS = new Set(["BS Proses", "TOTAL BS", "INPUT", "OUTPUT"])
@@ -38,7 +39,7 @@ export function extractEepePerGramasiWorkbook(workbook: XLSX.WorkBook): EepePerG
   const matchedSheetNames = workbook.SheetNames.filter((sheetName) => GRAMASI_SHEET_PATTERN.test(sheetName.trim()))
 
   for (const sheetName of matchedSheetNames) {
-    const worksheet = workbook.Sheets[sheetName]
+    const worksheet = findSheet(workbook, sheetName)
     if (!worksheet) continue
 
     const lineLabel = normalizeLineLabelFromSheetName(sheetName)

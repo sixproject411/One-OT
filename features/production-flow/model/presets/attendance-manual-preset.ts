@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
 
 const RG_SHEET_PATTERN = /^RG\s+(\d+)\s+L(.+)$/i
 const CHECKER_FORKLIFT_SHEET_NAME = "Checker & Forklift"
@@ -192,7 +193,7 @@ function getSourceSheetNames(workbook: XLSX.WorkBook): string[] {
 }
 
 function parseStatusMap(workbook: XLSX.WorkBook): Record<string, string> {
-  const worksheet = workbook.Sheets[KETERANGAN_SHEET_NAME]
+  const worksheet = findSheet(workbook, KETERANGAN_SHEET_NAME)
   if (!worksheet || !worksheet["!ref"]) {
     return { ...DEFAULT_STATUS_LABELS }
   }
@@ -406,7 +407,7 @@ export function extractAttendanceManualRecords(workbook: XLSX.WorkBook, monthKey
   const records: AttendanceManualRecord[] = []
 
   for (const sheetName of getSourceSheetNames(workbook)) {
-    const worksheet = workbook.Sheets[sheetName]
+    const worksheet = findSheet(workbook, sheetName)
     if (!worksheet) continue
     const block = findMonthBlock(worksheet, monthKey)
     if (!block) continue

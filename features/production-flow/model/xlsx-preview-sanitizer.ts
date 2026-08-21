@@ -1,5 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
+
 const EMPTY_TOKENS = new Set(["", "-", "KOSONG"])
 
 export interface SanitizerOptions {
@@ -74,7 +76,7 @@ export function sanitizeWorkbookForPreview(
   const sheetReports: SanitizedSheetReport[] = []
 
   for (const sheetName of workbook.SheetNames) {
-    const worksheet = workbook.Sheets[sheetName]
+    const worksheet = findSheet(workbook, sheetName)
     if (!worksheet) {
       continue
     }

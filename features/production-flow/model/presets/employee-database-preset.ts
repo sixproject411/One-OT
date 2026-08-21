@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
 
 export const EMPLOYEE_DATABASE_HEADERS = [
   "Employee Name",
@@ -103,7 +104,7 @@ function isEmployeeRow(row: Array<unknown>): boolean {
 function detectSourceTypeFromContent(workbook: XLSX.WorkBook): "HKHT" | "HL" | null {
   const sheetName = workbook.SheetNames[0]
   if (!sheetName) return null
-  const sheet = workbook.Sheets[sheetName]
+  const sheet = findSheet(workbook, sheetName)
   if (!sheet || !sheet["!ref"]) return null
 
   const range = XLSX.utils.decode_range(sheet["!ref"])
@@ -203,7 +204,7 @@ export function extractEmployeeDatabaseRecords(
     const sheetName = workbook.SheetNames[0]
     if (!sheetName) continue
 
-    const worksheet = workbook.Sheets[sheetName]
+    const worksheet = findSheet(workbook, sheetName)
     if (!worksheet) continue
 
     records.push(...extractRecordsFromSheet(worksheet, sourceType))

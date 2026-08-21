@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, markerMatches } from "@/features/production-flow/input/config"
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
 
 const INPUT_FG_SHEET_NAME = "Input FG"
 const REQUIRED_HEADER_KEYS = ["tgl", "line", "item-no", "description", "actual-qty"] as const
@@ -32,7 +33,7 @@ export function isLhpInputFgWorkbook(workbook: XLSX.WorkBook) {
 }
 
 export function inspectLhpInputFgWorkbook(workbook: XLSX.WorkBook): LhpInputFgDebugInfo {
-  const worksheet = workbook.Sheets[INPUT_FG_SHEET_NAME]
+  const worksheet = findSheet(workbook, INPUT_FG_SHEET_NAME)
   if (!worksheet) {
     return {
       matched: false,

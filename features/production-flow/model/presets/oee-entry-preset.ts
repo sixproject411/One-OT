@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
 
 const ENTRY_SHEET_NAME = "ENTRY"
 const CAPACITY_SHEET_NAME = "CAPACITY"
@@ -26,7 +27,7 @@ export function isOeeEntryWorkbook(workbook: XLSX.WorkBook): boolean {
     return false
   }
 
-  const worksheet = workbook.Sheets[entrySheetName]
+  const worksheet = findSheet(workbook, entrySheetName)
   if (!worksheet) {
     return false
   }

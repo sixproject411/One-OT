@@ -1,5 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
+
 const HELPER_SHEET_NAMES = new Set(["MAPPING", "Fin Sum", "PYTD", "CODING", "Motion Outline"])
 const MPP_STOP_SECTION_MARKERS = ["HARIAN", "BORONGAN"] as const
 const MPP_SKIP_SECTION_MARKERS = ["SELISIH"] as const
@@ -119,7 +121,7 @@ export function extractMppMonthlyRows(workbook: XLSX.WorkBook, monthKey: string)
     return null
   }
 
-  const worksheet = workbook.Sheets[monthlySheet.sheetName]
+  const worksheet = findSheet(workbook, monthlySheet.sheetName)
   if (!worksheet || !worksheet["!ref"]) {
     return null
   }
@@ -458,7 +460,7 @@ function findMonthlySheet(workbook: XLSX.WorkBook): MppMonthlySheetInfo | null {
       continue
     }
 
-    const worksheet = workbook.Sheets[sheetName]
+    const worksheet = findSheet(workbook, sheetName)
     if (!worksheet || !worksheet["!ref"]) {
       continue
     }
@@ -503,7 +505,7 @@ function findMonthlySheetForMonth(workbook: XLSX.WorkBook, monthKey: string): Mp
       continue
     }
 
-    const worksheet = workbook.Sheets[sheetName]
+    const worksheet = findSheet(workbook, sheetName)
     if (!worksheet || !worksheet["!ref"]) {
       continue
     }

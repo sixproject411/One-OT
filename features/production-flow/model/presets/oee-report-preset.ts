@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
 
 const REPORT_HEADER_TOKENS = [
   "TRXTGL",
@@ -57,7 +58,7 @@ function findReportSheetName(workbook: XLSX.WorkBook): string | null {
   }
 
   for (const sheetName of workbook.SheetNames) {
-    const worksheet = workbook.Sheets[sheetName]
+    const worksheet = findSheet(workbook, sheetName)
     if (!worksheet || !worksheet["!ref"]) continue
 
     const range = XLSX.utils.decode_range(worksheet["!ref"])

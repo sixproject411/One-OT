@@ -1,5 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
+
 import { type EepeDayRecord, EEPE_ACTUAL_METRICS } from "@/features/production-flow/model/presets/eepe-pershift-actual-extractor"
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG } from "@/features/production-flow/input/config"
 import type { EepeWeeklyOptions } from "@/features/production-flow/model/presets/eepe-monthly-pivot"
@@ -289,7 +291,7 @@ function extractBSharedContext(
     return null
   }
 
-  const worksheet = workbook.Sheets[bSheetName]
+  const worksheet = findSheet(workbook, bSheetName)
   if (!worksheet) {
     return null
   }

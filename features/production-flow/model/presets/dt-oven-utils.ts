@@ -1,5 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
+
 const DT_OVEN_SHEET_NAME = "DT Oven"
 const DT_OVEN_DAILY_HEADERS = [
   "Tanggal",
@@ -60,14 +62,14 @@ function findHeaderRow(rows: unknown[][]): number {
 }
 
 export function hasDtOvenSheet(workbook: XLSX.WorkBook): boolean {
-  const worksheet = workbook.Sheets[DT_OVEN_SHEET_NAME]
+  const worksheet = findSheet(workbook, DT_OVEN_SHEET_NAME)
   if (!worksheet) return false
   const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: null, raw: true }) as unknown[][]
   return findHeaderRow(rows) >= 0
 }
 
 export function parseDtOvenSheet(workbook: XLSX.WorkBook): DtOvenDailyRow[] {
-  const worksheet = workbook.Sheets[DT_OVEN_SHEET_NAME]
+  const worksheet = findSheet(workbook, DT_OVEN_SHEET_NAME)
   if (!worksheet) return []
 
   const rows = XLSX.utils.sheet_to_json(worksheet, { header: 1, defval: null, raw: true }) as unknown[][]

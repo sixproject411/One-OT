@@ -5,6 +5,7 @@ import {
   type SanitizedSheetReport,
 } from "@/features/production-flow/model/xlsx-preview-sanitizer"
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG } from "@/features/production-flow/input/config"
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
 
 import {
   REKAP_BS_SHEET,
@@ -53,7 +54,7 @@ export function isBpRekapBsWorkbook(workbook: XLSX.WorkBook) {
     return false
   }
 
-  const bulananSheet = workbook.Sheets[bulananSheetName]
+  const bulananSheet = findSheet(workbook, bulananSheetName)
   if (!bulananSheet) {
     return false
   }
@@ -106,7 +107,7 @@ export function buildPivotPreviewFromBpRekapBs(
     return null
   }
 
-  const worksheet = workbook.Sheets[rekapBsSheetName]
+  const worksheet = findSheet(workbook, rekapBsSheetName)
   if (!worksheet) {
     return null
   }

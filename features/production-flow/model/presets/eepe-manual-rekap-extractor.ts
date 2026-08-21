@@ -1,5 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
+
 import { EEPE_ACTUAL_METRICS, type EepeDayRecord } from "@/features/production-flow/model/presets/eepe-pershift-actual-extractor"
 import {
   buildSanitizedSheetAoA,
@@ -169,7 +171,7 @@ export function isEepeManualWorkbook(workbook: XLSX.WorkBook) {
     return false
   }
 
-  const sheet = workbook.Sheets[rekapSheetName]
+  const sheet = findSheet(workbook, rekapSheetName)
   if (!sheet) {
     return false
   }
@@ -199,7 +201,7 @@ export function extractEepeManualRekapByDay(
     return null
   }
 
-  const rekapSheet = workbook.Sheets[rekapSheetName]
+  const rekapSheet = findSheet(workbook, rekapSheetName)
   if (!rekapSheet) {
     return null
   }

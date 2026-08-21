@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
 import type { SanitizedSheetPreview } from "@/features/production-flow/model/xlsx-preview-sanitizer"
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
 
 export const ATTENDANCE_SHEET_NAME = "Attendance Display"
 
@@ -104,7 +105,7 @@ function hasAttendanceHeaderSignature(worksheet: XLSX.WorkSheet): boolean {
 export function isAttendanceWorkbook(workbook: XLSX.WorkBook): boolean {
   const sheetName = findAttendanceSheetName(workbook)
   if (!sheetName) return false
-  const worksheet = workbook.Sheets[sheetName]
+  const worksheet = findSheet(workbook, sheetName)
   if (!worksheet) return false
   return hasAttendanceHeaderSignature(worksheet)
 }

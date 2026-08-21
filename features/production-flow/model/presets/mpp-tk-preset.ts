@@ -1,5 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
+
 const DAILY_SHEET_PATTERN = /^\d{1,2}\s+(jan|feb|mar|apr|mei|jun|jul|agu|agt|sep|okt|nov|des)$/i
 const DEFAULT_LINE_NUMBERS = [9, 18, 19, 20, 21, 22, 23, 24] as const
 const DEFAULT_SHIFT_NUMBERS = [1, 2, 3] as const
@@ -131,7 +133,7 @@ export function extractMppTkMonthlyRows(workbook: XLSX.WorkBook, monthKey: strin
   const rows: MppTkExtractRow[] = []
 
   for (const sheetName of dailySheetNames) {
-    const worksheet = workbook.Sheets[sheetName]
+    const worksheet = findSheet(workbook, sheetName)
     if (!worksheet) continue
 
     const day = parseDayFromSheetName(sheetName)

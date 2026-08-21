@@ -1,6 +1,7 @@
 import * as XLSX from "xlsx-js-style"
 
 import { DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG, markerMatches } from "@/features/production-flow/input/config"
+import { findSheet } from "@/features/production-flow/model/xlsx-sheet-utils"
 
 export interface EepeDayRecord {
   dateKey: string
@@ -66,7 +67,7 @@ export function extractEepePershiftActualTotals(
     return null
   }
 
-  const worksheet = workbook.Sheets[sheetName]
+  const worksheet = findSheet(workbook, sheetName)
   if (!worksheet) {
     return null
   }

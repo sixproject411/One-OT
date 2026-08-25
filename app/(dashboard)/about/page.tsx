@@ -25,7 +25,7 @@ import {
 } from "lucide-react"
 
 export const metadata: Metadata = {
-  title: "About - OT-UPA Insight",
+  title: "Tentang",
   description: "Informasi tentang OT Group, PT. Ultra Prima Abadi, dan OT-UPA-Insight Project",
 }
 

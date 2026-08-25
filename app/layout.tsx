@@ -1,4 +1,4 @@
-import type { Metadata } from "next"
+import type { Metadata, Viewport } from "next"
 import Script from "next/script"
 import { Geist_Mono } from "next/font/google"
 import NextTopLoader from "nextjs-toploader"
@@ -8,6 +8,7 @@ import { ConnectionStatusProvider } from "@/components/providers/connection-stat
 import { Toaster } from "@/components/ui/sonner"
 import { ThemeProvider } from "@/components/theme-provider"
 import { AuthProvider } from "@/lib/firebase/auth-context"
+import { ReactGrab } from "@/components/dev/react-grab"
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
@@ -31,8 +32,38 @@ const fontSizeInitScript = `
 `
 
 export const metadata: Metadata = {
-  title: "OT-UPA Insight",
-  description: "Authentication with Firebase",
+  metadataBase: new URL("https://upapdn.homes"),
+  title: {
+    default: "OT-UPA Insight",
+    template: "%s | OT-UPA Insight",
+  },
+  description:
+    "Portal pemantauan IoT dan manajemen produksi PT Ultra Prima Abadi (OT Group) Pandaan.",
+  openGraph: {
+    type: "website",
+    locale: "id_ID",
+    siteName: "OT-UPA Insight",
+    title: "OT-UPA Insight",
+    description:
+      "Portal pemantauan IoT dan manajemen produksi PT Ultra Prima Abadi (OT Group) Pandaan.",
+    url: "/",
+  },
+  twitter: {
+    card: "summary",
+  },
+}
+
+export const viewport: Viewport = {
+  themeColor: [
+    {
+      media: "(prefers-color-scheme: light)",
+      color: "oklch(0.6716 0.1368 48.5130)",
+    },
+    {
+      media: "(prefers-color-scheme: dark)",
+      color: "oklch(0.1797 0.0043 308.1928)",
+    },
+  ],
 }
 
 export default function RootLayout({
@@ -41,20 +72,14 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html lang="id" suppressHydrationWarning>
       <head>
         <Script id="font-size-init" strategy="beforeInteractive">
           {fontSizeInitScript}
         </Script>
-        {process.env.NODE_ENV === "development" && (
-          <Script
-            src="//unpkg.com/react-grab/dist/index.global.js"
-            crossOrigin="anonymous"
-            strategy="beforeInteractive"
-          />
-        )}
       </head>
       <body className={`${geistMono.variable} antialiased`}>
+        {process.env.NODE_ENV === "development" && <ReactGrab />}
         <NextTopLoader
           color="var(--primary)"
           crawlSpeed={150}

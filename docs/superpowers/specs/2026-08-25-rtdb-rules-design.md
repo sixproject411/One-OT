@@ -14,7 +14,7 @@ Replace open Realtime Database rules with version-controlled, authenticated acce
 
 ## Excluded
 
-- Firestore rules. Current Firestore remains critical P0 follow-up because production rules are open.
+- Firestore least-privilege rules. `firebase/firestore.rules` is a deny-default placeholder and must not deploy until Firestore collection rules are designed and tested.
 - Custom claims, firmware service accounts, device identity migration, and per-role RTDB authorization.
 - Payload `.validate` rules. Current firmware includes active and legacy payload variants; unverified validation could reject valid telemetry or commands.
 - Separate rules for `ot-biscuitcounter` and `ot-energymonitoring`; they are different Firebase projects.
@@ -55,7 +55,7 @@ Root `firebase.json` owns deployment mapping:
 }
 ```
 
-No Firestore mapping is introduced, because no reviewed Firestore rules file exists yet.
+Firestore mapping references a deny-default placeholder. It exists to complete Firebase configuration structure, not for deployment.
 
 ## Verification
 

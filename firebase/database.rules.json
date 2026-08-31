@@ -1,0 +1,52 @@
+{
+  "rules": {
+    ".read": false,
+    ".write": false,
+    "projects": {
+      "UPATrayWatcher": {
+        "gateways": {
+          "$gatewayId": {
+            ".read": "auth != null",
+            ".write": "auth != null"
+          }
+        },
+        "devices": {
+          "$deviceId": {
+            ".read": "auth != null",
+            ".write": "auth != null"
+          }
+        },
+        "bridge": {
+          "commands": {
+            ".read": "auth != null",
+            ".write": "auth != null"
+          }
+        }
+      },
+      "UPACoolerMonitor": {
+        "devices": {
+          "$deviceId": {
+            ".read": "auth != null",
+            ".write": "auth != null"
+          }
+        }
+      },
+      "UPAEnergyMonitoring": {
+        "devices": {
+          "$deviceId": {
+            ".read": "auth != null",
+            ".write": "auth != null"
+          }
+        }
+      },
+      "UPAMixerAutomation": {
+        "devices": {
+          "$deviceId": {
+            ".read": "auth != null",
+            ".write": "auth != null"
+          }
+        }
+      }
+    }
+  }
+}

@@ -258,3 +258,10 @@ export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
 
   return "none"
 }
+
+export function isSlotPresetWorkbook(
+  workbook: XLSX.WorkBook,
+  preset: "lhp-input-fg" | "oee-entry",
+): boolean {
+  return preset === "lhp-input-fg" ? isLhpInputFgWorkbook(workbook) : isOeeEntryWorkbook(workbook)
+}

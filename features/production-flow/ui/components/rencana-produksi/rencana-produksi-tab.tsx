@@ -91,6 +91,7 @@ import {
 import {
   applyPresetPostFilter,
   detectPreset,
+  isSlotPresetWorkbook,
   type MonthlyPlanPresetId,
   type MonthlyPlanPresetMode,
 } from "@/features/production-flow/model/presets/preset-registry"
@@ -1289,7 +1290,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       const file = slotState.files[0]
       const workbookForRun = await readWorkbookFile(file)
       const detected = detectPreset(workbookForRun)
-      if (detected !== "lhp-input-fg") {
+      if (!isSlotPresetWorkbook(workbookForRun, "lhp-input-fg")) {
         throw new Error(buildLhpPresetMismatchMessage(workbookForRun, detected))
       }
       const [rows, pershiftRows] = await Promise.all([
@@ -1778,7 +1779,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       const workbookForRun = await readWorkbookFile(file)
       const expectedPreset = slotId === "oee-entry" ? "oee-entry" : "oee-report"
       const detected = detectPreset(workbookForRun)
-      if (detected !== expectedPreset) {
+      if (expectedPreset === "oee-entry" && !isSlotPresetWorkbook(workbookForRun, expectedPreset)) {
+        throw new Error(`Preset terdeteksi ${detected}, bukan ${expectedPreset}`)
+      }
+      if (expectedPreset === "oee-report" && detected !== expectedPreset) {
         throw new Error(`Preset terdeteksi ${detected}, bukan ${expectedPreset}`)
       }
       const sanitized = sanitizeWorkbookForPreview(workbookForRun, options)

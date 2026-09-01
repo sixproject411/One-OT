@@ -2,13 +2,17 @@ import assert from "node:assert/strict"
 import test, { after, afterEach, before } from "node:test"
 
 import {
+  collection,
   connectFirestoreEmulator,
   doc,
   getDoc,
+  getDocs,
   getFirestore,
+  query,
   setDoc,
   Timestamp,
   terminate,
+  where,
 } from "firebase/firestore"
 
 process.env.NEXT_PUBLIC_FIREBASE_API_KEY = "test-api-key"
@@ -71,7 +75,7 @@ async function seedAsset(nextDueAt = Timestamp.fromDate(new Date("2026-09-20T00:
     updatedAt: Timestamp.now(),
     updatedBy: actor.uid,
   })
-  await setDoc(doc(db, "projects", projectId, "area-configs", "Produksi"), {
+  await setDoc(doc(db, "projects", projectId, "areaConfigs", "Produksi"), {
     area: "Produksi",
     intervalDays: 30,
     effectiveFrom: Timestamp.now(),
@@ -80,7 +84,7 @@ async function seedAsset(nextDueAt = Timestamp.fromDate(new Date("2026-09-20T00:
     createdAt: Timestamp.now(),
     updatedAt: Timestamp.now(),
   })
-  await setDoc(doc(db, "projects", projectId, "area-configs", "QC"), {
+  await setDoc(doc(db, "projects", projectId, "areaConfigs", "QC"), {
     area: "QC",
     intervalDays: 30,
     effectiveFrom: Timestamp.now(),
@@ -117,7 +121,7 @@ test("N.OK inspection writes one event and one finding", async () => {
     values: {
       area: "Produksi",
       location: "Line 1",
-      checklist: { ...allOkChecklist, hose: "N.OK" },
+      checklist: { ...allOkChecklist, hose: "N.OK", safetyPin: "N.OK" },
       description: "Hose cracked",
       temporaryAction: "Tagged for replacement",
     },
@@ -125,8 +129,22 @@ test("N.OK inspection writes one event and one finding", async () => {
   })
 
   assert.ok(result.findingId)
-  assert.equal((await getDoc(doc(db, "projects", projectId, "events", result.eventId))).exists(), true)
-  assert.equal((await getDoc(doc(db, "projects", projectId, "findings", result.findingId))).exists(), true)
+  const inspectionEvents = await getDocs(
+    query(
+      collection(db, "projects", projectId, "events"),
+      where("aparId", "==", aparId),
+      where("type", "==", "inspection")
+    )
+  )
+  const assetFindings = await getDocs(
+    query(collection(db, "projects", projectId, "findings"), where("aparId", "==", aparId))
+  )
+  const asset = (await getDoc(assetRef())).data()
+
+  assert.equal(inspectionEvents.size, 1)
+  assert.equal(assetFindings.size, 1)
+  assert.deepEqual(assetFindings.docs[0].data().categories.sort(), ["hose", "safetyPin"])
+  assert.equal(asset?.openFindingCount, 1)
 })
 
 test("report leaves asset inspection due date unchanged", async () => {
@@ -185,6 +203,30 @@ test("repeated finding closure rejects", async () => {
     findingId: inspection.findingId!,
     values: { correctiveAction: "Replaced hose", closureNotes: "Verified" },
     actor,
+  })
+
+  const closureEvents = await getDocs(
+    query(
+      collection(db, "projects", projectId, "events"),
+      where("aparId", "==", aparId),
+      where("type", "==", "finding_closure")
+    )
+  )
+  const closure = closureEvents.docs[0].data()
+  assert.equal(closureEvents.size, 1)
+  assert.deepEqual(closure.assetSnapshot, {
+    assetStatus: "active",
+    type: "Dry chemical",
+    capacity: "6 kg",
+    brand: "Test",
+    serialNumber: "SER-001",
+    currentArea: "Produksi",
+    currentLocation: "Line 1",
+    lastInspectionAt: closure.assetSnapshot.lastInspectionAt,
+    lastResult: "N.OK",
+    nextDueAt: closure.assetSnapshot.nextDueAt,
+    complianceStatus: "on_time",
+    openFindingCount: 1,
   })
 
   await assert.rejects(

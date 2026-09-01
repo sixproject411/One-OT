@@ -45,7 +45,7 @@ function assetRef(projectId: string, aparId: string) {
 }
 
 function areaConfigRef(projectId: string, area: AparArea) {
-  return doc(db, "projects", projectId, "area-configs", area)
+  return doc(db, "projects", projectId, "areaConfigs", area)
 }
 
 function assertActiveAsset(snapshot: { exists(): boolean; data(): unknown }): AparAsset {

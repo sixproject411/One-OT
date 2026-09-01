@@ -16,7 +16,7 @@ import type { AparActor, AparAreaConfig } from "@/features/apar-management/model
 import { db } from "@/lib/firebase/config"
 
 function areaConfigRef(projectId: string, area: string) {
-  return doc(db, "projects", projectId, "area-configs", area)
+  return doc(db, "projects", projectId, "areaConfigs", area)
 }
 
 export function subscribeAparAreaConfigs(
@@ -25,7 +25,7 @@ export function subscribeAparAreaConfigs(
   onError: (error: Error) => void
 ): Unsubscribe {
   return onSnapshot(
-    query(collection(db, "projects", projectId, "area-configs"), orderBy("area"), limit(300)),
+    query(collection(db, "projects", projectId, "areaConfigs"), orderBy("area"), limit(300)),
     (snapshot) => onData(snapshot.docs.map((config) => config.data() as AparAreaConfig)),
     onError
   )

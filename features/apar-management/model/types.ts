@@ -67,6 +67,21 @@ export type AparEvent = {
   correctiveAction?: string
   closureNotes?: string
   findingId?: string
+  assetSnapshot?: Pick<
+    AparAsset,
+    | "assetStatus"
+    | "type"
+    | "capacity"
+    | "brand"
+    | "serialNumber"
+    | "currentArea"
+    | "currentLocation"
+    | "lastInspectionAt"
+    | "lastResult"
+    | "nextDueAt"
+    | "complianceStatus"
+    | "openFindingCount"
+  >
   createdAt: Timestamp
 }
 

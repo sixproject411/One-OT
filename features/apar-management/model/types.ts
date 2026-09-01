@@ -6,7 +6,7 @@ import type {
   APAR_EVENT_TYPES,
   APAR_FINDING_STATUSES,
   APAR_RESULTS,
-} from "./constants"
+} from "@/features/apar-management/model/constants"
 
 export type AparArea = (typeof APAR_AREAS)[number]
 export type AparChecklistKey = (typeof APAR_CHECKLIST_KEYS)[number]

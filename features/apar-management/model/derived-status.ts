@@ -1,5 +1,8 @@
-import { APAR_DUE_SOON_DAYS } from "./constants"
-import type { AparAssetStatus, AparComplianceStatus } from "./types"
+import { APAR_DUE_SOON_DAYS } from "@/features/apar-management/model/constants"
+import type {
+  AparAssetStatus,
+  AparComplianceStatus,
+} from "@/features/apar-management/model/types"
 
 export function deriveComplianceStatus(input: {
   assetStatus: AparAssetStatus

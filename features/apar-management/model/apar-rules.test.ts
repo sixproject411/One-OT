@@ -5,7 +5,7 @@ import {
   deriveComplianceStatus,
   deriveInspectionResult,
   isValidAparId,
-} from "../index"
+} from "@/features/apar-management"
 
 const allOkChecklist = {
   pressureGauge: "OK",
@@ -67,4 +67,6 @@ test("derives overdue after due date", () => {
 test("validates canonical APAR IDs", () => {
   assert.equal(isValidAparId("APAR-001"), true)
   assert.equal(isValidAparId("APAR-1"), false)
+  assert.equal(isValidAparId(" apar-001 "), false)
+  assert.equal(isValidAparId("apar-001"), false)
 })

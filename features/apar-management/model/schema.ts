@@ -5,7 +5,7 @@ import {
   APAR_ASSET_STATUSES,
   APAR_CHECKLIST_KEYS,
   APAR_RESULTS,
-} from "./constants"
+} from "@/features/apar-management/model/constants"
 
 const requiredText = z.string().trim().min(1)
 

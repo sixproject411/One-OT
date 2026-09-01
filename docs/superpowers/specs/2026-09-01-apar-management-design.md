@@ -1,6 +1,6 @@
 # APAR Management MVP Design
 
-**Status:** Proposed and reviewed in discussion
+**Status:** Proposed and reviewed in discussion — implementation complete to Tasks 1–6; Task 7 is docs-only readiness (no rule/index deploys, no Storage/migration changes). This spec remains the approved design; the snapshot below documents the built routes and deferred hardening without claiming deployed verification.
 
 **Feature ID:** `apar-management`
 
@@ -292,6 +292,10 @@ Likely first indexes:
 
 Exact index requirements follow Firestore error links from tested queries; avoid speculative index additions.
 
+### Implementation note (built, not deployed hardening)
+
+Built code (see `features/apar-management/README.md` Security + Index Findings) still runs on `firebase/firestore.rules:6` `allow read, write: if true` and `firebase/database.rules.json:2` `.read/.write: true` per `firebase/AGENTS.md` open-dev posture. No `firebase/firestore.rules` or `firebase/firestore.indexes.json` change ships in Tasks 1–7; Storage is not used. Subscriptions use single-field `orderBy` (`assets` by `aparId`, `events/findings` by `createdAt desc` limited 300) with client-side filtering, so no composite index prompt was observed during local QA — future indexes remain on-demand via console error links only. Full hardening (auth + role + append-only + privileged `areaConfigs`) and any `pnpm deploy:firebase:dry` check remain deferred until explicit approval; this spec does not claim they were verified on a deployed project.
+
 ## Delivery Order
 
 1. Feature skeleton, dashboard dispatcher registration, documentation registry.
@@ -329,6 +333,20 @@ Manual QA on `pnpm dev` port `3113` covers:
 - mobile viewport no horizontal scroll;
 - overview and history filters;
 - bulk QR output readability after print test.
+
+### Implementation Snapshot (Tasks 1–7 built, Task 7 docs-only)
+
+Implemented and documented in `features/apar-management/README.md` (full routing/paths/transactions/QR/no-photo/manual QA matrix):
+
+- **Routes:** internal `AparManagementDashboard` at `/projects/apar-management` via `app/(dashboard)/projects/[id]/page.tsx:137` dispatcher (4 tabs `Overview`/`Master APAR`/`Riwayat`/`Temuan`); field `/apar/[aparId]` at `app/apar/[aparId]/page.tsx:9` outside `(dashboard)` but wrapped in `ProtectedRoute` (`?from=` redirect) + `notFound()` for malformed `^APAR-\d{3}$` or missing doc; see `features/apar-management/ui/apar-public-client.tsx:27` 3×56px actions + `app/README.md` route table.
+- **Data paths:** `projects/apar-management/assets/{APAR-001}` (summary `last*`/`complianceStatus`/`openFindingCount`/`legacyId`), `events/{eventId}` append-only 7 types, `findings/{findingId}` mutable only for closure, `areaConfigs/{area}` typed helper `area-config-firestore.ts` (UI deferred). All under single project doc per spec.
+- **Checklist:** 10 keys `pressureGauge` `safetyPin` `seal` `hose` `nozzle` `cylinderCondition` `bracketPlacement` `signage` `accessibility` `refillCondition` (`constants.ts:3`), rendered in `ui/inspection-form.tsx:65`, derived result `any N.OK → N.OK` (`lib/checklist.ts:9`), `description` required when `N.OK` (`schema.ts:47`).
+- **Transactions (runTransaction):** `createAparAsset`/`updateAparAsset`/`updateAparAssetStatus` (`assets-firestore.ts`), `submitAparInspection` (creates grouped finding on N.OK, bumps `lastInspectionAt`/`nextDueAt=+30d`/`openFindingCount`), `submitAparReport` (+1 finding without touching `nextDueAt`), `relocateApar` (records `previousArea/Location/reason`, recomputes `nextDueAt` from same `lastInspectionAt`, QR unchanged), `closeAparFinding` (one-time `Math.max(0,-1)` + `finding_closure` event with `assetSnapshot`). See `features/apar-management/README.md` Transaction Flows for exact read/write sets; `writeBatch` reserved for future bulk import.
+- **QR:** canonical `buildAparQrUrl(aparId, origin) => /apar/${encodeURIComponent(normalizeAparId)}` (`data/qr.ts:3` + `lib/ids.ts:3`), encodes only URL never location/interval/result; labels black `#000000` on white `#FFFFFF` level `Q` margin 4 `generateQrSvgString` (`data/qr.ts:588`) + `qrcode.react` preview (`qr-label-dialog.tsx:56`), single Download `${aparId}-qr.svg` + `buildQrPrintHtml` and bulk chunked `buildQrPrintHtmlChunked` 30 yielding to thread — single doc `page-break-after:always` + `window.print()`; bulk active-only; scan deferred to native camera (`html5-qrcode` deferred).
+- **No-photo constraint:** MVP has no Storage paths, no `storage.rules` change, only text `description`/`temporaryAction`/`correctiveAction` (see `features/apar-management/README.md` Constraints).
+- **Follow-up / Known gaps:** offline/PWA, NFC/GPS, notifications/SLA/vendor/CMMS, photos/videos/Storage, Excel migration, in-web scanner, bulk import/area-config UI — all out-of-scope per spec §Scope; plus deferred hardening (see Query And Security Plan) and single-doc bulk print (popup-blocker tradeoff). Details in `features/apar-management/README.md` Known Gaps.
+
+This snapshot is docs-only readiness for Task 7; it preserves the approved spec above and does not claim that Firestore rules were hardened or indexes deployed in production, nor that QR readability was physically verified at label size.
 
 ## Research Basis
 

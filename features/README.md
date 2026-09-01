@@ -19,7 +19,7 @@ The portal groups features by how they touch Firebase. RTDB features read live s
 | `quick-attendance` | `/projects/[id]` | `QuickAttendanceDashboard` | 24 | 8,508 | Firestore 8 collections `quickAttendance*` | `prd.md` |
 | `shift-report-builder` | `/projects/[id]` | `ShiftReportBuilderDashboard` | 6 | 1,541 | Firestore `shift-report-builder` draft and config, else local | none |
 | `technical-warehouse` | `/projects/[id]` | `TechnicalWarehouseDashboard` | 6 | 3,155 | Firestore `technical-warehouse` inventory and transactions | none |
-| `apar-management` | `/projects/apar-management` | `AparManagementDashboard` | 16 | 1,200 | Firestore `projects/{id}/assets` `events` `findings` `areaConfigs` | none |
+| `apar-management` | `/projects/apar-management` + `/apar/[aparId]` | `AparManagementDashboard` + `AparPublicClient` | 22 | 3,400 | Firestore `projects/apar-management/assets` `events` `findings` `areaConfigs` (no Storage) | `README.md` |
 | `yield-management-system` | `/projects/[id]` | `YieldManagementSystemDashboard` | 5 | 3,212 | Client-only consolidate, `period-map-config` in Firestore | none |
 
 359 files, 134 dirs, 140K LOC across `features/`. `production-flow` alone holds 77 percent of feature code (278 files, 108K LOC, 64 dirs).
@@ -81,10 +81,11 @@ features/
 │   ├── model/types.ts
 │   └── ui/dashboard.tsx 2061 lines + inventory-table.tsx + stats-overview.tsx
 ├── apar-management/
-│   ├── index.ts -> ui/dashboard.tsx
-│   ├── data/ assets-firestore.ts + events-firestore.ts + findings-firestore.ts
-│   ├── model/ schema.ts + types.ts + constants.ts
-│   └── ui/ dashboard.tsx + master-apar-tab.tsx + asset-form-dialog.tsx + asset-detail-sheet.tsx
+│   ├── index.ts -> ui/dashboard.tsx (+ AparPublicClient for /apar/[aparId])
+│   ├── model/ constants.ts types.ts schema.ts derived-status.ts overview.ts + lib/checklist.ts ids.ts
+│   ├── data/ assets-firestore.ts events-firestore.ts findings-firestore.ts area-config-firestore.ts qr.ts
+│   └── ui/ dashboard.tsx overview-tab.tsx master-apar-tab.tsx inspection-history-tab.tsx findings-tab.tsx asset-form-dialog.tsx asset-detail-sheet.tsx inspection-form.tsx report-form.tsx relocation-form.tsx finding-closure-dialog.tsx qr-label-dialog.tsx apar-public-client.tsx (+ README.md)
+│       app/apar/[aparId]/page.tsx outside dashboard, ProtectedRoute /auth/login?from=
 └── yield-management-system/
     ├── index.ts
     ├── data/period-map-config.ts
@@ -169,16 +170,17 @@ When you change weekly or PVA logic, read those docs before you touch `data/pva/
 | `quick-attendance` | none | 8 collections `allocation-type` `attendance-team` `shift` `status` `daily-attendance-header+detail` `employee` `assignment` `production-line` | none |
 | `shift-report-builder` | none | `shiftReportBuilderConfig` `draft` | none |
 | `technical-warehouse` | none | `technicalWarehouseInventory` `transactions` | none |
-| `apar-management` | none | `projects/{id}/assets` `events` `findings` `areaConfigs` | none |
+| `apar-management` | none | `projects/apar-management/assets/{APAR-001}` `events/{eventId}` `findings/{findingId}` `areaConfigs/{area}` — 10-item checklist (`pressureGauge`..`refillCondition`) derived `OK/N.OK`, transactions `runTransaction` inspection/report/relocation/closure, QR canonical `/apar/APAR-001` (no photo in MVP) | none |
 | `yield-management-system` | none | `yieldPeriodMapConfig` | none |
 
-Rules run open in dev `firebase/firestore.rules:6` `allow read, write: if true` `firebase/database.rules.json:2` `".read": true`. Tighten before production with the plan in `docs/superpowers/plans/2026-08-25-rtdb-rules.md`. Storage stays strict with `request.auth != null` and mime checks `firebase/storage.rules:21`.
+Rules run open in dev `firebase/firestore.rules:6` `allow read, write: if true` `firebase/database.rules.json:2` `".read": true`. APAR Management relies on these open rules for MVP without hardened `firebase/firestore.rules` (see `features/apar-management/README.md` Security + `firebase/AGENTS.md` + plan `docs/superpowers/plans/2026-08-25-rtdb-rules.md`). Tighten to `request.auth != null` + role/append-only checks before production — requires explicit approval + `pnpm deploy:firebase:dry`. Storage stays strict with `request.auth != null` and mime checks `firebase/storage.rules:21`. APAR adds no Storage paths in MVP and no `firebase/firestore.indexes.json` composites (client-side filtered `orderBy` only; see APAR README Index Findings).
 
 ---
 
 ## Existing Docs Gap
 
 - **Template:** `tray-watcher/README.md` 400 lines is the only feature README that covers structure, 3 exports, 8 supporting components, and 25 RTDB fields. Copy its depth when you document a new feature.
+- **Full:** `apar-management/README.md` now covers routes, 4 collections, 10 checklist items, 7 transaction flows, QR canonical rule, no-photo constraint, manual QA matrix 10 rows, open-rules security note, and Index Findings (no composites required); see also `docs/superpowers/specs/2026-09-01-apar-management-design.md` Implementation Snapshot.
 - **Partial:** `production-flow/input/README.md` covers markers and pivot, `production-flow/docs/` covers 5 deep topics, `production-flow/excel/OEE-ENTRY-README.md` covers Entry sheet, `quick-attendance/prd.md` covers PRD.
 - **Zero docs:** `cooler-monitor` `energy-monitoring` `mixer-automation` `production-daily-report-form` `shift-report-builder` `technical-warehouse` `yield-management-system` have no README. Use this registry as their index until they get one.
 

@@ -261,6 +261,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <Checkbox
+                      className="min-h-11 min-w-11"
                       checked={selectedIds.has(asset.aparId)}
                       onCheckedChange={(checked) => toggleSelect(asset.aparId, checked === true)}
                       disabled={asset.assetStatus !== "active"}

@@ -1,0 +1,140 @@
+import {
+  collection,
+  doc,
+  getDoc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  runTransaction,
+  serverTimestamp,
+  type Unsubscribe,
+} from "firebase/firestore"
+import type { z } from "zod"
+
+import { assetFormSchema } from "@/features/apar-management/model/schema"
+import type { AparActor, AparAsset, AparAssetStatus } from "@/features/apar-management/model/types"
+import { db } from "@/lib/firebase/config"
+
+export type AparAssetFormValues = z.infer<typeof assetFormSchema>
+
+function assetRef(projectId: string, aparId: string) {
+  return doc(db, "projects", projectId, "assets", aparId)
+}
+
+function eventRef(projectId: string) {
+  return doc(collection(db, "projects", projectId, "events"))
+}
+
+export function subscribeAparAssets(
+  projectId: string,
+  onData: (assets: AparAsset[]) => void,
+  onError: (error: Error) => void
+): Unsubscribe {
+  return onSnapshot(
+    query(collection(db, "projects", projectId, "assets"), orderBy("aparId"), limit(300)),
+    (snapshot) => onData(snapshot.docs.map((asset) => asset.data() as AparAsset)),
+    onError
+  )
+}
+
+export async function createAparAsset(
+  projectId: string,
+  values: AparAssetFormValues,
+  actor: AparActor
+): Promise<void> {
+  const parsed = assetFormSchema.parse(values)
+  const ref = assetRef(projectId, parsed.aparId)
+
+  if ((await getDoc(ref)).exists()) {
+    throw new Error("APAR already exists")
+  }
+
+  await runTransaction(db, async (transaction) => {
+    if ((await transaction.get(ref)).exists()) {
+      throw new Error("APAR already exists")
+    }
+
+    transaction.set(ref, {
+      ...parsed,
+      legacyId: "",
+      lastActivityAt: serverTimestamp(),
+      lastInspectionAt: null,
+      lastResult: null,
+      nextDueAt: null,
+      complianceStatus: "unknown",
+      openFindingCount: 0,
+      createdAt: serverTimestamp(),
+      createdBy: actor.uid,
+      updatedAt: serverTimestamp(),
+      updatedBy: actor.uid,
+    })
+    transaction.set(eventRef(projectId), {
+      aparId: parsed.aparId,
+      type: "asset_created",
+      actor,
+      area: parsed.currentArea,
+      location: parsed.currentLocation,
+      createdAt: serverTimestamp(),
+    })
+  })
+}
+
+export async function updateAparAsset(
+  projectId: string,
+  aparId: string,
+  values: AparAssetFormValues,
+  actor: AparActor
+): Promise<void> {
+  const parsed = assetFormSchema.parse(values)
+  if (parsed.aparId !== aparId) throw new Error("APAR ID cannot be changed")
+  const ref = assetRef(projectId, aparId)
+
+  await runTransaction(db, async (transaction) => {
+    if (!(await transaction.get(ref)).exists()) throw new Error("APAR not found")
+    transaction.update(ref, {
+      ...parsed,
+      lastActivityAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      updatedBy: actor.uid,
+    })
+    transaction.set(eventRef(projectId), {
+      aparId,
+      type: "asset_updated",
+      actor,
+      area: parsed.currentArea,
+      location: parsed.currentLocation,
+      createdAt: serverTimestamp(),
+    })
+  })
+}
+
+export async function updateAparAssetStatus(
+  projectId: string,
+  aparId: string,
+  assetStatus: AparAssetStatus,
+  actor: AparActor
+): Promise<void> {
+  const ref = assetRef(projectId, aparId)
+
+  await runTransaction(db, async (transaction) => {
+    const asset = await transaction.get(ref)
+    if (!asset.exists()) throw new Error("APAR not found")
+    const current = asset.data() as AparAsset
+    transaction.update(ref, {
+      assetStatus,
+      lastActivityAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      updatedBy: actor.uid,
+    })
+    transaction.set(eventRef(projectId), {
+      aparId,
+      type: "asset_status_changed",
+      actor,
+      area: current.currentArea,
+      location: current.currentLocation,
+      description: `Status changed to ${assetStatus}`,
+      createdAt: serverTimestamp(),
+    })
+  })
+}

@@ -1,0 +1,82 @@
+import { z } from "zod"
+
+import {
+  APAR_AREAS,
+  APAR_ASSET_STATUSES,
+  APAR_CHECKLIST_KEYS,
+  APAR_RESULTS,
+} from "./constants"
+
+const requiredText = z.string().trim().min(1)
+
+export const aparIdSchema = z.string().regex(/^APAR-\d{3}$/, "Gunakan format APAR-001")
+
+export const assetFormSchema = z.object({
+  aparId: aparIdSchema,
+  type: requiredText.max(80),
+  capacity: requiredText.max(40),
+  brand: requiredText.max(80),
+  serialNumber: requiredText.max(100),
+  currentArea: z.enum(APAR_AREAS),
+  currentLocation: requiredText.max(160),
+  assetStatus: z.enum(APAR_ASSET_STATUSES),
+  notes: z.string().trim().max(1000),
+})
+
+const checklistSchema = z.object({
+  pressureGauge: z.enum(APAR_RESULTS),
+  safetyPin: z.enum(APAR_RESULTS),
+  seal: z.enum(APAR_RESULTS),
+  hose: z.enum(APAR_RESULTS),
+  nozzle: z.enum(APAR_RESULTS),
+  cylinderCondition: z.enum(APAR_RESULTS),
+  bracketPlacement: z.enum(APAR_RESULTS),
+  signage: z.enum(APAR_RESULTS),
+  accessibility: z.enum(APAR_RESULTS),
+  refillCondition: z.enum(APAR_RESULTS),
+})
+
+export const inspectionFormSchema = z
+  .object({
+    area: z.enum(APAR_AREAS),
+    location: requiredText.max(160),
+    checklist: checklistSchema,
+    description: z.string().trim().max(1000),
+    temporaryAction: z.string().trim().max(1000),
+  })
+  .superRefine(({ checklist, description }, context) => {
+    if (Object.values(checklist).some((value) => value === "N.OK") && !description) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Deskripsi wajib diisi untuk hasil N.OK",
+        path: ["description"],
+      })
+    }
+  })
+
+export const reportFormSchema = z.object({
+  area: z.enum(APAR_AREAS),
+  location: requiredText.max(160),
+  categories: z.array(z.enum(APAR_CHECKLIST_KEYS)).min(1),
+  description: requiredText.max(1000),
+  temporaryAction: z.string().trim().max(1000),
+})
+
+export const relocationFormSchema = z.object({
+  area: z.enum(APAR_AREAS),
+  location: requiredText.max(160),
+  reason: requiredText.max(1000),
+})
+
+export const findingClosureSchema = z.object({
+  correctiveAction: requiredText.max(1000),
+  closureNotes: requiredText.max(1000),
+})
+
+export const areaConfigSchema = z.object({
+  area: z.enum(APAR_AREAS),
+  intervalDays: z.number().int().positive(),
+  effectiveFrom: z.date(),
+  active: z.boolean(),
+  notes: z.string().trim().max(1000),
+})

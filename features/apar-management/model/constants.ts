@@ -1,0 +1,30 @@
+export const APAR_AREAS = ["Produksi", "QC", "Teknik", "PPIC", "Logistik"] as const
+
+export const APAR_CHECKLIST_KEYS = [
+  "pressureGauge",
+  "safetyPin",
+  "seal",
+  "hose",
+  "nozzle",
+  "cylinderCondition",
+  "bracketPlacement",
+  "signage",
+  "accessibility",
+  "refillCondition",
+] as const
+
+export const APAR_RESULTS = ["OK", "N.OK"] as const
+export const APAR_ASSET_STATUSES = ["active", "inactive", "retired"] as const
+export const APAR_COMPLIANCE_STATUSES = ["unknown", "on_time", "due_soon", "overdue"] as const
+export const APAR_EVENT_TYPES = [
+  "asset_created",
+  "asset_updated",
+  "asset_status_changed",
+  "inspection",
+  "report",
+  "relocation",
+  "finding_closure",
+] as const
+export const APAR_FINDING_STATUSES = ["open", "closed"] as const
+export const APAR_DEFAULT_INTERVAL_DAYS = 30
+export const APAR_DUE_SOON_DAYS = 7

@@ -54,7 +54,7 @@ Expected: FAIL because current tab/action source lacks required target or confir
 
 - Give dashboard triggers, master bulk/table/card actions, and sheet actions `min-h-11`; keep public route `min-h-14`.
 - Wrap desktop table with `overflow-x-auto`; preserve `hidden md:block` and mobile cards.
-- Add `aria-label` to search. Prune selections against current active filtered IDs.
+- Add `aria-label` to search. Preserve selections through search/filter changes; prune only IDs absent from current active assets.
 - Use `grid-cols-1 sm:grid-cols-2`, `min-w-0`, and `break-words` in detail sheet.
 - Use a text-plus-color compliance badge mapping.
 - Stage selected status in AlertDialog. Only call `updateAparAssetStatus` after `Ya, simpan`; `Batal` performs no write.

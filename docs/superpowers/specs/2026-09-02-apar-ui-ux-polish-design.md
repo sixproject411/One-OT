@@ -27,7 +27,7 @@ Controls preserve keyboard focus and visible text labels. Color never carries a 
 ### Dashboard, Master, Overview, History, Findings
 
 - Dashboard tabs remain four wrapped tabs but use 44px targets.
-- Master keeps desktop table and mobile cards. Desktop table gains horizontal scrolling within its card only. Bulk selections are pruned when filtering makes them irrelevant. Search receives an accessible label.
+- Master keeps desktop table and mobile cards. Desktop table gains horizontal scrolling within its card only. Active bulk selections persist when a search or filter hides them, and only inactive/deleted assets are pruned. Search receives an accessible label.
 - Asset status and compliance use shared semantic badge mappings: active/OK uses emerald, inactive/due uses amber, retired/unknown uses slate, overdue/N.OK uses rose or destructive text. Existing English status labels stay intact.
 - Overview and history display skeletons while subscriptions load. Subscription errors render an inline retry state instead of only calling `console.error`.
 - History adds result count and a reset-filter action. Finding cards key from Firestore finding document ID, not source event ID.

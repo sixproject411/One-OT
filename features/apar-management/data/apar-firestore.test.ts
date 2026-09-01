@@ -23,6 +23,7 @@ process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "apar-management-test"
 const projectId = "apar-management-integration-tests"
 const aparId = "APAR-001"
 const actor = { uid: "tester-1", name: "Test Operator", email: "test@example.com" }
+const DAY_MS = 24 * 60 * 60 * 1000
 const allOkChecklist = {
   pressureGauge: "OK",
   safetyPin: "OK",
@@ -86,7 +87,7 @@ async function seedAsset(nextDueAt = Timestamp.fromDate(new Date("2026-09-20T00:
   })
   await setDoc(doc(db, "projects", projectId, "areaConfigs", "QC"), {
     area: "QC",
-    intervalDays: 30,
+    intervalDays: 45,
     effectiveFrom: Timestamp.now(),
     active: true,
     notes: "",
@@ -145,6 +146,40 @@ test("N.OK inspection writes one event and one finding", async () => {
   assert.equal(assetFindings.size, 1)
   assert.deepEqual(assetFindings.docs[0].data().categories.sort(), ["hose", "safetyPin"])
   assert.equal(asset?.openFindingCount, 1)
+})
+
+test("inspection uses submitted location and area interval", async () => {
+  await seedAsset()
+  const beforeSubmit = Date.now()
+
+  await events.submitAparInspection({
+    projectId,
+    aparId,
+    values: {
+      area: "QC",
+      location: "Lab-2",
+      checklist: allOkChecklist,
+      description: "",
+      temporaryAction: "",
+    },
+    actor,
+  })
+
+  const inspectionEvents = await getDocs(
+    query(
+      collection(db, "projects", projectId, "events"),
+      where("aparId", "==", aparId),
+      where("type", "==", "inspection")
+    )
+  )
+  const event = inspectionEvents.docs[0].data()
+  const asset = (await getDoc(assetRef())).data()
+  const inspectedAt = asset?.lastInspectionAt.toDate().getTime()
+
+  assert.equal(event.area, "QC")
+  assert.equal(event.location, "Lab-2")
+  assert.ok(inspectedAt >= beforeSubmit)
+  assert.equal(asset?.nextDueAt.toDate().getTime(), inspectedAt + 45 * DAY_MS)
 })
 
 test("report leaves asset inspection due date unchanged", async () => {

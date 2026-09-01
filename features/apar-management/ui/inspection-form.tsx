@@ -7,14 +7,16 @@ import { toast } from "sonner"
 
 import { submitAparInspection, type AparInspectionFormValues } from "@/features/apar-management/data/events-firestore"
 import { deriveInspectionResult, getFailedChecklistCategories } from "@/features/apar-management/lib/checklist"
-import { APAR_CHECKLIST_KEYS, APAR_CHECKLIST_LABELS } from "@/features/apar-management/model/constants"
+import { APAR_AREAS, APAR_CHECKLIST_KEYS, APAR_CHECKLIST_LABELS } from "@/features/apar-management/model/constants"
 import { inspectionFormSchema } from "@/features/apar-management/model/schema"
 import type { AparActor, AparAsset, AparChecklist } from "@/features/apar-management/model/types"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
+import { Input } from "@/components/ui/input"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 
 type InspectionFormProps = {
@@ -37,6 +39,7 @@ export function InspectionForm({ projectId, actor, asset, open, onOpenChange }: 
     defaultValues: { area: asset.currentArea, location: asset.currentLocation, checklist: allOkChecklist, description: "", temporaryAction: "" },
   })
   const checklist = useWatch({ control: form.control, name: "checklist" })
+  const checklistIdPrefix = React.useId()
   const result = deriveInspectionResult(checklist)
   const failedCategories = getFailedChecklistCategories(checklist)
 
@@ -57,15 +60,24 @@ export function InspectionForm({ projectId, actor, asset, open, onOpenChange }: 
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent
+        className="max-h-[90vh] overflow-y-auto sm:max-w-2xl"
+        showCloseButton={!form.formState.isSubmitting}
+        onInteractOutside={(event) => { if (form.formState.isSubmitting) event.preventDefault() }}
+        onEscapeKeyDown={(event) => { if (form.formState.isSubmitting) event.preventDefault() }}
+      >
         <DialogHeader><DialogTitle>Inspeksi {asset.aparId}</DialogTitle><DialogDescription>{asset.currentArea} - {asset.currentLocation}</DialogDescription></DialogHeader>
         <Form {...form}>
           <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
             <div className="rounded-lg border p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">Hasil inspeksi</p><Badge variant="outline" className={result === "OK" ? "border-emerald-200 bg-emerald-500/10 text-emerald-700" : "border-rose-200 bg-rose-500/10 text-rose-700"}>Hasil: {result}</Badge></div>{failedCategories.length > 0 ? <p className="mt-2 text-sm text-rose-700">N.OK: {failedCategories.map((key) => APAR_CHECKLIST_LABELS[key]).join(", ")}</p> : <p className="mt-2 text-sm text-emerald-700">Semua pemeriksaan memenuhi kondisi OK.</p>}</div>
-            <div className="space-y-3">{APAR_CHECKLIST_KEYS.map((key) => <FormField key={key} control={form.control} name={`checklist.${key}`} render={({ field }) => <FormItem className="rounded-lg border p-3"><FormLabel>{APAR_CHECKLIST_LABELS[key]}</FormLabel><FormControl><RadioGroup className="mt-2 flex gap-4" value={field.value} onValueChange={field.onChange}><div className="flex items-center gap-2"><RadioGroupItem value="OK" id={`${key}-ok`} /><label htmlFor={`${key}-ok`} className="text-sm">OK</label></div><div className="flex items-center gap-2"><RadioGroupItem value="N.OK" id={`${key}-nok`} /><label htmlFor={`${key}-nok`} className="text-sm text-rose-700">N.OK</label></div></RadioGroup></FormControl><FormMessage /></FormItem>} />)}</div>
-            {result === "N.OK" ? <FormField control={form.control} name="description" render={({ field }) => <FormItem><FormLabel>Deskripsi temuan</FormLabel><FormControl><Textarea rows={3} placeholder="Jelaskan kondisi yang tidak memenuhi" {...field} /></FormControl><FormMessage /></FormItem>} /> : null}
-            <FormField control={form.control} name="temporaryAction" render={({ field }) => <FormItem><FormLabel>Tindakan sementara (opsional)</FormLabel><FormControl><Textarea rows={2} placeholder="Tindakan pengamanan sementara" {...field} /></FormControl><FormMessage /></FormItem>} />
-            <DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button><Button type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Menyimpan..." : "Simpan inspeksi"}</Button></DialogFooter>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <FormField control={form.control} name="area" render={({ field }) => <FormItem><FormLabel>Area inspeksi</FormLabel><Select value={field.value} onValueChange={field.onChange}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent>{APAR_AREAS.map((area) => <SelectItem key={area} value={area}>{area}</SelectItem>)}</SelectContent></Select><FormMessage /></FormItem>} />
+              <FormField control={form.control} name="location" render={({ field }) => <FormItem><FormLabel>Lokasi inspeksi</FormLabel><FormControl><Input placeholder="Contoh: Lab QC" {...field} /></FormControl><FormMessage /></FormItem>} />
+            </div>
+            <div className="space-y-3">{APAR_CHECKLIST_KEYS.map((key) => <FormField key={key} control={form.control} name={`checklist.${key}`} render={({ field }) => <FormItem className="rounded-lg border p-3"><FormLabel>{APAR_CHECKLIST_LABELS[key]}</FormLabel><FormControl><RadioGroup className="mt-2 grid grid-cols-2 gap-2" value={field.value} onValueChange={field.onChange}>{(["OK", "N.OK"] as const).map((value) => { const id = `${checklistIdPrefix}-${key}-${value}`; return <div key={value} className="flex min-h-11 items-center gap-2 rounded-md border px-3"><RadioGroupItem value={value} id={id} /><label htmlFor={id} className={value === "N.OK" ? "cursor-pointer text-sm text-rose-700" : "cursor-pointer text-sm"}>{value}</label></div> })}</RadioGroup></FormControl><FormMessage /></FormItem>} />)}</div>
+            {result === "N.OK" ? <FormField control={form.control} name="description" render={({ field }) => <FormItem><div className="flex items-baseline justify-between gap-2"><FormLabel>Deskripsi temuan</FormLabel><span className="text-muted-foreground text-xs">{(field.value ?? "").length}/1000</span></div><FormControl><Textarea rows={3} maxLength={1000} placeholder="Jelaskan kondisi yang tidak memenuhi" {...field} /></FormControl><FormMessage /></FormItem>} /> : null}
+            <FormField control={form.control} name="temporaryAction" render={({ field }) => <FormItem><div className="flex items-baseline justify-between gap-2"><FormLabel>Tindakan sementara (opsional)</FormLabel><span className="text-muted-foreground text-xs">{field.value.length}/1000</span></div><FormControl><Textarea rows={2} maxLength={1000} placeholder="Tindakan pengamanan sementara" {...field} /></FormControl><FormMessage /></FormItem>} />
+            <DialogFooter><Button type="button" variant="outline" disabled={form.formState.isSubmitting} onClick={() => onOpenChange(false)}>Batal</Button><Button type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Menyimpan..." : "Simpan inspeksi"}</Button></DialogFooter>
           </form>
         </Form>
       </DialogContent>

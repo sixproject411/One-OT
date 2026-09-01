@@ -79,7 +79,7 @@ export async function submitAparInspection(input: {
 
   await runTransaction(db, async (transaction) => {
     const asset = assertActiveAsset(await transaction.get(assetRef(input.projectId, input.aparId)))
-    const config = assertActiveConfig(await transaction.get(areaConfigRef(input.projectId, asset.currentArea)))
+    const config = assertActiveConfig(await transaction.get(areaConfigRef(input.projectId, values.area)))
     const inspection = getInspectionResult(values.checklist)
     const now = new Date()
     const nextDueAt = getNextDueAt(now, config.intervalDays)

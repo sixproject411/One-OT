@@ -1,50 +1,50 @@
 # Firmware OT-UPA-Insight
 
-ESP32 mesh untuk tray dan cooler. Bridge hubung mesh ke Firebase, Node baca sensor, Repeater perluas jangkauan.
+ESP32 mesh for tray and cooler. Bridge connects mesh to Firebase, Node reads sensors, Repeater extends range.
 
-Dashboard web di `features/tray-watcher` dan `features/cooler-monitor` baca data live dari Realtime Database yang Bridge tulis.
+The web dashboard in `features/tray-watcher` and `features/cooler-monitor` reads live data from Realtime Database that Bridge writes.
 
 ---
 
-## Daftar Perangkat
+## Device Inventory
 
-| Perangkat | Versi Aktif | Role | Path | Status |
-|-----------|-------------|------|------|--------|
-| UPATrayWatcher | V5 | Bridge, Node, Repeater | `UPATrayWatcher/UPATrayWatcherV5/` | aktif |
-| UPACoolerMonitor | V4 | Bridge, Node, Repeater | `UPACoolerMonitor/UPACoolerMonitorV4/` | aktif |
+| Device | Active Version | Role | Path | Status |
+|--------|---------------|------|------|--------|
+| UPATrayWatcher | V5 | Bridge, Node, Repeater | `UPATrayWatcher/UPATrayWatcherV5/` | active |
+| UPACoolerMonitor | V4 | Bridge, Node, Repeater | `UPACoolerMonitor/UPACoolerMonitorV4/` | active |
 | UPABiscuitCounter | V1-V3 | single | `deprecated/UPABiscuitCounter/` | deprecated |
 | UPAEnergyMonitoring | V0-V1 | single | `deprecated/UPAEnergyMonitoring/` | deprecated |
 
-V5 dan V4 adalah firmware yang kamu flash sekarang. Folder `deprecated/` simpan riwayat V0-V3 untuk referensi. Jangan flash deprecated ke produksi tanpa review.
+V5 and V4 are the firmware you flash today. `deprecated/` keeps V0 to V3 history for reference. Do not flash deprecated builds to production without review.
 
-Dokumen per perangkat simpan detail lengkap:
+Per-device docs hold complete details:
 
-- `UPATrayWatcher/UPATrayWatcherV5/README.md`: pin, mesh default, RTDB path, portal, timer slot, buzzer, troubleshooting
-- `UPATrayWatcher/UPATrayWatcherV5/IK_OPERATOR.md`: instruksi operator produksi V2 (alur 12 menit, arti warning)
-- `UPACoolerMonitor/docs/01_WIFI_ROBUSTNESS_TEST_SCENARIOS.md` dan `02_WIFI_FIREBASE_FLOWCHART.md`: skenario uji WiFi dan flowchart
-- `arduino-rules.md`: aturan file Arduino 743 baris
-- `AGENTS.md`: batasan agent untuk subtree ini
+- `UPATrayWatcher/UPATrayWatcherV5/README.md`: pins, mesh defaults, RTDB path, portal, slot timers, buzzer, troubleshooting
+- `UPATrayWatcher/UPATrayWatcherV5/IK_OPERATOR.md`: V2 production operator instructions (12 minute flow, warning meanings)
+- `UPACoolerMonitor/docs/01_WIFI_ROBUSTNESS_TEST_SCENARIOS.md` and `02_WIFI_FIREBASE_FLOWCHART.md`: WiFi test scenarios and flowcharts
+- `arduino-rules.md`: Arduino file rules, 743 lines
+- `AGENTS.md`: agent boundaries for this subtree
 
 ---
 
-## Arsitektur
+## Architecture
 
 ```mermaid
 flowchart TB
-    S1["Sensor S1/S2\nGPIO34/35 + DHT22"] --> Node["Node\nbaca ADC, hitung slot,\nkontrol buzzer/relay"]
+    S1["Sensor S1/S2\nGPIO34/35 + DHT22"] --> Node["Node\nread ADC, compute slot,\ncontrol buzzer/relay"]
     Node --> Mesh["Mesh UPA-TrayWatcher\nprefix UPA-TrayWatcher\nport 5555 ch 2"]
-    Mesh --> Rep["Repeater\nloop mesh saja"]
+    Mesh --> Rep["Repeater\nmesh loop only"]
     Node --> Bridge["Bridge\nWiFi station S22\nFirebase RTDB/Firestore"]
     Bridge --> RTDB["RTDB\n/projects/UPATrayWatcher/gateways/{bridgeDevId}/devices/{deviceId}/..."]
     RTDB --> Web["Web Dashboard\nTray Watcher / Cooler Monitor\nfeatures/*"]
     Bridge --> Hist["Firestore\n alarmHistory / resetHistory / crashLog"]
 ```
 
-- Node tidak tahu path Firebase. Node kirim JSON ke Bridge lewat mesh, Bridge tulis ke RTDB.
-- Repeater hanya ikut mesh, tidak baca sensor dan tidak tulis Firebase.
-- Beberapa Bridge boleh hidup bersama selama `bridgeDevId` berbeda. Node dengan `deviceId` sama tetap aman karena RTDB namespace pakai `bridgeDevId`.
+- Node does not know Firebase paths. Node sends JSON to Bridge over mesh, Bridge writes to RTDB.
+- Repeater only joins mesh, it does not read sensors and does not write to Firebase.
+- Multiple Bridges can run together when each has a different `bridgeDevId`. Nodes with the same `deviceId` remain safe because RTDB namespaces by `bridgeDevId`.
 
-RTDB path aktif `UPATrayWatcherV5/README.md`:
+Active RTDB path `UPATrayWatcherV5/README.md`:
 
 ```
 projects/UPATrayWatcher/
@@ -57,103 +57,103 @@ projects/UPATrayWatcher/
     commands
 ```
 
-Bridge kirim status tiap 5 detik: `online`, `up`, `rssi`, `ip`, `fw`, `nodes`, `ts`.
+Bridge sends status every 5 seconds: `online`, `up`, `rssi`, `ip`, `fw`, `nodes`, `ts`.
 
 ---
 
-## Hardware Ringkas
+## Hardware Summary
 
-Detail pin lengkap ada di per-device README. Ringkasan root untuk cek cepat.
+Full pin details live in per-device READMEs. Root summary helps you check quickly.
 
 ### UPATrayWatcher V5 Node
 
-| Fungsi | Pin |
-|--------|-----|
+| Function | Pin |
+|----------|-----|
 | Config button | GPIO14 |
 | Config LED | GPIO27 |
 | DHT22 data | GPIO25 |
-| Sensor analog S1 | GPIO34 |
-| Sensor analog S2 | GPIO35 |
-| Relay buzzer | GPIO33 |
-| Relay indikator | GPIO26 |
-| Relay lampu S1 | GPIO32 |
-| Relay lampu S2 | GPIO16 |
+| Analog sensor S1 | GPIO34 |
+| Analog sensor S2 | GPIO35 |
+| Buzzer relay | GPIO33 |
+| Indicator relay | GPIO26 |
+| Lamp S1 relay | GPIO32 |
+| Lamp S2 relay | GPIO16 |
 
-ADC 12-bit 0-4095, threshold default 2000, invert aktif. Timer warning di 7, 8, 9, 10, 11 menit, hold alarm 12 menit. Urutan harus `0 < w1 < w2 < w3 < w4 < w5 < holdMs`.
+12-bit ADC 0 to 4095, default threshold 2000, invert enabled. Warning timers at 7, 8, 9, 10, 11 minutes, hold alarm 12 minutes. Order must satisfy `0 < w1 < w2 < w3 < w4 < w5 < holdMs`.
 
-### Bridge dan Repeater
+### Bridge and Repeater
 
-| Fungsi | Pin |
-|--------|-----|
+| Function | Pin |
+|----------|-----|
 | Config button | GPIO14 |
 | Config LED | GPIO27 |
 
-Bridge pakai WiFi station, Node dan Repeater tidak pakai WiFi saat operasi normal.
+Bridge uses WiFi station, Node and Repeater do not use WiFi during normal operation.
 
-### Default Mesh dan WiFi
+### Default Mesh and WiFi
 
 | Role | Mesh prefix | Mesh pass | Port | Channel | WiFi station |
 |------|-------------|-----------|------|---------|--------------|
 | Bridge | UPA-TrayWatcher | 12345678 | 5555 | 2 | SSID S22 pass 00000000 |
-| Node | UPA-TrayWatcher | 12345678 | 5555 | 2 | tidak ada |
-| Repeater | UPA-TrayWatcher | 12345678 | 5555 | 2 | tidak ada |
+| Node | UPA-TrayWatcher | 12345678 | 5555 | 2 | none |
+| Repeater | UPA-TrayWatcher | 12345678 | 5555 | 2 | none |
 
-`deviceId` default `device-0`, `bridgeDevId` default `bridge-0` tapi firmware isi `BR-XXXXXX` dari MAC saat NVS kosong.
+`deviceId` defaults to `device-0`, `bridgeDevId` defaults to `bridge-0`, but firmware writes `BR-XXXXXX` from MAC when NVS is empty.
 
 ### UPACoolerMonitor V4
 
-Hardware Node dan Bridge pakai GPIO yang sama untuk button dan LED (14/27). Cooler Node baca status LED cooler dan kontrol pulse power, bukan sensor tray. Detail pin ada di `UPACoolerMonitorV4/Node/Config.h` dan `Bridge/Config.h`.
+Node and Bridge hardware share the same button and LED pins (14/27). Cooler Node reads cooler LED state and controls power pulse, not tray sensors. Pin details live in `UPACoolerMonitorV4/Node/Config.h` and `Bridge/Config.h`.
 
 ---
 
 ## Software Dependencies
 
-### Board dan IDE
+### Board and IDE
 
 - Arduino IDE 2.x
-- Board package `esp32` by Espressif (Boards Manager URL `https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json`)
-- Flash baud 115200 untuk Serial Monitor
+- `esp32` board package by Espressif (Boards Manager URL `https://raw.githubusercontent.com/espressif/arduino-esp32/gh-pages/package_esp32_index.json`)
+- Flash baud 115200 for Serial Monitor
 
-### Library
+### Libraries
 
-Library vendor ada di `UPATrayWatcher/libraries/` dan `UPACoolerMonitor/libraries/` (READ-ONLY). Jangan edit file di sana. Kamu tambah library baru dengan struktur Arduino standard jika perlu, tapi jangan patch yang ada.
+Vendored libraries live in `UPATrayWatcher/libraries/` and `UPACoolerMonitor/libraries/` (READ-ONLY). Do not edit files there. You may add a new library with standard Arduino layout when needed, but do not patch existing ones.
 
-| Library | Dipakai untuk | Catatan |
-|---------|---------------|---------|
-| Painless_Mesh / UPAMesh | Mesh antar Bridge/Node/Repeater | UPATrayWatcher V5 pakai UPAMesh |
-| FirebaseClient, FirebaseJson, ESP_SSLClient | Tulis RTDB dan Firestore dari Bridge | hanya Bridge |
-| ESP_Async_WebServer, Async_TCP | Config portal web | semua role |
-| ArduinoJson | JSON mesh dan config | semua role |
-| DHT_sensor_library, Adafruit_Unified_Sensor | Baca DHT22 | Node |
-| ESP32_SoftWire, VL53L0X | I2C legacy | deprecated V2 saja, V5 tidak pakai |
-| TaskScheduler | Jadwal tugas Bridge | Bridge |
+| Library | Used for | Notes |
+|---------|----------|-------|
+| Painless_Mesh / UPAMesh | Mesh between Bridge/Node/Repeater | UPATrayWatcher V5 uses UPAMesh |
+| FirebaseClient, FirebaseJson, ESP_SSLClient | Write RTDB and Firestore from Bridge | Bridge only |
+| ESP_Async_WebServer, Async_TCP | Config portal web | all roles |
+| ArduinoJson | Mesh and config JSON | all roles |
+| DHT_sensor_library, Adafruit_Unified_Sensor | Read DHT22 | Node |
+| ESP32_SoftWire, VL53L0X | I2C legacy | deprecated V2 only, V5 does not use |
+| TaskScheduler | Bridge task scheduling | Bridge |
 
-Kamu install tambahan lewat Library Manager jika board package belum bawa. Include library harus dari file `.ino` atau header `.h` yang `.ino` include. Include dari `.cpp` saja tidak terdeteksi `arduino-rules.md`.
+Install extras through Library Manager when the board package does not include them. Library includes must appear in a `.ino` file or a header `.h` that a `.ino` includes. Includes that live only in `.cpp` do not get detected `arduino-rules.md`.
 
 ---
 
-## Struktur Folder
+## Folder Structure
 
 ```
 firmware/
-├── README.md                    # file ini: peta root
-├── AGENTS.md                    # batasan agent subtree
-├── arduino-rules.md             # aturan .ino 743 baris
+├── README.md                    # this file: root map
+├── AGENTS.md                    # agent boundaries for this subtree
+├── arduino-rules.md             # .ino rules, 743 lines
 ├── UPATrayWatcher/
-│   ├── UPATrayWatcherV5/        # aktif
+│   ├── UPATrayWatcherV5/        # active
 │   │   ├── UPATrayWatcherV5Bridge/  # .ino + Config.h + Mesh/Firebase + data/
 │   │   ├── UPATrayWatcherV5Node/    # .ino + SensorAnalog/DHT/Buzzer/Relay + data/
 │   │   ├── UPATrayWatcherV5Repeater/
 │   │   ├── generate_littlefs_images.py
 │   │   ├── README.md
 │   │   └── IK_OPERATOR.md
-│   ├── deprecated/              # V0-V4 arsip
-│   ├── docs/                    # flowchart dan test scenario
+│   ├── deprecated/              # V0-V4 archive
+│   ├── docs/                    # flowcharts and test scenarios
 │   ├── libraries/               # vendor READ-ONLY
 │   └── testing/
 ├── UPACoolerMonitor/
-│   ├── UPACoolerMonitorV4/      # aktif Bridge/Node/Repeater
-│   ├── deprecated/              # V0-V3 arsip
+│   ├── UPACoolerMonitorV4/      # active Bridge/Node/Repeater
+│   ├── deprecated/              # V0-V3 archive
 │   └── docs/                    # WiFi robustness + flowchart
 └── deprecated/
     ├── UPABiscuitCounter/       # V1-V3
@@ -161,33 +161,33 @@ firmware/
     └── USBDrivers/              # CH34x, CP210x
 ```
 
-Aturan Arduino yang sering salah: file utama `.ino` harus sama dengan nama folder `UPATrayWatcherV5Bridge/UPATrayWatcherV5Bridge.ino`. Semua file `.ino` lain harus di folder yang sama, tidak di subfolder. File `.h` dan `.cpp` boleh di subfolder `src/`.
+Common Arduino pitfall: main `.ino` must match its folder name `UPATrayWatcherV5Bridge/UPATrayWatcherV5Bridge.ino`. All other `.ino` files must live in the same folder, not in subfolders. `.h` and `.cpp` files may live in `src/` subfolders.
 
 ---
 
-## Instalasi
+## Installation
 
-### 1. Siapkan IDE
+### 1. Prepare IDE
 
-1. Pasang Arduino IDE 2.x dari arduino.cc.
-2. Buka File, Preferences, tambah Board Manager URL untuk esp32.
-3. Buka Boards Manager, cari `esp32`, install.
-4. Pilih board `ESP32 Dev Module`.
+1. Install Arduino IDE 2.x from arduino.cc.
+2. Open File, Preferences, add esp32 Board Manager URL.
+3. Open Boards Manager, search `esp32`, install.
+4. Select board `ESP32 Dev Module`.
 
-### 2. Siapkan Library
+### 2. Prepare Libraries
 
-Library vendor sudah ada di repo, kamu tidak perlu install manual untuk V5/V4. Jika kamu tambah board baru, buka Sketch, Include Library, Manage Libraries, cari nama di tabel di atas, install versi yang diminta.
+Vendored libraries already exist in the repo, you do not need a manual install for V5/V4. When you add a new board, open Sketch, Include Library, Manage Libraries, search the name in the table above, install the requested version.
 
-### 3. Build dan Flash
+### 3. Build and Flash
 
-Buka file utama per role di Arduino IDE, lalu Upload.
+Open the main file per role in Arduino IDE, then Upload.
 
 - Bridge: `UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Bridge/UPATrayWatcherV5Bridge.ino`
 - Node: `UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Node/UPATrayWatcherV5Node.ino`
 - Repeater: `UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Repeater/UPATrayWatcherV5Repeater.ino`
-- Cooler: `UPACoolerMonitor/UPACoolerMonitorV4/Bridge/Bridge.ino` dan seterusnya
+- Cooler: `UPACoolerMonitor/UPACoolerMonitorV4/Bridge/Bridge.ino` and so on
 
-Alternatif CLI:
+CLI alternative:
 
 ```bash
 arduino-cli compile --fqbn esp32:esp32:esp32 UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Node
@@ -196,48 +196,48 @@ arduino-cli upload -p /dev/ttyUSB0 --fqbn esp32:esp32:esp32 UPATrayWatcher/UPATr
 
 ### 4. LittleFS
 
-Setiap role punya folder `data/` untuk portal. Bentuk image LittleFS jika kamu ubah `data/index.html`:
+Each role has a `data/` folder for the portal. Build a LittleFS image when you change `data/index.html`:
 
 ```bash
 python3 UPATrayWatcher/UPATrayWatcherV5/generate_littlefs_images.py
 ```
 
-Script buat file `.littlefs.bin` per role dengan partisi `min_spiffs`.
+The script creates `.littlefs.bin` per role with `min_spiffs` partition.
 
 ---
 
-## Konfigurasi
+## Configuration
 
-Kamu punya dua jalur konfigurasi: Config Portal (AP web) dan Serial CLI. Keduanya simpan ke NVS.
+You have two configuration paths: Config Portal (AP web) and Serial CLI. Both save to NVS.
 
 ### Config Portal
 
-Tahan tombol config saat perangkat hidup:
+Hold the config button while the device powers on:
 
-| Role | Tahan 5 detik | Tahan 10 detik |
-|------|---------------|----------------|
-| Bridge | masuk portal | factory reset config dan cache |
-| Node | masuk portal | factory reset config |
-| Repeater | masuk portal | factory reset config |
+| Role | Hold 5 seconds | Hold 10 seconds |
+|------|----------------|-----------------|
+| Bridge | enter portal | factory reset config and cache |
+| Node | enter portal | factory reset config |
+| Repeater | enter portal | factory reset config |
 
-SSID portal mengikuti role: `UPA-Config-Bridge-XXXXXX` timeout 5 menit, `UPA-Config-Node-{deviceId}` timeout 10 menit, `UPA-Config-Repeater-XXXXXX` timeout 5 menit. Buka Serial Monitor dan kirim `PORTAL` untuk paksa masuk portal.
+Portal SSID follows the role: `UPA-Config-Bridge-XXXXXX` timeout 5 minutes, `UPA-Config-Node-{deviceId}` timeout 10 minutes, `UPA-Config-Repeater-XXXXXX` timeout 5 minutes. Open Serial Monitor and send `PORTAL` to force portal entry.
 
-Field Bridge: `bridgeDevId`, `prefix`, `pass`, `port`, `chan`, `staSsid`, `staPass`. Field Node: `did`, `prefix`, `pass`, `port`, `chan`, `sendIvl`, `dhtIvl`, `detThr`, `debMs`, `inv1` `inv2`, `holdMs` `w1` sampai `w5`. Repeater hanya 4 field mesh.
+Bridge fields: `bridgeDevId`, `prefix`, `pass`, `port`, `chan`, `staSsid`, `staPass`. Node fields: `did`, `prefix`, `pass`, `port`, `chan`, `sendIvl`, `dhtIvl`, `detThr`, `debMs`, `inv1` `inv2`, `holdMs` `w1` through `w5`. Repeater has only 4 mesh fields.
 
 ### Serial CLI
 
-Buka Serial Monitor 115200 baud.
+Open Serial Monitor at 115200 baud.
 
-| Command | Aksi |
-|---------|------|
-| `HELP` | tampilkan daftar command |
-| `SHOW CONFIG` | tampilkan config aktif |
-| `SET CONFIG <key> <value>` | ubah satu key, simpan NVS, reboot |
-| `RESET CONFIG` | hapus config role tersebut, reboot |
+| Command | Action |
+|---------|--------|
+| `HELP` | show command list |
+| `SHOW CONFIG` | show active config |
+| `SET CONFIG <key> <value>` | change one key, save NVS, reboot |
+| `RESET CONFIG` | clear config for that role, reboot |
 | `REBOOT` | reboot |
-| `PORTAL` | set flag portal, reboot ke portal |
+| `PORTAL` | set portal flag, reboot into portal |
 
-Contoh:
+Example:
 
 ```
 SET CONFIG bridgeDevId bridge-0
@@ -246,51 +246,51 @@ SET CONFIG staSsid S22
 SET CONFIG did device-0
 ```
 
-### Penting tentang NVS
+### NVS Note
 
-Flash firmware baru tidak hapus NVS. ID lama `bridge-0` atau `device-0` tetap tersimpan. Ubah lewat portal atau `SET CONFIG` jika kamu butuh ID baru. Factory reset hapus NVS untuk role tersebut.
+A new firmware flash does not clear NVS. Old IDs `bridge-0` or `device-0` remain. Change through portal or `SET CONFIG` when you need a new ID. Factory reset clears NVS for that role.
 
 ---
 
-## Cara Pakai
+## How to Use
 
-1. Flash Bridge, Node, Repeater dengan versi yang sama (V5 untuk tray, V4 untuk cooler).
-2. Hidupkan Bridge dulu, tunggu heartbeat masuk RTDB di `gateways/{bridgeDevId}/status`.
-3. Hidupkan Node, cek dashboard muncul di gateway yang sama.
-4. Cek Serial Monitor tiap perangkat: mesh join log, `SHOW CONFIG` cocok antar role untuk prefix, pass, port, channel.
-5. Uji sensor Node: tutup S1, lihat timer mulai; pindah ke S2, lihat timer ikut pindah.
+1. Flash Bridge, Node, Repeater with the same version (V5 for tray, V4 for cooler).
+2. Power Bridge first, wait for heartbeat at RTDB `gateways/{bridgeDevId}/status`.
+3. Power Node, verify it appears on the dashboard under the same gateway.
+4. Check Serial Monitor on each device: mesh join logs, `SHOW CONFIG` matches across roles for prefix, pass, port, channel.
+5. Test Node sensor: cover S1, timer starts, move to S2, timer follows.
 
 ---
 
 ## Troubleshooting
 
-| Masalah | Cek |
-|---------|-----|
-| Node tidak muncul di dashboard | prefix, pass, port, channel sama antara Node dan Bridge. Bridge sudah connect WiFi station. `bridgeDevId` terlihat di RTDB `gateways`. `did` tidak kosong. |
-| Gateway stale | WiFi Bridge putus, credential Firebase salah di `Bridge/Config.h`, cek `SHOW CONFIG` dan log Bridge tiap 5 detik. |
-| Command dari dashboard tidak ACK | Node masih mesh ke Bridge yang sama. Kirim bukan cross-gateway. Cek `deviceId` dan path `control`. Lihat log Bridge `CFG` atau `CMD`. |
-| Perangkat pakai ID lama | NVS masih simpan ID lama. Ubah lewat portal atau `SET CONFIG bridgeDevId` lalu reboot, atau factory reset 10 detik. |
-| Buzzer tetap bunyi setelah tray keluar | Area S1 atau S2 masih terhalang benda atau threshold ADC salah. Bersihkan area, cek `detThr`. |
-| LittleFS portal tidak muncul | Image belum di-flash. Jalankan `generate_littlefs_images.py` dan upload LittleFS. |
+| Problem | Check |
+|---------|-------|
+| Node missing on dashboard | prefix, pass, port, channel match between Node and Bridge. Bridge has WiFi station. `bridgeDevId` visible at RTDB `gateways`. `did` is not empty. |
+| Gateway stale | Bridge WiFi lost, Firebase credentials wrong in `Bridge/Config.h`, check `SHOW CONFIG` and Bridge log every 5 seconds. |
+| Dashboard command not ACKed | Node still meshed to the same Bridge. Do not send cross-gateway. Check `deviceId` and `control` path. See Bridge log `CFG` or `CMD`. |
+| Device uses old ID | NVS still holds old ID. Change through portal or `SET CONFIG bridgeDevId` then reboot, or factory reset for 10 seconds. |
+| Buzzer stays on after tray leaves | S1 or S2 area still blocked or ADC threshold wrong. Clear area, check `detThr`. |
+| LittleFS portal missing | Image not flashed. Run `generate_littlefs_images.py` and upload LittleFS. |
 
 ---
 
-## Batasan dan Keamanan
+## Boundaries and Security
 
-- Jangan import `firmware/` ke web app. Web dan firmware build terpisah `AGENTS.md`.
-- Jangan edit file di `libraries/` vendor. Tambah library baru saja jika perlu.
-- Jangan commit `.env` atau credential Firebase asli. Pakai placeholder di `Config.h`.
-- Deprecated `UPABiscuitCounter` dan `UPAEnergyMonitoring` hanya arsip. Jangan merge ke active tanpa review.
-
----
-
-## Lisensi
-
-Internal. PT Ultra Prima Abadi (OT Group). Kamu tidak sebar firmware ini ke luar perusahaan.
+- Do not import `firmware/` into the web app. Web and firmware builds stay separate `AGENTS.md`.
+- Do not edit files in vendored `libraries/`. Only add new libraries when needed.
+- Do not commit `.env` or real Firebase credentials. Use placeholders in `Config.h`.
+- Deprecated `UPABiscuitCounter` and `UPAEnergyMonitoring` are archives only. Do not merge into active without review.
 
 ---
 
-## Kontak
+## License
 
-- Departemen: Engineering (Project/R&D), PT Ultra Prima Abadi, Pandaan
-- Untuk masalah lapangan, rujuk `IK_OPERATOR.md` dulu, lalu hubungi teknisi lewat channel internal.
+Internal. PT Ultra Prima Abadi (OT Group). Do not distribute firmware outside the company.
+
+---
+
+## Contact
+
+- Department: Engineering (Project/RnD), PT Ultra Prima Abadi, Pandaan
+- For field issues, check `IK_OPERATOR.md` first, then reach technicians through internal channels.

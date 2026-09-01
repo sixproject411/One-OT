@@ -1,29 +1,29 @@
 # Excel Sanitizer (Python)
 
-Sanitizer ini dirancang untuk:
+This sanitizer:
 
-- mengambil **nilai akhir** dari workbook (`data_only=True`), bukan rumus
-- menghapus semua data dari **hidden rows** dan **hidden columns**
-- mengganti semua nilai error Excel (teks diawali `#`, contoh `#REF!`, `#DIV/0!`) menjadi **blank**
-- membuang baris yang kosong total setelah disanitize
-- menghasilkan output **Excel + CSV + report JSON**
+- reads the **final value** from a workbook (`data_only=True`), not formulas
+- removes all data from **hidden rows** and **hidden columns**
+- replaces Excel error values (text that starts with `#`, for example `#REF!`, `#DIV/0!`) with **blank**
+- drops rows that are empty after sanitization
+- produces **Excel + CSV + report JSON** output
 
-## Lokasi file
+## File Locations
 
-- Entry point CLI: `scripts/python/sanitizer/sanitize_excel.py`
+- CLI entry point: `scripts/python/sanitizer/sanitize_excel.py`
 - Core sanitizer: `scripts/python/sanitizer/sanitizer_core.py`
 
-## Prasyarat
+## Prerequisites
 
-Gunakan virtual environment yang sudah ada di repo:
+Use the repository virtual environment:
 
 `scripts/python/venv/bin/python`
 
-Pastikan `openpyxl` tersedia di venv.
+Make sure `openpyxl` is available in the venv.
 
-## Cara jalanin
+## How to Run
 
-### 1) Satu file
+### 1) Single file
 
 ```bash
 /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
@@ -32,7 +32,7 @@ Pastikan `openpyxl` tersedia di venv.
   --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output"
 ```
 
-### 2) Batch satu folder
+### 2) Batch a folder
 
 ```bash
 /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
@@ -41,7 +41,7 @@ Pastikan `openpyxl` tersedia di venv.
   --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output"
 ```
 
-### 3) Hanya sheet tertentu
+### 3) Specific sheets only
 
 ```bash
 /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
@@ -51,11 +51,11 @@ Pastikan `openpyxl` tersedia di venv.
   --sheets "Input FG,PERSHIFT,PERIODICALLY,REKAP_BS"
 ```
 
-### 3a) Contoh pilih sheet per file (recommended)
+### 3a) Sheet selection per file (recommended)
 
-Gunakan `--sheets` supaya proses lebih cepat dan kamu bebas pilih target sheet.
+Use `--sheets` to run faster and target the sheets you need.
 
-#### A. File LHP Oracle (fokus `Input FG` saja)
+#### A. LHP Oracle file (focus on `Input FG`)
 
 ```bash
 /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
@@ -68,7 +68,7 @@ Gunakan `--sheets` supaya proses lebih cepat dan kamu bebas pilih target sheet.
   --verbose
 ```
 
-#### B. File EEPE (fokus `PERSHIFT` dan `PERIODICALLY`)
+#### B. EEPE file (focus on `PERSHIFT` and `PERIODICALLY`)
 
 ```bash
 /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
@@ -79,7 +79,7 @@ Gunakan `--sheets` supaya proses lebih cepat dan kamu bebas pilih target sheet.
   --verbose
 ```
 
-#### C. File BP Pandaan (fokus `REKAP_BS`)
+#### C. BP Pandaan file (focus on `REKAP_BS`)
 
 ```bash
 /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
@@ -90,7 +90,7 @@ Gunakan `--sheets` supaya proses lebih cepat dan kamu bebas pilih target sheet.
   --verbose
 ```
 
-#### D. Kombinasi bebas (contoh)
+#### D. Free combinations (examples)
 
 ```bash
 --sheets "Input FG,PERSHIFT"
@@ -98,13 +98,13 @@ Gunakan `--sheets` supaya proses lebih cepat dan kamu bebas pilih target sheet.
 --sheets "PERIODICALLY"
 ```
 
-Catatan:
+Notes:
 
-- Nama sheet harus sama persis dengan nama di workbook.
-- Pisahkan pakai koma tanpa perlu spasi tambahan.
-- Untuk file besar, mulai dari 1-2 sheet dulu.
+- Sheet names must match the workbook exactly.
+- Separate with commas. No extra spaces needed after commas.
+- For large files, start with 1 to 2 sheets first.
 
-### 4) Verbose + debug progress
+### 4) Verbose and debug progress
 
 ```bash
 /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
@@ -118,24 +118,24 @@ Catatan:
   --max-cell-logs 3000
 ```
 
-Keterangan flag debug:
+Debug flag notes:
 
-- `--verbose`: progress per sheet + checkpoint setiap N row.
-- `--debug-rows`: log saat row di-skip (hidden) dan saat row dibuang karena kosong.
-- `--debug-cells`: log saat cell di-blank-kan (error `#...` atau token kosong ter-normalisasi).
-- `--progress-every`: interval progress saat `--verbose`.
-- `--max-cell-logs`: batas maksimum log cell agar terminal tidak terlalu besar.
+- `--verbose`: progress per sheet plus checkpoints every N rows
+- `--debug-rows`: log when a row gets skipped (hidden) and when a row gets dropped because it is empty
+- `--debug-cells`: log when a cell gets blanked (error `#...` or normalized empty token)
+- `--progress-every`: progress interval when you use `--verbose`
+- `--max-cell-logs`: cap cell log output to keep terminal output readable
 
-## Opsi performa (disarankan untuk file besar)
+## Performance Options (recommended for large files)
 
-Sanitizer memakai pembatas baris efektif untuk menghindari iterasi jutaan baris kosong.
+The sanitizer uses an effective row limit to avoid scanning millions of empty rows.
 
-- `--row-scan-col` (default `1`): kolom acuan scan data (`1 = A`).
-- `--row-empty-streak-stop` (default `500`): stop scan saat ketemu N baris kosong beruntun.
-- `--row-buffer` (default `50`): tambah buffer setelah baris non-kosong terakhir.
-- `--max-source-rows` (default `0`): hard cap scan baris sumber (`0` = nonaktif).
+- `--row-scan-col` (default `1`): reference column for data scan (`1` means A)
+- `--row-empty-streak-stop` (default `500`): stop scan after N consecutive empty rows
+- `--row-buffer` (default `50`): add buffer after the last non-empty row
+- `--max-source-rows` (default `0`): hard cap on source rows scanned (`0` means disabled)
 
-Contoh aman untuk workbook sangat besar:
+Safe example for very large workbooks:
 
 ```bash
 /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
@@ -149,18 +149,18 @@ Contoh aman untuk workbook sangat besar:
   --verbose
 ```
 
-## Bentuk output
+## Output Shape
 
-Untuk setiap file input `<nama>.xlsx`:
+For each input file `<name>.xlsx`:
 
-- Excel sanitasi: `<outdir>/<nama>.sanitized.xlsx`
-- CSV per sheet: `<outdir>/<nama>.csv/<sheet>.csv`
+- Sanitized Excel: `<outdir>/<name>.sanitized.xlsx`
+- CSV per sheet: `<outdir>/<name>.csv/<sheet>.csv`
 
-Dan report gabungan:
+Plus combined report:
 
 - `<outdir>/report.json`
 
-## Catatan penting
+## Important Notes
 
-- `openpyxl` **tidak menghitung ulang rumus**. Nilai yang dipakai adalah cached result yang tersimpan di file Excel.
-- Jika formula tidak punya cached result, nilainya bisa kosong (`None`) di output sanitizer.
+- `openpyxl` **does not recalculate formulas**. The value used is the cached result stored in the Excel file.
+- When a formula has no cached result, its value may be empty (`None`) in sanitizer output.

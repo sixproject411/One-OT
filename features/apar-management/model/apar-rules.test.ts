@@ -3,6 +3,7 @@ import test from "node:test"
 
 import { deriveInspectionResult } from "@/features/apar-management/lib/checklist"
 import { isValidAparId } from "@/features/apar-management/lib/ids"
+import { buildQrPrintHtml, buildQrPrintHtmlChunked } from "@/features/apar-management/data/qr"
 import { deriveComplianceStatus } from "@/features/apar-management/model/derived-status"
 import { inspectionFormSchema } from "@/features/apar-management/model/schema"
 
@@ -93,4 +94,13 @@ test("requires description for an N.OK inspection", () => {
     }).success,
     false
   )
+})
+
+test("single and chunked QR documents share required print labels", async () => {
+  const single = buildQrPrintHtml([{ aparId: "APAR-001" }], "https://host")
+  const chunked = await buildQrPrintHtmlChunked([{ aparId: "APAR-001" }], "https://host")
+
+  assert.match(single, /62mm/)
+  assert.match(chunked, /Scan untuk inspeksi \/ report APAR/)
+  assert.equal(single, chunked)
 })

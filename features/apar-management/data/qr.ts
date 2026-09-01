@@ -618,15 +618,15 @@ export function chunkArray<T>(items: T[], size: number): T[][] {
   return result
 }
 
-export function buildQrPrintHtml(assets: Array<{ aparId: string }>, origin: string): string {
-  const labels = assets
-    .map((asset) => {
-      const url = buildAparQrUrl(asset.aparId, origin)
-      const svg = generateQrSvgString(url, `QR ${asset.aparId}`, 220)
-      return `<div class="label"><div class="qr">${svg}</div><div class="aparId">${escapeHtml(asset.aparId)}</div><div class="hint">Scan untuk inspeksi / report APAR</div></div>`
-    })
-    .join("")
+type QrPrintAsset = { aparId: string }
 
+function renderQrPrintLabel(asset: QrPrintAsset, origin: string): string {
+  const url = buildAparQrUrl(asset.aparId, origin)
+  const svg = generateQrSvgString(url, `QR ${asset.aparId}`, 220)
+  return `<div class="label"><div class="qr">${svg}</div><div class="aparId">${escapeHtml(asset.aparId)}</div><div class="hint">Scan untuk inspeksi / report APAR</div></div>`
+}
+
+function buildQrPrintDocument(labels: string): string {
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"/><title>Cetak QR APAR</title><style>
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#fff;color:#000}
@@ -640,33 +640,19 @@ export function buildQrPrintHtml(assets: Array<{ aparId: string }>, origin: stri
   </style></head><body>${labels}<script>window.onload=function(){setTimeout(function(){window.print()},200)}<\/script></body></html>`
 }
 
-export async function buildQrPrintHtmlChunked(assets: Array<{ aparId: string }>, origin: string): Promise<string> {
+export function buildQrPrintHtml(assets: QrPrintAsset[], origin: string): string {
+  return buildQrPrintDocument(assets.map((asset) => renderQrPrintLabel(asset, origin)).join(""))
+}
+
+export async function buildQrPrintHtmlChunked(assets: QrPrintAsset[], origin: string): Promise<string> {
   const chunks = chunkArray(assets, 30)
   const parts: string[] = []
   for (const chunk of chunks) {
-    const htmlChunk = chunk
-      .map((asset) => {
-        const url = buildAparQrUrl(asset.aparId, origin)
-        const svg = generateQrSvgString(url, `QR ${asset.aparId}`, 220)
-        return `<div class="label"><div class="qr">${svg}</div><div class="aparId">${escapeHtml(asset.aparId)}</div><div class="hint">Scan untuk inspeksi / report APAR</div></div>`
-      })
-      .join("")
-    parts.push(htmlChunk)
+    parts.push(chunk.map((asset) => renderQrPrintLabel(asset, origin)).join(""))
     // Yield to main thread to avoid blocking rendering of large selections
     await new Promise<void>((resolve) => setTimeout(resolve, 0))
   }
-  const labels = parts.join("")
-  return `<!doctype html><html lang="id"><head><meta charset="utf-8"/><title>Cetak QR APAR</title><style>
-  *{box-sizing:border-box;margin:0;padding:0}
-  body{font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#fff;color:#000}
-  .label{width:62mm;min-height:62mm;padding:8mm 6mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;page-break-after:always;page-break-inside:avoid;border:1px dashed #e5e7eb;margin:6mm auto}
-  .label:last-child{page-break-after:auto}
-  .qr{width:42mm;height:42mm;display:flex;align-items:center;justify-content:center}
-  .qr svg{width:100%;height:100%}
-  .aparId{margin-top:3mm;font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:13pt;letter-spacing:0.02em}
-  .hint{margin-top:1.5mm;font-size:8pt;color:#374151}
-  @media print{body{margin:0}.label{border:none;margin:0}}
-  </style></head><body>${labels}<script>window.onload=function(){setTimeout(function(){window.print()},200)}<\/script></body></html>`
+  return buildQrPrintDocument(parts.join(""))
 }
 
 export function openBulkQrPrint(assets: Array<{ aparId: string; assetStatus: string }>, origin: string): void {

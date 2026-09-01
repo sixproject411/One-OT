@@ -3,6 +3,7 @@
 import * as React from "react"
 import { Download, Printer } from "lucide-react"
 import { QRCodeSVG } from "qrcode.react"
+import { toast } from "sonner"
 
 import { buildAparQrUrl, buildQrPrintHtml, downloadQrSvg } from "@/features/apar-management/data/qr"
 import { Button } from "@/components/ui/button"
@@ -31,13 +32,17 @@ export function QrLabelDialog({ aparId, open, onOpenChange }: QrLabelDialogProps
     const svg = svgRef.current
     if (!svg) return
     downloadQrSvg(svg, aparId)
+    toast.success("QR SVG diunduh")
   }
 
   function handlePrintSingle() {
     if (!origin) return
     const html = buildQrPrintHtml([{ aparId }], origin)
     const win = window.open("", "_blank")
-    if (!win) return
+    if (!win) {
+      toast.error("Popup diblokir. Izinkan popup untuk cetak label.")
+      return
+    }
     win.document.open()
     win.document.write(html)
     win.document.close()
@@ -45,13 +50,13 @@ export function QrLabelDialog({ aparId, open, onOpenChange }: QrLabelDialogProps
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-md">
+      <DialogContent className="max-w-[calc(100vw-1rem)] sm:max-w-md">
         <DialogHeader>
           <DialogTitle>QR {aparId}</DialogTitle>
           <DialogDescription>Label siap cetak untuk identifikasi APAR.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col items-center gap-4 py-2">
-          <div className="rounded-lg border bg-white p-4">
+          <div className="w-full max-w-[252px] rounded-lg border bg-white p-4">
             {qrValue ? (
               <QRCodeSVG
                 ref={svgRef}
@@ -62,9 +67,10 @@ export function QrLabelDialog({ aparId, open, onOpenChange }: QrLabelDialogProps
                 fgColor="#000000"
                 title={`QR ${aparId}`}
                 size={220}
+                className="h-auto w-full max-w-[220px]"
               />
             ) : (
-              <div className="h-[220px] w-[220px] animate-pulse bg-muted" />
+              <div className="aspect-square w-full max-w-[220px] animate-pulse bg-muted" />
             )}
           </div>
           <div className="text-center">

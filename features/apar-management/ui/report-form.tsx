@@ -1,0 +1,30 @@
+"use client"
+
+import * as React from "react"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { useForm } from "react-hook-form"
+import { toast } from "sonner"
+
+import { submitAparReport, type AparReportFormValues } from "@/features/apar-management/data/events-firestore"
+import { APAR_CHECKLIST_KEYS, APAR_CHECKLIST_LABELS } from "@/features/apar-management/model/constants"
+import { reportFormSchema } from "@/features/apar-management/model/schema"
+import type { AparActor, AparAsset, AparChecklistKey } from "@/features/apar-management/model/types"
+import { Button } from "@/components/ui/button"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
+import { Textarea } from "@/components/ui/textarea"
+
+type ReportFormProps = { projectId: string; actor: AparActor | null; asset: AparAsset; open: boolean; onOpenChange: (open: boolean) => void }
+
+function errorMessage(error: unknown): string { return error instanceof Error ? error.message : "Gagal mengirim laporan" }
+
+export function ReportForm({ projectId, actor, asset, open, onOpenChange }: ReportFormProps) {
+  const form = useForm<AparReportFormValues>({ resolver: zodResolver(reportFormSchema), defaultValues: { area: asset.currentArea, location: asset.currentLocation, categories: [], description: "", temporaryAction: "" } })
+  React.useEffect(() => { if (open) form.reset({ area: asset.currentArea, location: asset.currentLocation, categories: [], description: "", temporaryAction: "" }) }, [asset, form, open])
+  async function onSubmit(values: AparReportFormValues) {
+    if (!actor) return toast.error("Sesi pengguna belum siap")
+    try { await submitAparReport({ projectId, aparId: asset.aparId, values, actor }); toast.success("Laporan dan temuan tersimpan"); onOpenChange(false) } catch (error) { toast.error(errorMessage(error)) }
+  }
+  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl"><DialogHeader><DialogTitle>Laporkan temuan {asset.aparId}</DialogTitle><DialogDescription>{asset.currentArea} - {asset.currentLocation}</DialogDescription></DialogHeader><Form {...form}><form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}><div className="rounded-lg border border-amber-200 bg-amber-500/5 p-3 text-sm text-amber-800">Laporan ini tidak mengubah jadwal inspeksi berkala.</div><FormField control={form.control} name="categories" render={({ field }) => <FormItem><FormLabel>Kategori temuan</FormLabel><div className="grid gap-2 sm:grid-cols-2">{APAR_CHECKLIST_KEYS.map((key) => <div key={key} className="flex items-center gap-2 rounded-md border p-2"><Checkbox id={`report-${key}`} checked={field.value.includes(key)} onCheckedChange={(checked) => field.onChange(checked ? [...field.value, key] : field.value.filter((value: AparChecklistKey) => value !== key))} /><label htmlFor={`report-${key}`} className="text-sm">{APAR_CHECKLIST_LABELS[key]}</label></div>)}</div><FormMessage /></FormItem>} /><FormField control={form.control} name="description" render={({ field }) => <FormItem><FormLabel>Deskripsi temuan</FormLabel><FormControl><Textarea rows={3} placeholder="Jelaskan kondisi yang ditemukan" {...field} /></FormControl><FormMessage /></FormItem>} /><FormField control={form.control} name="temporaryAction" render={({ field }) => <FormItem><FormLabel>Tindakan sementara (opsional)</FormLabel><FormControl><Textarea rows={2} placeholder="Tindakan pengamanan sementara" {...field} /></FormControl><FormMessage /></FormItem>} /><DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button><Button type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Menyimpan..." : "Kirim laporan"}</Button></DialogFooter></form></Form></DialogContent></Dialog>
+}

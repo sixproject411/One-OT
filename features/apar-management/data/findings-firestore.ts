@@ -90,7 +90,7 @@ export function subscribeAparFindings(
     query(collection(db, "projects", projectId, "findings"), orderBy("createdAt", "desc"), limit(300)),
     (snapshot) => onData(
       snapshot.docs
-        .map((finding) => finding.data() as AparFinding)
+        .map((finding) => ({ id: finding.id, ...finding.data() }) as AparFinding)
         .filter((finding) => status === "all" || finding.status === status)
     ),
     onError

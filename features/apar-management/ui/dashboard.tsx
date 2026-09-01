@@ -3,6 +3,7 @@
 import * as React from "react"
 
 import { MasterAparTab } from "@/features/apar-management/ui/master-apar-tab"
+import { FindingsTab } from "@/features/apar-management/ui/findings-tab"
 import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -41,7 +42,7 @@ export function AparManagementDashboard({ projectId, projectName, projectDescrip
           <TabsContent value="overview"><EmptyTab title="Overview APAR" description="Ringkasan kepatuhan dan status aset akan tersedia pada tahap berikutnya." /></TabsContent>
           <TabsContent value="master"><MasterAparTab projectId={projectId} actor={actor} /></TabsContent>
           <TabsContent value="history"><EmptyTab title="Riwayat Aktivitas" description="Riwayat inspeksi, relokasi, dan perubahan aset akan tersedia pada tahap berikutnya." /></TabsContent>
-          <TabsContent value="findings"><EmptyTab title="Temuan APAR" description="Temuan terbuka dan tindak lanjut akan tersedia pada tahap berikutnya." /></TabsContent>
+          <TabsContent value="findings"><FindingsTab projectId={projectId} actor={actor} /></TabsContent>
         </Tabs>
       </div>
     </div>

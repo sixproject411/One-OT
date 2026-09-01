@@ -86,6 +86,7 @@ export type AparEvent = {
 }
 
 export type AparFinding = {
+  id: string
   findingNumber: string
   aparId: string
   sourceEventId: string

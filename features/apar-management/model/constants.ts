@@ -13,6 +13,19 @@ export const APAR_CHECKLIST_KEYS = [
   "refillCondition",
 ] as const
 
+export const APAR_CHECKLIST_LABELS = {
+  pressureGauge: "Manometer tekanan",
+  safetyPin: "Pin pengaman",
+  seal: "Segel pengaman",
+  hose: "Selang",
+  nozzle: "Nozel",
+  cylinderCondition: "Kondisi tabung",
+  bracketPlacement: "Braket dan penempatan",
+  signage: "Tanda lokasi APAR",
+  accessibility: "Aksesibilitas",
+  refillCondition: "Kondisi isi ulang",
+} as const
+
 export const APAR_RESULTS = ["OK", "N.OK"] as const
 export const APAR_ASSET_STATUSES = ["active", "inactive", "retired"] as const
 export const APAR_COMPLIANCE_STATUSES = ["unknown", "on_time", "due_soon", "overdue"] as const

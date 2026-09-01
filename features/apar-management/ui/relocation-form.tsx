@@ -1,0 +1,31 @@
+"use client"
+
+import * as React from "react"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { useForm } from "react-hook-form"
+import { toast } from "sonner"
+
+import { relocateApar, type AparRelocationFormValues } from "@/features/apar-management/data/events-firestore"
+import { APAR_AREAS } from "@/features/apar-management/model/constants"
+import { relocationFormSchema } from "@/features/apar-management/model/schema"
+import type { AparActor, AparAsset } from "@/features/apar-management/model/types"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
+import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
+
+type RelocationFormProps = { projectId: string; actor: AparActor | null; asset: AparAsset; open: boolean; onOpenChange: (open: boolean) => void }
+function errorMessage(error: unknown): string { return error instanceof Error ? error.message : "Gagal memindahkan APAR" }
+
+export function RelocationForm({ projectId, actor, asset, open, onOpenChange }: RelocationFormProps) {
+  const form = useForm<AparRelocationFormValues>({ resolver: zodResolver(relocationFormSchema), defaultValues: { area: asset.currentArea, location: asset.currentLocation, reason: "" } })
+  const [relocatedTo, setRelocatedTo] = React.useState<string | null>(null)
+  React.useEffect(() => { if (open) { setRelocatedTo(null); form.reset({ area: asset.currentArea, location: asset.currentLocation, reason: "" }) } }, [asset, form, open])
+  async function onSubmit(values: AparRelocationFormValues) {
+    if (!actor) return toast.error("Sesi pengguna belum siap")
+    try { await relocateApar({ projectId, aparId: asset.aparId, values, actor }); setRelocatedTo(`${asset.currentArea} - ${asset.currentLocation} menjadi ${values.area} - ${values.location}`); toast.success("Lokasi APAR diperbarui") } catch (error) { toast.error(errorMessage(error)) }
+  }
+  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="sm:max-w-xl"><DialogHeader><DialogTitle>Relokasi {asset.aparId}</DialogTitle><DialogDescription>Pindahkan aset tanpa mengubah ID QR APAR.</DialogDescription></DialogHeader><Form {...form}><form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}><p className="rounded-lg border bg-muted/40 p-3 text-sm">Lokasi saat ini: <span className="font-medium">{asset.currentArea} - {asset.currentLocation}</span></p><FormField control={form.control} name="area" render={({ field }) => <FormItem><FormLabel>Area tujuan</FormLabel><Select value={field.value} onValueChange={field.onChange}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent>{APAR_AREAS.map((area) => <SelectItem key={area} value={area}>{area}</SelectItem>)}</SelectContent></Select><FormMessage /></FormItem>} /><FormField control={form.control} name="location" render={({ field }) => <FormItem><FormLabel>Lokasi tujuan</FormLabel><FormControl><Input placeholder="Contoh: Lab QC" {...field} /></FormControl><FormMessage /></FormItem>} /><FormField control={form.control} name="reason" render={({ field }) => <FormItem><FormLabel>Alasan relokasi</FormLabel><FormControl><Textarea rows={3} placeholder="Jelaskan alasan pemindahan" {...field} /></FormControl><FormMessage /></FormItem>} />{relocatedTo ? <p className="rounded-lg border border-emerald-200 bg-emerald-500/5 p-3 text-sm text-emerald-800">Relokasi tersimpan: {relocatedTo}</p> : null}<DialogFooter><Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Tutup</Button><Button type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Menyimpan..." : "Simpan relokasi"}</Button></DialogFooter></form></Form></DialogContent></Dialog>
+}

@@ -1,6 +1,6 @@
 # AGENTS.md: Features Subtree Agent Guide
 
-**Scope:** This guide applies to all work inside the `features/` subtree. It groups 10 feature modules behind a single dispatcher. It does not repeat root verification or Firebase rule guidance.
+**Scope:** This guide applies to all work inside the `features/` subtree. It groups 11 feature modules behind a single dispatcher. It does not repeat root verification or Firebase rule guidance.
 
 > **See `../AGENTS.md` at the project root for `pnpm lint` `npx tsc --noEmit` `pnpm build` and `pnpm only` rules.**
 > **See `README.md` in this folder for the registry, scale, and Firebase inventory.**
@@ -20,6 +20,7 @@
 | `quick-attendance/` | 24 files `data/9` + `lib/2` + `ui/master-data/7` | 8 collections exception-based attendance |
 | `shift-report-builder/` | 6 files `data/2` `model/2` `ui/dashboard.tsx:993` | HT/HK/HL staffing plus WhatsApp formatter |
 | `technical-warehouse/` | 6 files `data/warehouse.ts:373` `model/types.ts` `ui/dashboard.tsx:2061` | inventory and transactions |
+| `apar-management/` | asset, event, finding, and area config Firestore helpers plus master UI | APAR master, inspections, findings, compliance |
 | `yield-management-system/` | 5 files `data/period-map-config.ts` `lib/consolidate-daily-weekly.ts:1661` | client-side Excel consolidation |
 | `production-flow/daily-report/` | 20 files `data/4` `model/3` `ui/6` + `hooks/4` | production flow daily report subfeature, not the same as `production-daily-report-form/` |
 | `production-flow/docs/` | `WEEKLY.md:23K` `eepe-comparison` `PERFORMANCE-BEST-PRACTICE-AUDIT` `PVA-EXCEL-EXPORT-MIGRATION` `HIDE-ENTITY-ALGORITHM` | deep design notes, read before you change weekly or PVA |
@@ -54,6 +55,7 @@
 | Task | Read first |
 |------|-----------|
 | Add a new feature | `README.md` in this folder for registry and checklist, then `app/(dashboard)/projects/[id]/page.tsx:40` for dispatcher pattern |
+| APAR master or inspection | `apar-management/model/schema.ts:1` plus `data/assets-firestore.ts:1` and `data/events-firestore.ts:1` |
 | Live sensor feature | `tray-watcher/README.md:1` as template plus `data/realtime.ts:1` in `cooler-monitor` or `energy-monitoring` |
 | Monthly Firestore feature | `production-flow/data/shared/month-key-utils.ts:1` plus a sample `data/*-firestore.ts` with `subscribe*MonthKeys` |
 | Excel ingestion | `production-flow/model/presets/preset-registry.ts:1` plus `input/config.ts:1` markers plus `lib/ai/project-contexts/README.md:1` when you need AI context |
@@ -82,4 +84,3 @@
 - **Always:** Add `index.ts` that exports one dashboard, add typed `data/` helpers with `onSnapshot` subscriptions, add `"use client"` only when hooks or browser APIs need it, run `pnpm lint` and `npx tsc --noEmit` after TypeScript changes.
 - **Ask first:** Change `input/config.ts` upload policies or markers, change `preset-registry` detection order, add a new Firestore collection with a new `firestore.indexes.json` entry, remove a feature from the dispatcher.
 - **Never:** Edit `firmware/libraries/` from here, commit `.env` or raw `*.xlsx` larger than 200 KB, or move `production-flow/data/config/21` files without updating the portal table.
-

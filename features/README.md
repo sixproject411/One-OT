@@ -1,6 +1,6 @@
 # features/
 
-10 feature modules for OT-UPA-Insight. Each feature owns its data, model, and UI. You plug a feature through `features/<name>/index.ts` and route it from `app/(dashboard)/projects/[id]/page.tsx:40`.
+11 feature modules for OT-UPA-Insight. Each feature owns its data, model, and UI. You plug a feature through `features/<name>/index.ts` and route it from `app/(dashboard)/projects/[id]/page.tsx:40`.
 
 The portal groups features by how they touch Firebase. RTDB features read live sensors, Firestore features read monthly collections, client-only features run consolidation in the browser.
 
@@ -19,6 +19,7 @@ The portal groups features by how they touch Firebase. RTDB features read live s
 | `quick-attendance` | `/projects/[id]` | `QuickAttendanceDashboard` | 24 | 8,508 | Firestore 8 collections `quickAttendance*` | `prd.md` |
 | `shift-report-builder` | `/projects/[id]` | `ShiftReportBuilderDashboard` | 6 | 1,541 | Firestore `shift-report-builder` draft and config, else local | none |
 | `technical-warehouse` | `/projects/[id]` | `TechnicalWarehouseDashboard` | 6 | 3,155 | Firestore `technical-warehouse` inventory and transactions | none |
+| `apar-management` | `/projects/apar-management` | `AparManagementDashboard` | 16 | 1,200 | Firestore `projects/{id}/assets` `events` `findings` `areaConfigs` | none |
 | `yield-management-system` | `/projects/[id]` | `YieldManagementSystemDashboard` | 5 | 3,212 | Client-only consolidate, `period-map-config` in Firestore | none |
 
 359 files, 134 dirs, 140K LOC across `features/`. `production-flow` alone holds 77 percent of feature code (278 files, 108K LOC, 64 dirs).
@@ -79,6 +80,11 @@ features/
 │   ├── data/warehouse.ts 373 lines
 │   ├── model/types.ts
 │   └── ui/dashboard.tsx 2061 lines + inventory-table.tsx + stats-overview.tsx
+├── apar-management/
+│   ├── index.ts -> ui/dashboard.tsx
+│   ├── data/ assets-firestore.ts + events-firestore.ts + findings-firestore.ts
+│   ├── model/ schema.ts + types.ts + constants.ts
+│   └── ui/ dashboard.tsx + master-apar-tab.tsx + asset-form-dialog.tsx + asset-detail-sheet.tsx
 └── yield-management-system/
     ├── index.ts
     ├── data/period-map-config.ts
@@ -163,6 +169,7 @@ When you change weekly or PVA logic, read those docs before you touch `data/pva/
 | `quick-attendance` | none | 8 collections `allocation-type` `attendance-team` `shift` `status` `daily-attendance-header+detail` `employee` `assignment` `production-line` | none |
 | `shift-report-builder` | none | `shiftReportBuilderConfig` `draft` | none |
 | `technical-warehouse` | none | `technicalWarehouseInventory` `transactions` | none |
+| `apar-management` | none | `projects/{id}/assets` `events` `findings` `areaConfigs` | none |
 | `yield-management-system` | none | `yieldPeriodMapConfig` | none |
 
 Rules run open in dev `firebase/firestore.rules:6` `allow read, write: if true` `firebase/database.rules.json:2` `".read": true`. Tighten before production with the plan in `docs/superpowers/plans/2026-08-25-rtdb-rules.md`. Storage stays strict with `request.auth != null` and mime checks `firebase/storage.rules:21`.

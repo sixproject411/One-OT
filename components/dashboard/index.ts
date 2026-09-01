@@ -10,3 +10,4 @@ export { ProductionDailyReportDashboard } from "@/features/production-daily-repo
 export { ProductionFlowDashboard } from "@/features/production-flow"
 export { QuickAttendanceDashboard } from "@/features/quick-attendance"
 export { ShiftReportBuilderDashboard } from "@/features/shift-report-builder"
+export { AparManagementDashboard } from "@/features/apar-management"

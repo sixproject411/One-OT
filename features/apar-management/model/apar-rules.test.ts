@@ -1,12 +1,10 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 
-import {
-  deriveComplianceStatus,
-  deriveInspectionResult,
-  inspectionFormSchema,
-  isValidAparId,
-} from "@/features/apar-management"
+import { deriveInspectionResult } from "@/features/apar-management/lib/checklist"
+import { isValidAparId } from "@/features/apar-management/lib/ids"
+import { deriveComplianceStatus } from "@/features/apar-management/model/derived-status"
+import { inspectionFormSchema } from "@/features/apar-management/model/schema"
 
 const allOkChecklist = {
   pressureGauge: "OK",

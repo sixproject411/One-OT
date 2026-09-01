@@ -1,0 +1,159 @@
+"use client"
+
+import * as React from "react"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { useForm } from "react-hook-form"
+import { toast } from "sonner"
+
+import { createAparAsset, updateAparAsset, type AparAssetFormValues } from "@/features/apar-management/data/assets-firestore"
+import { APAR_AREAS, APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
+import { assetFormSchema } from "@/features/apar-management/model/schema"
+import type { AparActor, AparAsset } from "@/features/apar-management/model/types"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
+import { Input } from "@/components/ui/input"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
+import { Textarea } from "@/components/ui/textarea"
+
+type AssetFormDialogProps = {
+  projectId: string
+  actor: AparActor | null
+  asset: AparAsset | null
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+const emptyValues: AparAssetFormValues = {
+  aparId: "",
+  type: "",
+  capacity: "",
+  brand: "",
+  serialNumber: "",
+  currentArea: "Produksi",
+  currentLocation: "",
+  assetStatus: "active",
+  notes: "",
+}
+
+function toFormValues(asset: AparAsset): AparAssetFormValues {
+  return {
+    aparId: asset.aparId,
+    type: asset.type,
+    capacity: asset.capacity,
+    brand: asset.brand,
+    serialNumber: asset.serialNumber,
+    currentArea: asset.currentArea,
+    currentLocation: asset.currentLocation,
+    assetStatus: asset.assetStatus,
+    notes: asset.notes,
+  }
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : "Gagal menyimpan APAR"
+}
+
+export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }: AssetFormDialogProps) {
+  const form = useForm<AparAssetFormValues>({
+    resolver: zodResolver(assetFormSchema),
+    defaultValues: emptyValues,
+  })
+
+  React.useEffect(() => {
+    if (open) {
+      form.reset(asset ? toFormValues(asset) : emptyValues)
+    }
+  }, [asset, form, open])
+
+  async function onSubmit(values: AparAssetFormValues) {
+    if (!actor) {
+      toast.error("Sesi pengguna belum siap")
+      return
+    }
+
+    try {
+      if (asset) {
+        await updateAparAsset(projectId, asset.aparId, values, actor)
+      } else {
+        await createAparAsset(projectId, values, actor)
+      }
+      toast.success("APAR disimpan")
+      onOpenChange(false)
+    } catch (error) {
+      toast.error(errorMessage(error))
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{asset ? "Ubah APAR" : "Tambah APAR"}</DialogTitle>
+          <DialogDescription>Lengkapi identitas, lokasi, dan status aset APAR.</DialogDescription>
+        </DialogHeader>
+        <Form {...form}>
+          <form className="grid gap-4 sm:grid-cols-2" onSubmit={form.handleSubmit(onSubmit)}>
+            <FormField
+              control={form.control}
+              name="aparId"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>ID APAR</FormLabel>
+                  <FormControl>
+                    <Input placeholder="APAR-001" disabled={Boolean(asset)} {...field} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="assetStatus"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Status Aset</FormLabel>
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <FormControl>
+                      <SelectTrigger><SelectValue /></SelectTrigger>
+                    </FormControl>
+                    <SelectContent>
+                      {APAR_ASSET_STATUSES.map((status) => <SelectItem key={status} value={status}>{status}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField control={form.control} name="type" render={({ field }) => <FormItem><FormLabel>Jenis</FormLabel><FormControl><Input placeholder="Dry chemical powder" {...field} /></FormControl><FormMessage /></FormItem>} />
+            <FormField control={form.control} name="capacity" render={({ field }) => <FormItem><FormLabel>Kapasitas</FormLabel><FormControl><Input placeholder="6 kg" {...field} /></FormControl><FormMessage /></FormItem>} />
+            <FormField control={form.control} name="brand" render={({ field }) => <FormItem><FormLabel>Merek</FormLabel><FormControl><Input placeholder="Merek APAR" {...field} /></FormControl><FormMessage /></FormItem>} />
+            <FormField control={form.control} name="serialNumber" render={({ field }) => <FormItem><FormLabel>Nomor Seri</FormLabel><FormControl><Input placeholder="SN-001" {...field} /></FormControl><FormMessage /></FormItem>} />
+            <FormField
+              control={form.control}
+              name="currentArea"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Area</FormLabel>
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                    <SelectContent>{APAR_AREAS.map((area) => <SelectItem key={area} value={area}>{area}</SelectItem>)}</SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField control={form.control} name="currentLocation" render={({ field }) => <FormItem><FormLabel>Lokasi</FormLabel><FormControl><Input placeholder="Line 1" {...field} /></FormControl><FormMessage /></FormItem>} />
+            <div className="sm:col-span-2">
+              <FormField control={form.control} name="notes" render={({ field }) => <FormItem><FormLabel>Catatan</FormLabel><FormControl><Textarea rows={3} placeholder="Catatan tambahan" {...field} /></FormControl><FormMessage /></FormItem>} />
+            </div>
+            <DialogFooter className="sm:col-span-2">
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>
+              <Button type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Menyimpan..." : "Simpan APAR"}</Button>
+            </DialogFooter>
+          </form>
+        </Form>
+      </DialogContent>
+    </Dialog>
+  )
+}

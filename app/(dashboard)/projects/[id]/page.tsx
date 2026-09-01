@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { notFound } from "next/navigation"
 
 import {
+  AparManagementDashboard,
   CoolerMonitorDashboard,
   DashboardPlaceholder,
   EnergyMonitoringDashboard,
@@ -126,6 +127,16 @@ export default async function ProjectDetailPage({
   } else if (project.id === "quick-attendance") {
     dashboard = (
       <QuickAttendanceDashboard
+        projectId={project.id}
+        projectName={project.name}
+        projectDescription={project.description}
+        iconName={project.iconName}
+        accentColor={project.accentColor}
+      />
+    )
+  } else if (project.id === "apar-management") {
+    dashboard = (
+      <AparManagementDashboard
         projectId={project.id}
         projectName={project.name}
         projectDescription={project.description}

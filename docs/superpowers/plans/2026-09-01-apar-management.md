@@ -118,13 +118,21 @@ export function deriveComplianceStatus(input: {
 
 Add `getNextDueAt(lastInspectionAt, intervalDays)`, `getFailedChecklistCategories(checklist)`, `normalizeAparId(value)`, and `isValidAparId(value)`.
 
-- [ ] **Step 3: Add compile-only regression fixture**
+- [ ] **Step 3: Add pure-rule regression tests**
 
-Create `features/apar-management/model/apar-rules.test.ts` matching repository's existing no-runner fixture convention. Cover: all `OK` is `OK`; any `N.OK` is `N.OK`; inactive asset is `unknown`; seven days from due is `due_soon`; past due is `overdue`; `APAR-001` valid and `APAR-1` invalid. Do not add test runner.
+Create `features/apar-management/model/apar-rules.test.ts` with `node:test` and `node:assert/strict`. Cover: all `OK` is `OK`; any `N.OK` is `N.OK`; inactive asset is `unknown`; seven days from due is `due_soon`; past due is `overdue`; `APAR-001` valid and `APAR-1` invalid.
+
+Run before implementation and expect missing-export failure:
+
+```bash
+pnpm tsx --test features/apar-management/model/apar-rules.test.ts
+```
+
+After the implementation, run same command and expect all tests pass. `tsx --test` is already installed and executes TypeScript through Node built-in test runner, so no package or global runner configuration is added.
 
 - [ ] **Step 4: Verify**
 
-Run: `pnpm lint && npx tsc --noEmit`
+Run: `pnpm tsx --test features/apar-management/model/apar-rules.test.ts && pnpm lint && npx tsc --noEmit`
 
 Expected: exit code `0`.
 
@@ -239,9 +247,9 @@ Start MVP with `orderBy("createdAt", "desc")` and client-side APAR ID, area, res
 
 - [ ] **Step 4: Verify transaction contracts**
 
-Add comment-level test cases in `apar-rules.test.ts`: inspection N.OK yields one event and one finding; report does not recalculate due; relocation preserves ID; repeated closure rejects. Use a Firestore emulator only if already configured; do not add emulator configuration for this feature.
+Add transaction integration tests against Firebase Local Emulator Suite: inspection N.OK yields one event and one finding; report does not recalculate due; relocation preserves ID; repeated closure rejects. Tests use isolated `apar-management-test` project data and delete test documents after each case.
 
-Run: `pnpm lint && npx tsc --noEmit`
+Run: `pnpm tsx --test features/apar-management/data/*.test.ts && pnpm lint && npx tsc --noEmit`
 
 Expected: exit code `0`.
 

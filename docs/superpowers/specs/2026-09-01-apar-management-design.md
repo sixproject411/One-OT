@@ -238,7 +238,6 @@ features/apar-management/
     qr.ts
   lib/
     checklist.ts
-    due-date.ts
     ids.ts
   ui/
     dashboard.tsx

@@ -12,7 +12,7 @@ All docs under one existing project doc `projects/apar-management`:
 
 | Collection | Doc ID | Writer | Description |
 |---|---|---|---|
-| `projects/apar-management/assets/{APAR-001}` | `APAR-\d{3}` (`aparIdSchema`) | `data/assets-firestore.ts` | Current master + rolled summary `lastActivityAt` `lastInspectionAt` `lastResult` `nextDueAt` `complianceStatus` `openFindingCount` `legacyId` |
+| `projects/apar-management/assets/{APAR-001}` | `^APAR-\d{3}$` (`aparIdSchema`) | `data/assets-firestore.ts` | Current master + rolled summary `lastActivityAt` `lastInspectionAt` `lastResult` `nextDueAt` `complianceStatus` `openFindingCount` `legacyId` |
 | `projects/apar-management/events/{eventId}` | auto | `data/events-firestore.ts` + `assets-firestore.ts` | Append-only audit: `asset_created` `asset_updated` `asset_status_changed` `inspection` `report` `relocation` `finding_closure` with actor/area/location snapshots |
 | `projects/apar-management/findings/{findingId}` | auto | `data/events-firestore.ts` `data/findings-firestore.ts` | Open/closed corrective queue `sourceEventId` `sourceType` `categories` `description` `status` `correctiveAction` `closureNotes` |
 | `projects/apar-management/areaConfigs/{area}` | area name | `data/area-config-firestore.ts` | Interval policy per controlled area `intervalDays` `effectiveFrom` `active` — typed helper exists; dashboard UI deferred |

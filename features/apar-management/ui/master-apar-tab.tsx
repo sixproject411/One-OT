@@ -105,16 +105,19 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
     () => filteredAssets.filter((asset) => asset.assetStatus === "active").map((asset) => asset.aparId),
     [filteredAssets]
   )
+  const activeAssetIds = React.useMemo(
+    () => new Set(assets.filter((asset) => asset.assetStatus === "active").map((asset) => asset.aparId)),
+    [assets]
+  )
 
   const allActiveSelected = activeFilteredIds.length > 0 && activeFilteredIds.every((id) => selectedIds.has(id))
 
   React.useEffect(() => {
-    const activeIds = new Set(activeFilteredIds)
     setSelectedIds((previous) => {
-      const next = new Set([...previous].filter((id) => activeIds.has(id)))
+      const next = new Set([...previous].filter((id) => activeAssetIds.has(id)))
       return next.size === previous.size ? previous : next
     })
-  }, [activeFilteredIds])
+  }, [activeAssetIds])
 
   function toggleSelect(aparId: string, checked: boolean) {
     setSelectedIds((prev) => {
@@ -174,7 +177,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_180px_180px]">
-            <div className="relative"><Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-muted-foreground" /><Input aria-label="Cari APAR" className="min-h-11 pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari ID, merek, jenis, atau lokasi" /></div>
+            <div className="relative"><Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-muted-foreground" /><Input aria-label="Cari APAR" name="apar-search" autoComplete="off" className="min-h-11 pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari ID, merek, jenis, atau lokasi..." /></div>
             <Select value={area} onValueChange={setArea}><SelectTrigger className="min-h-11"><SelectValue placeholder="Semua area" /></SelectTrigger><SelectContent><SelectItem value={ALL_FILTER}>Semua area</SelectItem>{APAR_AREAS.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
             <Select value={status} onValueChange={setStatus}><SelectTrigger className="min-h-11"><SelectValue placeholder="Semua status" /></SelectTrigger><SelectContent><SelectItem value={ALL_FILTER}>Semua status</SelectItem>{APAR_ASSET_STATUSES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
           </div>
@@ -197,8 +200,8 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-10">
-                    <Checkbox checked={allActiveSelected} onCheckedChange={(checked) => toggleSelectAll(checked === true)} aria-label="Pilih semua APAR aktif" />
+                  <TableHead className="w-14">
+                    <Checkbox className="min-h-11 min-w-11" checked={allActiveSelected} onCheckedChange={(checked) => toggleSelectAll(checked === true)} aria-label="Pilih semua APAR aktif" />
                   </TableHead>
                   <TableHead>ID APAR</TableHead>
                   <TableHead>Jenis</TableHead>
@@ -211,8 +214,9 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
               <TableBody>
                 {filteredAssets.map((asset) => (
                   <TableRow key={asset.aparId}>
-                    <TableCell>
+                    <TableCell className="w-14">
                       <Checkbox
+                        className="min-h-11 min-w-11"
                         checked={selectedIds.has(asset.aparId)}
                         onCheckedChange={(checked) => toggleSelect(asset.aparId, checked === true)}
                         disabled={asset.assetStatus !== "active"}

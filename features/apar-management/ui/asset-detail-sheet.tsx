@@ -70,7 +70,7 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+      <SheetContent className="w-full overscroll-contain overflow-y-auto sm:max-w-md">
         {asset ? <>
           <SheetHeader>
             <div className="flex items-center gap-2 pr-8"><SheetTitle>{asset.aparId}</SheetTitle><Badge variant="outline">{asset.assetStatus}</Badge></div>
@@ -107,8 +107,8 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
             <AlertDialogDescription>Status APAR akan diubah menjadi {status}.</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={saving}>Batal</AlertDialogCancel>
-            <AlertDialogAction onClick={() => void saveStatus()} disabled={saving}>{saving ? "Menyimpan..." : "Ya, simpan"}</AlertDialogAction>
+            <AlertDialogCancel className="min-h-11" disabled={saving}>Batal</AlertDialogCancel>
+            <AlertDialogAction className="min-h-11" onClick={() => void saveStatus()} disabled={saving}>{saving ? "Menyimpan..." : "Ya, simpan"}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>

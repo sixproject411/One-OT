@@ -337,3 +337,11 @@ if __name__ == '__main__':
         output_file=f"{BASE}/07_JULI/Rekap_MPP_Jul2026.xlsx",
         month_abbr='Juli', month_num=7, year=2026, num_days=31
     )
+
+    print("\n" + "=" * 50)
+
+    generate_recap(
+        mpp_file=f"{BASE}/08_AGUSTUS/MPP AGUSTUS 2026.xlsx",
+        output_file=f"{BASE}/08_AGUSTUS/Rekap_MPP_Agu2026.xlsx",
+        month_abbr='Agustus', month_num=8, year=2026, num_days=31
+    )

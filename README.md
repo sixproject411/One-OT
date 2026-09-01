@@ -1,6 +1,8 @@
 # OT-UPA-Insight
 
-IoT Monitoring & Control Portal for PT Ultra Prima Abadi (OT Group) Pandaan Factory.
+IoT monitoring and production management portal for PT Ultra Prima Abadi (OT Group) Pandaan Factory.
+
+Next.js 16 + React 19 + Firebase + Tailwind CSS v4. You manage factory equipment, production data, and users from one web portal.
 
 ---
 
@@ -27,20 +29,18 @@ IoT Monitoring & Control Portal for PT Ultra Prima Abadi (OT Group) Pandaan Fact
 
 ### PT Ultra Prima Abadi (UPA)
 
-PT Ultra Prima Abadi is a major Fast Moving Consumer Goods (FMCG) company in Indonesia, established in 1976. It is the first business unit of **OT Group** (Orang Tua Group) in the consumer goods category.
-
-**Key Facts:**
+PT Ultra Prima Abadi started in 1976. The company forms the first FMCG business unit of OT Group.
 
 - **Founded**: 1976
-- **Parent Company**: OT Group
-- **Industry**: Food & Beverage Manufacturing
-- **Location**: Pandaan Factory, Pasuruan, East Java, Indonesia
+- **Parent**: OT Group
+- **Industry**: Food and Beverage Manufacturing
+- **Location**: Pandaan Factory, Pasuruan, East Java
 - **Employees**: 1,351+
 - **Website**: https://www.ot.id
 
 ### OT Group
 
-OT Group is a renowned Indonesian FMCG conglomerate known for producing many leading brands in Indonesia, including:
+OT Group produces consumer brands across Indonesia:
 
 - **Beverages**: Teh Gelas, Teh Kotak, Fruit Tea, MintZ
 - **Snacks**: Tango, Oops, Fullo, Klop, Chizmill, Jagak, Walut
@@ -52,120 +52,89 @@ OT Group is a renowned Indonesian FMCG conglomerate known for producing many lea
 
 ### The Need
 
-As part of PT Ultra Prima Abadi's ongoing commitment to operational excellence and digital transformation, the Engineering department (Project/R&D division) identified the need for a centralized monitoring and control system for factory equipment and machinery.
+The Engineering (Project/R&D) division needed a central system for factory equipment. Factory work involves machines and devices that demand:
 
-Factory environments contain numerous machines, devices, and equipment that require:
-
-- Real-time operational monitoring
+- Live operational monitoring
 - Performance tracking and analytics
-- Remote control capabilities
-- Automated alerts and notifications
+- Remote control
+- Alerts for anomalies
 - Historical data for maintenance and optimization
 
 ### The Solution
 
-**OT-UPA-Insight** is a web-based IoT portal that serves as the central hub for all factory monitoring and control operations. This platform enables authorized personnel to:
+OT-UPA-Insight gives you one web hub for monitoring and control. You can:
 
-- View real-time status of all connected equipment
-- Monitor operational parameters (temperature, pressure, speed, etc.)
+- Check live status for all connected equipment
 - Track production metrics and KPIs
-- Receive instant alerts for anomalies
-- Manage projects and users dynamically
+- Receive alerts for anomalies
+- Manage projects and users without code changes
 
 ---
 
 ## Overview
 
-OT-UPA-Insight is an industrial IoT (Internet of Things) monitoring and control portal built for the manufacturing environment. It provides a unified interface for managing multiple machines and devices across the factory floor.
+OT-UPA-Insight runs as a web portal for manufacturing. You open it in a browser and see factory state in real time.
 
-### Key Characteristics
-
-- **Web-based**: Accessible from any modern web browser
-- **Real-time**: Live data updates using Firebase Realtime Database & Firestore
-- **Scalable**: Dynamic project management allows adding new monitoring points without code changes
-- **User-friendly**: Intuitive interface suitable for plant workers and supervisors
-- **Secure**: Role-based access control (Admin, User, etc.) with Firebase Auth
+- **Web-based**: You access it from any modern browser
+- **Live data**: Firebase Realtime Database and Firestore push updates as they happen
+- **Dynamic projects**: You add new monitoring points through the Admin UI, you do not need a code deploy for each new machine
+- **Role-based access**: Firebase Auth plus Firestore `users/{uid}` roles gate routes
 
 ---
 
 ## Features
 
-### Core Features
-
-1. **Dynamic Dashboard**
-   - Real-time factory status summary
-   - Dynamic project cards with live status
-   - Quick access to active monitoring modules
-
-2. **Admin & Management**
-   - **Project Management**: Create, edit, and manage IoT projects directly from the UI
-   - **User Management**: Manage user access, roles, and permissions
-   - **Position Management**: Define job roles and hierarchy
-   - **Data Seeding**: Tools to reset or seed initial data for testing/deployment
-
-3. **Monitoring Modules**
-   - **Universal Project View**: Generic status and parameter monitoring for any configured project
-   - **Tray Watcher**: Specialized module for tracking tray movements and loss detection
-   - **Energy Monitoring**: (Planned) Power consumption and efficiency tracking
-   - **Automation Control**: (Planned) Remote control for specific machinery
-
-4. **Data Tools**
-   - **Export**: Export user and project data to JSON/Excel
-   - **Logs**: Activity logging for security and audit trails
-
-5. **Security**
-   - Firebase Authentication
-   - Protected Admin Routes
-   - Role-Based Access Control (RBAC)
+| Area | What you get |
+|------|--------------|
+| **Dashboard** | Factory status summary, project cards with live status, direct links to monitoring modules |
+| **Admin** | Project CRUD, user and role management, position hierarchy, seed and reseed tools, activity logs |
+| **Monitoring** | Tray tracking with loss detection, cooler status with remote pulse, energy metrics (V/A/W/kWh), mixer control |
+| **Production Flow** | OEE and EEPE, LHP and RP Wafer, Plan vs Actual, BP/BS, downtime, MPP, SIC board, item mapping, master data |
+| **Reports and Ops** | Daily report form with drafts and image attachments, shift report builder with WhatsApp export, yield consolidation, warehouse inventory |
+| **AI Chat** | UPA-Bot chat at `/chat`, provider selection (OpenAI, Google, Anthropic, OpenRouter, Groq), 10-minute model cache |
 
 ---
 
 ## Projects
 
-OT-UPA-Insight supports dynamic project creation. The following are key project types currently supported or in development:
+You create projects from the Admin panel. Each project maps to a dashboard at `/projects/[id]`. The seed script creates four base projects, and the codebase ships 10 feature dashboards.
 
-### 1. Tray Watcher (Active)
-**Category**: Monitoring | **Status**: Active
+### Seeded Projects
 
-A specialized module to track tray movement across production stations, detecting losses and optimizing throughput.
-- **Real-time Tracking**: Live count of trays at each station
-- **History**: Historical logs of tray movement
-- **Alerts**: Notifications for unexpected tray delays or losses
+| ID | Name | Category | Purpose |
+|----|------|----------|---------|
+| `energy-monitoring` | UPA Energy Monitoring | monitoring | Power, peak load, efficiency |
+| `mixer-automation` | UPA Mixer Automation | automation | Mixer control and temperature checks |
+| `biscuit-counter` | UPA Biscuit Counter | analytics | Biscuit line counting and throughput |
+| `tray-watcher` | UPA Tray Watcher | monitoring | Tray movement and loss detection |
 
-### 2. General IoT Monitoring (Dynamic)
-**Category**: Monitoring | **Status**: Active
+### Feature Dashboards
 
-The platform allows creating generic "Projects" which can represent any machine or line.
-- **Status Tracking**: Online/Offline/Maintenance status
-- **Parameter Monitoring**: Configurable data points
-- **Project Cards**: Summary view on the dashboard
+| Feature | Route | Core use |
+|---------|-------|----------|
+| Tray Watcher | `/projects/tray-watcher` + `/projects/[id]/[gatewayId]/[nodeId]` | Gateway and node mesh tracking, history, crash logs |
+| Cooler Monitor | `/projects/cooler-monitor` | Cooler LED state and remote power pulse |
+| Energy Monitoring | `/projects/energy-monitoring` | PZEM-004T metrics and cost |
+| Mixer Automation | `/projects/mixer-automation` | Mixer start, stop, reset and water dosing |
+| Production Flow | `/projects/production-flow` | OEE, EEPE, BP/BS, downtime, MPP, SIC, weekly reports (278 files, largest domain) |
+| Quick Attendance | `/projects/quick-attendance` | Attendance master data and input |
+| Production Daily Report | `/projects/production-daily-report-form` | Multi-line daily reports with photos and loss calc |
+| Shift Report Builder | `/projects/shift-report-builder` | HT/HK/HL staffing and WhatsApp formatter |
+| Technical Warehouse | `/projects/technical-warehouse` | Spare parts inventory and transactions |
+| Yield Management | `/projects/yield-management-system` | Daily and weekly BS consolidation |
+
+You set status per project (`active`, `maintenance`, `inactive`, `archived`). You restrict access with `allowedUserIds`. Archived projects require admin role.
 
 ---
 
 ## Target Users
 
-### Primary Users
-
-1. **Plant Workers**
-   - View equipment status
-   - Acknowledge alerts
-   - View production counts
-
-2. **Supervisors**
-   - Monitor team area performance
-   - Generate reports
-   - Manage alerts
-
-3. **Engineers (R&D/Project)**
-   - Configure equipment settings
-   - Add new devices via Admin panel
-   - System administration
-   - Manage project status
-
-4. **Management**
-   - Executive dashboards
-   - KPIs and metrics
-   - Performance analytics
+| User | What you do in the portal |
+|------|---------------------------|
+| **Plant Workers** | View equipment status, acknowledge alerts, check production counts |
+| **Supervisors** | Monitor area performance, generate reports, handle alerts |
+| **Engineers (R&D/Project)** | Configure equipment, add devices via Admin, manage project status |
+| **Management** | Review KPIs and executive dashboards |
 
 ---
 
@@ -173,31 +142,40 @@ The platform allows creating generic "Projects" which can represent any machine 
 
 ### Frontend
 
-| Technology | Purpose |
-|------------|---------|
-| **Next.js 16** | React framework with App Router |
-| **React 19** | UI library |
-| **TypeScript** | Type-safe JavaScript |
-| **Tailwind CSS v4** | Utility-first styling |
-| **Shadcn UI** | Accessible component library |
-| **Lucide React** | Icon library |
-| **Sonner** | Toast notifications |
+| Technology | Version | Purpose |
+|------------|---------|---------|
+| Next.js | 16.1.3 | App Router, server components, route groups |
+| React | 19.2.3 | UI and hooks |
+| TypeScript | 5 (strict) | Type safety, `as const` unions |
+| Tailwind CSS | v4 | Utility styling |
+| Shadcn UI | new-york style | Radix-based primitives |
+| Lucide React | 0.562 | Icons, resolved via `lib/utils/icon-mapper.ts` |
+| Sonner | 2.0 | Toast feedback |
+| Recharts | 2.15.4 | Charts for production and energy |
+| @xyflow/react | 12.10 | Mesin flow visualization |
+| @tanstack/react-table, react-virtual | 8.21, 3.13 | Tables and virtualization |
 
-### Backend & Database
-
-| Technology | Purpose |
-|------------|---------|
-| **Firebase Auth** | Authentication service |
-| **Firebase Firestore** | NoSQL database for structured data (Projects, Users) |
-| **Firebase Realtime Database** | Low-latency sync for live IoT data (Tray Watcher) |
-
-### Infrastructure
+### Backend and Data
 
 | Technology | Purpose |
 |------------|---------|
-| **pnpm** | Package manager |
-| **ESLint** | Code linting |
-| **TypeScript** | Type checking |
+| Firebase Auth | Email and password auth, session persistence |
+| Firestore | Structured data: users, projects, positions, activity logs, all production-flow collections |
+| Realtime Database | High-frequency IoT data for tray-watcher, cooler, energy |
+| Storage | Daily report photos and videos, 10 MB limit, image and video mime check |
+| Vercel AI SDK (`ai` 6.0.69) + providers `@ai-sdk/openai`, `@ai-sdk/google`, `@ai-sdk/anthropic`, `@openrouter/ai-sdk-provider`, `@ai-sdk/groq` | Chat streaming at `POST /api/chat` |
+| Sentry (`@sentry/nextjs` 10.57) | Error and performance monitoring, tunnel `/monitoring` |
+
+### Tooling
+
+| Tool | Purpose |
+|------|---------|
+| pnpm | Package manager, you use it for all installs |
+| ESLint (flat config `eslint.config.mjs`) | Lint |
+| `xlsx-js-style` 1.2 + `exceljs` 4.4 + `pako` 2.1 | Excel import, export, compression |
+| `opencode-codebase-index` 0.8 | Local codebase search index |
+| `nextjs-toploader` 3.9 | Top progress bar |
+| `react-hook-form` + `zod` 3.25 + `@hookform/resolvers` | Forms and validation |
 
 ---
 
@@ -205,109 +183,80 @@ The platform allows creating generic "Projects" which can represent any machine 
 
 ### Prerequisites
 
-- Node.js 18+ installed
-- pnpm package manager (preferred)
+- Node.js 18+
+- pnpm
 
 ### Installation
 
-1. **Clone the repository**
+```bash
+git clone <repository-url>
+cd OT-UPA-Insight
+pnpm install
+```
 
-   ```bash
-   git clone <repository-url>
-   cd OT-UPA-Insight
-   ```
+No `.env.example` ships in the repo. You create `.env.local` by hand.
 
-2. **Install dependencies**
+### Environment
 
-   ```bash
-   pnpm install
-   ```
+Create `.env.local` at the repo root:
 
-3. **Configure environment variables**
+```env
+NEXT_PUBLIC_FIREBASE_API_KEY=...
+NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=...
+NEXT_PUBLIC_FIREBASE_DATABASE_URL=...
+NEXT_PUBLIC_FIREBASE_PROJECT_ID=...
+NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=...
+NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
+NEXT_PUBLIC_FIREBASE_APP_ID=...
+NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID=...
 
-   Copy `.env.example` to `.env.local` and fill in the Firebase configuration values:
+# Optional: Sentry
+NEXT_PUBLIC_SENTRY_DSN=...
 
-   ```bash
-   cp .env.example .env.local
-   ```
-   
-    Ensure you have the following variables:
-    ```env
-    NEXT_PUBLIC_FIREBASE_API_KEY=...
-    NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=...
-    NEXT_PUBLIC_FIREBASE_DATABASE_URL=...
-    NEXT_PUBLIC_FIREBASE_PROJECT_ID=...
-    NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET=...
-    NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID=...
-    NEXT_PUBLIC_FIREBASE_APP_ID=...
-    ```
+# Optional: AI provider keys for server-side model list sync
+OPENAI_API_KEY=...
+ANTHROPIC_API_KEY=...
+GOOGLE_GENERATIVE_AI_API_KEY=...
+# or GOOGLE_API_KEY
+OPENROUTER_API_KEY=...
+GROQ_API_KEY=...
+```
 
-    Optional AI provider keys (for dynamic model list sync):
-    ```env
-    OPENAI_API_KEY=...
-    ANTHROPIC_API_KEY=...
-    GOOGLE_GENERATIVE_AI_API_KEY=...
-    # or GOOGLE_API_KEY for Gemini list
-    OPENROUTER_API_KEY=...
-    GROQ_API_KEY=...
-    ```
+Firebase config lives at `lib/firebase/config.ts:6`. The app reads `NEXT_PUBLIC_FIREBASE_*` vars and calls `initializeApp` once.
 
-4. **Start the development server**
+### Run
 
-   ```bash
-   pnpm dev
-   ```
-
-5. **Access the application**
-
-   Open [http://localhost:3113](http://localhost:3113) in your browser.
+```bash
+pnpm dev        # http://localhost:3113
+pnpm build      # production build
+pnpm start      # http://localhost:3114
+```
 
 ---
 
 ## Available Commands
 
-### Development
-
 ```bash
-# Start development server (port 3113)
-pnpm dev
+pnpm dev                              # dev server on :3113
+pnpm dev -p <port>                    # custom port
+pnpm build                            # production build
+pnpm start                            # prod server on :3114
+pnpm lint                             # ESLint flat config
+npx tsc --noEmit                      # type check, strict
 
-# Run with custom port
-pnpm dev -p <port>
+pnpm migrate:projects                 # wipe and reseed 4 base projects (lib/firebase/seed-projects.ts)
+pnpm migrate:production-flow-monthly  # migrate production-flow "latest" docs to per-monthKey docs
+pnpm seed:quick-attendance            # seed Quick Attendance master data
+
+pnpm deploy:firebase                  # deploy firestore, database, storage rules
+pnpm deploy:firebase:rules            # deploy only rules
+pnpm deploy:firebase:dry              # dry run
+
+# Ad-hoc regression checks (no test runner wired)
+tsx scripts/analyze/<name>.ts
 ```
 
-### Production
-
-```bash
-# Build for production
-pnpm build
-
-# Start production server (port 3114)
-pnpm start
-
-# Start with custom port
-pnpm start -p <port>
-```
-
-### Code Quality
-
-```bash
-# Run ESLint
-pnpm lint
-
-# Type-check TypeScript
-npx tsc --noEmit
-```
-
-### Package Management
-
-```bash
-# Install all dependencies
-pnpm install
-
-# Install specific package
-pnpm add <package-name>
-```
+No test runner exists. The single `features/production-flow/data/plan-vs-actual-cluster-builder.test.ts` has no runner. Analysis scripts in `scripts/analyze/` act as manual regression.
 
 ---
 
@@ -316,140 +265,179 @@ pnpm add <package-name>
 ```
 OT-UPA-Insight/
 ├── app/                          # Next.js App Router
-│   ├── (dashboard)/              # Protected dashboard routes
-│   │   ├── about/                # About page
-│   │   ├── activity/             # Activity log page
-│   │   ├── admin/                # Admin Panel
-│   │   │   ├── projects/         # Project management
-│   │   │   └── users/            # User management
-│   │   ├── profile/              # User profile page
-│   │   └── projects/             # Project Hub
-│   │       └── [id]/             # Dynamic Project Details
-│   ├── auth/                     # Authentication routes
-│   │   ├── login/
-│   │   ├── register/
-│   │   └── forgot-password/
-│   ├── layout.tsx                # Root layout
-│   ├── page.tsx                  # Home page (redirects to projects)
-│   └── globals.css               # Global styles
+│   ├── page.tsx                  # / → redirect to /projects
+│   ├── layout.tsx                # root layout, AuthProvider + Theme + Toaster
+│   ├── globals.css
+│   ├── error.tsx / global-error.tsx / not-found.tsx
+│   ├── api/
+│   │   ├── chat/route.ts         # POST streaming chat
+│   │   ├── ai/provider-models/route.ts  # GET model list
+│   │   └── health/route.ts
+│   ├── auth/                     # outside dashboard group
+│   │   ├── layout.tsx            # theme toggle only
+│   │   ├── login/  register/  forgot-password/
+│   │   └── error.tsx / loading.tsx / not-found.tsx
+│   ├── (dashboard)/              # route group, SidebarLayout > DashboardLayout
+│   │   ├── layout.tsx / loading.tsx / error.tsx / not-found.tsx
+│   │   ├── projects/
+│   │   │   ├── page.tsx          # project grid, filters, favorites
+│   │   │   └── [id]/
+│   │   │       ├── page.tsx      # dashboard dispatcher (10 feature branches)
+│   │   │       ├── loading.tsx / error.tsx
+│   │   │       └── [gatewayId]/[nodeId]/page.tsx  # tray-watcher node detail
+│   │   ├── admin/                # AdminRoute guard
+│   │   │   ├── layout.tsx
+│   │   │   ├── projects/  users/  ai-settings/
+│   │   │   └── loading.tsx / error.tsx
+│   │   ├── chat/  profile/  activity/  about/  help/
+│   │   └── help/articles/[slug]/
+│   └── help/                     # legacy help routes
 ├── components/
-│   ├── admin/                    # Admin components (Dialogs, Tables)
-│   ├── auth/                     # Auth forms and guards
-│   ├── dashboard/                # Dashboard widgets
-│   ├── layout/                   # Layout components (Header, Sidebar)
-│   ├── profile/                  # Profile forms
-│   ├── projects/                 # Project cards & grids
-│   └── ui/                       # Shadcn UI primitives
+│   ├── auth/                     # login-form, register-form, protected-route, admin-route, project-access-route
+│   ├── admin/                    # 21 dialogs and tables (users, projects, positions, AI settings)
+│   ├── chat/                     # chat-interface, message, input, provider selectors, markdown-renderer
+│   ├── dashboard/shared/         # dashboard-placeholder, project-dashboard-header
+│   ├── layout/                   # dashboard-header
+│   ├── profile/                  # profile-view, edit, password, AI and font settings
+│   ├── projects/                 # project-card, project-grid
+│   ├── providers/                # connection-status-provider
+│   ├── ui/                       # 30+ shadcn primitives (button, card, dialog, table, etc.)
+│   ├── app-sidebar.tsx           # nav + conditional Admin Area
+│   ├── sidebar-layout.tsx / dashboard-layout.tsx / theme-provider.tsx
+│   └── dev/react-grab.tsx
+├── features/                     # domain modules, each owns data + ui (+ model where needed)
+│   ├── production-flow/          # 278 files: OEE, EEPE, LHP, MPP, BP/BS, PVA, RP Wafer, SIC, weekly, daily-report
+│   ├── tray-watcher/             # mesh tracking, gateways, nodes, history, crash-log
+│   ├── cooler-monitor/           # cooler LED state plus remote control
+│   ├── energy-monitoring/        # PZEM-004T V/A/W/kWh plus cost
+│   ├── mixer-automation/         # mixer dosing control
+│   ├── quick-attendance/         # 8 Firestore collections, master + input + rekap
+│   ├── production-daily-report-form/  # multi-line daily report with drafts and preview
+│   ├── shift-report-builder/     # HT/HK/HL staffing plus WhatsApp export
+│   ├── technical-warehouse/      # inventory plus transactions
+│   └── yield-management-system/  # daily and weekly BS consolidation
 ├── lib/
-│   ├── firebase/
-│   │   ├── auth.ts               # Auth logic
-│   │   ├── config.ts             # App initialization
-│   │   ├── firestore.ts          # DB helpers
-│   │   ├── rtdb.ts               # Realtime DB initialization
-│   │   ├── tray-watcher.ts       # Specific feature logic
-│   │   └── seed-*.ts             # Data seeding utilities
-│   ├── hooks/                    # Custom React hooks
-│   ├── types/                    # TS interfaces
-│   └── utils/                    # Shared utilities
-├── public/                       # Static assets
-├── AGENTS.md                     # Agentic Development Guidelines
-├── eslint.config.mjs             # ESLint config
-├── next.config.ts                # Next.js config
-├── package.json                  # Dependencies
-└── tsconfig.json                 # TypeScript config
+│   ├── firebase/                 # config, auth, firestore, rtdb, users, projects, positions, activity, ai-settings
+│   ├── ai/                       # providers, types, limits, system-prompt, context-loader, provider-model-fetcher
+│   ├── ai/project-contexts/      # tray-watcher, cooler-monitor, energy-monitoring, mixer-automation
+│   ├── hooks/                    # use-role, use-projects-filter, use-ai-provider-settings, use-provider-models
+│   ├── types/                    # user, project, position
+│   ├── utils/                    # excel, export-helper, icon-mapper, validators
+│   ├── constants/project-config.ts
+│   └── monitoring.ts             # Sentry captureException wrapper
+├── hooks/                        # use-mobile, use-local-storage, use-font-size, use-shared-month
+├── firebase/                     # firestore.rules, database.rules.json, storage.rules, firestore.indexes.json
+├── firmware/                     # Arduino ESP32 mesh, UPATrayWatcher V5 + UPACoolerMonitor V4 active, deprecated Biscuit/Energy
+├── scripts/
+│   ├── migrate-projects.ts / migrate-production-flow-monthly.ts / seed-quick-attendance.ts
+│   ├── analyze/*.ts              # ad-hoc regression scripts (run with tsx)
+│   ├── oee-sync/*.ts / python/* / mpp/* / gla/* / excel-data/*
+│   └── ...
+├── docs/superpowers/
+│   ├── plans/ / specs/           # design docs for feature work
+│   └── ...
+├── instrumentation.ts / instrumentation-client.ts  # Sentry server/edge/client init
+├── sentry.server.config.ts / sentry.edge.config.ts
+├── opencode.json                 # MCP servers: context7, exa, shadcn, magicui, playwright
+├── eslint.config.mjs / next.config.ts / tsconfig.json / components.json
+└── AGENTS.md                     # agent working guide
 ```
 
 ---
 
 ## Architecture
 
-### High-Level Architecture
+### High-Level
 
+```mermaid
+flowchart TB
+    Browser --> NextApp["Next.js 16 App Router<br/>app/layout.tsx, (dashboard)/layout.tsx"]
+    NextApp --> AuthGuard["ProtectedRoute / AdminRoute / ProjectAccessRoute"]
+    AuthGuard --> Dashboards["Feature Dashboards<br/>features/* (10 domains)"]
+    Dashboards --> Firestore["Firestore<br/>users, projects, positions, activity<br/>production-flow per-monthKey docs"]
+    Dashboards --> RTDB["Realtime Database<br/>tray-watcher gateways, cooler, energy"]
+    Dashboards --> Storage["Storage<br/>daily-report photos and videos"]
+    Dashboards --> AIAPI["/api/chat (stream)<br/>/api/ai/provider-models"]
+    AIAPI --> Providers["Providers<br/>OpenAI, Google, Anthropic, OpenRouter, Groq"]
+    RTDB --> Bridge["ESP32 Bridge Nodes<br/>painlessMesh / UPAMesh"]
+    Bridge --> Devices["Devices<br/>UPATrayWatcher, UPACoolerMonitor"]
+    Firestore --> Sentry["Sentry<br/>instrumentation.ts, /monitoring tunnel"]
 ```
-┌─────────────────────────────────────────────────────────────┐
-│                    OT-UPA-Insight Portal                     │
-│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐        │
-│  │   Projects  │  │   Admin     │  │   Profile   │        │
-│  └─────────────┘  └─────────────┘  └─────────────┘        │
-│         │               │                │                  │
-└─────────┼───────────────┼────────────────┼──────────────────┘
-          │               │                │
-          ▼               ▼                ▼
-┌─────────────────────────────────────────────────────────────┐
-│                      Firebase Platform                       │
-│  ┌─────────────┐  ┌─────────────┐  ┌─────────────┐        │
-│  │  Auth       │  │ Firestore   │  │ Realtime DB │        │
-│  │  Service    │  │ (Metadata)  │  │ (Live Data) │        │
-│  └─────────────┘  └─────────────┘  └─────────────┘        │
-└─────────────────────────────────────────────────────────────┘
-```
+
+GitHub renders this Mermaid block. You do not need to export a PNG.
 
 ### Data Flow
 
-1. **Frontend → Firebase Auth**: User authentication and session management.
-2. **Frontend → Firestore**: Stores User Profiles, Project Metadata (Name, Status, Config), and Logs.
-3. **Frontend → Realtime DB**: Stores high-frequency IoT data (e.g., Tray Watcher sensor data) for live updates.
+1. **Auth**: You sign in with email and password. `lib/firebase/auth.ts:loginWithEmail` sets persistence and calls `signInWithEmailAndPassword`. `lib/firebase/auth-context.tsx` listens with `onAuthStateChanged`, loads `users/{uid}` via `getUserProfile`, and throttles `lastSeenAt` writes to 15 minutes.
+
+2. **Metadata**: You read and write structured data in Firestore. Projects live at `projects/{projectId}`, users at `users/{uid}`, activity at `projects/{projectId}/activity/{id}`. Production Flow uses dual-write `projects/{projectId}/{collection}/{monthKey}` plus `latest` migration via `migrate:production-flow-monthly`.
+
+3. **Live IoT**: ESP32 devices form a mesh and push telemetry through a Bridge node to Realtime Database. The web app subscribes with `subscribeCoolerMonitorDevices`, `subscribeEnergyMonitoringDevices`, `subscribeMixerDevices`, `subscribeTrayWatcher` helpers and renders live KPIs.
+
+4. **AI**: You send messages to `POST /api/chat`. The API builds a system prompt from `lib/ai/system-prompt.ts` plus `project-contexts/*.md`, picks a model via `lib/ai/providers.ts`, checks `settings/ai-providers` allowances, and streams the response. Model lists come from provider APIs via `provider-model-fetcher.ts` with a 10-minute cache and persist to `ai-provider-models/{provider}`.
 
 ---
 
 ## Development Guidelines
 
-### Code Style
+Read `AGENTS.md` before you change code. It covers:
 
-This project follows strict coding standards. See [AGENTS.md](./AGENTS.md) for detailed guidelines including:
+- Package manager and verification order
+- Route and Firebase conventions
+- File naming and import style
+- When to read subtree guides (`firmware/AGENTS.md`, `scripts/python/AGENTS.md`)
 
-- TypeScript conventions
-- Naming conventions
-- Import organization
-- React component patterns
-- Error handling
-- Security best practices
+Quick checks after you change TypeScript:
 
-### Branch Strategy
+```bash
+pnpm lint
+npx tsc --noEmit
+pnpm build   # when you touch routes, config, or shared infra
+```
+
+You QA UI changes in `pnpm dev` on :3113. No automated UI tests run in CI.
+
+Branch style:
 
 ```
-main          # Production-ready code
-develop       # Development branch
-feature/*     # Feature branches
-bugfix/*      # Bug fix branches
+main          # production
+develop       # integration
+feature/*     # feature work
+bugfix/*      # fixes
 ```
 
 ---
 
 ## Security
 
-### Security Measures
+### What protects you now
 
-- **Authentication**: Firebase Auth (Email/Password).
-- **Authorization**: Custom RBAC system (Super Admin, Admin, User).
-- **Route Protection**: `protected-route.tsx` and `admin-route.tsx` guards.
-- **Validation**: Zod schemas for all form inputs.
-- **Environment**: Sensitive keys managed via `.env`.
+- **Auth**: Email and password via Firebase Auth, session persistence `browserLocal` or `browserSession`
+- **Route guards**: `components/auth/protected-route.tsx` redirects to `/auth/login?from=`, `admin-route.tsx` checks `role === "admin"`, `project-access-route.tsx` checks `allowedUserIds` and archived status
+- **Validation**: Zod schemas for login, register, and daily report forms (`lib/utils/validators.ts`, `features/production-daily-report-form/model/schema.ts`)
+- **Headers**: `next.config.ts:5` sets `X-Content-Type-Options`, `X-Frame-Options DENY`, `HSTS`, `Referrer-Policy`, `Permissions-Policy` for camera, geolocation, mic, payment, usb
+- **RBAC**: `users/{uid}.role` is `user` or `admin`, new users default to `user`, only admins promote via `admin/users` table
 
-### Sensitive Data
+### What needs hardening before production
+
+- **Firestore and Realtime Database rules run open**. `firebase/firestore.rules:6` allows `read, write: if true` for all docs, `firebase/database.rules.json` allows `.read` and `.write` true. This suits local dev. You need to tighten rules to `request.auth != null` and role checks before you expose production. See `docs/superpowers/plans/2026-08-25-rtdb-rules.md` and `firebase/storage.rules` (auth plus mime and size checks) as the stricter example.
 
 Never commit:
-- `.env` files
-- API keys or tokens
-- Passwords or secrets
+
+- `.env` or `.env.local`
+- API keys, tokens, passwords
 
 ---
 
 ## License
 
-Internal use only - PT Ultra Prima Abadi (OT Group)
+Internal use. PT Ultra Prima Abadi (OT Group). You do not distribute this code outside the company.
 
 ---
 
 ## Contact
 
-### Project Team
-
-- **Department**: Engineering (Project/R&D)
-- **Company**: PT Ultra Prima Abadi
-- **Location**: Pandaan Factory, Pasuruan, East Java, Indonesia
-- **Parent**: OT Group (Orang Tua Group)
-
-### Support
-
-For technical support or questions, contact the development team through internal channels.
+- **Department**: Engineering (Project/R&D), PT Ultra Prima Abadi
+- **Location**: Pandaan Factory, Pasuruan, East Java
+- **Parent**: OT Group (https://www.ot.id)
+- For support you contact the dev team through internal channels.

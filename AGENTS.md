@@ -2,23 +2,24 @@
 
 ## Overview
 
-- **Project**: OT-UPA-Insight — IoT monitoring & production management portal for PT Ultra Prima Abadi (OT Group) Pandaan factory
-- **Stack**: Next.js 16 App Router, React 19, TypeScript strict, Tailwind CSS v4, Shadcn UI (new-york style), Firebase (Auth + Firestore + RTDB)
-- **Package manager**: `pnpm` only
-- **Root redirect**: `/` → `/projects`
+- **Project**: OT-UPA-Insight — IoT monitoring and production management portal for PT Ultra Prima Abadi (OT Group) Pandaan factory
+- **Stack**: Next.js 16.1.3 App Router, React 19.2.3, TypeScript strict, Tailwind CSS v4, Shadcn UI (new-york), Firebase (Auth + Firestore + RTDB + Storage), Sentry 10.57, Vercel AI SDK 6.0.69
+- **Package manager**: `pnpm` only — you use `pnpm install`, `pnpm add`, you do not use npm or yarn
+- **Root redirect**: `/` → `/projects` (server component at `app/page.tsx:5`)
+- **Ports**: `pnpm dev` on :3113, `pnpm start` on :3114
 
 ## Codebase Index Policy
 
-This project uses `opencode-codebase-index`. For unfamiliar code, feature tracing, architecture understanding, bug investigation, domain logic discovery, or refactor preparation, use codebase index tools before broad grep/read exploration.
+This project uses `opencode-codebase-index` 0.8. Use codebase index tools before broad grep/read when you explore unfamiliar code, trace a feature, or prep a refactor.
 
 ### Preferred investigation flow
 
 1. `codebase_peek` — low-token location discovery
 2. `codebase_search` — conceptual or behavior-based queries
 3. `implementation_lookup` — authoritative implementations
-4. `call_graph` — trace callers/callees after identifying a function
+4. `call_graph` — trace callers/callees
 5. Read only the top relevant files after retrieval
-6. Use `grep`/ripgrep for exact identifiers, strings, constants, route names, table names, and exhaustive confirmation
+6. Use `grep`/ripgrep for exact identifiers, strings, constants, route names, collection names
 
 ### Good vs vague semantic queries
 
@@ -35,49 +36,55 @@ This project uses `opencode-codebase-index`. For unfamiliar code, feature tracin
 Check `index_status` or run `index_codebase` after:
 - Branch switches
 - Large pulls or rebases
-- Directory moves / renames
+- Directory moves or renames
 - Many generated files
 
-Use `index_codebase` with `force: true` only after changing embedding provider/model or when search results are clearly stale.
+Use `index_codebase` with `force: true` only after you change embedding provider or model or when search results look stale.
 
 ## Subtree Agent Guides
 
-Only two exist — check before editing those areas:
+Only two exist — you read them before you touch those areas:
 
-| Location | When to read |
+| Location | When you read it |
 |----------|-------------|
-| `firmware/AGENTS.md` | Editing any firmware (Arduino/ESP32) code |
-| `scripts/python/AGENTS.md` | Editing Python scripts (sanitizer, BSBB, BSBK, LHP) |
+| `firmware/AGENTS.md` | You edit any firmware (Arduino/ESP32) code |
+| `scripts/python/AGENTS.md` | You edit Python scripts (sanitizer, BSBB, BSBK, LHP) |
 
-## Setup & Commands
+## Setup and Commands
 
 ```bash
 pnpm install
-# No .env.example in repo. Create .env.local manually with NEXT_PUBLIC_FIREBASE_* vars + optional AI provider keys.
-pnpm dev        # Dev server on :3113
-pnpm build      # Production build
-pnpm start      # Prod server on :3114
+# No .env.example ships. You create .env.local by hand with NEXT_PUBLIC_FIREBASE_* plus optional AI keys.
+pnpm dev        # dev server on :3113
+pnpm build      # production build
+pnpm start      # prod server on :3114
 pnpm lint       # ESLint flat config (eslint.config.mjs)
 npx tsc --noEmit  # TypeScript strict check
 ```
 
-### Migration scripts
+### Migration and Deploy Scripts
 
 ```bash
-pnpm migrate:projects                    # Wipe & reseed 4 default projects
-pnpm migrate:production-flow-monthly     # Migrate "latest" docs → per-monthKey docs
-pnpm seed:quick-attendance               # Seed Quick Attendance master data
+pnpm migrate:projects                    # wipe and reseed 4 base projects (lib/firebase/seed-projects.ts)
+pnpm migrate:production-flow-monthly     # migrate "latest" docs to per-monthKey docs
+pnpm seed:quick-attendance               # seed Quick Attendance master data
+
+pnpm deploy:firebase                     # deploy firestore, database, storage (project ot-upa-insight)
+pnpm deploy:firebase:rules               # deploy only rules
+pnpm deploy:firebase:dry                 # dry run
 ```
 
 ## Verification Order (no test suite)
 
-There is **no test runner** configured. The only `.test.ts` file (`features/production-flow/data/plan-vs-actual-cluster-builder.test.ts`) has no runner wired up. Analysis scripts in `scripts/analyze/*.ts` serve as ad-hoc regression tests — run via `tsx scripts/analyze/<name>.ts`.
+No test runner exists. One `features/production-flow/data/plan-vs-actual-cluster-builder.test.ts` file ships with no runner. Analysis scripts in `scripts/analyze/*.ts` act as ad-hoc regression — you run them with `tsx scripts/analyze/<name>.ts`.
 
-After TS changes:
+After you change TypeScript:
 1. `pnpm lint`
 2. `npx tsc --noEmit`
-3. `pnpm build` (for route/config/infra changes)
+3. `pnpm build` (when you touch routes, config, or shared infra)
 4. Manual browser QA on `pnpm dev` (no automated UI tests)
+
+For a single file fast check you run `npx tsc --noEmit --skipLibCheck` scoped to that file, but you still run full `npx tsc --noEmit` before you claim done.
 
 ## Architecture Essentials
 
@@ -85,73 +92,97 @@ After TS changes:
 
 | Pattern | Notes |
 |---------|-------|
-| `/` → redirect to `/projects` | Root page is a server component redirect |
-| `/auth/*` | Outside dashboard group, own layout with theme toggle |
-| `/(dashboard)/*` | Route group — `/projects`, `/admin/*`, `/chat`, `/help`, `/profile`, `/activity` |
-| `/projects/[id]` | Dynamic project dashboard per category |
-| `/projects/[id]/[nodeId]` | Only wired for tray-watcher node detail |
-| `/admin/*` | Wrapped in `AdminRoute` guard |
+| `/` → redirect to `/projects` | Server component redirect at `app/page.tsx` |
+| `/auth/*` | Outside dashboard group, own layout with theme toggle (`app/auth/layout.tsx`) |
+| `/(dashboard)/*` | Route group — `/projects`, `/admin/*`, `/chat`, `/help`, `/profile`, `/activity`, `/about` |
+| `/projects/[id]` | Dynamic project dashboard, dispatcher at `app/(dashboard)/projects/[id]/page.tsx:40` for 10 feature branches |
+| `/projects/[id]/[gatewayId]/[nodeId]` | Node detail, wired for tray-watcher |
+| `/admin/*` | Wrapped in `AdminRoute` guard (`app/(dashboard)/admin/layout.tsx`) |
+| `/help/articles/[slug]` | Help article detail |
 | `/api/chat` | POST — AI chat streaming |
-| `/api/ai/provider-models` | GET — list models per provider |
+| `/api/ai/provider-models` | GET — list models per provider with 10-minute cache |
+| `/api/health` | GET — health check |
 
-No `loading.tsx` or `error.tsx` files exist anywhere.
+`loading.tsx` and `error.tsx` exist in 16 places: `app/error.tsx`, `app/global-error.tsx`, `app/auth/*`, `app/(dashboard)/loading.tsx`, `app/(dashboard)/error.tsx`, `app/(dashboard)/projects/loading.tsx`, `app/(dashboard)/projects/[id]/loading.tsx`, `app/(dashboard)/admin/loading.tsx`, etc. These are intentional Next.js App Router conventions.
 
 ### Firebase
 
 - **Client SDK only** — no Firebase Admin SDK in the repo
-- Config via `NEXT_PUBLIC_FIREBASE_*` env vars, initialized in `lib/firebase/config.ts`
-- **Firestore**: metadata (users, projects, positions, activity logs, all production-flow data)
-- **Realtime Database**: live IoT data (tray-watcher, cooler, energy)
-- Auth: email/password, persisted to Firestore `users/{uid}` with role-based guards (`protected-route.tsx`, `admin-route.tsx`)
+- Config via `NEXT_PUBLIC_FIREBASE_*` env vars, init at `lib/firebase/config.ts:6` (singleton `getApps() ? getApp() : initializeApp`)
+- **Firestore**: metadata — `users/{uid}`, `projects/{projectId}`, `positions/{id}`, `projects/{id}/activity/{logId}`, all `production-flow` collections per-monthKey, `settings/ai-providers`, `ai-provider-models/{provider}`
+- **Realtime Database**: live IoT — `tray-watcher` gateways, `cooler-monitor`, `energy-monitoring` via `lib/firebase/rtdb.ts`
+- **Storage**: daily-report photos and videos at `projects/{projectId}/daily-report/{monthKey}/{dateKey}/{photos|videos|thumbnails}/{file}`, 10 MB limit plus mime check (`firebase/storage.rules`)
+- **Rules now run open in dev**: `firebase/firestore.rules:6` `allow read, write: if true`, `firebase/database.rules.json` `.read/.write: true`. You tighten to `request.auth != null` plus role checks before production (see `docs/superpowers/plans/2026-08-25-rtdb-rules.md`)
+- Auth: email and password, profile persisted to `users/{uid}` with role-based guards (`components/auth/protected-route.tsx`, `admin-route.tsx`, `project-access-route.tsx`)
 
 ### Domains by directory
 
-| Directory | Role |
-|-----------|------|
-| `features/production-flow/` | **Largest domain (~155 files)** — OEE, EEPE, LHP, MPP, BP/BS, Plan-vs-Actual, RP Wafer, SIC Board, Daily Reports, item mapping, master data |
-| `features/tray-watcher/` | Real-time tray tracking — sensors, mesh, history |
-| `features/cooler-monitor/` | Cooler status monitoring |
-| `features/energy-monitoring/` | PZEM-004T energy metrics |
-| `features/mixer-automation/` | Mixer live status/control |
-| `features/quick-attendance/` | Attendance recording + master data |
-| `features/production-daily-report-form/` | Daily report form + draft + preview |
-| `features/shift-report-builder/` | Shift report composition |
-| `features/technical-warehouse/` | Spare parts / tools inventory |
-| `features/yield-management-system/` | Yield quality tracking |
+| Directory | Role | Scale |
+|-----------|------|-------|
+| `features/production-flow/` | OEE, EEPE, LHP, MPP, BP/BS, Plan-vs-Actual, RP Wafer, SIC Board, weekly, daily-report, item mapping, master data | 278 files (253 tsx), largest domain |
+| `features/tray-watcher/` | Mesh tray tracking — gateways, nodes, history, crash logs | Realtime plus history |
+| `features/cooler-monitor/` | Cooler status — LED state, remote power pulse | RTDB realtime |
+| `features/energy-monitoring/` | PZEM-004T energy — V/A/W/kWh/Hz/PF plus cost | RTDB realtime plus history |
+| `features/mixer-automation/` | Mixer dosing — valve and flow control | RTDB realtime |
+| `features/quick-attendance/` | Attendance — 8 Firestore collections, master plus input | Firestore |
+| `features/production-daily-report-form/` | Daily report — multi-line form, drafts, preview, attachments | Firestore plus Storage |
+| `features/shift-report-builder/` | Shift report — HT/HK/HL staffing, WhatsApp export | Local plus Firestore draft |
+| `features/technical-warehouse/` | Warehouse — spare parts and tools, transactions | Firestore |
+| `features/yield-management-system/` | Yield — daily and weekly BS consolidation | Client-side Excel |
 
-### Firmware/web boundary
+### Firmware and Web Boundary
 
-- Firmware lives in `firmware/` — **never import into web app**
-- 4 devices: UPATrayWatcher, UPACoolerMonitor, UPABiscuitCounter, UPAEnergyMonitoring
-- All ESP32-based, mesh network (painlessMesh or custom UPAMesh), Firebase sync via Bridge node
-- See `firmware/AGENTS.md` for Arduino file structure rules
+- Firmware lives in `firmware/` — you never import it into the web app
+- **Active**: `UPATrayWatcher V5`, `UPACoolerMonitor V4` (Bridge/Node/Repeater)
+- **Deprecated**: `UPABiscuitCounter`, `UPAEnergyMonitoring` under `firmware/deprecated/`
+- All ESP32-based, mesh (painlessMesh or custom UPAMesh), Firebase sync via Bridge node
+- You follow `firmware/AGENTS.md` and `firmware/arduino-rules.md` for Arduino file rules: main `.ino` matches folder name, no subfolder `.ino`, library includes in `.ino` or `.h`, `firmware/libraries/` is READ-ONLY
 
-### AI integration (UPA-Bot)
+### AI Integration (UPA-Bot)
 
-- Chat at `/chat`, API at `POST /api/chat`
-- Multiple providers: OpenAI, Google, Anthropic, OpenRouter, Groq
-- System prompt in Indonesian with OT Group context
-- Models fetched from provider APIs with 10-min in-memory cache
-- Admin can enable/disable providers/models in Firestore (`settings/ai-providers`)
-- Context files: `lib/ai/project-contexts/*.md`
+- Chat at `/chat`, API at `POST /api/chat` (`app/api/chat/route.ts`)
+- Providers: OpenAI, Google, Anthropic, OpenRouter, Groq via `lib/ai/providers.ts` plus Vercel AI SDK
+- System prompt in Indonesian with OT Group context (`lib/ai/system-prompt.ts`), project contexts from `lib/ai/project-contexts/*.md`
+- Models fetched from provider APIs with 10-minute in-memory cache (`lib/ai/provider-model-fetcher.ts`), persisted to `ai-provider-models/{provider}`
+- Admin enables or disables providers and models in Firestore `settings/ai-providers` (`lib/firebase/ai-settings.ts`)
+- Limits per provider live in `lib/ai/limits.ts`
 
 ## Conventions (non-obvious)
 
-- **Imports**: `@/` absolute paths preferred; `import type` for type-only
+- **Imports**: `@/` absolute paths, `import type` for type-only
 - **Files**: kebab-case (`cooler-monitor.tsx`, `use-local-storage.ts`)
-- **No TypeScript `enum`** — use `as const` unions or objects
-- **`'use client'`** only when hooks/browser APIs/client libs are needed
-- **`cn()`** from `@/lib/utils` for Tailwind class composition — never raw template literals
+- **No TypeScript `enum`** — you use `as const` unions or objects
+- **`'use client'`** only when hooks, browser APIs, or client libs need it
+- **`cn()`** from `@/lib/utils` for Tailwind class composition — you never use raw template literals
 - **`cva`** for variant components only where the pattern already exists
-- **sonner `toast`** for user-facing feedback; `console.error` for dev diagnostics
-- **Unused vars** = ESLint error unless prefixed `_`
+- **sonner `toast`** for user feedback; `console.error` for dev diagnostics
+- **Unused vars** = ESLint error unless you prefix `_`
+- **Package manager**: `pnpm` only — you do not run `npm install` or `yarn`
 
 ## Working Agreement
 
-- Check subtree AGENTS.md before editing firmware or Python scripts
-- Make the smallest reasonable change matching existing patterns
-- Prefer helper extraction over broad rewrites in `features/production-flow/`
-- Run `pnpm lint` + `npx tsc --noEmit` after TS changes
-- Run `pnpm build` after route, config, or shared infra changes
-- Manual browser QA for UI changes (no automated tests)
-- Do not introduce a new framework or major pattern for a local fix
+### Always Do
+
+- You read subtree AGENTS.md before you touch firmware or Python scripts
+- You make the smallest change that matches existing patterns
+- You prefer helper extraction over broad rewrites in `features/production-flow/`
+- You run `pnpm lint` plus `npx tsc --noEmit` after TS changes
+- You run `pnpm build` after route, config, or shared infra changes
+- You QA UI changes in `pnpm dev` (no automated tests)
+
+### Ask First
+
+- You change a public API signature or add a production dependency
+- You run a release, migration, or destructive DB command (`migrate:projects` wipes projects, `migrate:production-flow-monthly` rewrites docs)
+- You touch `firebase/*.rules` or `firebase/*.json` deployments
+- You add a new framework or major pattern for a local fix
+
+### Never Do
+
+- You never commit `.env`, `.env.local`, API keys, or secrets
+- You never edit `firmware/libraries/` or vendored code — that tree is READ-ONLY
+- You never import `firmware/` into the web app
+- You never run `pnpm deploy:firebase*` without explicit approval
+- You never introduce a new framework for a local fix
+
+Do not skip the verification order. You run the checks before you claim done.

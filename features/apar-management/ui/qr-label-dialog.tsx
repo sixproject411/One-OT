@@ -70,7 +70,7 @@ export function QrLabelDialog({ aparId, open, onOpenChange }: QrLabelDialogProps
                 className="h-auto w-full max-w-[220px]"
               />
             ) : (
-              <div className="aspect-square w-full max-w-[220px] animate-pulse bg-muted" />
+              <div className="aspect-square w-full max-w-[220px] animate-pulse bg-muted motion-reduce:animate-none" />
             )}
           </div>
           <div className="text-center">

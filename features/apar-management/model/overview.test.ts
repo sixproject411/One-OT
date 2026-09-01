@@ -2,10 +2,16 @@ import assert from "node:assert/strict"
 import test from "node:test"
 import { Timestamp } from "firebase/firestore"
 
-import { deriveAparOverview } from "@/features/apar-management/model/overview"
+import { deriveAparOverview, getAparAsyncState } from "@/features/apar-management/model/overview"
 import type { AparAsset, AparEvent, AparFinding } from "@/features/apar-management/model/types"
 
 const timestamp = (value: string) => Timestamp.fromDate(new Date(value))
+
+test("overview derives an error state separately from empty data", () => {
+  assert.deepEqual(getAparAsyncState(true, null), "loading")
+  assert.deepEqual(getAparAsyncState(false, "permission-denied"), "error")
+  assert.deepEqual(getAparAsyncState(false, null), "loaded")
+})
 
 function asset(overrides: Partial<AparAsset>): AparAsset {
   return {

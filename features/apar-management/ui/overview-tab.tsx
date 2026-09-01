@@ -5,29 +5,66 @@ import * as React from "react"
 import { subscribeAparAssets } from "@/features/apar-management/data/assets-firestore"
 import { subscribeAparEvents } from "@/features/apar-management/data/events-firestore"
 import { subscribeAparFindings } from "@/features/apar-management/data/findings-firestore"
-import { deriveAparOverview } from "@/features/apar-management/model/overview"
+import { deriveAparOverview, getAparAsyncState } from "@/features/apar-management/model/overview"
 import type { AparAsset, AparEvent, AparFinding } from "@/features/apar-management/model/types"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Skeleton } from "@/components/ui/skeleton"
 
 function formatDate(value: AparAsset["nextDueAt"] | AparEvent["createdAt"]) {
   return value ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" }).format(value.toDate()) : "-"
+}
+
+function OverviewSkeleton() {
+  return <div className="space-y-4">
+    <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      {Array.from({ length: 6 }, (_, index) => <Card key={index}><CardHeader className="pb-2"><Skeleton className="h-4 w-24" /></CardHeader><CardContent><Skeleton className="h-9 w-12" /></CardContent></Card>)}
+    </div>
+    <div className="grid gap-4 xl:grid-cols-2">
+      {Array.from({ length: 2 }, (_, index) => <Card key={index}><CardHeader><Skeleton className="h-6 w-40" /></CardHeader><CardContent className="space-y-3">{Array.from({ length: 3 }, (_, rowIndex) => <div key={rowIndex} className="border-b pb-3 last:border-0"><Skeleton className="h-4 w-20" /><Skeleton className="mt-2 h-4 w-48" /><Skeleton className="mt-2 h-4 w-24" /></div>)}</CardContent></Card>)}
+    </div>
+  </div>
 }
 
 export function OverviewTab({ projectId }: { projectId: string }) {
   const [assets, setAssets] = React.useState<AparAsset[]>([])
   const [findings, setFindings] = React.useState<AparFinding[]>([])
   const [events, setEvents] = React.useState<AparEvent[]>([])
+  const [completed, setCompleted] = React.useState({ assets: false, findings: false, events: false })
+  const [error, setError] = React.useState<string | null>(null)
+  const [retry, setRetry] = React.useState(0)
 
   React.useEffect(() => {
-    const reportError = (error: Error) => console.error("APAR overview subscription error:", error)
-    const unsubscribeAssets = subscribeAparAssets(projectId, setAssets, reportError)
-    const unsubscribeFindings = subscribeAparFindings(projectId, "all", setFindings, reportError)
-    const unsubscribeEvents = subscribeAparEvents(projectId, {}, setEvents, reportError)
+    setAssets([])
+    setFindings([])
+    setEvents([])
+    setCompleted({ assets: false, findings: false, events: false })
+    setError(null)
+    const reportError = (nextError: Error) => {
+      console.error("APAR overview subscription error:", nextError)
+      setError(nextError.message)
+    }
+    const unsubscribeAssets = subscribeAparAssets(projectId, (nextAssets) => {
+      setAssets(nextAssets)
+      setCompleted((current) => ({ ...current, assets: true }))
+    }, reportError)
+    const unsubscribeFindings = subscribeAparFindings(projectId, "all", (nextFindings) => {
+      setFindings(nextFindings)
+      setCompleted((current) => ({ ...current, findings: true }))
+    }, reportError)
+    const unsubscribeEvents = subscribeAparEvents(projectId, {}, (nextEvents) => {
+      setEvents(nextEvents)
+      setCompleted((current) => ({ ...current, events: true }))
+    }, reportError)
     return () => { unsubscribeAssets(); unsubscribeFindings(); unsubscribeEvents() }
-  }, [projectId])
+  }, [projectId, retry])
+
+  const state = getAparAsyncState(!completed.assets || !completed.findings || !completed.events, error)
+  if (state === "loading") return <OverviewSkeleton />
+  if (state === "error") return <Card><CardContent className="py-10 text-center"><p className="text-sm text-destructive">Gagal memuat ringkasan APAR. {error}</p><Button className="mt-4" onClick={() => setRetry((value) => value + 1)}>Coba lagi</Button></CardContent></Card>
 
   const overview = deriveAparOverview({ assets, findings, events })
   const metrics = [["Total Active", overview.counts.totalActive], ["On Time", overview.counts.onTime], ["Due Soon", overview.counts.dueSoon], ["Overdue", overview.counts.overdue], ["Open Findings", overview.counts.openFindings], ["Current N.OK", overview.counts.currentNotOk]]
 
-  return <div className="space-y-4"><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{metrics.map(([label, value]) => <Card key={label as string}><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold">{value}</p></CardContent></Card>)}</div><div className="grid gap-4 xl:grid-cols-2"><Card><CardHeader><CardTitle>APAR terlambat</CardTitle></CardHeader><CardContent className="space-y-3">{overview.overdueAssets.length ? overview.overdueAssets.map((asset) => <div key={asset.aparId} className="flex items-center justify-between gap-3 border-b pb-3 last:border-0 last:pb-0"><div><p className="font-mono font-medium">{asset.aparId}</p><p className="text-sm text-muted-foreground">{asset.currentArea} · {asset.currentLocation}</p></div><p className="shrink-0 text-sm text-destructive">{formatDate(asset.nextDueAt)}</p></div>) : <p className="text-sm text-muted-foreground">Tidak ada APAR terlambat.</p>}</CardContent></Card><Card><CardHeader><CardTitle>Temuan N.OK terbaru</CardTitle></CardHeader><CardContent className="space-y-3">{overview.recentNotOkEvents.length ? overview.recentNotOkEvents.map((event, index) => <div key={`${event.aparId}-${event.createdAt?.toMillis() ?? index}`} className="border-b pb-3 last:border-0 last:pb-0"><p className="font-mono font-medium">{event.aparId}</p><p className="text-sm text-muted-foreground">{event.area} · {event.location}</p><p className="text-sm text-destructive">{formatDate(event.createdAt)}</p></div>) : <p className="text-sm text-muted-foreground">Belum ada event N.OK.</p>}</CardContent></Card></div></div>
+  return <div className="space-y-4"><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{metrics.map(([label, value]) => <Card key={label as string}><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold">{value}</p></CardContent></Card>)}</div><div className="grid gap-4 xl:grid-cols-2"><Card><CardHeader><CardTitle>APAR terlambat</CardTitle></CardHeader><CardContent className="space-y-3">{overview.overdueAssets.length ? overview.overdueAssets.map((asset) => <div key={asset.aparId} className="flex items-center justify-between gap-3 border-b pb-3 last:border-0 last:pb-0"><div className="min-w-0"><p className="font-mono font-medium break-words">{asset.aparId}</p><p className="text-sm text-muted-foreground break-words">{asset.currentArea} · {asset.currentLocation}</p></div><p className="shrink-0 text-sm text-destructive">{formatDate(asset.nextDueAt)}</p></div>) : <p className="text-sm text-muted-foreground">Tidak ada APAR terlambat.</p>}</CardContent></Card><Card><CardHeader><CardTitle>Temuan N.OK terbaru</CardTitle></CardHeader><CardContent className="space-y-3">{overview.recentNotOkEvents.length ? overview.recentNotOkEvents.map((event, index) => <div key={`${event.aparId}-${event.createdAt?.toMillis() ?? index}`} className="min-w-0 border-b pb-3 last:border-0 last:pb-0"><p className="font-mono font-medium break-words">{event.aparId}</p><p className="text-sm text-muted-foreground break-words">{event.area} · {event.location}</p><p className="text-sm text-destructive">{formatDate(event.createdAt)}</p></div>) : <p className="text-sm text-muted-foreground">Belum ada event N.OK.</p>}</CardContent></Card></div></div>
 }

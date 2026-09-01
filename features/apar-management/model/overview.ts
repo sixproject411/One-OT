@@ -1,6 +1,12 @@
 import type { AparAsset, AparEvent, AparFinding } from "@/features/apar-management/model/types"
 import { deriveComplianceStatus } from "@/features/apar-management/model/derived-status"
 
+export function getAparAsyncState(isLoading: boolean, error: string | null) {
+  if (error) return "error"
+  if (isLoading) return "loading"
+  return "loaded"
+}
+
 export function deriveAparOverview(input: {
   assets: AparAsset[]
   findings: AparFinding[]

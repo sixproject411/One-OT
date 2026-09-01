@@ -41,7 +41,7 @@ export const inspectionFormSchema = z
     area: z.enum(APAR_AREAS),
     location: requiredText.max(160),
     checklist: checklistSchema,
-    description: z.string().trim().max(1000),
+    description: z.string().trim().max(1000).optional(),
     temporaryAction: z.string().trim().max(1000),
   })
   .superRefine(({ checklist, description }, context) => {

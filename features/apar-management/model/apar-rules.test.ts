@@ -4,6 +4,7 @@ import test from "node:test"
 import {
   deriveComplianceStatus,
   deriveInspectionResult,
+  inspectionFormSchema,
   isValidAparId,
 } from "@/features/apar-management"
 
@@ -69,4 +70,29 @@ test("validates canonical APAR IDs", () => {
   assert.equal(isValidAparId("APAR-1"), false)
   assert.equal(isValidAparId(" apar-001 "), false)
   assert.equal(isValidAparId("apar-001"), false)
+})
+
+test("allows an all-OK inspection without description", () => {
+  assert.equal(
+    inspectionFormSchema.safeParse({
+      area: "Produksi",
+      location: "Line 18",
+      checklist: allOkChecklist,
+      temporaryAction: "",
+    }).success,
+    true
+  )
+})
+
+test("requires description for an N.OK inspection", () => {
+  assert.equal(
+    inspectionFormSchema.safeParse({
+      area: "Produksi",
+      location: "Line 18",
+      checklist: { ...allOkChecklist, hose: "N.OK" },
+      description: "   ",
+      temporaryAction: "",
+    }).success,
+    false
+  )
 })

@@ -7,6 +7,7 @@ import type {
   APAR_FINDING_STATUSES,
   APAR_RESULTS,
 } from "@/features/apar-management/model/constants"
+import type { Timestamp } from "firebase/firestore"
 
 export type AparArea = (typeof APAR_AREAS)[number]
 export type AparChecklistKey = (typeof APAR_CHECKLIST_KEYS)[number]
@@ -20,7 +21,6 @@ export type AparChecklist = Record<AparChecklistKey, AparResult>
 
 export type AparActor = {
   uid: string
-  anonymous: boolean
   name: string
   email: string
 }
@@ -35,16 +35,16 @@ export type AparAsset = {
   legacyId: string
   currentArea: AparArea
   currentLocation: string
-  lastActivityAt: Date | null
-  lastInspectionAt: Date | null
+  lastActivityAt: Timestamp | null
+  lastInspectionAt: Timestamp | null
   lastResult: AparResult | null
-  nextDueAt: Date | null
+  nextDueAt: Timestamp | null
   complianceStatus: AparComplianceStatus
   openFindingCount: number
   notes: string
-  createdAt: Date
+  createdAt: Timestamp
   createdBy: string
-  updatedAt: Date
+  updatedAt: Timestamp
   updatedBy: string
 }
 
@@ -59,12 +59,15 @@ export type AparEvent = {
   categories?: AparChecklistKey[]
   description?: string
   temporaryAction?: string
-  reason?: string
+  relocation?: {
+    previousArea: AparArea
+    previousLocation: string
+    reason: string
+  }
   correctiveAction?: string
   closureNotes?: string
-  photoUrls: string[]
   findingId?: string
-  createdAt: Date
+  createdAt: Timestamp
 }
 
 export type AparFinding = {
@@ -72,31 +75,30 @@ export type AparFinding = {
   aparId: string
   sourceEventId: string
   sourceType: "inspection" | "report"
-  openedAt: Date
+  openedAt: Timestamp
   openedBy: string
   area: AparArea
   location: string
   categories: AparChecklistKey[]
   description: string
-  photoBeforeUrls: string[]
+  temporaryAction: string
   status: AparFindingStatus
   correctiveAction: string
-  photoAfterUrls: string[]
-  closedAt: Date | null
+  closedAt: Timestamp | null
   closedBy: string | null
   closureNotes: string
-  createdAt: Date
-  updatedAt: Date
+  createdAt: Timestamp
+  updatedAt: Timestamp
 }
 
 export type AparAreaConfig = {
   area: AparArea
   intervalDays: number
-  effectiveFrom: Date
+  effectiveFrom: Timestamp
   active: boolean
   notes: string
-  createdAt: Date
-  updatedAt: Date
+  createdAt: Timestamp
+  updatedAt: Timestamp
 }
 
 export type AparInspectionResult = {

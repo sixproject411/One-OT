@@ -10,3 +10,18 @@ test("APAR page delegates asset lookup to protected client subtree", async () =>
   assert.match(page, /<ProtectedRoute><AparPublicClient projectId=\{projectId\} aparId=\{aparId\} \/><\/ProtectedRoute>/)
   assert.match(client, /getAparAsset\(projectId, aparId\)/)
 })
+
+test("APAR management protects touch targets, table width, and status writes", async () => {
+  const [dashboard, masterTab, detailSheet] = await Promise.all([
+    readFile("features/apar-management/ui/dashboard.tsx", "utf8"),
+    readFile("features/apar-management/ui/master-apar-tab.tsx", "utf8"),
+    readFile("features/apar-management/ui/asset-detail-sheet.tsx", "utf8"),
+  ])
+
+  assert.match(dashboard, /TabsTrigger[^>]*min-h-11/)
+  assert.match(masterTab, /hidden[^>]*overflow-x-auto[^>]*md:block/)
+  assert.match(detailSheet, /<AlertDialog/)
+  assert.match(detailSheet, /AlertDialogAction onClick=\{\(\) => void saveStatus\(\)\}/)
+  assert.match(detailSheet, /Ya, simpan/)
+  assert.match(detailSheet, /Batal/)
+})

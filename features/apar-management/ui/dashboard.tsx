@@ -35,7 +35,7 @@ export function AparManagementDashboard({ projectId, projectName, projectDescrip
       <div className="flex flex-col gap-6">
         <ProjectDashboardHeader projectName={projectName} projectDescription={projectDescription} iconElement={iconElement} iconContainerClassName={accent.bg} eyebrow="APAR Management" />
         <Tabs defaultValue="master" className="space-y-4">
-          <TabsList className="h-auto w-full flex-wrap justify-start gap-1 sm:w-auto"><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="master">Master APAR</TabsTrigger><TabsTrigger value="history">Riwayat</TabsTrigger><TabsTrigger value="findings">Temuan</TabsTrigger></TabsList>
+          <TabsList className="h-auto w-full flex-wrap justify-start gap-1 sm:w-auto"><TabsTrigger className="min-h-11" value="overview">Overview</TabsTrigger><TabsTrigger className="min-h-11" value="master">Master APAR</TabsTrigger><TabsTrigger className="min-h-11" value="history">Riwayat</TabsTrigger><TabsTrigger className="min-h-11" value="findings">Temuan</TabsTrigger></TabsList>
           <TabsContent value="overview"><OverviewTab projectId={projectId} /></TabsContent>
           <TabsContent value="master"><MasterAparTab projectId={projectId} actor={actor} /></TabsContent>
           <TabsContent value="history"><InspectionHistoryTab projectId={projectId} /></TabsContent>

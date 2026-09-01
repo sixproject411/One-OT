@@ -6,12 +6,13 @@ import { toast } from "sonner"
 
 import { updateAparAssetStatus } from "@/features/apar-management/data/assets-firestore"
 import { APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
-import type { AparActor, AparAsset, AparAssetStatus } from "@/features/apar-management/model/types"
+import type { AparActor, AparAsset, AparAssetStatus, AparComplianceStatus } from "@/features/apar-management/model/types"
 import { InspectionForm } from "@/features/apar-management/ui/inspection-form"
 import { QrLabelDialog } from "@/features/apar-management/ui/qr-label-dialog"
 import { RelocationForm } from "@/features/apar-management/ui/relocation-form"
 import { ReportForm } from "@/features/apar-management/ui/report-form"
 import { Badge } from "@/components/ui/badge"
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
@@ -29,9 +30,17 @@ function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : "Gagal memperbarui status APAR"
 }
 
+function complianceBadge(status: AparComplianceStatus): { className: string; label: string } {
+  if (status === "on_time") return { className: "border-emerald-200 bg-emerald-500/10 text-emerald-700", label: "Tepat waktu" }
+  if (status === "due_soon") return { className: "border-amber-200 bg-amber-500/10 text-amber-700", label: "Segera jatuh tempo" }
+  if (status === "overdue") return { className: "border-red-200 bg-red-500/10 text-red-700", label: "Terlambat" }
+  return { className: "border-slate-200 bg-slate-500/10 text-slate-700", label: "Belum ada data" }
+}
+
 export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, onEdit }: AssetDetailSheetProps) {
   const [status, setStatus] = React.useState<AparAssetStatus>("active")
   const [saving, setSaving] = React.useState(false)
+  const [statusConfirmOpen, setStatusConfirmOpen] = React.useState(false)
   const [inspectionOpen, setInspectionOpen] = React.useState(false)
   const [reportOpen, setReportOpen] = React.useState(false)
   const [relocationOpen, setRelocationOpen] = React.useState(false)
@@ -39,6 +48,7 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
 
   React.useEffect(() => {
     if (asset) setStatus(asset.assetStatus)
+    setStatusConfirmOpen(false)
   }, [asset])
 
   async function saveStatus() {
@@ -67,29 +77,41 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
             <SheetDescription>{asset.currentArea} - {asset.currentLocation}</SheetDescription>
           </SheetHeader>
           <div className="space-y-6 px-4 pb-6">
-            <dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-sm">
-              <div><dt className="text-muted-foreground">Jenis</dt><dd className="font-medium">{asset.type}</dd></div>
-              <div><dt className="text-muted-foreground">Kapasitas</dt><dd className="font-medium">{asset.capacity}</dd></div>
-              <div><dt className="text-muted-foreground">Merek</dt><dd className="font-medium">{asset.brand}</dd></div>
-              <div><dt className="text-muted-foreground">Nomor seri</dt><dd className="font-medium">{asset.serialNumber}</dd></div>
-              <div><dt className="text-muted-foreground">Temuan terbuka</dt><dd className="font-medium">{asset.openFindingCount}</dd></div>
-              <div><dt className="text-muted-foreground">Kepatuhan</dt><dd className="font-medium">{asset.complianceStatus}</dd></div>
+            <dl className="grid grid-cols-1 gap-x-4 gap-y-4 text-sm sm:grid-cols-2">
+              <div className="min-w-0"><dt className="text-muted-foreground">Jenis</dt><dd className="break-words font-medium">{asset.type}</dd></div>
+              <div className="min-w-0"><dt className="text-muted-foreground">Kapasitas</dt><dd className="break-words font-medium">{asset.capacity}</dd></div>
+              <div className="min-w-0"><dt className="text-muted-foreground">Merek</dt><dd className="break-words font-medium">{asset.brand}</dd></div>
+              <div className="min-w-0"><dt className="text-muted-foreground">Nomor seri</dt><dd className="break-words font-medium">{asset.serialNumber}</dd></div>
+              <div className="min-w-0"><dt className="text-muted-foreground">Temuan terbuka</dt><dd className="break-words font-medium">{asset.openFindingCount}</dd></div>
+              <div className="min-w-0"><dt className="text-muted-foreground">Kepatuhan</dt><dd className="pt-1"><Badge variant="outline" className={complianceBadge(asset.complianceStatus).className}>{complianceBadge(asset.complianceStatus).label}</Badge></dd></div>
             </dl>
-            {asset.notes ? <div><p className="text-sm text-muted-foreground">Catatan</p><p className="mt-1 text-sm">{asset.notes}</p></div> : null}
+            {asset.notes ? <div className="min-w-0"><p className="text-sm text-muted-foreground">Catatan</p><p className="mt-1 break-words text-sm">{asset.notes}</p></div> : null}
             <div className="grid gap-2 border-t pt-5 sm:grid-cols-3">
-              <Button onClick={() => setInspectionOpen(true)} disabled={!actor}><ClipboardCheck className="mr-2 h-4 w-4" />Inspeksi</Button>
-              <Button variant="outline" onClick={() => setReportOpen(true)} disabled={!actor}><TriangleAlert className="mr-2 h-4 w-4" />Lapor</Button>
-              <Button variant="outline" onClick={() => setRelocationOpen(true)} disabled={!actor}><MapPin className="mr-2 h-4 w-4" />Relokasi</Button>
+              <Button className="min-h-11" onClick={() => setInspectionOpen(true)} disabled={!actor}><ClipboardCheck className="mr-2 h-4 w-4" />Inspeksi</Button>
+              <Button className="min-h-11" variant="outline" onClick={() => setReportOpen(true)} disabled={!actor}><TriangleAlert className="mr-2 h-4 w-4" />Lapor</Button>
+              <Button className="min-h-11" variant="outline" onClick={() => setRelocationOpen(true)} disabled={!actor}><MapPin className="mr-2 h-4 w-4" />Relokasi</Button>
             </div>
-            <Button className="w-full" variant="outline" onClick={() => setQrOpen(true)}><QrCode className="mr-2 h-4 w-4" />Lihat QR Label</Button>
+            <Button className="min-h-11 w-full" variant="outline" onClick={() => setQrOpen(true)}><QrCode className="mr-2 h-4 w-4" />Lihat QR Label</Button>
             <div className="space-y-3 border-t pt-5">
               <p className="text-sm font-medium">Ubah status aset</p>
-              <div className="flex gap-2"><Select value={status} onValueChange={(value) => setStatus(value as AparAssetStatus)}><SelectTrigger><SelectValue /></SelectTrigger><SelectContent>{APAR_ASSET_STATUSES.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select><Button onClick={saveStatus} disabled={saving || status === asset.assetStatus}>{saving ? "Menyimpan..." : "Simpan"}</Button></div>
+              <div className="flex gap-2"><Select value={status} onValueChange={(value) => setStatus(value as AparAssetStatus)}><SelectTrigger className="min-h-11"><SelectValue /></SelectTrigger><SelectContent>{APAR_ASSET_STATUSES.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select><Button className="min-h-11" onClick={() => setStatusConfirmOpen(true)} disabled={!actor || saving || status === asset.assetStatus}>Simpan</Button></div>
             </div>
-            <Button className="w-full" variant="outline" onClick={() => onEdit(asset)}><Pencil className="mr-2 h-4 w-4" />Ubah data APAR</Button>
+            <Button className="min-h-11 w-full" variant="outline" onClick={() => onEdit(asset)}><Pencil className="mr-2 h-4 w-4" />Ubah data APAR</Button>
           </div>
         </> : null}
       </SheetContent>
+      <AlertDialog open={statusConfirmOpen} onOpenChange={setStatusConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Simpan perubahan status?</AlertDialogTitle>
+            <AlertDialogDescription>Status APAR akan diubah menjadi {status}.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={saving}>Batal</AlertDialogCancel>
+            <AlertDialogAction onClick={() => void saveStatus()} disabled={saving}>{saving ? "Menyimpan..." : "Ya, simpan"}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       {asset ? <><InspectionForm projectId={projectId} actor={actor} asset={asset} open={inspectionOpen} onOpenChange={setInspectionOpen} /><ReportForm projectId={projectId} actor={actor} asset={asset} open={reportOpen} onOpenChange={setReportOpen} /><RelocationForm projectId={projectId} actor={actor} asset={asset} open={relocationOpen} onOpenChange={setRelocationOpen} /><QrLabelDialog aparId={asset.aparId} open={qrOpen} onOpenChange={setQrOpen} /></> : null}
     </Sheet>
   )

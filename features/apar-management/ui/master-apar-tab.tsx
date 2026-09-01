@@ -7,7 +7,7 @@ import { toast } from "sonner"
 import { subscribeAparAssets } from "@/features/apar-management/data/assets-firestore"
 import { buildQrPrintHtmlChunked } from "@/features/apar-management/data/qr"
 import { APAR_AREAS, APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
-import type { AparActor, AparAsset, AparAssetStatus } from "@/features/apar-management/model/types"
+import type { AparActor, AparAsset, AparAssetStatus, AparComplianceStatus } from "@/features/apar-management/model/types"
 import { AssetDetailSheet } from "@/features/apar-management/ui/asset-detail-sheet"
 import { AssetFormDialog } from "@/features/apar-management/ui/asset-form-dialog"
 import { QrLabelDialog } from "@/features/apar-management/ui/qr-label-dialog"
@@ -30,6 +30,13 @@ function statusClass(status: AparAssetStatus): string {
   if (status === "active") return "border-emerald-200 bg-emerald-500/10 text-emerald-700"
   if (status === "inactive") return "border-amber-200 bg-amber-500/10 text-amber-700"
   return "border-slate-200 bg-slate-500/10 text-slate-700"
+}
+
+function complianceBadge(status: AparComplianceStatus): { className: string; label: string } {
+  if (status === "on_time") return { className: "border-emerald-200 bg-emerald-500/10 text-emerald-700", label: "Tepat waktu" }
+  if (status === "due_soon") return { className: "border-amber-200 bg-amber-500/10 text-amber-700", label: "Segera jatuh tempo" }
+  if (status === "overdue") return { className: "border-red-200 bg-red-500/10 text-red-700", label: "Terlambat" }
+  return { className: "border-slate-200 bg-slate-500/10 text-slate-700", label: "Belum ada data" }
 }
 
 export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
@@ -101,6 +108,14 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
 
   const allActiveSelected = activeFilteredIds.length > 0 && activeFilteredIds.every((id) => selectedIds.has(id))
 
+  React.useEffect(() => {
+    const activeIds = new Set(activeFilteredIds)
+    setSelectedIds((previous) => {
+      const next = new Set([...previous].filter((id) => activeIds.has(id)))
+      return next.size === previous.size ? previous : next
+    })
+  }, [activeFilteredIds])
+
   function toggleSelect(aparId: string, checked: boolean) {
     setSelectedIds((prev) => {
       const next = new Set(prev)
@@ -155,30 +170,30 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
       <Card>
         <CardHeader className="gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div><CardTitle>Master APAR</CardTitle><CardDescription>Kelola identitas, lokasi, dan status setiap aset APAR.</CardDescription></div>
-          <Button onClick={openCreate}><Plus className="mr-2 h-4 w-4" />Tambah APAR</Button>
+          <Button className="min-h-11" onClick={openCreate}><Plus className="mr-2 h-4 w-4" />Tambah APAR</Button>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_180px_180px]">
-            <div className="relative"><Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-muted-foreground" /><Input className="pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari ID, merek, jenis, atau lokasi" /></div>
-            <Select value={area} onValueChange={setArea}><SelectTrigger><SelectValue placeholder="Semua area" /></SelectTrigger><SelectContent><SelectItem value={ALL_FILTER}>Semua area</SelectItem>{APAR_AREAS.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
-            <Select value={status} onValueChange={setStatus}><SelectTrigger><SelectValue placeholder="Semua status" /></SelectTrigger><SelectContent><SelectItem value={ALL_FILTER}>Semua status</SelectItem>{APAR_ASSET_STATUSES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
+            <div className="relative"><Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-muted-foreground" /><Input aria-label="Cari APAR" className="min-h-11 pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari ID, merek, jenis, atau lokasi" /></div>
+            <Select value={area} onValueChange={setArea}><SelectTrigger className="min-h-11"><SelectValue placeholder="Semua area" /></SelectTrigger><SelectContent><SelectItem value={ALL_FILTER}>Semua area</SelectItem>{APAR_AREAS.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
+            <Select value={status} onValueChange={setStatus}><SelectTrigger className="min-h-11"><SelectValue placeholder="Semua status" /></SelectTrigger><SelectContent><SelectItem value={ALL_FILTER}>Semua status</SelectItem>{APAR_ASSET_STATUSES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
           </div>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
           {selectedIds.size > 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2">
               <p className="text-sm font-medium">{selectedIds.size} dipilih ({assets.filter((a) => selectedIds.has(a.aparId) && a.assetStatus === "active").length} aktif)</p>
               <div className="flex gap-2">
-                <Button variant="outline" size="sm" onClick={clearSelection}>
+                <Button className="min-h-11" variant="outline" size="sm" onClick={clearSelection}>
                   Hapus pilihan
                 </Button>
-                <Button size="sm" onClick={handleBulkPrint} disabled={bulkPrinting}>
+                <Button className="min-h-11" size="sm" onClick={handleBulkPrint} disabled={bulkPrinting}>
                   <Printer className="mr-2 h-4 w-4" />
                   {bulkPrinting ? "Menyiapkan..." : `Cetak Label (${assets.filter((a) => selectedIds.has(a.aparId) && a.assetStatus === "active").length})`}
                 </Button>
               </div>
             </div>
           ) : null}
-          <div className="hidden md:block">
+          <div className="hidden overflow-x-auto md:block">
             <Table>
               <TableHeader>
                 <TableRow>
@@ -220,13 +235,13 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
                         {asset.assetStatus}
                       </Badge>
                     </TableCell>
-                    <TableCell>{asset.complianceStatus}</TableCell>
+                    <TableCell><Badge variant="outline" className={complianceBadge(asset.complianceStatus).className}>{complianceBadge(asset.complianceStatus).label}</Badge></TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
-                        <Button variant="ghost" size="icon" onClick={() => setQrAparId(asset.aparId)} aria-label={`QR ${asset.aparId}`}>
+                        <Button className="min-h-11 min-w-11" variant="ghost" size="icon" onClick={() => setQrAparId(asset.aparId)} aria-label={`QR ${asset.aparId}`}>
                           <QrCode className="h-4 w-4" />
                         </Button>
-                        <Button variant="outline" size="sm" onClick={() => openDetails(asset)}>
+                        <Button className="min-h-11" variant="outline" size="sm" onClick={() => openDetails(asset)}>
                           Detail
                         </Button>
                       </div>
@@ -248,13 +263,13 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
                       aria-label={`Pilih ${asset.aparId}`}
                       onClick={(event) => event.stopPropagation()}
                     />
-                    <button type="button" onClick={() => openDetails(asset)} className="text-left">
+                    <button type="button" onClick={() => openDetails(asset)} className="min-h-11 text-left">
                       <p className="font-medium">{asset.aparId}</p>
                       <p className="text-sm">{asset.type} - {asset.capacity}</p>
                     </button>
                   </div>
                   <div className="flex items-center gap-1">
-                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setQrAparId(asset.aparId)} aria-label={`QR ${asset.aparId}`}>
+                    <Button variant="ghost" size="icon" className="min-h-11 min-w-11" onClick={() => setQrAparId(asset.aparId)} aria-label={`QR ${asset.aparId}`}>
                       <QrCode className="h-4 w-4" />
                     </Button>
                     <Badge variant="outline" className={statusClass(asset.assetStatus)}>
@@ -262,7 +277,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
                     </Badge>
                   </div>
                 </div>
-                <button type="button" onClick={() => openDetails(asset)} className="mt-2 w-full text-left">
+                <button type="button" onClick={() => openDetails(asset)} className="mt-2 min-h-11 w-full text-left">
                   <p className="text-sm text-muted-foreground">
                     {asset.currentArea} - {asset.currentLocation}
                   </p>

@@ -39,6 +39,18 @@ export function subscribeAparAssets(
   )
 }
 
+export async function getAparAsset(
+  projectId: string,
+  aparId: string
+): Promise<{ data: AparAsset | null; error: Error | null }> {
+  try {
+    const snapshot = await getDoc(assetRef(projectId, aparId))
+    return { data: snapshot.exists() ? snapshot.data() as AparAsset : null, error: null }
+  } catch (error) {
+    return { data: null, error: error instanceof Error ? error : new Error("Failed to fetch APAR") }
+  }
+}
+
 export async function createAparAsset(
   projectId: string,
   values: AparAssetFormValues,

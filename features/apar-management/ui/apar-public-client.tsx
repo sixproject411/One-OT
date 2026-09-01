@@ -1,0 +1,61 @@
+"use client"
+
+import * as React from "react"
+import { CalendarCheck, MapPin, TriangleAlert } from "lucide-react"
+
+import { InspectionForm } from "@/features/apar-management/ui/inspection-form"
+import { RelocationForm } from "@/features/apar-management/ui/relocation-form"
+import { ReportForm } from "@/features/apar-management/ui/report-form"
+import type { AparAsset, AparActor } from "@/features/apar-management/model/types"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { useAuth } from "@/lib/firebase/auth-context"
+
+type AparPublicClientProps = { projectId: string; asset: AparAsset }
+
+function formatTimestamp(value: AparAsset["lastInspectionAt"]) {
+  return value ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(value.toDate()) : "Belum ada"
+}
+
+function complianceLabel(value: AparAsset["complianceStatus"]) {
+  return { unknown: "Belum dijadwalkan", on_time: "Tepat waktu", due_soon: "Segera jatuh tempo", overdue: "Terlambat" }[value]
+}
+
+export function AparPublicClient({ projectId, asset }: AparPublicClientProps) {
+  const { user, userProfile } = useAuth()
+  const [form, setForm] = React.useState<"inspection" | "report" | "relocation" | null>(null)
+  const actor: AparActor | null = user ? { uid: user.uid, name: userProfile?.fullName ?? user.displayName ?? user.email ?? "Pengguna", email: user.email ?? "" } : null
+  const inactive = asset.assetStatus !== "active"
+
+  return (
+    <main className="mx-auto min-h-screen w-full max-w-xl px-4 py-6 sm:px-6">
+      <div className="space-y-4">
+        <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">APAR Management</p>
+        <Card className="overflow-hidden">
+          <CardHeader className="gap-3 border-b bg-muted/30">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div><p className="font-mono text-3xl font-bold tracking-tight">{asset.aparId}</p><CardTitle className="mt-1 text-base font-medium">{asset.type} · {asset.capacity}</CardTitle></div>
+              <Badge variant={asset.assetStatus === "active" ? "default" : "secondary"}>{asset.assetStatus}</Badge>
+            </div>
+            <Badge variant="outline" className="w-fit">{complianceLabel(asset.complianceStatus)}</Badge>
+          </CardHeader>
+          <CardContent className="space-y-4 pt-5">
+            <div className="flex gap-3"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" /><div><p className="text-sm text-muted-foreground">Lokasi saat ini</p><p className="font-medium break-words">{asset.currentArea} · {asset.currentLocation}</p></div></div>
+            <div className="flex gap-3"><CalendarCheck className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" /><div><p className="text-sm text-muted-foreground">Inspeksi terakhir</p><p className="font-medium">{formatTimestamp(asset.lastInspectionAt)}</p></div></div>
+            <div className="flex gap-3"><TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" /><div><p className="text-sm text-muted-foreground">Hasil saat ini</p><p className="font-medium">{asset.lastResult ?? "Belum ada"}</p></div></div>
+          </CardContent>
+        </Card>
+        {inactive ? <p className="rounded-lg border border-amber-200 bg-amber-500/5 p-3 text-sm text-amber-800">APAR tidak aktif. Aksi lapangan tidak tersedia.</p> : null}
+        <div className="grid gap-3">
+          <Button className="min-h-14 w-full" disabled={inactive} onClick={() => setForm("inspection")}>Inspection Berkala</Button>
+          <Button className="min-h-14 w-full" variant="outline" disabled={inactive} onClick={() => setForm("report")}>Report Temuan</Button>
+          <Button className="min-h-14 w-full" variant="outline" disabled={inactive} onClick={() => setForm("relocation")}>Update Lokasi</Button>
+        </div>
+      </div>
+      <InspectionForm projectId={projectId} actor={actor} asset={asset} open={form === "inspection"} onOpenChange={(open) => setForm(open ? "inspection" : null)} />
+      <ReportForm projectId={projectId} actor={actor} asset={asset} open={form === "report"} onOpenChange={(open) => setForm(open ? "report" : null)} />
+      <RelocationForm projectId={projectId} actor={actor} asset={asset} open={form === "relocation"} onOpenChange={(open) => setForm(open ? "relocation" : null)} />
+    </main>
+  )
+}

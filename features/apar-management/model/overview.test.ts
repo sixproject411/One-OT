@@ -1,0 +1,87 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { Timestamp } from "firebase/firestore"
+
+import { deriveAparOverview } from "@/features/apar-management/model/overview"
+import type { AparAsset, AparEvent, AparFinding } from "@/features/apar-management/model/types"
+
+const timestamp = (value: string) => Timestamp.fromDate(new Date(value))
+
+function asset(overrides: Partial<AparAsset>): AparAsset {
+  return {
+    aparId: "APAR-001",
+    assetStatus: "active",
+    type: "Dry chemical",
+    capacity: "6 kg",
+    brand: "Test",
+    serialNumber: "SER-001",
+    legacyId: "",
+    currentArea: "Produksi",
+    currentLocation: "Line 1",
+    lastActivityAt: null,
+    lastInspectionAt: null,
+    lastResult: null,
+    nextDueAt: null,
+    complianceStatus: "unknown",
+    openFindingCount: 0,
+    notes: "",
+    createdAt: timestamp("2026-09-01T00:00:00.000Z"),
+    createdBy: "tester",
+    updatedAt: timestamp("2026-09-01T00:00:00.000Z"),
+    updatedBy: "tester",
+    ...overrides,
+  }
+}
+
+test("derives overview counts and sorts overdue assets by earliest due date", () => {
+  const assets = [
+    asset({ aparId: "APAR-001", complianceStatus: "overdue", nextDueAt: timestamp("2026-09-03T00:00:00.000Z"), lastResult: "N.OK" }),
+    asset({ aparId: "APAR-002", complianceStatus: "overdue", nextDueAt: timestamp("2026-09-02T00:00:00.000Z") }),
+    asset({ aparId: "APAR-003", complianceStatus: "due_soon" }),
+    asset({ aparId: "APAR-004", complianceStatus: "on_time" }),
+    asset({ aparId: "APAR-005", assetStatus: "inactive", complianceStatus: "on_time" }),
+  ]
+  const findings: AparFinding[] = [{
+    id: "finding-1",
+    findingNumber: "FND-2026-TEST",
+    aparId: "APAR-001",
+    sourceEventId: "event-1",
+    sourceType: "inspection",
+    openedAt: timestamp("2026-09-01T00:00:00.000Z"),
+    openedBy: "tester",
+    area: "Produksi",
+    location: "Line 1",
+    categories: ["hose"],
+    description: "Hose cracked",
+    temporaryAction: "Tagged",
+    status: "open",
+    correctiveAction: "",
+    closedAt: null,
+    closedBy: null,
+    closureNotes: "",
+    createdAt: timestamp("2026-09-01T00:00:00.000Z"),
+    updatedAt: timestamp("2026-09-01T00:00:00.000Z"),
+  }]
+  const events: AparEvent[] = [{
+    aparId: "APAR-001",
+    type: "inspection",
+    actor: { uid: "tester", name: "Tester", email: "test@example.com" },
+    area: "Produksi",
+    location: "Line 1",
+    result: "N.OK",
+    createdAt: timestamp("2026-09-01T00:00:00.000Z"),
+  }]
+
+  const overview = deriveAparOverview({ assets, findings, events })
+
+  assert.deepEqual(overview.counts, {
+    totalActive: 4,
+    onTime: 1,
+    dueSoon: 1,
+    overdue: 2,
+    openFindings: 1,
+    currentNotOk: 1,
+  })
+  assert.deepEqual(overview.overdueAssets.map((value) => value.aparId), ["APAR-002", "APAR-001"])
+  assert.deepEqual(overview.recentNotOkEvents, events)
+})

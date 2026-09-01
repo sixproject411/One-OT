@@ -2,7 +2,9 @@
 
 import * as React from "react"
 import { CalendarCheck, MapPin, TriangleAlert } from "lucide-react"
+import { notFound } from "next/navigation"
 
+import { getAparAsset } from "@/features/apar-management/data/assets-firestore"
 import { InspectionForm } from "@/features/apar-management/ui/inspection-form"
 import { RelocationForm } from "@/features/apar-management/ui/relocation-form"
 import { ReportForm } from "@/features/apar-management/ui/report-form"
@@ -12,7 +14,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useAuth } from "@/lib/firebase/auth-context"
 
-type AparPublicClientProps = { projectId: string; asset: AparAsset }
+type AparPublicClientProps = { projectId: string; aparId: string }
 
 function formatTimestamp(value: AparAsset["lastInspectionAt"]) {
   return value ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(value.toDate()) : "Belum ada"
@@ -22,9 +24,30 @@ function complianceLabel(value: AparAsset["complianceStatus"]) {
   return { unknown: "Belum dijadwalkan", on_time: "Tepat waktu", due_soon: "Segera jatuh tempo", overdue: "Terlambat" }[value]
 }
 
-export function AparPublicClient({ projectId, asset }: AparPublicClientProps) {
+export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
   const { user, userProfile } = useAuth()
+  const [asset, setAsset] = React.useState<AparAsset | null>(null)
+  const [loading, setLoading] = React.useState(true)
+  const [error, setError] = React.useState<Error | null>(null)
   const [form, setForm] = React.useState<"inspection" | "report" | "relocation" | null>(null)
+
+  React.useEffect(() => {
+    let cancelled = false
+
+    void getAparAsset(projectId, aparId).then(({ data, error }) => {
+      if (cancelled) return
+      setAsset(data?.aparId === aparId ? data : null)
+      setError(error)
+      setLoading(false)
+    })
+
+    return () => { cancelled = true }
+  }, [aparId, projectId])
+
+  if (error) throw error
+  if (!loading && !asset) notFound()
+  if (!asset) return <main className="mx-auto min-h-screen w-full max-w-xl px-4 py-6 sm:px-6" />
+
   const actor: AparActor | null = user ? { uid: user.uid, name: userProfile?.fullName ?? user.displayName ?? user.email ?? "Pengguna", email: user.email ?? "" } : null
   const inactive = asset.assetStatus !== "active"
 

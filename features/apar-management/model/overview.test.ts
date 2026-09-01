@@ -33,12 +33,12 @@ function asset(overrides: Partial<AparAsset>): AparAsset {
   }
 }
 
-test("derives overview counts and sorts overdue assets by earliest due date", () => {
+test("derives overview due status from next due time despite stale persisted status", () => {
   const assets = [
-    asset({ aparId: "APAR-001", complianceStatus: "overdue", nextDueAt: timestamp("2026-09-03T00:00:00.000Z"), lastResult: "N.OK" }),
-    asset({ aparId: "APAR-002", complianceStatus: "overdue", nextDueAt: timestamp("2026-09-02T00:00:00.000Z") }),
-    asset({ aparId: "APAR-003", complianceStatus: "due_soon" }),
-    asset({ aparId: "APAR-004", complianceStatus: "on_time" }),
+    asset({ aparId: "APAR-001", complianceStatus: "on_time", nextDueAt: timestamp("2026-08-30T00:00:00.000Z"), lastResult: "N.OK" }),
+    asset({ aparId: "APAR-002", complianceStatus: "on_time", nextDueAt: timestamp("2026-08-29T00:00:00.000Z") }),
+    asset({ aparId: "APAR-003", complianceStatus: "overdue", nextDueAt: timestamp("2026-09-04T00:00:00.000Z") }),
+    asset({ aparId: "APAR-004", complianceStatus: "due_soon", nextDueAt: timestamp("2026-09-20T00:00:00.000Z") }),
     asset({ aparId: "APAR-005", assetStatus: "inactive", complianceStatus: "on_time" }),
   ]
   const findings: AparFinding[] = [{
@@ -72,7 +72,12 @@ test("derives overview counts and sorts overdue assets by earliest due date", ()
     createdAt: timestamp("2026-09-01T00:00:00.000Z"),
   }]
 
-  const overview = deriveAparOverview({ assets, findings, events })
+  const overview = deriveAparOverview({
+    assets,
+    findings,
+    events,
+    now: new Date("2026-09-01T00:00:00.000Z"),
+  })
 
   assert.deepEqual(overview.counts, {
     totalActive: 4,

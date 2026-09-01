@@ -1,23 +1,36 @@
 import type { AparAsset, AparEvent, AparFinding } from "@/features/apar-management/model/types"
+import { deriveComplianceStatus } from "@/features/apar-management/model/derived-status"
 
 export function deriveAparOverview(input: {
   assets: AparAsset[]
   findings: AparFinding[]
   events: AparEvent[]
+  now?: Date
 }) {
-  const activeAssets = input.assets.filter((asset) => asset.assetStatus === "active")
+  const now = input.now ?? new Date()
+  const activeAssets = input.assets
+    .filter((asset) => asset.assetStatus === "active")
+    .map((asset) => ({
+      asset,
+      complianceStatus: deriveComplianceStatus({
+        assetStatus: asset.assetStatus,
+        nextDueAt: asset.nextDueAt?.toDate() ?? null,
+        now,
+      }),
+    }))
 
   return {
     counts: {
       totalActive: activeAssets.length,
-      onTime: activeAssets.filter((asset) => asset.complianceStatus === "on_time").length,
-      dueSoon: activeAssets.filter((asset) => asset.complianceStatus === "due_soon").length,
-      overdue: activeAssets.filter((asset) => asset.complianceStatus === "overdue").length,
+      onTime: activeAssets.filter((value) => value.complianceStatus === "on_time").length,
+      dueSoon: activeAssets.filter((value) => value.complianceStatus === "due_soon").length,
+      overdue: activeAssets.filter((value) => value.complianceStatus === "overdue").length,
       openFindings: input.findings.filter((finding) => finding.status === "open").length,
-      currentNotOk: activeAssets.filter((asset) => asset.lastResult === "N.OK").length,
+      currentNotOk: activeAssets.filter((value) => value.asset.lastResult === "N.OK").length,
     },
     overdueAssets: activeAssets
-      .filter((asset) => asset.complianceStatus === "overdue")
+      .filter((value) => value.complianceStatus === "overdue")
+      .map((value) => value.asset)
       .sort((left, right) => (left.nextDueAt?.toMillis() ?? Infinity) - (right.nextDueAt?.toMillis() ?? Infinity)),
     recentNotOkEvents: input.events.filter((event) => event.result === "N.OK").slice(0, 8),
   }

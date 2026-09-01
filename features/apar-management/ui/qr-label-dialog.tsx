@@ -1,0 +1,91 @@
+"use client"
+
+import * as React from "react"
+import { Download, Printer } from "lucide-react"
+import { QRCodeSVG } from "qrcode.react"
+
+import { buildAparQrUrl, buildQrPrintHtml, downloadQrSvg } from "@/features/apar-management/data/qr"
+import { Button } from "@/components/ui/button"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+
+type QrLabelDialogProps = {
+  aparId: string
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}
+
+export function QrLabelDialog({ aparId, open, onOpenChange }: QrLabelDialogProps) {
+  const svgRef = React.useRef<SVGSVGElement>(null)
+  const [origin, setOrigin] = React.useState("")
+
+  React.useEffect(() => {
+    setOrigin(window.location.origin)
+  }, [])
+
+  const qrValue = React.useMemo(() => {
+    if (!origin) return ""
+    return buildAparQrUrl(aparId, origin)
+  }, [aparId, origin])
+
+  function handleDownload() {
+    const svg = svgRef.current
+    if (!svg) return
+    downloadQrSvg(svg, aparId)
+  }
+
+  function handlePrintSingle() {
+    if (!origin) return
+    const html = buildQrPrintHtml([{ aparId }], origin)
+    const win = window.open("", "_blank")
+    if (!win) return
+    win.document.open()
+    win.document.write(html)
+    win.document.close()
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>QR {aparId}</DialogTitle>
+          <DialogDescription>Label siap cetak untuk identifikasi APAR.</DialogDescription>
+        </DialogHeader>
+        <div className="flex flex-col items-center gap-4 py-2">
+          <div className="rounded-lg border bg-white p-4">
+            {qrValue ? (
+              <QRCodeSVG
+                ref={svgRef}
+                value={qrValue}
+                level="Q"
+                marginSize={4}
+                bgColor="#FFFFFF"
+                fgColor="#000000"
+                title={`QR ${aparId}`}
+                size={220}
+              />
+            ) : (
+              <div className="h-[220px] w-[220px] animate-pulse bg-muted" />
+            )}
+          </div>
+          <div className="text-center">
+            <p className="font-mono text-lg font-bold">{aparId}</p>
+            <p className="mt-1 text-sm text-muted-foreground">Scan untuk inspeksi / report APAR</p>
+          </div>
+        </div>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Tutup
+          </Button>
+          <Button variant="outline" onClick={handlePrintSingle} disabled={!qrValue}>
+            <Printer className="h-4 w-4" />
+            Cetak
+          </Button>
+          <Button onClick={handleDownload} disabled={!qrValue}>
+            <Download className="h-4 w-4" />
+            Download SVG
+          </Button>
+        </div>
+      </DialogContent>
+    </Dialog>
+  )
+}

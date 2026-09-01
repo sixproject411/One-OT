@@ -1,16 +1,20 @@
 "use client"
 
 import * as React from "react"
-import { Plus, Search } from "lucide-react"
+import { Plus, Printer, QrCode, Search } from "lucide-react"
+import { toast } from "sonner"
 
 import { subscribeAparAssets } from "@/features/apar-management/data/assets-firestore"
+import { buildQrPrintHtmlChunked } from "@/features/apar-management/data/qr"
 import { APAR_AREAS, APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
 import type { AparActor, AparAsset, AparAssetStatus } from "@/features/apar-management/model/types"
 import { AssetDetailSheet } from "@/features/apar-management/ui/asset-detail-sheet"
 import { AssetFormDialog } from "@/features/apar-management/ui/asset-form-dialog"
+import { QrLabelDialog } from "@/features/apar-management/ui/qr-label-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -39,6 +43,9 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
   const [editingAsset, setEditingAsset] = React.useState<AparAsset | null>(null)
   const [detailOpen, setDetailOpen] = React.useState(false)
   const [formOpen, setFormOpen] = React.useState(false)
+  const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set())
+  const [qrAparId, setQrAparId] = React.useState<string | null>(null)
+  const [bulkPrinting, setBulkPrinting] = React.useState(false)
   const selectedAssetId = selectedAsset?.aparId
 
   React.useEffect(() => {
@@ -87,6 +94,62 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
     setFormOpen(true)
   }
 
+  const activeFilteredIds = React.useMemo(
+    () => filteredAssets.filter((asset) => asset.assetStatus === "active").map((asset) => asset.aparId),
+    [filteredAssets]
+  )
+
+  const allActiveSelected = activeFilteredIds.length > 0 && activeFilteredIds.every((id) => selectedIds.has(id))
+
+  function toggleSelect(aparId: string, checked: boolean) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (checked) next.add(aparId)
+      else next.delete(aparId)
+      return next
+    })
+  }
+
+  function toggleSelectAll(checked: boolean) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev)
+      if (checked) activeFilteredIds.forEach((id) => next.add(id))
+      else activeFilteredIds.forEach((id) => next.delete(id))
+      return next
+    })
+  }
+
+  function clearSelection() {
+    setSelectedIds(new Set())
+  }
+
+  async function handleBulkPrint() {
+    const selectedActive = assets.filter((asset) => selectedIds.has(asset.aparId) && asset.assetStatus === "active")
+    if (selectedActive.length === 0) {
+      toast.error("Pilih minimal satu APAR aktif untuk cetak label")
+      return
+    }
+    if (typeof window === "undefined") return
+    setBulkPrinting(true)
+    try {
+      const origin = window.location.origin
+      // Chunked generation avoids blocking main thread for 150 labels; 30 per chunk
+      const html = await buildQrPrintHtmlChunked(selectedActive, origin)
+      const win = window.open("", "_blank")
+      if (!win) {
+        toast.error("Popup diblokir. Izinkan popup untuk cetak label.")
+        return
+      }
+      win.document.open()
+      win.document.write(html)
+      win.document.close()
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal membuka cetak label")
+    } finally {
+      setBulkPrinting(false)
+    }
+  }
+
   return (
     <>
       <Card>
@@ -101,16 +164,111 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
             <Select value={status} onValueChange={setStatus}><SelectTrigger><SelectValue placeholder="Semua status" /></SelectTrigger><SelectContent><SelectItem value={ALL_FILTER}>Semua status</SelectItem>{APAR_ASSET_STATUSES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
           </div>
           {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          {selectedIds.size > 0 ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2">
+              <p className="text-sm font-medium">{selectedIds.size} dipilih ({assets.filter((a) => selectedIds.has(a.aparId) && a.assetStatus === "active").length} aktif)</p>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={clearSelection}>
+                  Hapus pilihan
+                </Button>
+                <Button size="sm" onClick={handleBulkPrint} disabled={bulkPrinting}>
+                  <Printer className="mr-2 h-4 w-4" />
+                  {bulkPrinting ? "Menyiapkan..." : `Cetak Label (${assets.filter((a) => selectedIds.has(a.aparId) && a.assetStatus === "active").length})`}
+                </Button>
+              </div>
+            </div>
+          ) : null}
           <div className="hidden md:block">
             <Table>
-              <TableHeader><TableRow><TableHead>ID APAR</TableHead><TableHead>Jenis</TableHead><TableHead>Lokasi</TableHead><TableHead>Status</TableHead><TableHead>Kepatuhan</TableHead><TableHead className="text-right">Aksi</TableHead></TableRow></TableHeader>
+              <TableHeader>
+                <TableRow>
+                  <TableHead className="w-10">
+                    <Checkbox checked={allActiveSelected} onCheckedChange={(checked) => toggleSelectAll(checked === true)} aria-label="Pilih semua APAR aktif" />
+                  </TableHead>
+                  <TableHead>ID APAR</TableHead>
+                  <TableHead>Jenis</TableHead>
+                  <TableHead>Lokasi</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead>Kepatuhan</TableHead>
+                  <TableHead className="text-right">Aksi</TableHead>
+                </TableRow>
+              </TableHeader>
               <TableBody>
-                {filteredAssets.map((asset) => <TableRow key={asset.aparId}><TableCell className="font-medium">{asset.aparId}</TableCell><TableCell>{asset.type}<span className="block text-xs text-muted-foreground">{asset.capacity} - {asset.brand}</span></TableCell><TableCell>{asset.currentArea}<span className="block text-xs text-muted-foreground">{asset.currentLocation}</span></TableCell><TableCell><Badge variant="outline" className={statusClass(asset.assetStatus)}>{asset.assetStatus}</Badge></TableCell><TableCell>{asset.complianceStatus}</TableCell><TableCell className="text-right"><Button variant="outline" size="sm" onClick={() => openDetails(asset)}>Detail</Button></TableCell></TableRow>)}
+                {filteredAssets.map((asset) => (
+                  <TableRow key={asset.aparId}>
+                    <TableCell>
+                      <Checkbox
+                        checked={selectedIds.has(asset.aparId)}
+                        onCheckedChange={(checked) => toggleSelect(asset.aparId, checked === true)}
+                        disabled={asset.assetStatus !== "active"}
+                        aria-label={`Pilih ${asset.aparId}`}
+                      />
+                    </TableCell>
+                    <TableCell className="font-medium">{asset.aparId}</TableCell>
+                    <TableCell>
+                      {asset.type}
+                      <span className="block text-xs text-muted-foreground">
+                        {asset.capacity} - {asset.brand}
+                      </span>
+                    </TableCell>
+                    <TableCell>
+                      {asset.currentArea}
+                      <span className="block text-xs text-muted-foreground">{asset.currentLocation}</span>
+                    </TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className={statusClass(asset.assetStatus)}>
+                        {asset.assetStatus}
+                      </Badge>
+                    </TableCell>
+                    <TableCell>{asset.complianceStatus}</TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1">
+                        <Button variant="ghost" size="icon" onClick={() => setQrAparId(asset.aparId)} aria-label={`QR ${asset.aparId}`}>
+                          <QrCode className="h-4 w-4" />
+                        </Button>
+                        <Button variant="outline" size="sm" onClick={() => openDetails(asset)}>
+                          Detail
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
               </TableBody>
             </Table>
           </div>
           <div className="space-y-3 md:hidden">
-            {filteredAssets.map((asset) => <button type="button" key={asset.aparId} onClick={() => openDetails(asset)} className="w-full rounded-lg border p-4 text-left transition-colors hover:bg-muted/50"><div className="flex items-center justify-between gap-3"><p className="font-medium">{asset.aparId}</p><Badge variant="outline" className={statusClass(asset.assetStatus)}>{asset.assetStatus}</Badge></div><p className="mt-2 text-sm">{asset.type} - {asset.capacity}</p><p className="mt-1 text-sm text-muted-foreground">{asset.currentArea} - {asset.currentLocation}</p></button>)}
+            {filteredAssets.map((asset) => (
+              <div key={asset.aparId} className="rounded-lg border p-4">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="flex items-center gap-2">
+                    <Checkbox
+                      checked={selectedIds.has(asset.aparId)}
+                      onCheckedChange={(checked) => toggleSelect(asset.aparId, checked === true)}
+                      disabled={asset.assetStatus !== "active"}
+                      aria-label={`Pilih ${asset.aparId}`}
+                      onClick={(event) => event.stopPropagation()}
+                    />
+                    <button type="button" onClick={() => openDetails(asset)} className="text-left">
+                      <p className="font-medium">{asset.aparId}</p>
+                      <p className="text-sm">{asset.type} - {asset.capacity}</p>
+                    </button>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <Button variant="ghost" size="icon" className="h-8 w-8" onClick={() => setQrAparId(asset.aparId)} aria-label={`QR ${asset.aparId}`}>
+                      <QrCode className="h-4 w-4" />
+                    </Button>
+                    <Badge variant="outline" className={statusClass(asset.assetStatus)}>
+                      {asset.assetStatus}
+                    </Badge>
+                  </div>
+                </div>
+                <button type="button" onClick={() => openDetails(asset)} className="mt-2 w-full text-left">
+                  <p className="text-sm text-muted-foreground">
+                    {asset.currentArea} - {asset.currentLocation}
+                  </p>
+                </button>
+              </div>
+            ))}
           </div>
           {!loading && filteredAssets.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">Belum ada APAR yang sesuai dengan filter.</p> : null}
           {loading ? <p className="py-10 text-center text-sm text-muted-foreground">Memuat master APAR...</p> : null}
@@ -118,6 +276,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
       </Card>
       <AssetFormDialog projectId={projectId} actor={actor} asset={editingAsset} open={formOpen} onOpenChange={setFormOpen} />
       <AssetDetailSheet projectId={projectId} actor={actor} asset={selectedAsset} open={detailOpen} onOpenChange={setDetailOpen} onEdit={openEdit} />
+      {qrAparId ? <QrLabelDialog aparId={qrAparId} open={!!qrAparId} onOpenChange={(open) => !open && setQrAparId(null)} /> : null}
     </>
   )
 }

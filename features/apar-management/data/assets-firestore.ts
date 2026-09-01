@@ -17,6 +17,7 @@ import type { AparActor, AparAsset, AparAssetStatus } from "@/features/apar-mana
 import { db } from "@/lib/firebase/config"
 
 export type AparAssetFormValues = z.infer<typeof assetFormSchema>
+export type AparAssetUpdateValues = Omit<AparAssetFormValues, "assetStatus">
 
 function assetRef(projectId: string, aparId: string) {
   return doc(db, "projects", projectId, "assets", aparId)
@@ -83,17 +84,18 @@ export async function createAparAsset(
 export async function updateAparAsset(
   projectId: string,
   aparId: string,
-  values: AparAssetFormValues,
+  values: AparAssetUpdateValues,
   actor: AparActor
 ): Promise<void> {
-  const parsed = assetFormSchema.parse(values)
+  const parsed = assetFormSchema.parse({ ...values, assetStatus: "active" })
+  const { assetStatus: _, ...assetUpdates } = parsed
   if (parsed.aparId !== aparId) throw new Error("APAR ID cannot be changed")
   const ref = assetRef(projectId, aparId)
 
   await runTransaction(db, async (transaction) => {
     if (!(await transaction.get(ref)).exists()) throw new Error("APAR not found")
     transaction.update(ref, {
-      ...parsed,
+      ...assetUpdates,
       lastActivityAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       updatedBy: actor.uid,

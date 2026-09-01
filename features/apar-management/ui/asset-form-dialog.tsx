@@ -74,7 +74,8 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
 
     try {
       if (asset) {
-        await updateAparAsset(projectId, asset.aparId, values, actor)
+        const { assetStatus: _, ...assetValues } = values
+        await updateAparAsset(projectId, asset.aparId, assetValues, actor)
       } else {
         await createAparAsset(projectId, values, actor)
       }
@@ -107,24 +108,26 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
                 </FormItem>
               )}
             />
-            <FormField
-              control={form.control}
-              name="assetStatus"
-              render={({ field }) => (
-                <FormItem>
-                  <FormLabel>Status Aset</FormLabel>
-                  <Select value={field.value} onValueChange={field.onChange}>
-                    <FormControl>
-                      <SelectTrigger><SelectValue /></SelectTrigger>
-                    </FormControl>
-                    <SelectContent>
-                      {APAR_ASSET_STATUSES.map((status) => <SelectItem key={status} value={status}>{status}</SelectItem>)}
-                    </SelectContent>
-                  </Select>
-                  <FormMessage />
-                </FormItem>
-              )}
-            />
+            {!asset ? (
+              <FormField
+                control={form.control}
+                name="assetStatus"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Status Aset</FormLabel>
+                    <Select value={field.value} onValueChange={field.onChange}>
+                      <FormControl>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                      </FormControl>
+                      <SelectContent>
+                        {APAR_ASSET_STATUSES.map((status) => <SelectItem key={status} value={status}>{status}</SelectItem>)}
+                      </SelectContent>
+                    </Select>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+            ) : null}
             <FormField control={form.control} name="type" render={({ field }) => <FormItem><FormLabel>Jenis</FormLabel><FormControl><Input placeholder="Dry chemical powder" {...field} /></FormControl><FormMessage /></FormItem>} />
             <FormField control={form.control} name="capacity" render={({ field }) => <FormItem><FormLabel>Kapasitas</FormLabel><FormControl><Input placeholder="6 kg" {...field} /></FormControl><FormMessage /></FormItem>} />
             <FormField control={form.control} name="brand" render={({ field }) => <FormItem><FormLabel>Merek</FormLabel><FormControl><Input placeholder="Merek APAR" {...field} /></FormControl><FormMessage /></FormItem>} />

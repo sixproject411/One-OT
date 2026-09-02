@@ -3,6 +3,55 @@
 import * as React from "react"
 import { Html5Qrcode } from "html5-qrcode"
 
+export function getErrName(err: unknown): string {
+  if (typeof err === "string") {
+    const m = err.match(
+      /(NotAllowedError|PermissionDeniedError|PermissionDismissedError|NotFoundError|DevicesNotFoundError|NotReadableError|TrackStartError|OverconstrainedError|ConstraintNotSatisfiedError|SecurityError|AbortError|NotSupportedError|TypeError)/
+    )
+    if (m)
+      return m[1]
+        .replace("DevicesNotFoundError", "NotFoundError")
+        .replace("PermissionDeniedError", "NotAllowedError")
+        .replace("TrackStartError", "NotReadableError")
+        .replace("ConstraintNotSatisfiedError", "OverconstrainedError")
+    return "UnknownError"
+  }
+  return ((err as unknown as { name?: string })?.name as string) ?? "UnknownError"
+}
+export function getErrMessage(err: unknown): string {
+  if (typeof err === "string") return err
+  return ((err as unknown as { message?: string })?.message as string) ?? String(err)
+}
+export function getScannerErrorMessage(err: unknown): string {
+  const nameRaw = getErrName(err)
+  const msg = getErrMessage(err)
+  const name = nameRaw.replace("PermissionsPolicyError", "NotAllowedError")
+  const n = name
+  if (typeof window !== "undefined" && !(window as unknown as { isSecureContext?: boolean }).isSecureContext)
+    return `Kamera butuh HTTPS atau localhost. Buka via https:// \u00b7 SecurityError`
+  if (
+    typeof window !== "undefined" &&
+    typeof navigator !== "undefined" &&
+    !(navigator as unknown as { mediaDevices?: { getUserMedia?: unknown } }).mediaDevices?.getUserMedia
+  )
+    return `Perangkat/browser tidak mendukung kamera. \u00b7 NotSupportedError`
+  if (n === "NotAllowedError" || n === "PermissionDeniedError" || n === "PermissionDismissedError")
+    return `Izin kamera ditolak. Aktifkan di Pengaturan > Privasi > Kamera. \u00b7 NotAllowedError`
+  if (n === "NotFoundError" || n === "DevicesNotFoundError")
+    return `Tidak ada kamera ditemukan. Gunakan Upload gambar. \u00b7 NotFoundError`
+  if (n === "NotReadableError" || n === "TrackStartError")
+    return `Kamera sedang dipakai aplikasi lain. Tutup aplikasi kamera lain. \u00b7 NotReadableError`
+  if (n === "OverconstrainedError" || n === "ConstraintNotSatisfiedError") {
+    const constraint = (err as unknown as { constraint?: string })?.constraint ?? "facingMode"
+    return `Kamera belakang tidak cocok (${constraint}). Mencoba kamera lain... \u00b7 OverconstrainedError`
+  }
+  if (n === "SecurityError") return `Kamera butuh HTTPS atau localhost. Buka via https:// \u00b7 SecurityError`
+  if (n === "AbortError") return `Kamera dibatalkan. Coba lagi. \u00b7 AbortError`
+  if (n === "NotSupportedError") return `Browser tidak mendukung kamera. \u00b7 NotSupportedError`
+  if (n === "TypeError") return `Browser tidak mendukung kamera. \u00b7 TypeError`
+  return `Gagal memulai kamera \u00b7 ${n}: ${msg}`
+}
+
 export function AparScanner({ onScanned, onError }: { onScanned: (text: string) => void; onError?: (msg: string) => void }) {
   const scannerRef = React.useRef<Html5Qrcode | null>(null)
   const runningRef = React.useRef(false)
@@ -21,6 +70,18 @@ export function AparScanner({ onScanned, onError }: { onScanned: (text: string) 
   const startCamera = React.useCallback(async () => {
     if (runningRef.current) return
     setStarting(true)
+    if (typeof window !== "undefined" && !(window as unknown as { isSecureContext?: boolean }).isSecureContext) {
+      onError?.(getScannerErrorMessage(Object.assign(new Error("secure"), { name: "SecurityError" })))
+      console.error("[APAR scanner] insecure context")
+      setStarting(false)
+      return
+    }
+    if (typeof navigator !== "undefined" && !(navigator as unknown as { mediaDevices?: { getUserMedia?: unknown } }).mediaDevices?.getUserMedia) {
+      onError?.(getScannerErrorMessage(Object.assign(new Error("unsupported"), { name: "NotSupportedError" })))
+      console.error("[APAR scanner] no mediaDevices")
+      setStarting(false)
+      return
+    }
     try {
       const id = "apar-scanner"
       if (!scannerRef.current) scannerRef.current = new Html5Qrcode(id, { verbose: false })
@@ -41,11 +102,42 @@ export function AparScanner({ onScanned, onError }: { onScanned: (text: string) 
       )
     } catch (error: unknown) {
       runningRef.current = false
-      const name = (error as { name?: string })?.name
-      if (name === "NotAllowedError") onError?.("Izin kamera ditolak. Aktifkan di Pengaturan > Kamera.")
-      else if (name === "NotFoundError") onError?.("Perangkat tanpa kamera.")
-      else if (name === "NotReadableError") onError?.("Kamera tidak dapat dibaca.")
-      else onError?.("Gagal memulai kamera.")
+      console.error("[APAR scanner] start failed", error)
+      const mapped = getScannerErrorMessage(error)
+      // auto-fallback once for Overconstrained/NotFound
+      const name = getErrName(error)
+      if (
+        (name === "OverconstrainedError" ||
+          name === "ConstraintNotSatisfiedError" ||
+          name === "NotFoundError" ||
+          name === "DevicesNotFoundError") &&
+        !(error as unknown as { __retried?: boolean }).__retried
+      ) {
+        try {
+          const cameras = await Html5Qrcode.getCameras()
+          if (cameras.length) {
+            const lastId = cameras[cameras.length - 1].id
+            ;(error as unknown as { __retried?: boolean }).__retried = true
+            runningRef.current = true
+            await scannerRef.current!.start(
+              { deviceId: { exact: lastId } } as unknown as { facingMode: string },
+              { fps: 10, qrbox: { width: 250, height: 250 } },
+              (decodedText) => {
+                if (!runningRef.current) return
+                runningRef.current = false
+                scannerRef
+                  .current!.stop()
+                  .then(() => scannerRef.current!.clear())
+                  .then(() => onScanned(decodedText))
+                  .catch(() => {})
+              },
+              () => {}
+            )
+            return
+          }
+        } catch {}
+      }
+      onError?.(mapped)
     } finally {
       setStarting(false)
     }

@@ -52,7 +52,15 @@ export function getScannerErrorMessage(err: unknown): string {
   return `Gagal memulai kamera \u00b7 ${n}: ${msg}`
 }
 
-export function AparScanner({ onScanned, onError }: { onScanned: (text: string) => void; onError?: (msg: string) => void }) {
+export function AparScanner({
+  onScanned,
+  onError,
+  onMountStop,
+}: {
+  onScanned: (text: string) => void
+  onError?: (msg: string) => void
+  onMountStop?: (fn: () => Promise<void>) => void
+}) {
   const scannerRef = React.useRef<Html5Qrcode | null>(null)
   const runningRef = React.useRef(false)
   const [starting, setStarting] = React.useState(false)
@@ -66,6 +74,10 @@ export function AparScanner({ onScanned, onError }: { onScanned: (text: string) 
       } catch {}
     }
   }, [])
+
+  React.useEffect(() => {
+    onMountStop?.(stopCamera)
+  }, [onMountStop, stopCamera])
 
   const startCamera = React.useCallback(async () => {
     if (runningRef.current) return
@@ -163,8 +175,11 @@ export function AparScanner({ onScanned, onError }: { onScanned: (text: string) 
       const text = await html5.scanFile(file, true)
       onScanned(text)
       html5.clear()
-    } catch {
-      onError?.("QR tidak valid pada gambar.")
+    } catch (err: unknown) {
+      console.error("[APAR scanner] scanFile failed", err)
+      const m = getScannerErrorMessage(err)
+      if (m.includes("Gagal memulai kamera")) onError?.(`QR tidak valid pada gambar \u00b7 ${getErrName(err)}: ${getErrMessage(err)}`)
+      else onError?.(`QR tidak valid pada gambar \u00b7 ${getErrName(err)}`)
     } finally {
       e.target.value = ""
     }

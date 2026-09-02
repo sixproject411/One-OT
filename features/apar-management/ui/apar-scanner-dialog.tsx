@@ -18,6 +18,13 @@ export function AparScannerDialog({
   onScanned: (aparId: string) => void
 }) {
   const [error, setError] = React.useState<string | null>(null)
+  const scannerStopRef = React.useRef<(() => Promise<void>) | null>(null)
+  React.useEffect(() => {
+    if (open) setError(null)
+  }, [open])
+  React.useEffect(() => {
+    if (!open) scannerStopRef.current?.()
+  }, [open])
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -32,10 +39,15 @@ export function AparScannerDialog({
           <AparScanner
             onScanned={(t) => {
               const id = parseScannedAparId(t)
-              if (id) onScanned(id)
-              else setError("QR tidak valid.")
+              if (id) {
+                setError(null)
+                onScanned(id)
+              } else setError("QR tidak valid.")
             }}
             onError={setError}
+            onMountStop={(fn) => {
+              scannerStopRef.current = fn
+            }}
           />
         </div>
       </DialogContent>

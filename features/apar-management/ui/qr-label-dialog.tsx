@@ -79,14 +79,14 @@ export function QrLabelDialog({ aparId, open, onOpenChange }: QrLabelDialogProps
           </div>
         </div>
         <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
+          <Button className="min-h-11" variant="outline" onClick={() => onOpenChange(false)}>
             Tutup
           </Button>
-          <Button variant="outline" onClick={handlePrintSingle} disabled={!qrValue}>
+          <Button className="min-h-11" variant="outline" onClick={handlePrintSingle} disabled={!qrValue}>
             <Printer className="h-4 w-4" />
             Cetak
           </Button>
-          <Button onClick={handleDownload} disabled={!qrValue}>
+          <Button className="min-h-11" onClick={handleDownload} disabled={!qrValue}>
             <Download className="h-4 w-4" />
             Download SVG
           </Button>

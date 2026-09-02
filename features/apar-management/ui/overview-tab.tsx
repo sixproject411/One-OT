@@ -18,10 +18,10 @@ function formatDate(value: AparAsset["nextDueAt"] | AparEvent["createdAt"]) {
 function OverviewSkeleton() {
   return <div className="space-y-4">
     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-      {Array.from({ length: 6 }, (_, index) => <Card key={index}><CardHeader className="pb-2"><Skeleton className="h-4 w-24" /></CardHeader><CardContent><Skeleton className="h-9 w-12" /></CardContent></Card>)}
+      {Array.from({ length: 6 }, (_, index) => <Card key={index}><CardHeader className="pb-2"><Skeleton className="h-4 w-24 motion-reduce:animate-none" /></CardHeader><CardContent><Skeleton className="h-9 w-12 motion-reduce:animate-none" /></CardContent></Card>)}
     </div>
     <div className="grid gap-4 xl:grid-cols-2">
-      {Array.from({ length: 2 }, (_, index) => <Card key={index}><CardHeader><Skeleton className="h-6 w-40" /></CardHeader><CardContent className="space-y-3">{Array.from({ length: 3 }, (_, rowIndex) => <div key={rowIndex} className="border-b pb-3 last:border-0"><Skeleton className="h-4 w-20" /><Skeleton className="mt-2 h-4 w-48" /><Skeleton className="mt-2 h-4 w-24" /></div>)}</CardContent></Card>)}
+      {Array.from({ length: 2 }, (_, index) => <Card key={index}><CardHeader><Skeleton className="h-6 w-40 motion-reduce:animate-none" /></CardHeader><CardContent className="space-y-3">{Array.from({ length: 3 }, (_, rowIndex) => <div key={rowIndex} className="border-b pb-3 last:border-0"><Skeleton className="h-4 w-20 motion-reduce:animate-none" /><Skeleton className="mt-2 h-4 w-48 motion-reduce:animate-none" /><Skeleton className="mt-2 h-4 w-24 motion-reduce:animate-none" /></div>)}</CardContent></Card>)}
     </div>
   </div>
 }
@@ -42,7 +42,7 @@ export function OverviewTab({ projectId }: { projectId: string }) {
     setError(null)
     const reportError = (nextError: Error) => {
       console.error("APAR overview subscription error:", nextError)
-      setError(nextError.message)
+      setError("Ringkasan APAR tidak dapat dimuat. Periksa koneksi lalu coba lagi.")
     }
     const unsubscribeAssets = subscribeAparAssets(projectId, (nextAssets) => {
       setAssets(nextAssets)
@@ -61,7 +61,7 @@ export function OverviewTab({ projectId }: { projectId: string }) {
 
   const state = getAparAsyncState(!completed.assets || !completed.findings || !completed.events, error)
   if (state === "loading") return <OverviewSkeleton />
-  if (state === "error") return <Card><CardContent className="py-10 text-center"><p className="text-sm text-destructive">Gagal memuat ringkasan APAR. {error}</p><Button className="mt-4" onClick={() => setRetry((value) => value + 1)}>Coba lagi</Button></CardContent></Card>
+  if (state === "error") return <Card><CardContent className="py-10 text-center"><p className="text-sm text-destructive">{error}</p><Button className="mt-4 min-h-11" onClick={() => setRetry((value) => value + 1)}>Coba lagi</Button></CardContent></Card>
 
   const overview = deriveAparOverview({ assets, findings, events })
   const metrics = [["Total Active", overview.counts.totalActive], ["On Time", overview.counts.onTime], ["Due Soon", overview.counts.dueSoon], ["Overdue", overview.counts.overdue], ["Open Findings", overview.counts.openFindings], ["Current N.OK", overview.counts.currentNotOk]]

@@ -36,7 +36,7 @@ export function getScannerErrorMessage(err: unknown): string {
   )
     return `Perangkat/browser tidak mendukung kamera. \u00b7 NotSupportedError`
   if (n === "NotAllowedError" || n === "PermissionDeniedError" || n === "PermissionDismissedError")
-    return `Izin kamera ditolak. Aktifkan di Pengaturan > Privasi > Kamera. \u00b7 NotAllowedError`
+    return `Izin kamera ditolak atau diblokir. Aktifkan di Pengaturan > Privasi > Kamera. \u00b7 NotAllowedError`
   if (n === "NotFoundError" || n === "DevicesNotFoundError")
     return `Tidak ada kamera ditemukan. Gunakan Upload gambar. \u00b7 NotFoundError`
   if (n === "NotReadableError" || n === "TrackStartError")

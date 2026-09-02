@@ -5,6 +5,7 @@ describe("getScannerErrorMessage", () => {
   it("maps NotAllowedError", () => {
     const m = getScannerErrorMessage(Object.assign(new Error("x"), { name: "NotAllowedError" }))
     assert.match(m, /Izin kamera ditolak/)
+    assert.match(m, /diblokir/)
     assert.match(m, /NotAllowedError/)
   })
   it("maps SecurityError", () => {

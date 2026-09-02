@@ -1,13 +1,15 @@
 "use client"
 
 import * as React from "react"
-import { Plus, Printer, QrCode, Search } from "lucide-react"
+import { Plus, Printer, QrCode, ScanLine, Search } from "lucide-react"
+import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
 import { subscribeAparAssets } from "@/features/apar-management/data/assets-firestore"
-import { buildQrPrintHtmlChunked } from "@/features/apar-management/data/qr"
+import { buildQrPrintHtmlChunked, getAparPublicPath } from "@/features/apar-management/data/qr"
 import { APAR_AREAS, APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
 import type { AparActor, AparAsset, AparAssetStatus, AparComplianceStatus } from "@/features/apar-management/model/types"
+import { AparScannerDialog } from "@/features/apar-management/ui/apar-scanner-dialog"
 import { AssetDetailSheet } from "@/features/apar-management/ui/asset-detail-sheet"
 import { AssetFormDialog } from "@/features/apar-management/ui/asset-form-dialog"
 import { QrLabelDialog } from "@/features/apar-management/ui/qr-label-dialog"
@@ -40,6 +42,8 @@ function complianceBadge(status: AparComplianceStatus): { className: string; lab
 }
 
 export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
+  const router = useRouter()
+  const [scanOpen, setScanOpen] = React.useState(false)
   const [assets, setAssets] = React.useState<AparAsset[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
@@ -177,7 +181,10 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
       <Card>
         <CardHeader className="gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div><CardTitle>Master APAR</CardTitle><CardDescription>Kelola identitas, lokasi, dan status setiap aset APAR.</CardDescription></div>
-          <Button className="min-h-11" onClick={openCreate}><Plus className="mr-2 h-4 w-4" />Tambah APAR</Button>
+          <div className="flex gap-2">
+            <Button className="min-h-11" variant="outline" onClick={() => setScanOpen(true)}><ScanLine className="mr-2 h-4 w-4" />Scan QR</Button>
+            <Button className="min-h-11" onClick={openCreate}><Plus className="mr-2 h-4 w-4" />Tambah APAR</Button>
+          </div>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_180px_180px]">
@@ -301,6 +308,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
       <AssetFormDialog projectId={projectId} actor={actor} asset={editingAsset} open={formOpen} onOpenChange={setFormOpen} />
       <AssetDetailSheet projectId={projectId} actor={actor} asset={selectedAsset} open={detailOpen} onOpenChange={setDetailOpen} onEdit={openEdit} />
       {qrAparId ? <QrLabelDialog aparId={qrAparId} open={!!qrAparId} onOpenChange={(open) => !open && setQrAparId(null)} /> : null}
+      <AparScannerDialog open={scanOpen} onOpenChange={setScanOpen} onScanned={(id) => { setScanOpen(false); router.push(getAparPublicPath(id)) }} />
     </>
   )
 }

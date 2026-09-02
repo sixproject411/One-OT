@@ -1,13 +1,15 @@
 "use client"
 
 import * as React from "react"
-import { CalendarCheck, MapPin, TriangleAlert } from "lucide-react"
-import { notFound } from "next/navigation"
+import { CalendarCheck, MapPin, ScanLine, TriangleAlert } from "lucide-react"
+import { notFound, useRouter } from "next/navigation"
 
 import { getAparAsset } from "@/features/apar-management/data/assets-firestore"
+import { getAparPublicPath } from "@/features/apar-management/data/qr"
 import { InspectionForm } from "@/features/apar-management/ui/inspection-form"
 import { RelocationForm } from "@/features/apar-management/ui/relocation-form"
 import { ReportForm } from "@/features/apar-management/ui/report-form"
+import { AparScannerDialog } from "@/features/apar-management/ui/apar-scanner-dialog"
 import type { AparAsset, AparActor } from "@/features/apar-management/model/types"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -26,6 +28,8 @@ function complianceLabel(value: AparAsset["complianceStatus"]) {
 
 export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
   const { user, userProfile } = useAuth()
+  const router = useRouter()
+  const [scanOpen, setScanOpen] = React.useState(false)
   const [asset, setAsset] = React.useState<AparAsset | null>(null)
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<Error | null>(null)
@@ -71,6 +75,7 @@ export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
         </Card>
         {inactive ? <p className="rounded-lg border border-amber-200 bg-amber-500/5 p-3 text-sm text-amber-800">APAR tidak aktif. Aksi lapangan tidak tersedia.</p> : null}
         <div className="grid gap-3">
+          <Button className="min-h-11" variant="outline" onClick={() => setScanOpen(true)}><ScanLine className="mr-2 h-4 w-4" />Scan QR</Button>
           <Button className="min-h-14 w-full" disabled={inactive} onClick={() => setForm("inspection")}>Inspection Berkala</Button>
           <Button className="min-h-14 w-full" variant="outline" disabled={inactive} onClick={() => setForm("report")}>Report Temuan</Button>
           <Button className="min-h-14 w-full" variant="outline" disabled={inactive} onClick={() => setForm("relocation")}>Update Lokasi</Button>
@@ -79,6 +84,7 @@ export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
       <InspectionForm projectId={projectId} actor={actor} asset={asset} open={form === "inspection"} onOpenChange={(open) => setForm(open ? "inspection" : null)} />
       <ReportForm projectId={projectId} actor={actor} asset={asset} open={form === "report"} onOpenChange={(open) => setForm(open ? "report" : null)} />
       <RelocationForm projectId={projectId} actor={actor} asset={asset} open={form === "relocation"} onOpenChange={(open) => setForm(open ? "relocation" : null)} />
+      <AparScannerDialog open={scanOpen} onOpenChange={setScanOpen} onScanned={(id) => { setScanOpen(false); router.push(getAparPublicPath(id)) }} />
     </main>
   )
 }

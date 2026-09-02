@@ -1,96 +1,99 @@
-# Task 1 Report — Detailed mapper + guard + fallback
+# Task 1 Report — Camera permission state helper
 
 ## Status
-DONE — base 985f361
+DONE — base 6f66bad
 
 ## Changed Files
-- `features/apar-management/ui/apar-scanner.tsx:1-197` — exports `getErrName`, `getErrMessage`, `getScannerErrorMessage` pure; 8-name mapper + 5 legacy aliases (`PermissionDeniedError`→`NotAllowedError`, `DevicesNotFoundError`→`NotFoundError`, `TrackStartError`→`NotReadableError`, `ConstraintNotSatisfiedError`→`OverconstrainedError`, `PermissionsPolicyError`→`NotAllowedError`) + string error parse via regex, `isSecureContext` + `mediaDevices.getUserMedia` guards, `console.error("[APAR scanner] start failed", error)` + `console.error("[APAR scanner] insecure context")`/`no mediaDevices`, `startCamera` top guard before `Html5Qrcode`, catch with `Html5Qrcode.getCameras()` last device one retry (`__retried` flag) for `OverconstrainedError`/`ConstraintNotSatisfiedError`/`NotFoundError`/`DevicesNotFoundError`
-- `features/apar-management/ui/scanner-error.test.ts:1-27` — 5-case RED/GREEN harness (`NotAllowedError`→`/Izin kamera ditolak/`, `SecurityError`→`/HTTPS/`, `OverconstrainedError`+`constraint`→`/Kamera belakang tidak cocok/`+`/facingMode/`, string `NotFoundError`→`/Tidak ada kamera/`, string `TypeError: mediaDevices`→`/tidak mendukung|HTTPS/`)
+- `features/apar-management/ui/apar-scanner.tsx:55-64` — adds `export async function getCameraPermissionState(): Promise<'granted'|'denied'|'prompt'|'unsupported'>` via `navigator.permissions.query` try/catch, `globalThis` guard, `unsupported` fallback, unknown-state → `prompt`
+- `features/apar-management/ui/scanner-permission.test.ts:1-37` — 3-case RED/GREEN harness (`denied` → `denied`, `prompt` → `prompt`, no `permissions` → `unsupported`), `Object.defineProperty` mock for Node 24 `global.navigator` getter
 
-Unchanged per constraints: `firebase/firestore.rules`, `firestore.indexes.json`, `database.rules.json`, `storage.rules` (no deploy), canonical QR only, no Storage.
+Unchanged per constraints: `firebase/firestore.rules`, `firebase/database.rules.json`, `firebase/storage.rules`, `firestore.indexes.json` (no deploy)
 
 ## RED Evidence
 Command:
 ```bash
-pnpm tsx --test features/apar-management/ui/scanner-error.test.ts
+pnpm tsx --test features/apar-management/ui/scanner-permission.test.ts
 ```
-Before mapper export (base 985f361):
+Before helper export (base 6f66bad, `getCameraPermissionState` missing):
 ```
-✖ maps NotAllowedError (1.23ms)
-  TypeError: (0 , import_apar_scanner.getScannerErrorMessage) is not a function
-✖ maps SecurityError (0.19ms)
-  TypeError: (0 , import_apar_scanner.getScannerErrorMessage) is not a function
-✖ maps Overconstrained with constraint (0.18ms)
-  TypeError: (0 , import_apar_scanner.getScannerErrorMessage) is not a function
-✖ maps string error (0.16ms)
-  TypeError: (0 , import_apar_scanner.getScannerErrorMessage) is not a function
-✖ maps insecure string (0.13ms)
-  TypeError: (0 , import_apar_scanner.getScannerErrorMessage) is not a function
-ℹ tests 5
+▶ getCameraPermissionState
+  ✖ returns denied when query denied (2.36ms)
+  ✖ returns prompt when query prompt (0.73ms)
+  ✖ returns unsupported when no permissions (0.57ms)
+✖ getCameraPermissionState (5.64ms)
+ℹ tests 3
 ℹ pass 0
-ℹ fail 5
+ℹ fail 3
+✖ failing tests:
+  TypeError [Error]: (0 , import_apar_scanner.getCameraPermissionState) is not a function
+      at TestContext.<anonymous> (features/apar-management/ui/scanner-permission.test.ts:27:24)
+  TypeError [Error]: (0 , import_apar_scanner.getCameraPermissionState) is not a function
+      at TestContext.<anonymous> (features/apar-management/ui/scanner-permission.test.ts:31:24)
+  TypeError [Error]: (0 , import_apar_scanner.getCameraPermissionState) is not a function
+      at TestContext.<anonymous> (features/apar-management/ui/scanner-permission.test.ts:35:24)
 ```
+Note: Node 24 exposes `global.navigator` as getter-only (`configurable:true, set:undefined`). Direct `(global as any).navigator = ...` throws `Cannot set property navigator of #<Object> which has only a getter`. Test uses `Object.defineProperty(globalThis, "navigator", {value, writable:true, configurable:true})` with `afterEach` restore via saved descriptor to keep RED focused on missing export.
 
 ## GREEN Evidence
 Command:
 ```bash
+pnpm tsx --test features/apar-management/ui/scanner-permission.test.ts
+```
+After `apar-scanner.tsx:55-64` helper:
+```
+▶ getCameraPermissionState
+  ✔ returns denied when query denied (1.34ms)
+  ✔ returns prompt when query prompt (0.46ms)
+  ✔ returns unsupported when no permissions (0.40ms)
+✔ getCameraPermissionState (3.75ms)
+ℹ tests 3
+ℹ pass 3
+ℹ fail 0
+```
+
+Regression (existing mapper):
+```bash
 pnpm tsx --test features/apar-management/ui/scanner-error.test.ts
 ```
-After `apar-scanner.tsx` mapper + guards + fallback:
 ```
 ▶ getScannerErrorMessage
-  ✔ maps NotAllowedError (1.42ms)
+  ✔ maps NotAllowedError (1.54ms)
   ✔ maps SecurityError (0.22ms)
-  ✔ maps Overconstrained with constraint (0.19ms)
-  ✔ maps string error (0.29ms)
-  ✔ maps insecure string (0.25ms)
-✔ getScannerErrorMessage (4.2ms)
+  ✔ maps Overconstrained with constraint (0.28ms)
+  ✔ maps string error (0.33ms)
+  ✔ maps insecure string (0.28ms)
+✔ getScannerErrorMessage (4.22ms)
 ℹ tests 5
 ℹ pass 5
 ℹ fail 0
 ```
 
-Regression:
-```bash
-pnpm tsx --test features/apar-management/lib/parse-scanned.test.ts
-```
-```
-▶ parseScannedAparId
-  ✔ parses canonical URL
-  ✔ parses plain id case-insensitive
-  ✔ returns null invalid
-ℹ tests 3
-ℹ pass 3
-ℹ fail 0
-```
 Combined:
 ```bash
-pnpm tsx --test features/apar-management/ui/scanner-error.test.ts features/apar-management/lib/parse-scanned.test.ts
+pnpm tsx --test features/apar-management/ui/scanner-permission.test.ts features/apar-management/ui/scanner-error.test.ts
 # ℹ tests 8  pass 8  fail 0
 ```
 
 ## Verification
 ```bash
-pnpm tsx --test features/apar-management/ui/scanner-error.test.ts features/apar-management/lib/parse-scanned.test.ts  # PASS 8/8
+pnpm tsx --test features/apar-management/ui/scanner-permission.test.ts features/apar-management/ui/scanner-error.test.ts  # PASS 8/8
 pnpm lint                                                                                 # PASS (no output)
 npx tsc --noEmit                                                                        # PASS (no output)
 ```
-- Guard note: `getScannerErrorMessage` second guard `mediaDevices?.getUserMedia` requires `typeof window !== "undefined"` (browser-only) to avoid Node 21+ `global.navigator` polyfill breaking Node tests. Browser behavior identical (window always defined in browser). Alternative pure-spec guard `typeof navigator !== "undefined" && !mediaDevices.getUserMedia` triggers `NotSupportedError` in Node and fails 4/5 tests; this tweak preserves spec intent while keeping 5/5 GREEN.
-- Fallback verified via code inspection: `catch` sets `__retried`, calls `Html5Qrcode.getCameras()`, picks `cameras[cameras.length-1].id`, `start({deviceId:{exact:lastId}})`, one retry only.
+- Lint: `apar-scanner.tsx` `any` lines suppressed with `// eslint-disable-next-line @typescript-eslint/no-explicit-any` (keeps brief code verbatim); `scanner-permission.test.ts` uses `/* eslint-disable @typescript-eslint/no-explicit-any */` + removes unused `beforeEach`.
+- No firebase rules change: `git diff HEAD -- firebase/` empty.
 
 ## Commit
 ```
-feat(apar): detailed scanner error mapper + secure guard + fallback
+feat(apar): add camera permission state helper
 ```
 ```
- features/apar-management/ui/apar-scanner.tsx       | 98 +++++++++++++++++++++-
- features/apar-management/ui/scanner-error.test.ts  | 27 ++++++
- 2 files changed, 125 insertions(+), 3 deletions(-)
+ features/apar-management/ui/apar-scanner.tsx         | 13 +++++++++++++
+ features/apar-management/ui/scanner-permission.test.ts | 37 +++++++++++++++++++++++++++++++++++++
+ 2 files changed, 50 insertions(+)
 ```
 
-## Self-Review
-- `getErrName` regex covers 13 names (8 + 5 legacy) with 4 `.replace` normalizations; `PermissionsPolicyError` handled via `nameRaw.replace` in `getScannerErrorMessage`.
-- `getErrMessage` returns raw string for string errors else `message` or `String(err)`.
-- `getScannerErrorMessage` order: `isSecureContext` → `mediaDevices` → `NotAllowedError`/`Permission*` → `NotFoundError` → `NotReadableError` → `OverconstrainedError`+`constraint` → `SecurityError` → `AbortError` → `NotSupportedError` → `TypeError` → fallback `Gagal memulai kamera · ${n}: ${msg}`.
-- `startCamera` guards call `getScannerErrorMessage(Object.assign(new Error(...),{name}))` + `console.error` before return, plus `console.error("[APAR scanner] start failed", error)` in catch.
-- Fallback retries once for Overconstrained/NotFound families via `Html5Qrcode.getCameras()` last device.
+## Implementation Notes
+- Helper spec: `try { nav = (globalThis as any).navigator; if (!nav?.permissions?.query) return "unsupported"; r = await nav.permissions.query({name:"camera"}); s=r.state; if granted/denied/prompt return s; return "prompt"; } catch { return "unsupported" }`
+- Uses `globalThis` (works in Node + browser) vs `navigator` global which Node 24 polyfills as getter.
+- Returns `unsupported` on missing `permissions.query` or any exception, `prompt` for unknown states.

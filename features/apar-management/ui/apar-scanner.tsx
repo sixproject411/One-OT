@@ -52,6 +52,19 @@ export function getScannerErrorMessage(err: unknown): string {
   return `Gagal memulai kamera \u00b7 ${n}: ${msg}`
 }
 
+export async function getCameraPermissionState(): Promise<'granted'|'denied'|'prompt'|'unsupported'> {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const nav = (globalThis as any).navigator
+    if (!nav?.permissions?.query) return "unsupported"
+    const r = await nav.permissions.query({ name: "camera" as PermissionName })
+    const s = r.state as string
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    if (s === "granted" || s === "denied" || s === "prompt") return s as any
+    return "prompt"
+  } catch { return "unsupported" }
+}
+
 export function AparScanner({
   onScanned,
   onError,

@@ -95,24 +95,29 @@ export function AparScanner({
   const startCamera = React.useCallback(async () => {
     if (runningRef.current) return
     setStarting(true)
-    if (typeof window !== "undefined" && !(window as unknown as { isSecureContext?: boolean }).isSecureContext) {
-      onError?.(getScannerErrorMessage(Object.assign(new Error("secure"), { name: "SecurityError" })))
-      console.error("[APAR scanner] insecure context")
-      setStarting(false)
-      return
-    }
-    if (typeof navigator !== "undefined" && !(navigator as unknown as { mediaDevices?: { getUserMedia?: unknown } }).mediaDevices?.getUserMedia) {
-      onError?.(getScannerErrorMessage(Object.assign(new Error("unsupported"), { name: "NotSupportedError" })))
-      console.error("[APAR scanner] no mediaDevices")
-      setStarting(false)
-      return
-    }
     try {
-      const id = "apar-scanner"
-      if (!scannerRef.current) scannerRef.current = new Html5Qrcode(id, { verbose: false })
+      if (typeof window !== "undefined" && !(window as unknown as { isSecureContext?: boolean }).isSecureContext) {
+        onError?.(getScannerErrorMessage(Object.assign(new Error("secure"), { name: "SecurityError" })))
+        console.error("[APAR scanner] insecure context")
+        return
+      }
+      if (
+        typeof navigator !== "undefined" &&
+        !(navigator as unknown as { mediaDevices?: { getUserMedia?: unknown } }).mediaDevices?.getUserMedia
+      ) {
+        onError?.(getScannerErrorMessage(Object.assign(new Error("unsupported"), { name: "NotSupportedError" })))
+        console.error("[APAR scanner] no mediaDevices")
+        return
+      }
+      const perm = await getCameraPermissionState()
+      if (perm === "denied") {
+        onError?.("Izin kamera diblokir. Klik gembok di address bar → Setelan situs → Izinkan Kamera → Muat ulang. · NotAllowedError")
+        return
+      }
+      if (!scannerRef.current) scannerRef.current = new Html5Qrcode("apar-scanner", { verbose: false })
       runningRef.current = true
       await scannerRef.current.start(
-        { facingMode: "environment" },
+        { facingMode: "environment" } as unknown as { facingMode: string },
         { fps: 10, qrbox: { width: 250, height: 250 } },
         (decodedText) => {
           if (!runningRef.current) return
@@ -128,8 +133,6 @@ export function AparScanner({
     } catch (error: unknown) {
       runningRef.current = false
       console.error("[APAR scanner] start failed", error)
-      const mapped = getScannerErrorMessage(error)
-      // auto-fallback once for Overconstrained/NotFound
       const name = getErrName(error)
       if (
         (name === "OverconstrainedError" ||
@@ -162,7 +165,7 @@ export function AparScanner({
           }
         } catch {}
       }
-      onError?.(mapped)
+      onError?.(getScannerErrorMessage(error))
     } finally {
       setStarting(false)
     }

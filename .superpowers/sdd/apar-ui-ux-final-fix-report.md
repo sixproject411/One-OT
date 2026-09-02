@@ -17,3 +17,11 @@ pnpm build
 ```
 
 Results: 13 APAR tests passed; ESLint, strict TypeScript, and production build passed.
+
+## Final Re-review Follow-up
+
+- Master APAR subscription errors now remain in `console.error`, show concise Indonesian recovery copy, and retry the subscription on demand.
+- Added `min-h-11` to asset-form and finding-closure dialog-footer actions.
+- No business logic, Firebase data access, routes, or dependencies changed.
+
+Verification rerun: 13 APAR tests passed; `pnpm lint`, `npx tsc --noEmit`, and `pnpm build` passed.

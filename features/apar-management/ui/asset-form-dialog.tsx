@@ -151,8 +151,8 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
               <FormField control={form.control} name="notes" render={({ field }) => <FormItem><FormLabel>Catatan</FormLabel><FormControl><Textarea rows={3} placeholder="Catatan tambahan" {...field} /></FormControl><FormMessage /></FormItem>} />
             </div>
             <DialogFooter className="sm:col-span-2">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>
-              <Button type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Menyimpan..." : "Simpan APAR"}</Button>
+              <Button className="min-h-11" type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>
+              <Button className="min-h-11" type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Menyimpan..." : "Simpan APAR"}</Button>
             </DialogFooter>
           </form>
         </Form>

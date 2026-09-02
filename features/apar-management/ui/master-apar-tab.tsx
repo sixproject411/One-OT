@@ -43,6 +43,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
   const [assets, setAssets] = React.useState<AparAsset[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
+  const [retry, setRetry] = React.useState(0)
   const [search, setSearch] = React.useState("")
   const [area, setArea] = React.useState(ALL_FILTER)
   const [status, setStatus] = React.useState(ALL_FILTER)
@@ -56,6 +57,8 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
   const selectedAssetId = selectedAsset?.aparId
 
   React.useEffect(() => {
+    setError(null)
+    setLoading(true)
     return subscribeAparAssets(
       projectId,
       (nextAssets) => {
@@ -64,11 +67,12 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
         setLoading(false)
       },
       (nextError) => {
-        setError(nextError.message)
+        console.error("APAR master subscription error:", nextError)
+        setError("Data master APAR tidak dapat dimuat. Periksa koneksi lalu coba lagi.")
         setLoading(false)
       }
     )
-  }, [projectId])
+  }, [projectId, retry])
 
   React.useEffect(() => {
     if (selectedAssetId) {
@@ -181,7 +185,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
             <Select value={area} onValueChange={setArea}><SelectTrigger className="min-h-11"><SelectValue placeholder="Semua area" /></SelectTrigger><SelectContent><SelectItem value={ALL_FILTER}>Semua area</SelectItem>{APAR_AREAS.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
             <Select value={status} onValueChange={setStatus}><SelectTrigger className="min-h-11"><SelectValue placeholder="Semua status" /></SelectTrigger><SelectContent><SelectItem value={ALL_FILTER}>Semua status</SelectItem>{APAR_ASSET_STATUSES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
           </div>
-          {error ? <p className="text-sm text-destructive">{error}</p> : null}
+          {error ? <div className="rounded-lg border border-destructive/30 p-4"><p className="text-sm text-destructive">{error}</p><Button className="mt-3 min-h-11" size="sm" onClick={() => setRetry((value) => value + 1)}>Coba lagi</Button></div> : null}
           {selectedIds.size > 0 ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-muted/30 px-3 py-2">
               <p className="text-sm font-medium">{selectedIds.size} dipilih ({assets.filter((a) => selectedIds.has(a.aparId) && a.assetStatus === "active").length} aktif)</p>

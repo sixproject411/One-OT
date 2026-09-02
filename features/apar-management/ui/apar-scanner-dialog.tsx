@@ -8,7 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { parseScannedAparId } from "@/features/apar-management/lib/parse-scanned"
-import { getCameraPermissionState } from "./apar-scanner"
+import { getCameraPermissionState, retryCameraStart } from "./apar-scanner"
 
 const AparScanner = dynamic(() => import("./apar-scanner").then((m) => m.AparScanner), { ssr: false })
 
@@ -86,15 +86,11 @@ export function AparScannerDialog({
               className="mt-2 min-h-11 w-full"
               variant="outline"
               onClick={async () => {
-                const s = await getCameraPermissionState()
-                setPerm(s)
-                if (s !== "denied") {
-                  setShowDenied(false)
-                  // activation-preserving: start in same gesture
-                  await scannerStartRef.current?.()
-                } else {
-                  setShowDenied(true)
-                }
+                setError(null)
+                setShowDenied(false)
+                // Only getUserMedia (inside startCamera) can request camera access.
+                const started = await retryCameraStart(scannerStartRef.current)
+                if (!started) setError("Pemindai belum siap. Coba lagi beberapa saat.")
               }}
             >
               Coba lagi

@@ -65,6 +65,12 @@ export async function getCameraPermissionState(): Promise<'granted'|'denied'|'pr
   } catch { return "unsupported" }
 }
 
+export async function retryCameraStart(startCamera: (() => Promise<void>) | null): Promise<boolean> {
+  if (!startCamera) return false
+  await startCamera()
+  return true
+}
+
 export function AparScanner({
   onScanned,
   onError,
@@ -109,11 +115,6 @@ export function AparScanner({
       ) {
         onError?.(getScannerErrorMessage(Object.assign(new Error("unsupported"), { name: "NotSupportedError" })))
         console.error("[APAR scanner] no mediaDevices")
-        return
-      }
-      const perm = await getCameraPermissionState()
-      if (perm === "denied") {
-        onError?.("Izin kamera diblokir. Klik gembok di address bar → Setelan situs → Izinkan Kamera → Muat ulang. · NotAllowedError")
         return
       }
       if (!scannerRef.current) scannerRef.current = new Html5Qrcode("apar-scanner", { verbose: false })

@@ -191,7 +191,7 @@
 
 @utility extend-touch-target {
   @media (pointer: coarse) {
-    @apply relative touch-manipulation after:absolute after:-inset-4 after:content-[''];
+    @apply relative touch-manipulation after:absolute after:-inset-3 after:content-[''];
   }
 }
 

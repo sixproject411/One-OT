@@ -1,0 +1,285 @@
+"use client"
+
+import * as React from "react"
+import { zodResolver } from "@hookform/resolvers/zod"
+import { useForm, useWatch } from "react-hook-form"
+import { toast } from "sonner"
+import { z } from "zod"
+
+import {
+  ensureDefaultAparAreaConfigs,
+  subscribeAparAreaConfigs,
+  updateAparAreaConfig,
+} from "@/features/apar-management/data/area-config-firestore"
+import { APAR_AREAS } from "@/features/apar-management/model/constants"
+import { areaConfigSchema } from "@/features/apar-management/model/schema"
+import type { AparActor, AparAreaConfig } from "@/features/apar-management/model/types"
+import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
+import { Skeleton } from "@/components/ui/skeleton"
+import { Switch } from "@/components/ui/switch"
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { Textarea } from "@/components/ui/textarea"
+
+const rowSchema = areaConfigSchema.pick({ intervalDays: true, active: true, notes: true })
+type RowFormValues = z.infer<typeof rowSchema>
+
+function AreaConfigDesktopRow({
+  projectId,
+  config,
+  actor,
+}: {
+  projectId: string
+  config: AparAreaConfig
+  actor: AparActor | null
+}) {
+  const form = useForm<RowFormValues>({
+    resolver: zodResolver(rowSchema),
+    defaultValues: { intervalDays: config.intervalDays, active: config.active, notes: config.notes ?? "" },
+  })
+
+  React.useEffect(() => {
+    form.reset({ intervalDays: config.intervalDays, active: config.active, notes: config.notes ?? "" })
+  }, [config.active, config.intervalDays, config.notes, form])
+
+  async function onSubmit(values: RowFormValues) {
+    if (!actor) {
+      toast.error("Sesi pengguna belum siap")
+      return
+    }
+    try {
+      await updateAparAreaConfig({
+        projectId,
+        area: config.area,
+        intervalDays: values.intervalDays,
+        active: values.active,
+        notes: values.notes,
+        actor,
+      })
+      toast.success(`Konfigurasi ${config.area} diperbarui`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal menyimpan")
+    }
+  }
+
+  const active = useWatch({ control: form.control, name: "active" })
+
+  return (
+    <TableRow>
+      <TableCell className="font-medium">{config.area}</TableCell>
+      <TableCell>
+        <Input
+          type="number"
+          min={1}
+          max={365}
+          className="min-h-11 w-24"
+          {...form.register("intervalDays", { valueAsNumber: true })}
+        />
+        {form.formState.errors.intervalDays ? (
+          <p className="mt-1 text-xs text-destructive">{form.formState.errors.intervalDays.message}</p>
+        ) : null}
+      </TableCell>
+      <TableCell>
+        <div className="flex items-center gap-2">
+          <Switch
+            className="extend-touch-target"
+            checked={active}
+            onCheckedChange={(checked) => form.setValue("active", checked, { shouldDirty: true })}
+            aria-label={`Aktif ${config.area}`}
+          />
+          <span className="text-sm">{active ? "Aktif" : "Nonaktif"}</span>
+        </div>
+      </TableCell>
+      <TableCell>
+        <Textarea className="min-h-11" rows={2} placeholder="Catatan opsional" {...form.register("notes")} />
+        {form.formState.errors.notes ? (
+          <p className="mt-1 text-xs text-destructive">{form.formState.errors.notes.message}</p>
+        ) : null}
+      </TableCell>
+      <TableCell className="text-right">
+        <Button type="button" className="min-h-11" disabled={form.formState.isSubmitting} onClick={form.handleSubmit(onSubmit)}>
+          {form.formState.isSubmitting ? "Menyimpan..." : "Simpan"}
+        </Button>
+      </TableCell>
+    </TableRow>
+  )
+}
+
+function AreaConfigMobileCard({
+  projectId,
+  config,
+  actor,
+}: {
+  projectId: string
+  config: AparAreaConfig
+  actor: AparActor | null
+}) {
+  const form = useForm<RowFormValues>({
+    resolver: zodResolver(rowSchema),
+    defaultValues: { intervalDays: config.intervalDays, active: config.active, notes: config.notes ?? "" },
+  })
+
+  React.useEffect(() => {
+    form.reset({ intervalDays: config.intervalDays, active: config.active, notes: config.notes ?? "" })
+  }, [config.active, config.intervalDays, config.notes, form])
+
+  async function onSubmit(values: RowFormValues) {
+    if (!actor) {
+      toast.error("Sesi pengguna belum siap")
+      return
+    }
+    try {
+      await updateAparAreaConfig({
+        projectId,
+        area: config.area,
+        intervalDays: values.intervalDays,
+        active: values.active,
+        notes: values.notes,
+        actor,
+      })
+      toast.success(`Konfigurasi ${config.area} diperbarui`)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal menyimpan")
+    }
+  }
+
+  const active = useWatch({ control: form.control, name: "active" })
+
+  return (
+    <form onSubmit={form.handleSubmit(onSubmit)} className="rounded-lg border p-4">
+      <div className="flex items-center justify-between gap-3">
+        <p className="font-medium">{config.area}</p>
+        <div className="flex items-center gap-2">
+          <Switch
+            className="extend-touch-target"
+            checked={active}
+            onCheckedChange={(checked) => form.setValue("active", checked, { shouldDirty: true })}
+            aria-label={`Aktif ${config.area}`}
+          />
+          <span className="text-sm">{active ? "Aktif" : "Nonaktif"}</span>
+        </div>
+      </div>
+      <div className="mt-3 space-y-3">
+        <div>
+          <label className="text-sm font-medium">Interval hari</label>
+          <Input
+            type="number"
+            min={1}
+            max={365}
+            className="mt-1 min-h-11"
+            {...form.register("intervalDays", { valueAsNumber: true })}
+          />
+          {form.formState.errors.intervalDays ? (
+            <p className="mt-1 text-xs text-destructive">{form.formState.errors.intervalDays.message}</p>
+          ) : null}
+        </div>
+        <div>
+          <label className="text-sm font-medium">Catatan</label>
+          <Textarea className="mt-1 min-h-11" rows={2} placeholder="Catatan opsional" {...form.register("notes")} />
+          {form.formState.errors.notes ? (
+            <p className="mt-1 text-xs text-destructive">{form.formState.errors.notes.message}</p>
+          ) : null}
+        </div>
+        <Button type="submit" className="min-h-11 w-full" disabled={form.formState.isSubmitting}>
+          {form.formState.isSubmitting ? "Menyimpan..." : "Simpan"}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+export function AreaConfigTab({ projectId, actor }: { projectId: string; actor: AparActor | null }) {
+  const [configs, setConfigs] = React.useState<AparAreaConfig[]>([])
+  const [loading, setLoading] = React.useState(true)
+  const [error, setError] = React.useState<string | null>(null)
+  const [retry, setRetry] = React.useState(0)
+
+  React.useEffect(() => {
+    setLoading(true)
+    setError(null)
+    return subscribeAparAreaConfigs(
+      projectId,
+      (next) => {
+        setConfigs(next)
+        setLoading(false)
+        if (next.length === 0 && actor) {
+          ensureDefaultAparAreaConfigs(projectId, actor).catch((e) => console.error(e))
+        }
+      },
+      (e) => {
+        console.error(e)
+        setError("Gagal memuat konfigurasi")
+        setLoading(false)
+      }
+    )
+  }, [projectId, actor, retry])
+
+  const sortedConfigs = React.useMemo(() => {
+    const order = new Map(APAR_AREAS.map((area, index) => [area, index] as const))
+    return [...configs].sort((a, b) => (order.get(a.area) ?? 99) - (order.get(b.area) ?? 99))
+  }, [configs])
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Konfigurasi Area</CardTitle>
+        <CardDescription>Atur interval inspeksi per area. Perubahan hanya untuk inspeksi berikutnya.</CardDescription>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {error ? (
+          <div className="rounded-lg border border-destructive/30 p-4">
+            <p className="text-sm text-destructive">{error}</p>
+            <Button className="mt-3 min-h-11" size="sm" onClick={() => setRetry((value) => value + 1)}>
+              Coba lagi
+            </Button>
+          </div>
+        ) : null}
+        {loading ? (
+          <div className="space-y-3">
+            {Array.from({ length: 5 }, (_, index) => (
+              <div key={index} className="rounded-lg border p-4">
+                <div className="flex justify-between gap-3">
+                  <Skeleton className="h-5 w-24 motion-reduce:animate-none" />
+                  <Skeleton className="h-6 w-12 motion-reduce:animate-none" />
+                </div>
+                <Skeleton className="mt-3 h-11 w-full motion-reduce:animate-none" />
+                <Skeleton className="mt-2 h-11 w-full motion-reduce:animate-none" />
+              </div>
+            ))}
+          </div>
+        ) : null}
+        {!loading && !error && sortedConfigs.length === 0 ? (
+          <p className="py-10 text-center text-sm text-muted-foreground">Belum ada konfigurasi area.</p>
+        ) : null}
+        {!loading && !error && sortedConfigs.length > 0 ? (
+          <>
+            <div className="hidden overflow-x-auto md:block">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Area</TableHead>
+                    <TableHead>Interval hari</TableHead>
+                    <TableHead>Aktif</TableHead>
+                    <TableHead>Catatan</TableHead>
+                    <TableHead className="text-right">Aksi</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {sortedConfigs.map((config) => (
+                    <AreaConfigDesktopRow key={config.area} projectId={projectId} config={config} actor={actor} />
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            <div className="space-y-3 md:hidden">
+              {sortedConfigs.map((config) => (
+                <AreaConfigMobileCard key={config.area} projectId={projectId} config={config} actor={actor} />
+              ))}
+            </div>
+          </>
+        ) : null}
+      </CardContent>
+    </Card>
+  )
+}

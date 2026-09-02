@@ -32,3 +32,16 @@ test("APAR management protects touch targets, table width, and status writes", a
   assert.match(detailSheet, /AlertDialogCancel className="min-h-11"/)
   assert.match(detailSheet, /AlertDialogAction className="min-h-11"/)
 })
+
+test("APAR dashboard exposes area config tab", async () => {
+  const dashboard = await readFile("features/apar-management/ui/dashboard.tsx", "utf8")
+  const areaTab = await readFile("features/apar-management/ui/area-config-tab.tsx", "utf8")
+  assert.match(dashboard, /value="config"/)
+  assert.match(dashboard, /Konfigurasi/)
+  assert.match(areaTab, /subscribeAparAreaConfigs/)
+  assert.match(areaTab, /ensureDefaultAparAreaConfigs/)
+  assert.match(areaTab, /updateAparAreaConfig/)
+  assert.match(areaTab, /Interval hari/)
+  assert.match(areaTab, /Switch/)
+  assert.match(areaTab, /min-h-11/)
+})

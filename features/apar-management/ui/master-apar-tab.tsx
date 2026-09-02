@@ -204,8 +204,8 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
             <Table>
               <TableHeader>
                 <TableRow>
-                  <TableHead className="w-14">
-                    <Checkbox className="min-h-11 min-w-11" checked={allActiveSelected} onCheckedChange={(checked) => toggleSelectAll(checked === true)} aria-label="Pilih semua APAR aktif" />
+                  <TableHead className="w-10">
+                    <Checkbox className="extend-touch-target" checked={allActiveSelected} onCheckedChange={(checked) => toggleSelectAll(checked === true)} aria-label="Pilih semua APAR aktif" />
                   </TableHead>
                   <TableHead>ID APAR</TableHead>
                   <TableHead>Jenis</TableHead>
@@ -218,9 +218,9 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
               <TableBody>
                 {filteredAssets.map((asset) => (
                   <TableRow key={asset.aparId}>
-                    <TableCell className="w-14">
+                    <TableCell className="w-10">
                       <Checkbox
-                        className="min-h-11 min-w-11"
+                        className="extend-touch-target"
                         checked={selectedIds.has(asset.aparId)}
                         onCheckedChange={(checked) => toggleSelect(asset.aparId, checked === true)}
                         disabled={asset.assetStatus !== "active"}
@@ -265,7 +265,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <Checkbox
-                      className="min-h-11 min-w-11"
+                      className="extend-touch-target"
                       checked={selectedIds.has(asset.aparId)}
                       onCheckedChange={(checked) => toggleSelect(asset.aparId, checked === true)}
                       disabled={asset.assetStatus !== "active"}

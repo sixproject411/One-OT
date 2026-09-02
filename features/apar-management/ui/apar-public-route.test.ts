@@ -21,7 +21,7 @@ test("APAR management protects touch targets, table width, and status writes", a
   assert.match(dashboard, /TabsTrigger[^>]*min-h-11/)
   assert.match(masterTab, /hidden[^>]*overflow-x-auto[^>]*md:block/)
   assert.match(masterTab, /activeAssetIds/)
-  assert.match(masterTab, /Checkbox className="min-h-11 min-w-11"/)
+  assert.match(masterTab, /Checkbox className="extend-touch-target"/)
   assert.match(masterTab, /name="apar-search" autoComplete="off"/)
   assert.match(masterTab, /Cari ID, merek, jenis, atau lokasi\.\.\./)
   assert.match(detailSheet, /<AlertDialog/)

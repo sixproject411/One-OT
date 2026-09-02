@@ -69,10 +69,12 @@ export function AparScanner({
   onScanned,
   onError,
   onMountStop,
+  onMountStart,
 }: {
   onScanned: (text: string) => void
   onError?: (msg: string) => void
   onMountStop?: (fn: () => Promise<void>) => void
+  onMountStart?: (fn: () => Promise<void>) => void
 }) {
   const scannerRef = React.useRef<Html5Qrcode | null>(null)
   const runningRef = React.useRef(false)
@@ -170,6 +172,10 @@ export function AparScanner({
       setStarting(false)
     }
   }, [onScanned, onError])
+
+  React.useEffect(() => {
+    onMountStart?.(startCamera)
+  }, [onMountStart, startCamera])
 
   React.useEffect(
     () => () => {

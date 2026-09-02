@@ -25,6 +25,7 @@ export function AparScannerDialog({
   const [perm, setPerm] = React.useState<'granted' | 'denied' | 'prompt' | 'unsupported'>('prompt')
   const [showDenied, setShowDenied] = React.useState(false)
   const scannerStopRef = React.useRef<(() => Promise<void>) | null>(null)
+  const scannerStartRef = React.useRef<(() => Promise<void>) | null>(null)
   React.useEffect(() => {
     if (open) getCameraPermissionState().then(setPerm).catch(() => setPerm('prompt'))
   }, [open])
@@ -87,7 +88,13 @@ export function AparScannerDialog({
               onClick={async () => {
                 const s = await getCameraPermissionState()
                 setPerm(s)
-                if (s !== 'denied') setShowDenied(false)
+                if (s !== "denied") {
+                  setShowDenied(false)
+                  // activation-preserving: start in same gesture
+                  await scannerStartRef.current?.()
+                } else {
+                  setShowDenied(true)
+                }
               }}
             >
               Coba lagi
@@ -106,6 +113,9 @@ export function AparScannerDialog({
               } else setError("QR tidak valid.")
             }}
             onError={handleError}
+            onMountStart={(fn) => {
+              scannerStartRef.current = fn
+            }}
             onMountStop={(fn) => {
               scannerStopRef.current = fn
             }}

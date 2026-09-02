@@ -12,7 +12,8 @@ import {
 } from "firebase/firestore"
 
 import { APAR_AREAS, APAR_DEFAULT_INTERVAL_DAYS } from "@/features/apar-management/model/constants"
-import type { AparActor, AparAreaConfig } from "@/features/apar-management/model/types"
+import { areaConfigSchema } from "@/features/apar-management/model/schema"
+import type { AparActor, AparArea, AparAreaConfig } from "@/features/apar-management/model/types"
 import { db } from "@/lib/firebase/config"
 
 function areaConfigRef(projectId: string, area: string) {
@@ -52,4 +53,34 @@ export async function ensureDefaultAparAreaConfigs(
       })
     })
   )
+}
+
+export async function updateAparAreaConfig(input: {
+  projectId: string
+  area: AparArea
+  intervalDays: number
+  active: boolean
+  notes: string
+  actor: AparActor
+}): Promise<void> {
+  const parsed = areaConfigSchema.parse({
+    area: input.area,
+    intervalDays: input.intervalDays,
+    active: input.active,
+    notes: input.notes,
+    effectiveFrom: new Date(),
+  })
+  const ref = doc(db, "projects", input.projectId, "areaConfigs", input.area)
+  await runTransaction(db, async (tx) => {
+    const snap = await tx.get(ref)
+    if (!snap.exists()) throw new Error("Konfigurasi area tidak ditemukan")
+    tx.update(ref, {
+      intervalDays: parsed.intervalDays,
+      active: parsed.active,
+      notes: parsed.notes,
+      effectiveFrom: Timestamp.now(),
+      updatedAt: serverTimestamp(),
+      updatedBy: input.actor.uid,
+    })
+  })
 }

@@ -75,7 +75,7 @@ export const findingClosureSchema = z.object({
 
 export const areaConfigSchema = z.object({
   area: z.enum(APAR_AREAS),
-  intervalDays: z.number().int().positive(),
+  intervalDays: z.number().int().min(1).max(365),
   effectiveFrom: z.date(),
   active: z.boolean(),
   notes: z.string().trim().max(1000),

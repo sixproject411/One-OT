@@ -62,7 +62,7 @@ export function AparScannerDialog({
       <DialogContent className="sm:max-w-lg overflow-hidden p-6 max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Scan QR APAR</DialogTitle>
-          <DialogDescription className="sr-only">Kamera atau upload gambar QR APAR-001</DialogDescription>
+          <DialogDescription className="sr-only">Kamera atau upload gambar QR 01.01.01</DialogDescription>
         </DialogHeader>
         {perm !== 'granted' && !showDenied ? (
           <Card className="p-3 bg-amber-500/5 border-amber-200 flex gap-3">

@@ -33,6 +33,7 @@ export const APAR_EVENT_TYPES = [
   "asset_created",
   "asset_updated",
   "asset_status_changed",
+  "asset_deleted",
   "inspection",
   "report",
   "relocation",

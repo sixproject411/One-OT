@@ -21,7 +21,7 @@ process.env.NEXT_PUBLIC_FIREBASE_APP_ID = "test-app-id"
 process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "apar-management-test"
 
 const projectId = "apar-management-integration-tests"
-const aparId = "APAR-001"
+const aparId = "01.01.01"
 const actor = { uid: "tester-1", name: "Test Operator", email: "test@example.com" }
 const DAY_MS = 24 * 60 * 60 * 1000
 const allOkChecklist = {
@@ -58,7 +58,7 @@ async function seedAsset(nextDueAt = Timestamp.fromDate(new Date("2026-09-20T00:
     aparId,
     assetStatus: "active",
     type: "Dry chemical",
-    capacity: "6 kg",
+    capacity: 6,
     brand: "Test",
     serialNumber: "SER-001",
     legacyId: "",
@@ -257,7 +257,7 @@ test("repeated finding closure rejects", async () => {
   assert.deepEqual(closure.assetSnapshot, {
     assetStatus: "active",
     type: "Dry chemical",
-    capacity: "6 kg",
+    capacity: 6,
     brand: "Test",
     serialNumber: "SER-001",
     currentArea: "Produksi",

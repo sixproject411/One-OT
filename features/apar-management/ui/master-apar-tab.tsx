@@ -241,7 +241,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
                     <TableCell>
                       {asset.type}
                       <span className="block text-xs text-muted-foreground">
-                        {asset.capacity} - {asset.brand}
+                        {asset.capacity} kg - {asset.brand}
                       </span>
                     </TableCell>
                     <TableCell>
@@ -295,7 +295,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
                     />
                     <button type="button" onClick={() => openDetails(asset)} className="min-h-11 text-left">
                       <p className="font-medium">{asset.aparId}</p>
-                      <p className="text-sm">{asset.type} - {asset.capacity}</p>
+                      <p className="text-sm">{asset.type} - {asset.capacity} kg</p>
                     </button>
                   </div>
                   <div className="flex items-center gap-1">

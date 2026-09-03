@@ -164,3 +164,27 @@ export async function updateAparAssetStatus(
     })
   })
 }
+
+export async function deleteAparAsset(
+  projectId: string,
+  aparId: string,
+  actor: AparActor
+): Promise<void> {
+  const ref = assetRef(projectId, aparId)
+
+  await runTransaction(db, async (transaction) => {
+    const snapshot = await transaction.get(ref)
+    if (!snapshot.exists()) throw new Error("APAR not found")
+    const asset = snapshot.data() as AparAsset
+    transaction.delete(ref)
+    transaction.set(eventRef(projectId), {
+      aparId,
+      type: "asset_deleted",
+      actor,
+      area: asset.currentArea,
+      location: asset.currentLocation,
+      description: `APAR ${aparId} deleted`,
+      createdAt: serverTimestamp(),
+    })
+  })
+}

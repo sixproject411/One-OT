@@ -29,7 +29,7 @@ export type AparAsset = {
   aparId: string
   assetStatus: AparAssetStatus
   type: string
-  capacity: string
+  capacity: number
   brand: string
   serialNumber: string
   legacyId: string

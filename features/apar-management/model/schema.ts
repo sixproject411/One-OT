@@ -9,7 +9,7 @@ import {
 
 const requiredText = z.string().trim().min(1)
 
-export const aparIdSchema = z.string().regex(/^APAR-\d{3}$/, "Gunakan format APAR-001")
+export const aparIdSchema = z.string().regex(/^\d{2,4}\.\d{2,4}\.\d{2,4}$/, "Gunakan format 01.01.01")
 
 const weightKg = (max: number) =>
   z.coerce
@@ -22,7 +22,7 @@ const weightKg = (max: number) =>
 export const assetFormSchema = z.object({
   aparId: aparIdSchema,
   type: requiredText.max(80),
-  capacity: requiredText.max(40),
+  capacity: weightKg(100),
   brand: requiredText.max(80),
   serialNumber: requiredText.max(100),
   currentArea: z.enum(APAR_AREAS),

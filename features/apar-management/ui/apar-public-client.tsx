@@ -63,7 +63,7 @@ export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
         <Card className="overflow-hidden">
           <CardHeader className="gap-3 border-b bg-muted/30">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div><p className="font-mono text-3xl font-bold tracking-tight">{asset.aparId}</p><CardTitle className="mt-1 text-base font-medium">{asset.type} · {asset.capacity}</CardTitle></div>
+              <div><p className="font-mono text-3xl font-bold tracking-tight">{asset.aparId}</p><CardTitle className="mt-1 text-base font-medium">{asset.type} · {asset.capacity} kg</CardTitle></div>
               <Badge variant={asset.assetStatus === "active" ? "default" : "secondary"}>{asset.assetStatus}</Badge>
             </div>
             <Badge variant="outline" className="w-fit">{complianceLabel(asset.complianceStatus)}</Badge>

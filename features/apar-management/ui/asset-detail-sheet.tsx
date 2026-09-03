@@ -1,10 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { ClipboardCheck, MapPin, Pencil, QrCode, TriangleAlert } from "lucide-react"
+import { ClipboardCheck, MapPin, Pencil, QrCode, Trash2, TriangleAlert } from "lucide-react"
 import { toast } from "sonner"
 
-import { updateAparAssetStatus } from "@/features/apar-management/data/assets-firestore"
+import { deleteAparAsset, updateAparAssetStatus } from "@/features/apar-management/data/assets-firestore"
 import { APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
 import { getExpiryRemaining } from "@/features/apar-management/model/expiry"
 import type { AparActor, AparAsset, AparAssetStatus, AparComplianceStatus } from "@/features/apar-management/model/types"
@@ -15,8 +15,10 @@ import { ReportForm } from "@/features/apar-management/ui/report-form"
 import { Badge } from "@/components/ui/badge"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
+import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { useRole } from "@/lib/hooks/use-role"
 
 type AssetDetailSheetProps = {
   projectId: string
@@ -39,6 +41,7 @@ function complianceBadge(status: AparComplianceStatus): { className: string; lab
 }
 
 export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, onEdit }: AssetDetailSheetProps) {
+  const { isAdmin } = useRole()
   const [status, setStatus] = React.useState<AparAssetStatus>("active")
   const [saving, setSaving] = React.useState(false)
   const [statusConfirmOpen, setStatusConfirmOpen] = React.useState(false)
@@ -46,10 +49,15 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
   const [reportOpen, setReportOpen] = React.useState(false)
   const [relocationOpen, setRelocationOpen] = React.useState(false)
   const [qrOpen, setQrOpen] = React.useState(false)
+  const [deleteOpen, setDeleteOpen] = React.useState(false)
+  const [deleteConfirm, setDeleteConfirm] = React.useState("")
+  const [deleting, setDeleting] = React.useState(false)
 
   React.useEffect(() => {
     if (asset) setStatus(asset.assetStatus)
     setStatusConfirmOpen(false)
+    setDeleteOpen(false)
+    setDeleteConfirm("")
   }, [asset])
 
   async function saveStatus() {
@@ -69,6 +77,29 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
     }
   }
 
+  async function handleDelete() {
+    if (!asset || !actor) {
+      toast.error("Sesi pengguna belum siap")
+      return
+    }
+    if (deleteConfirm !== asset.aparId) {
+      toast.error(`Ketik ${asset.aparId} untuk konfirmasi`)
+      return
+    }
+    try {
+      setDeleting(true)
+      await deleteAparAsset(projectId, asset.aparId, actor)
+      toast.success("APAR dihapus")
+      setDeleteOpen(false)
+      setDeleteConfirm("")
+      onOpenChange(false)
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal menghapus APAR")
+    } finally {
+      setDeleting(false)
+    }
+  }
+
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
       <SheetContent className="w-full overscroll-contain overflow-y-auto sm:max-w-md">
@@ -80,7 +111,7 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
           <div className="space-y-6 px-4 pb-6">
             <dl className="grid grid-cols-1 gap-x-4 gap-y-4 text-sm sm:grid-cols-2">
               <div className="min-w-0"><dt className="text-muted-foreground">Jenis</dt><dd className="break-words font-medium">{asset.type}</dd></div>
-              <div className="min-w-0"><dt className="text-muted-foreground">Kapasitas</dt><dd className="break-words font-medium">{asset.capacity}</dd></div>
+              <div className="min-w-0"><dt className="text-muted-foreground">Kapasitas</dt><dd className="break-words font-medium">{asset.capacity} kg</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Merek</dt><dd className="break-words font-medium">{asset.brand}</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Nomor seri</dt><dd className="break-words font-medium">{asset.serialNumber}</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Berat Kosong</dt><dd className="break-words font-medium">{asset.emptyWeightKg != null ? `${asset.emptyWeightKg.toFixed(2)} kg` : "—"}</dd></div>
@@ -103,9 +134,27 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
               <div className="flex gap-2"><Select value={status} onValueChange={(value) => setStatus(value as AparAssetStatus)}><SelectTrigger className="min-h-11"><SelectValue /></SelectTrigger><SelectContent>{APAR_ASSET_STATUSES.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select><Button className="min-h-11" onClick={() => setStatusConfirmOpen(true)} disabled={!actor || saving || status === asset.assetStatus}>Simpan</Button></div>
             </div>
             <Button className="min-h-11 w-full" variant="outline" onClick={() => onEdit(asset)}><Pencil className="mr-2 h-4 w-4" />Ubah data APAR</Button>
+            {isAdmin ? (
+              <Button className="min-h-11 w-full" variant="destructive" onClick={() => setDeleteOpen(true)} disabled={deleting}>
+                <Trash2 className="mr-2 h-4 w-4" />Hapus APAR
+              </Button>
+            ) : null}
           </div>
         </> : null}
       </SheetContent>
+      <AlertDialog open={deleteOpen} onOpenChange={(open) => { setDeleteOpen(open); if (!open) setDeleteConfirm("") }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Hapus APAR {asset?.aparId}?</AlertDialogTitle>
+            <AlertDialogDescription>Tindakan ini permanen dan hanya hapus aset (riwayat inspeksi tetap sebagai audit). Ketik ID untuk konfirmasi.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <Input aria-label="Konfirmasi ID APAR" autoComplete="off" placeholder={asset?.aparId ?? "01.01.01"} value={deleteConfirm} onChange={(event) => setDeleteConfirm(event.target.value)} className="min-h-11" disabled={deleting} />
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11" disabled={deleting} onClick={() => setDeleteConfirm("")}>Batal</AlertDialogCancel>
+            <AlertDialogAction className="min-h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => void handleDelete()} disabled={deleting || !asset || deleteConfirm !== asset.aparId}>{deleting ? "Menghapus..." : "Ya, hapus"}</AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <AlertDialog open={statusConfirmOpen} onOpenChange={setStatusConfirmOpen}>
         <AlertDialogContent>
           <AlertDialogHeader>

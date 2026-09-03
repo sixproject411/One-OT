@@ -27,7 +27,7 @@ type AssetFormDialogProps = {
 const emptyValues: AparAssetFormValues = {
   aparId: "",
   type: "",
-  capacity: "",
+  capacity: "" as unknown as number,
   brand: "",
   serialNumber: "",
   currentArea: "Produksi",
@@ -49,7 +49,7 @@ function toFormValues(asset: AparAsset): AparAssetFormValues {
   return {
     aparId: asset.aparId,
     type: asset.type,
-    capacity: asset.capacity,
+    capacity: (asset.capacity as unknown as number) ?? ("" as unknown as number),
     brand: asset.brand,
     serialNumber: asset.serialNumber,
     currentArea: asset.currentArea,
@@ -113,7 +113,7 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
                 <FormItem>
                   <FormLabel>ID APAR</FormLabel>
                   <FormControl>
-                    <Input placeholder="APAR-001" disabled={Boolean(asset)} {...field} />
+                    <Input placeholder="01.01.01" disabled={Boolean(asset)} {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -140,7 +140,19 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
               />
             ) : null}
             <FormField control={form.control} name="type" render={({ field }) => <FormItem><FormLabel>Jenis</FormLabel><FormControl><Input placeholder="Dry chemical powder" {...field} /></FormControl><FormMessage /></FormItem>} />
-            <FormField control={form.control} name="capacity" render={({ field }) => <FormItem><FormLabel>Kapasitas</FormLabel><FormControl><Input placeholder="6 kg" {...field} /></FormControl><FormMessage /></FormItem>} />
+            <FormField
+              control={form.control}
+              name="capacity"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Kapasitas (kg)</FormLabel>
+                  <FormControl>
+                    <Input type="number" inputMode="decimal" step="0.01" placeholder="6" {...field} onChange={(e) => field.onChange(e.target.value)} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
             <FormField control={form.control} name="brand" render={({ field }) => <FormItem><FormLabel>Merek</FormLabel><FormControl><Input placeholder="Merek APAR" {...field} /></FormControl><FormMessage /></FormItem>} />
             <FormField control={form.control} name="serialNumber" render={({ field }) => <FormItem><FormLabel>Nomor Seri</FormLabel><FormControl><Input placeholder="SN-001" {...field} /></FormControl><FormMessage /></FormItem>} />
             <FormField

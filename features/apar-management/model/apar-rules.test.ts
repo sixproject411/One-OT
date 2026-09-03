@@ -65,10 +65,12 @@ test("derives overdue after due date", () => {
 })
 
 test("validates canonical APAR IDs", () => {
-  assert.equal(isValidAparId("APAR-001"), true)
-  assert.equal(isValidAparId("APAR-1"), false)
-  assert.equal(isValidAparId(" apar-001 "), false)
-  assert.equal(isValidAparId("apar-001"), false)
+  assert.equal(isValidAparId("01.01.01"), true)
+  assert.equal(isValidAparId("0001.001.01"), true)
+  assert.equal(isValidAparId("01.01.0.1"), false)
+  assert.equal(isValidAparId("01.01"), false)
+  assert.equal(isValidAparId("APAR-001"), false)
+  assert.equal(isValidAparId(" 01.01.01 "), false)
 })
 
 test("allows an all-OK inspection without description", () => {
@@ -99,8 +101,8 @@ test("requires description for an N.OK inspection", () => {
 })
 
 test("single and chunked QR documents share required print labels", async () => {
-  const single = buildQrPrintHtml([{ aparId: "APAR-001" }], "https://host")
-  const chunked = await buildQrPrintHtmlChunked([{ aparId: "APAR-001" }], "https://host")
+  const single = buildQrPrintHtml([{ aparId: "01.01.01" }], "https://host")
+  const chunked = await buildQrPrintHtmlChunked([{ aparId: "01.01.01" }], "https://host")
 
   assert.match(single, /62mm/)
   assert.match(chunked, /Scan untuk inspeksi \/ report APAR/)

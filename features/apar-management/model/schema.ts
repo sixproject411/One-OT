@@ -11,6 +11,14 @@ const requiredText = z.string().trim().min(1)
 
 export const aparIdSchema = z.string().regex(/^APAR-\d{3}$/, "Gunakan format APAR-001")
 
+const weightKg = (max: number) =>
+  z.coerce
+    .number({ invalid_type_error: "Berat wajib angka" })
+    .min(0.01, "Minimal 0.01 kg")
+    .max(max, `Maksimal ${max} kg`)
+    .refine((v) => Math.round(v * 100) / 100 === v, "Maksimal 2 desimal")
+    .transform((v) => Math.round(v * 100) / 100)
+
 export const assetFormSchema = z.object({
   aparId: aparIdSchema,
   type: requiredText.max(80),
@@ -20,6 +28,7 @@ export const assetFormSchema = z.object({
   currentArea: z.enum(APAR_AREAS),
   currentLocation: requiredText.max(160),
   assetStatus: z.enum(APAR_ASSET_STATUSES),
+  emptyWeightKg: weightKg(100),
   notes: z.string().trim().max(1000),
 })
 
@@ -43,6 +52,7 @@ export const inspectionFormSchema = z
     checklist: checklistSchema,
     description: z.string().trim().max(1000).optional(),
     temporaryAction: z.string().trim().max(1000),
+    netWeightKg: weightKg(50),
   })
   .superRefine(({ checklist, description }, context) => {
     if (Object.values(checklist).some((value) => value === "N.OK") && !description) {

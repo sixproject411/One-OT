@@ -84,6 +84,9 @@ export async function submitAparInspection(input: {
     const now = new Date()
     const nextDueAt = getNextDueAt(now, config.intervalDays)
 
+    const emptyWeightKg = (asset.emptyWeightKg as number | null | undefined) ?? null
+    const netWeightKg = values.netWeightKg
+    const grossWeightKg = emptyWeightKg != null ? Math.round((emptyWeightKg + netWeightKg) * 100) / 100 : null
     transaction.set(event, {
       aparId: input.aparId,
       type: "inspection",
@@ -95,6 +98,9 @@ export async function submitAparInspection(input: {
       categories: inspection.failedCategories,
       description: values.description ?? "",
       temporaryAction: values.temporaryAction,
+      netWeightKg,
+      grossWeightKg,
+      emptyWeightKg,
       ...(inspection.result === "N.OK" ? { findingId: finding.id } : {}),
       createdAt: serverTimestamp(),
     })

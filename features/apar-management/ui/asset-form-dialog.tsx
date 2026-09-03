@@ -33,6 +33,7 @@ const emptyValues: AparAssetFormValues = {
   currentArea: "Produksi",
   currentLocation: "",
   assetStatus: "active",
+  emptyWeightKg: "" as unknown as number,
   notes: "",
 }
 
@@ -46,6 +47,7 @@ function toFormValues(asset: AparAsset): AparAssetFormValues {
     currentArea: asset.currentArea,
     currentLocation: asset.currentLocation,
     assetStatus: asset.assetStatus,
+    emptyWeightKg: (asset.emptyWeightKg as unknown as number) ?? ("" as unknown as number),
     notes: asset.notes,
   }
 }
@@ -147,6 +149,19 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
               )}
             />
             <FormField control={form.control} name="currentLocation" render={({ field }) => <FormItem><FormLabel>Lokasi</FormLabel><FormControl><Input placeholder="Line 1" {...field} /></FormControl><FormMessage /></FormItem>} />
+            <FormField
+              control={form.control}
+              name="emptyWeightKg"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Berat Kosong (kg)</FormLabel>
+                  <FormControl>
+                    <Input type="number" inputMode="decimal" step="0.01" placeholder="12.55" {...field} onChange={(e) => field.onChange(e.target.value)} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
             <div className="sm:col-span-2">
               <FormField control={form.control} name="notes" render={({ field }) => <FormItem><FormLabel>Catatan</FormLabel><FormControl><Textarea rows={3} placeholder="Catatan tambahan" {...field} /></FormControl><FormMessage /></FormItem>} />
             </div>

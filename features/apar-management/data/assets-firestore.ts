@@ -27,6 +27,13 @@ function eventRef(projectId: string) {
   return doc(collection(db, "projects", projectId, "events"))
 }
 
+function mapAparAsset(raw: Record<string, unknown>): AparAsset {
+  return {
+    ...(raw as AparAsset),
+    emptyWeightKg: (raw.emptyWeightKg as number | null | undefined) ?? null,
+  }
+}
+
 export function subscribeAparAssets(
   projectId: string,
   onData: (assets: AparAsset[]) => void,
@@ -34,7 +41,7 @@ export function subscribeAparAssets(
 ): Unsubscribe {
   return onSnapshot(
     query(collection(db, "projects", projectId, "assets"), orderBy("aparId"), limit(300)),
-    (snapshot) => onData(snapshot.docs.map((asset) => asset.data() as AparAsset)),
+    (snapshot) => onData(snapshot.docs.map((asset) => mapAparAsset(asset.data() as Record<string, unknown>))),
     onError
   )
 }
@@ -45,7 +52,8 @@ export async function getAparAsset(
 ): Promise<{ data: AparAsset | null; error: Error | null }> {
   try {
     const snapshot = await getDoc(assetRef(projectId, aparId))
-    return { data: snapshot.exists() ? snapshot.data() as AparAsset : null, error: null }
+    if (!snapshot.exists()) return { data: null, error: null }
+    return { data: mapAparAsset(snapshot.data() as Record<string, unknown>), error: null }
   } catch (error) {
     return { data: null, error: error instanceof Error ? error : new Error("Failed to fetch APAR") }
   }

@@ -24,6 +24,7 @@ function asset(overrides: Partial<AparAsset>): AparAsset {
     legacyId: "",
     currentArea: "Produksi",
     currentLocation: "Line 1",
+    emptyWeightKg: 12.55,
     lastActivityAt: null,
     lastInspectionAt: null,
     lastResult: null,

@@ -14,8 +14,18 @@ import { Skeleton } from "@/components/ui/skeleton"
 
 const all = "all"
 
+function formatWeights(event: AparEvent): string | null {
+  if (event.type !== "inspection") return null
+  const parts: string[] = []
+  if (event.emptyWeightKg != null) parts.push(`Kosong ${event.emptyWeightKg.toFixed(2)} kg`)
+  if (event.netWeightKg != null) parts.push(`Netto ${event.netWeightKg.toFixed(2)} kg`)
+  if (event.grossWeightKg != null) parts.push(`Brutto ${event.grossWeightKg.toFixed(2)} kg`)
+  return parts.length ? parts.join(" · ") : null
+}
+
 function formatEvent(event: AparEvent) {
-  const details = [event.description, event.temporaryAction, event.relocation ? `Dari ${event.relocation.previousArea} · ${event.relocation.previousLocation}: ${event.relocation.reason}` : "", event.correctiveAction, event.closureNotes].filter(Boolean)
+  const weights = formatWeights(event)
+  const details = [weights, event.description, event.temporaryAction, event.relocation ? `Dari ${event.relocation.previousArea} · ${event.relocation.previousLocation}: ${event.relocation.reason}` : "", event.correctiveAction, event.closureNotes].filter(Boolean)
   return details.join(" · ") || "Tidak ada detail tambahan"
 }
 

@@ -82,9 +82,11 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
               <div className="min-w-0"><dt className="text-muted-foreground">Kapasitas</dt><dd className="break-words font-medium">{asset.capacity}</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Merek</dt><dd className="break-words font-medium">{asset.brand}</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Nomor seri</dt><dd className="break-words font-medium">{asset.serialNumber}</dd></div>
+              <div className="min-w-0"><dt className="text-muted-foreground">Berat Kosong</dt><dd className="break-words font-medium">{asset.emptyWeightKg != null ? `${asset.emptyWeightKg.toFixed(2)} kg` : "—"}</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Temuan terbuka</dt><dd className="break-words font-medium">{asset.openFindingCount}</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Kepatuhan</dt><dd className="pt-1"><Badge variant="outline" className={complianceBadge(asset.complianceStatus).className}>{complianceBadge(asset.complianceStatus).label}</Badge></dd></div>
             </dl>
+            {asset.emptyWeightKg == null ? <p className="rounded-md border border-amber-200 bg-amber-500/10 p-3 text-sm text-amber-800">Berat kosong belum diisi. Ubah data APAR untuk melengkapi.</p> : null}
             {asset.notes ? <div className="min-w-0"><p className="text-sm text-muted-foreground">Catatan</p><p className="mt-1 break-words text-sm">{asset.notes}</p></div> : null}
             <div className="grid gap-2 border-t pt-5 sm:grid-cols-3">
               <Button className="min-h-11" onClick={() => setInspectionOpen(true)} disabled={!actor}><ClipboardCheck className="mr-2 h-4 w-4" />Inspeksi</Button>

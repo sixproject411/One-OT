@@ -217,6 +217,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
                   <TableHead>ID APAR</TableHead>
                   <TableHead>Jenis</TableHead>
                   <TableHead>Lokasi</TableHead>
+                  <TableHead>Berat Kosong</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Kepatuhan</TableHead>
                   <TableHead className="text-right">Aksi</TableHead>
@@ -245,6 +246,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
                       {asset.currentArea}
                       <span className="block text-xs text-muted-foreground">{asset.currentLocation}</span>
                     </TableCell>
+                    <TableCell className="text-sm">{asset.emptyWeightKg != null ? `${asset.emptyWeightKg.toFixed(2)} kg` : "—"}</TableCell>
                     <TableCell>
                       <Badge variant="outline" className={statusClass(asset.assetStatus)}>
                         {asset.assetStatus}

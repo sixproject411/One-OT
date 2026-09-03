@@ -64,6 +64,7 @@ async function seedAsset(nextDueAt = Timestamp.fromDate(new Date("2026-09-20T00:
     legacyId: "",
     currentArea: "Produksi",
     currentLocation: "Line 1",
+    emptyWeightKg: 12.55,
     lastActivityAt: null,
     lastInspectionAt: null,
     lastResult: null,
@@ -125,6 +126,7 @@ test("N.OK inspection writes one event and one finding", async () => {
       checklist: { ...allOkChecklist, hose: "N.OK", safetyPin: "N.OK" },
       description: "Hose cracked",
       temporaryAction: "Tagged for replacement",
+      netWeightKg: 3.22,
     },
     actor,
   })
@@ -161,6 +163,7 @@ test("inspection uses submitted location and area interval", async () => {
       checklist: allOkChecklist,
       description: "",
       temporaryAction: "",
+      netWeightKg: 3.22,
     },
     actor,
   })
@@ -229,6 +232,7 @@ test("repeated finding closure rejects", async () => {
       checklist: { ...allOkChecklist, hose: "N.OK" },
       description: "Hose cracked",
       temporaryAction: "Tagged for replacement",
+      netWeightKg: 3.22,
     },
     actor,
   })
@@ -257,6 +261,7 @@ test("repeated finding closure rejects", async () => {
     serialNumber: "SER-001",
     currentArea: "Produksi",
     currentLocation: "Line 1",
+    emptyWeightKg: 12.55,
     lastInspectionAt: closure.assetSnapshot.lastInspectionAt,
     lastResult: "N.OK",
     nextDueAt: closure.assetSnapshot.nextDueAt,

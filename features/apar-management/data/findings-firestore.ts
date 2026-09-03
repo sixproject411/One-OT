@@ -66,6 +66,7 @@ export async function closeAparFinding(input: {
         serialNumber: asset.serialNumber,
         currentArea: asset.currentArea,
         currentLocation: asset.currentLocation,
+        emptyWeightKg: (asset.emptyWeightKg as number | null | undefined) ?? null,
         lastInspectionAt: asset.lastInspectionAt,
         lastResult: asset.lastResult,
         nextDueAt: asset.nextDueAt,

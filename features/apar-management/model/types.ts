@@ -35,6 +35,7 @@ export type AparAsset = {
   legacyId: string
   currentArea: AparArea
   currentLocation: string
+  emptyWeightKg: number | null
   lastActivityAt: Timestamp | null
   lastInspectionAt: Timestamp | null
   lastResult: AparResult | null
@@ -59,6 +60,9 @@ export type AparEvent = {
   categories?: AparChecklistKey[]
   description?: string
   temporaryAction?: string
+  netWeightKg?: number | null
+  grossWeightKg?: number | null
+  emptyWeightKg?: number | null
   relocation?: {
     previousArea: AparArea
     previousLocation: string
@@ -76,6 +80,7 @@ export type AparEvent = {
     | "serialNumber"
     | "currentArea"
     | "currentLocation"
+    | "emptyWeightKg"
     | "lastInspectionAt"
     | "lastResult"
     | "nextDueAt"

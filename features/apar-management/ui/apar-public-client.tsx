@@ -71,6 +71,15 @@ export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
             <div className="flex gap-3"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" /><div><p className="text-sm text-muted-foreground">Lokasi saat ini</p><p className="font-medium break-words">{asset.currentArea} · {asset.currentLocation}</p></div></div>
             <div className="flex gap-3"><CalendarCheck className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" /><div><p className="text-sm text-muted-foreground">Inspeksi terakhir</p><p className="font-medium">{formatTimestamp(asset.lastInspectionAt)}</p></div></div>
             <div className="flex gap-3"><TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" /><div><p className="text-sm text-muted-foreground">Hasil saat ini</p><p className="font-medium">{asset.lastResult ?? "Belum ada"}</p></div></div>
+            <div className="rounded-lg border p-3">
+              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">Berat</p>
+              <div className="mt-2 grid grid-cols-3 gap-2 text-sm">
+                <div><p className="text-muted-foreground">Kosong</p><p className="font-medium">{asset.emptyWeightKg != null ? `${asset.emptyWeightKg.toFixed(2)} kg` : "—"}</p></div>
+                <div><p className="text-muted-foreground">Netto</p><p className="font-medium">isi saat inspeksi</p></div>
+                <div><p className="text-muted-foreground">Brutto</p><p className="font-medium">auto kosong+netto</p></div>
+              </div>
+              {asset.emptyWeightKg == null ? <p className="mt-2 text-xs text-amber-800">Berat kosong belum diisi.</p> : null}
+            </div>
           </CardContent>
         </Card>
         {inactive ? <p className="rounded-lg border border-amber-200 bg-amber-500/5 p-3 text-sm text-amber-800">APAR tidak aktif. Aksi lapangan tidak tersedia.</p> : null}

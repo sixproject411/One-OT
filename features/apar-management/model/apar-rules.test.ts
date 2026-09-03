@@ -78,6 +78,7 @@ test("allows an all-OK inspection without description", () => {
       location: "Line 18",
       checklist: allOkChecklist,
       temporaryAction: "",
+      netWeightKg: 3.22,
     }).success,
     true
   )
@@ -91,6 +92,7 @@ test("requires description for an N.OK inspection", () => {
       checklist: { ...allOkChecklist, hose: "N.OK" },
       description: "   ",
       temporaryAction: "",
+      netWeightKg: 3.22,
     }).success,
     false
   )

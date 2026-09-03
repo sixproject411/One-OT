@@ -6,6 +6,7 @@ import { notFound, useRouter } from "next/navigation"
 
 import { getAparAsset } from "@/features/apar-management/data/assets-firestore"
 import { getAparPublicPath } from "@/features/apar-management/data/qr"
+import { getExpiryRemaining } from "@/features/apar-management/model/expiry"
 import { InspectionForm } from "@/features/apar-management/ui/inspection-form"
 import { RelocationForm } from "@/features/apar-management/ui/relocation-form"
 import { ReportForm } from "@/features/apar-management/ui/report-form"
@@ -71,6 +72,7 @@ export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
             <div className="flex gap-3"><MapPin className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" /><div><p className="text-sm text-muted-foreground">Lokasi saat ini</p><p className="font-medium break-words">{asset.currentArea} · {asset.currentLocation}</p></div></div>
             <div className="flex gap-3"><CalendarCheck className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" /><div><p className="text-sm text-muted-foreground">Inspeksi terakhir</p><p className="font-medium">{formatTimestamp(asset.lastInspectionAt)}</p></div></div>
             <div className="flex gap-3"><TriangleAlert className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" /><div><p className="text-sm text-muted-foreground">Hasil saat ini</p><p className="font-medium">{asset.lastResult ?? "Belum ada"}</p></div></div>
+            <div className="flex gap-3"><CalendarCheck className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" /><div><p className="text-sm text-muted-foreground">Tgl Exp</p><p className="font-medium">{asset.expiryDate ? `${new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" }).format(asset.expiryDate.toDate())} · ${getExpiryRemaining(asset.expiryDate.toDate()).label}` : "—"}</p></div></div>
             <div className="rounded-lg border p-3">
               <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">Berat</p>
               <div className="mt-2 grid grid-cols-3 gap-2 text-sm">
@@ -83,10 +85,11 @@ export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
           </CardContent>
         </Card>
         {inactive ? <p className="rounded-lg border border-amber-200 bg-amber-500/5 p-3 text-sm text-amber-800">APAR tidak aktif. Aksi lapangan tidak tersedia.</p> : null}
+        {!asset.expiryDate ? <p className="rounded-lg border border-amber-200 bg-amber-500/5 p-3 text-sm text-amber-800">Tgl Exp belum diisi. Lengkapi di Detail APAR.</p> : null}
         <div className="grid gap-3">
           <Button className="min-h-11" variant="outline" onClick={() => setScanOpen(true)}><ScanLine className="mr-2 h-4 w-4" />Scan QR</Button>
-          <Button className="min-h-14 w-full" disabled={inactive} onClick={() => setForm("inspection")}>Inspection Berkala</Button>
-          <Button className="min-h-14 w-full" variant="outline" disabled={inactive} onClick={() => setForm("report")}>Report Temuan</Button>
+          <Button className="min-h-14 w-full" disabled={inactive || !asset.expiryDate} onClick={() => setForm("inspection")}>Inspection Berkala</Button>
+          <Button className="min-h-14 w-full" variant="outline" disabled={inactive || !asset.expiryDate} onClick={() => setForm("report")}>Report Temuan</Button>
           <Button className="min-h-14 w-full" variant="outline" disabled={inactive} onClick={() => setForm("relocation")}>Update Lokasi</Button>
         </div>
       </div>

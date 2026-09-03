@@ -41,3 +41,4 @@ export const APAR_EVENT_TYPES = [
 export const APAR_FINDING_STATUSES = ["open", "closed"] as const
 export const APAR_DEFAULT_INTERVAL_DAYS = 30
 export const APAR_DUE_SOON_DAYS = 7
+export const APAR_EXPIRY_WARNING_DAYS = 30

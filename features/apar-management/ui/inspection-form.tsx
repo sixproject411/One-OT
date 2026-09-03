@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { submitAparInspection, type AparInspectionFormValues } from "@/features/apar-management/data/events-firestore"
 import { deriveInspectionResult, getFailedChecklistCategories } from "@/features/apar-management/lib/checklist"
 import { APAR_AREAS, APAR_CHECKLIST_KEYS, APAR_CHECKLIST_LABELS } from "@/features/apar-management/model/constants"
+import { getExpiryRemaining } from "@/features/apar-management/model/expiry"
 import { inspectionFormSchema } from "@/features/apar-management/model/schema"
 import type { AparActor, AparAsset, AparChecklist } from "@/features/apar-management/model/types"
 import { Badge } from "@/components/ui/badge"
@@ -73,6 +74,13 @@ export function InspectionForm({ projectId, actor, asset, open, onOpenChange }: 
         <Form {...form}>
           <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
             <div className="rounded-lg border p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">Hasil inspeksi</p><Badge variant="outline" className={result === "OK" ? "border-emerald-200 bg-emerald-500/10 text-emerald-700" : "border-rose-200 bg-rose-500/10 text-rose-700"}>Hasil: {result}</Badge></div>{failedCategories.length > 0 ? <p className="mt-2 text-sm text-rose-700">N.OK: {failedCategories.map((key) => APAR_CHECKLIST_LABELS[key]).join(", ")}</p> : <p className="mt-2 text-sm text-emerald-700">Semua pemeriksaan memenuhi kondisi OK.</p>}</div>
+            {asset.expiryDate ? (
+              <div className={`rounded-md border p-3 text-sm ${getExpiryRemaining(asset.expiryDate.toDate()).status === "expired" ? "border-red-200 bg-red-500/10 text-red-700" : getExpiryRemaining(asset.expiryDate.toDate()).status === "expiring_soon" ? "border-amber-200 bg-amber-500/10 text-amber-800" : "border-emerald-200 bg-emerald-500/10 text-emerald-700"}`}>
+                Tgl Exp {new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" }).format(asset.expiryDate.toDate())} · {getExpiryRemaining(asset.expiryDate.toDate()).label}
+              </div>
+            ) : (
+              <div className="rounded-md border border-amber-200 bg-amber-500/10 p-3 text-sm text-amber-800">Tgl Exp belum diisi. Lengkapi di Detail APAR.</div>
+            )}
             <div className="grid gap-4 sm:grid-cols-2">
               <FormField control={form.control} name="area" render={({ field }) => <FormItem><FormLabel>Area inspeksi</FormLabel><Select value={field.value} onValueChange={field.onChange}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent>{APAR_AREAS.map((area) => <SelectItem key={area} value={area}>{area}</SelectItem>)}</SelectContent></Select><FormMessage /></FormItem>} />
               <FormField control={form.control} name="location" render={({ field }) => <FormItem><FormLabel>Lokasi inspeksi</FormLabel><FormControl><Input autoComplete="off" placeholder="Contoh: Lab QC" {...field} /></FormControl><FormMessage /></FormItem>} />

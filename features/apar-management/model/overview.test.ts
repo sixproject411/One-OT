@@ -25,6 +25,7 @@ function asset(overrides: Partial<AparAsset>): AparAsset {
     currentArea: "Produksi",
     currentLocation: "Line 1",
     emptyWeightKg: 12.55,
+    expiryDate: timestamp("2028-09-12T00:00:00.000Z"),
     lastActivityAt: null,
     lastInspectionAt: null,
     lastResult: null,

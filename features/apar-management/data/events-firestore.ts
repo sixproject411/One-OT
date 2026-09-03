@@ -79,6 +79,7 @@ export async function submitAparInspection(input: {
 
   await runTransaction(db, async (transaction) => {
     const asset = assertActiveAsset(await transaction.get(assetRef(input.projectId, input.aparId)))
+    if (!asset.expiryDate) throw new Error("Tgl Exp belum diisi. Lengkapi di Detail APAR.")
     const config = assertActiveConfig(await transaction.get(areaConfigRef(input.projectId, values.area)))
     const inspection = getInspectionResult(values.checklist)
     const now = new Date()
@@ -155,6 +156,7 @@ export async function submitAparReport(input: {
 
   await runTransaction(db, async (transaction) => {
     const asset = assertActiveAsset(await transaction.get(assetRef(input.projectId, input.aparId)))
+    if (!asset.expiryDate) throw new Error("Tgl Exp belum diisi. Lengkapi di Detail APAR.")
     transaction.set(event, {
       aparId: input.aparId,
       type: "report",

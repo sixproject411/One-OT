@@ -6,6 +6,7 @@ import { toast } from "sonner"
 
 import { updateAparAssetStatus } from "@/features/apar-management/data/assets-firestore"
 import { APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
+import { getExpiryRemaining } from "@/features/apar-management/model/expiry"
 import type { AparActor, AparAsset, AparAssetStatus, AparComplianceStatus } from "@/features/apar-management/model/types"
 import { InspectionForm } from "@/features/apar-management/ui/inspection-form"
 import { QrLabelDialog } from "@/features/apar-management/ui/qr-label-dialog"
@@ -83,16 +84,19 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
               <div className="min-w-0"><dt className="text-muted-foreground">Merek</dt><dd className="break-words font-medium">{asset.brand}</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Nomor seri</dt><dd className="break-words font-medium">{asset.serialNumber}</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Berat Kosong</dt><dd className="break-words font-medium">{asset.emptyWeightKg != null ? `${asset.emptyWeightKg.toFixed(2)} kg` : "—"}</dd></div>
+              <div className="min-w-0"><dt className="text-muted-foreground">Tgl Exp</dt><dd className="break-words font-medium">{asset.expiryDate ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" }).format(asset.expiryDate.toDate()) : "—"} {asset.expiryDate ? <span className={getExpiryRemaining(asset.expiryDate.toDate()).status === "expired" ? "text-red-700" : getExpiryRemaining(asset.expiryDate.toDate()).status === "expiring_soon" ? "text-amber-700" : "text-muted-foreground"}>({getExpiryRemaining(asset.expiryDate.toDate()).label})</span> : null}</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Temuan terbuka</dt><dd className="break-words font-medium">{asset.openFindingCount}</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Kepatuhan</dt><dd className="pt-1"><Badge variant="outline" className={complianceBadge(asset.complianceStatus).className}>{complianceBadge(asset.complianceStatus).label}</Badge></dd></div>
             </dl>
             {asset.emptyWeightKg == null ? <p className="rounded-md border border-amber-200 bg-amber-500/10 p-3 text-sm text-amber-800">Berat kosong belum diisi. Ubah data APAR untuk melengkapi.</p> : null}
+            {asset.expiryDate == null ? <p className="rounded-md border border-amber-200 bg-amber-500/10 p-3 text-sm text-amber-800">Tgl Exp belum diisi. Ubah data APAR untuk melengkapi.</p> : null}
             {asset.notes ? <div className="min-w-0"><p className="text-sm text-muted-foreground">Catatan</p><p className="mt-1 break-words text-sm">{asset.notes}</p></div> : null}
             <div className="grid gap-2 border-t pt-5 sm:grid-cols-3">
-              <Button className="min-h-11" onClick={() => setInspectionOpen(true)} disabled={!actor}><ClipboardCheck className="mr-2 h-4 w-4" />Inspeksi</Button>
-              <Button className="min-h-11" variant="outline" onClick={() => setReportOpen(true)} disabled={!actor}><TriangleAlert className="mr-2 h-4 w-4" />Lapor</Button>
+              <Button className="min-h-11" onClick={() => setInspectionOpen(true)} disabled={!actor || !asset.expiryDate}><ClipboardCheck className="mr-2 h-4 w-4" />Inspeksi</Button>
+              <Button className="min-h-11" variant="outline" onClick={() => setReportOpen(true)} disabled={!actor || !asset.expiryDate}><TriangleAlert className="mr-2 h-4 w-4" />Lapor</Button>
               <Button className="min-h-11" variant="outline" onClick={() => setRelocationOpen(true)} disabled={!actor}><MapPin className="mr-2 h-4 w-4" />Relokasi</Button>
             </div>
+            {!asset.expiryDate ? <p className="text-xs text-amber-800">Lengkapi Tgl Exp dulu untuk Inspeksi/Temuan.</p> : null}
             <Button className="min-h-11 w-full" variant="outline" onClick={() => setQrOpen(true)}><QrCode className="mr-2 h-4 w-4" />Lihat QR Label</Button>
             <div className="space-y-3 border-t pt-5">
               <p className="text-sm font-medium">Ubah status aset</p>

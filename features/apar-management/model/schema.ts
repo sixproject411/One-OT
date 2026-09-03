@@ -29,6 +29,7 @@ export const assetFormSchema = z.object({
   currentLocation: requiredText.max(160),
   assetStatus: z.enum(APAR_ASSET_STATUSES),
   emptyWeightKg: weightKg(100),
+  expiryDate: z.coerce.date({ required_error: "Tgl Exp wajib diisi", invalid_type_error: "Tgl Exp tidak valid" }).refine((d) => !Number.isNaN(d.getTime()), "Tgl tidak valid"),
   notes: z.string().trim().max(1000),
 })
 

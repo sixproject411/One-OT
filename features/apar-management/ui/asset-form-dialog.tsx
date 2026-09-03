@@ -34,7 +34,15 @@ const emptyValues: AparAssetFormValues = {
   currentLocation: "",
   assetStatus: "active",
   emptyWeightKg: "" as unknown as number,
+  expiryDate: "" as unknown as Date,
   notes: "",
+}
+
+function toInputDate(value: unknown): string {
+  if (!value) return ""
+  const d = value instanceof Date ? value : new Date(value as string)
+  if (Number.isNaN(d.getTime())) return ""
+  return d.toISOString().slice(0, 10)
 }
 
 function toFormValues(asset: AparAsset): AparAssetFormValues {
@@ -48,6 +56,7 @@ function toFormValues(asset: AparAsset): AparAssetFormValues {
     currentLocation: asset.currentLocation,
     assetStatus: asset.assetStatus,
     emptyWeightKg: (asset.emptyWeightKg as unknown as number) ?? ("" as unknown as number),
+    expiryDate: (asset.expiryDate?.toDate() as unknown as Date) ?? ("" as unknown as Date),
     notes: asset.notes,
   }
 }
@@ -157,6 +166,23 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
                   <FormLabel>Berat Kosong (kg)</FormLabel>
                   <FormControl>
                     <Input type="number" inputMode="decimal" step="0.01" placeholder="12.55" {...field} onChange={(e) => field.onChange(e.target.value)} />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            <FormField
+              control={form.control}
+              name="expiryDate"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Tgl Exp</FormLabel>
+                  <FormControl>
+                    <Input
+                      type="date"
+                      value={toInputDate(field.value as unknown as Date | string | null)}
+                      onChange={(e) => field.onChange(e.target.value ? new Date(e.target.value) : "")}
+                    />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

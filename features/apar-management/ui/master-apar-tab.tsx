@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { subscribeAparAssets } from "@/features/apar-management/data/assets-firestore"
 import { buildQrPrintHtmlChunked, getAparPublicPath } from "@/features/apar-management/data/qr"
 import { APAR_AREAS, APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
+import { getExpiryRemaining } from "@/features/apar-management/model/expiry"
 import type { AparActor, AparAsset, AparAssetStatus, AparComplianceStatus } from "@/features/apar-management/model/types"
 import { AparScannerDialog } from "@/features/apar-management/ui/apar-scanner-dialog"
 import { AssetDetailSheet } from "@/features/apar-management/ui/asset-detail-sheet"
@@ -218,6 +219,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
                   <TableHead>Jenis</TableHead>
                   <TableHead>Lokasi</TableHead>
                   <TableHead>Berat Kosong</TableHead>
+                  <TableHead>Tgl Exp</TableHead>
                   <TableHead>Status</TableHead>
                   <TableHead>Kepatuhan</TableHead>
                   <TableHead className="text-right">Aksi</TableHead>
@@ -247,6 +249,16 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
                       <span className="block text-xs text-muted-foreground">{asset.currentLocation}</span>
                     </TableCell>
                     <TableCell className="text-sm">{asset.emptyWeightKg != null ? `${asset.emptyWeightKg.toFixed(2)} kg` : "—"}</TableCell>
+                    <TableCell className="text-sm">
+                      {asset.expiryDate ? (
+                        <span className={getExpiryRemaining(asset.expiryDate.toDate()).status === "expired" ? "text-red-700" : getExpiryRemaining(asset.expiryDate.toDate()).status === "expiring_soon" ? "text-amber-700" : ""}>
+                          {new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" }).format(asset.expiryDate.toDate())}
+                          <span className="block text-xs text-muted-foreground">{getExpiryRemaining(asset.expiryDate.toDate()).label}</span>
+                        </span>
+                      ) : (
+                        "—"
+                      )}
+                    </TableCell>
                     <TableCell>
                       <Badge variant="outline" className={statusClass(asset.assetStatus)}>
                         {asset.assetStatus}
@@ -299,6 +311,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
                   <p className="text-sm text-muted-foreground">
                     {asset.currentArea} - {asset.currentLocation}
                   </p>
+                  <p className="text-xs text-muted-foreground">Berat {asset.emptyWeightKg != null ? `${asset.emptyWeightKg.toFixed(2)} kg` : "—"} · Tgl Exp {asset.expiryDate ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" }).format(asset.expiryDate.toDate()) : "—"}</p>
                 </button>
               </div>
             ))}

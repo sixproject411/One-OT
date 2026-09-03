@@ -8,6 +8,7 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  Timestamp,
   type Unsubscribe,
 } from "firebase/firestore"
 import type { z } from "zod"
@@ -31,6 +32,7 @@ function mapAparAsset(raw: Record<string, unknown>): AparAsset {
   return {
     ...(raw as AparAsset),
     emptyWeightKg: (raw.emptyWeightKg as number | null | undefined) ?? null,
+    expiryDate: (raw.expiryDate as unknown as Timestamp | null | undefined) ?? null,
   }
 }
 
@@ -78,6 +80,7 @@ export async function createAparAsset(
 
     transaction.set(ref, {
       ...parsed,
+      expiryDate: Timestamp.fromDate(parsed.expiryDate),
       legacyId: "",
       lastActivityAt: serverTimestamp(),
       lastInspectionAt: null,
@@ -116,6 +119,7 @@ export async function updateAparAsset(
     if (!(await transaction.get(ref)).exists()) throw new Error("APAR not found")
     transaction.update(ref, {
       ...assetUpdates,
+      expiryDate: Timestamp.fromDate((assetUpdates as unknown as { expiryDate: Date }).expiryDate),
       lastActivityAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
       updatedBy: actor.uid,

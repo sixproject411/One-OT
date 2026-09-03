@@ -36,6 +36,7 @@ export type AparAsset = {
   currentArea: AparArea
   currentLocation: string
   emptyWeightKg: number | null
+  expiryDate: Timestamp | null
   lastActivityAt: Timestamp | null
   lastInspectionAt: Timestamp | null
   lastResult: AparResult | null
@@ -81,6 +82,7 @@ export type AparEvent = {
     | "currentArea"
     | "currentLocation"
     | "emptyWeightKg"
+    | "expiryDate"
     | "lastInspectionAt"
     | "lastResult"
     | "nextDueAt"

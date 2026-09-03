@@ -67,6 +67,7 @@ export async function closeAparFinding(input: {
         currentArea: asset.currentArea,
         currentLocation: asset.currentLocation,
         emptyWeightKg: (asset.emptyWeightKg as number | null | undefined) ?? null,
+        expiryDate: (asset.expiryDate as unknown as import("firebase/firestore").Timestamp | null | undefined) ?? null,
         lastInspectionAt: asset.lastInspectionAt,
         lastResult: asset.lastResult,
         nextDueAt: asset.nextDueAt,

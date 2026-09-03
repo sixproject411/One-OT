@@ -1,6 +1,6 @@
 # APAR Management Feature
 
-Digital APAR master, inspection, spontaneous report, relocation, finding closure, compliance tracking, and QR label printing for `projects/apar-management`. Single project holds ~150 cylinders. Every field action requires authenticated OT-UPA-Insight account; no anonymous auth, no Storage photos, no in-web scanner in MVP.
+Digital APAR master, inspection, spontaneous report, relocation, finding closure, compliance tracking, QR label printing, and in-web QR scanning for `projects/apar-management`. Single project holds ~150 cylinders. Every field action requires authenticated OT-UPA-Insight account; no anonymous auth, no Storage photos. Scanning uses `html5-qrcode 2.3.8` with camera and upload fallbacks.
 
 `AparManagementDashboard` runs at `/projects/apar-management` via `app/(dashboard)/projects/[id]/page.tsx:40` (branch `apar-management`). Field action route `/apar/[aparId]` lives outside `(dashboard)` at `app/apar/[aparId]/page.tsx:1` but is still gated by `components/auth/protected-route.tsx:1` (`ProtectedRoute`): unauthenticated visit redirects to `/auth/login?from=/apar/APAR-001` and returns after login. Invalid ID (`!isValidAparId`) renders `notFound()`.
 
@@ -86,13 +86,23 @@ Canonical URL `features/apar-management/data/qr.ts:3` `buildAparQrUrl(aparId, or
 - Single label: `downloadQrSvg(svg, aparId)` Blob `image/svg+xml` `${aparId}-qr.svg`; `buildQrPrintHtml` (`data/qr.ts:621`) single-doc HTML with label `62mm` `APAR-001` mono bold + `Scan untuk inspeksi / report APAR`, `page-break-after:always`, `window.onload→window.print()` after 200ms.
 - Bulk: `ui/master-apar-tab.tsx:126` `buildQrPrintHtmlChunked` async 30 per chunk yielding to main thread (`chunkArray` size 30), single `window.open` doc, active-only filter (`assetStatus==="active"`), toast on empty/blocked popup. Bulk sheet also via `openBulkQrPrint`.
 
-Scan: MVP uses native phone camera opening canonical URL; in-web scanner (`html5-qrcode`) explicitly deferred (if added: `dynamic` client, rear camera, stop/clear on success/unmount, never conditionally unmounted DOM).
+Scan: Native phone camera opening canonical URL remains supported. In-web scanning via `html5-qrcode 2.3.8` (`features/apar-management/ui/apar-scanner.tsx:4` `Html5Qrcode.start({facingMode:"environment"}, {fps:10, qrbox:250})` + `html5-qrcode:scanFile` fallback) is exposed through `ui/apar-scanner-dialog.tsx:28` (dynamic `false`, `retryCameraStart`, pre-prompt `getCameraPermissionState`). Field route `app/apar/[aparId]/page.tsx:9` and Master tab both offer `Scan QR` that parses `parseScannedAparId` `/apar/APAR-001` and navigates; container `#apar-scanner` stays mounted (`block`/`hidden`), stops on dialog close/unmount.
+
+---
+
+## Scanner & Camera Policy
+
+In-web scanner `features/apar-management/ui/apar-scanner.tsx:4` `Html5Qrcode 2.3.8` via `AparScanner` + `ui/apar-scanner-dialog.tsx:28` `AparScannerDialog` (dynamic `false`, `retryCameraStart`, `getCameraPermissionState`). Camera modes: `Html5Qrcode.start({facingMode:"environment"}, {fps:10, qrbox:250})` with hidden `#apar-scanner-hidden` `scanFile(file, true)` fallback + `Upload gambar` `accept="image/*"`. Parsing via `lib/parse-scanned.ts` `parseScannedAparId` `/apar/APAR-001` only (trim + upperCase + `^APAR-\d{3}$`).
+
+**Permissions-Policy header:** `next.config.ts:23` must stay `Permissions-Policy: camera=(self), geolocation=(), microphone=(), payment=(), usb=()` for `/(.*)`. `camera=()` blocks `getUserMedia` before the browser can prompt, producing `NotAllowedError` without popup/gembok (MDN `Permissions-Policy/camera` default `self`). Verify after build: `curl -I http://localhost:3113/apar/APAR-001 | grep Permissions-Policy` → `camera=(self)`. Client check: `curl -I` + DevTools `isSecureContext` must be `true` (`localhost` or `https`). Keep `X-Frame-Options DENY` + `HSTS` unchanged.
+
+**Prompt flow:** `navigator.permissions.query({name:"camera"})` is display-only; only `Html5Qrcode.start` can trigger the permission prompt. `Coba lagi` uses `retryCameraStart` direct `start` without gating on `denied`; `getScannerErrorMessage` maps `NotAllowedError` to `Izin kamera ditolak atau diblokir · NotAllowedError` so `apar-scanner-dialog.tsx:55` `handleError` (`diblokir` keyword) retains the lock-icon guide. Lifecycle: `#apar-scanner` stays mounted (`block`/`hidden`), `scannerStopRef` stops on dialog close/unmount + cleanup effect, `getCameras` last-device fallback only for `Overconstrained`/`NotFound` with `__retried` flag.
 
 ---
 
 ## Constraints — No Photos In MVP
 
-Spec scope `docs/superpowers/specs/2026-09-01-apar-management-design.md:10` excludes photos/videos/Storage, `firebase/storage.rules` unchanged. Forms carry only `description` + `temporaryAction`/`correctiveAction` text; no `image` fields, no `storage` paths. Adding evidence later requires new `storage.rules` path, schema, and data helpers — not just UI.
+Spec scope `docs/superpowers/specs/2026-09-01-apar-management-design.md:10` excludes photos/videos/Storage, `firebase/storage.rules` unchanged. Forms carry only `description` + `temporaryAction`/`correctiveAction` text; no `image` fields, no `storage` paths. Adding evidence later requires new `storage.rules` path, schema, and data helpers — not just UI. Scanner helpers are `lib/` + `ui/` only; do not add Storage for scans.
 
 ---
 
@@ -149,7 +159,7 @@ All 10 map directly to spec `Verification` section `docs/superpowers/specs/2026-
 
 ## Known Gaps / Follow-Ups
 
-**Explicitly out of MVP (see spec:8):** anonymous users, offline/PWA, NFC, GPS validation, notifications, assignment/SLA, vendor portal, CMMS/SAP integration, photos/videos/Storage + `storage.rules` paths, Excel master migration, in-web phone scanner (`html5-qrcode`), bulk import dry-run, printable assignment sheets beyond QR labels. Do not treat their absence as a bug.
+**Explicitly out of MVP (see spec:8):** anonymous users, offline/PWA, NFC, GPS validation, notifications, assignment/SLA, vendor portal, CMMS/SAP integration, photos/videos/Storage + `storage.rules` paths, Excel master migration, bulk import dry-run, printable assignment sheets beyond QR labels. In-web scanner is now included (`html5-qrcode`); do not treat its absence as a gap. Do not treat remaining gaps as bugs.
 
 Deferred prod-hardening (requires explicit approval before deploy): tighten `firebase/firestore.rules` + `firebase/database.rules.json` from open `allow read, write: if true` to `request.auth != null` + role checks, enforce append-only `events` (allow create, deny update/delete), restrict `findings` closure fields, and keep `areaConfigs` privileged; validate via `pnpm deploy:firebase:dry` then approved deploy. See `firebase/AGENTS.md` + hardening plan `docs/superpowers/plans/2026-08-25-rtdb-rules.md`. Index additions stay on-demand via console error links only (see Index Findings).
 
@@ -163,8 +173,9 @@ Files untracked in repo (`docs/UPA_APAR_Management_*` local plan doc, `firestore
 
 ```text
 features/apar-management/
-├── index.ts                               # barrel: AparManagementDashboard
-├── README.md                              # this file
+├── AGENTS.md                              # this subtree guide (scope, scanner policy, shadcn)
+├── README.md                              # this file (Firestore, checklist, transactions, QR + scanner)
+├── index.ts                               # barrel: AparManagementDashboard only
 ├── model/
 │   ├── constants.ts                       # 5 areas, 10 checklist keys/labels, statuses, intervals
 │   ├── types.ts                           # AparAsset/Event/Finding/AreaConfig unions
@@ -173,7 +184,8 @@ features/apar-management/
 │   └── overview.ts                        # deriveAparOverview 6 KPIs
 ├── lib/
 │   ├── ids.ts                             # normalizeAparId / isValidAparId
-│   └── checklist.ts                       # deriveInspectionResult / getFailedChecklistCategories
+│   ├── checklist.ts                       # deriveInspectionResult / getFailedChecklistCategories
+│   └── parse-scanned.ts                   # parseScannedAparId /apar/APAR-001 canonical parser
 ├── data/
 │   ├── assets-firestore.ts                # subscribeAparAssets, getAparAsset, create/update/status
 │   ├── events-firestore.ts                # submitAparInspection/Report/relocateApar, subscribeAparEvents
@@ -181,25 +193,30 @@ features/apar-management/
 │   ├── area-config-firestore.ts           # subscribeAparAreaConfigs, ensureDefaultAparAreaConfigs
 │   └── qr.ts                              # buildAparQrUrl (+aliases), generateQrSvgString, downloadQrSvg, buildQrPrintHtml(+Chunked), openBulkQrPrint
 ├── ui/
-│   ├── dashboard.tsx                      # 4-tab shell ProjectDashboardHeader rose
+│   ├── dashboard.tsx                      # 5-tab shell ProjectDashboardHeader rose (Overview/Master/Riwayat/Temuan + Konfigurasi)
 │   ├── overview-tab.tsx                   # KPIs + overdue + recent N.OK
-│   ├── master-apar-tab.tsx                # search/filters, table+cards, bulk select/print, per-row QR
+│   ├── master-apar-tab.tsx                # search/filters, table+cards, bulk select/print, per-row QR + Scan QR trigger
 │   ├── inspection-history-tab.tsx         # filtered events timeline/table
 │   ├── findings-tab.tsx                   # Open/Closed/All + closure dialog
-│   ├── asset-form-dialog.tsx              # Zod RHF create/edit
-│   ├── asset-detail-sheet.tsx             # detail + inline inspection/report/relocation/QR/status
-│   ├── inspection-form.tsx                # 10 radios + derived result badge + conditional description
-│   ├── report-form.tsx                    # categories + description
-│   ├── relocation-form.tsx                # area/location + reason
-│   ├── finding-closure-dialog.tsx         # correctiveAction + closureNotes
-│   ├── qr-label-dialog.tsx                # QRCodeSVG Q/4 black/white + Download/Print single
-│   └── apar-public-client.tsx             # /apar/[aparId] client: card + 3 large actions
-app/apar/[aparId]/
+│   ├── area-config-tab.tsx                # areaConfigs table (intervalDays, active, effectiveFrom)
+│   ├── asset-form-dialog.tsx              # Zod RHF create/edit (shadcn Form + Dialog + Input/Select/Textarea)
+│   ├── asset-detail-sheet.tsx             # detail + inline inspection/report/relocation/QR/status (Sheet + AlertDialog + Select)
+│   ├── inspection-form.tsx                # 10 radios + derived result badge + conditional description (Form + RadioGroup)
+│   ├── report-form.tsx                    # categories + description (Form + Checkbox)
+│   ├── relocation-form.tsx                # area/location + reason (Form + Select)
+│   ├── finding-closure-dialog.tsx         # correctiveAction + closureNotes (Dialog + Textarea)
+│   ├── qr-label-dialog.tsx                # QRCodeSVG Q/4 black/white + Download/Print single + Bulk chunked
+│   ├── apar-public-client.tsx             # /apar/[aparId] client: card + 3 large actions + Scan QR
+│   ├── apar-scanner.tsx                   # Html5Qrcode 2.3.8 start({facingMode}) + scanFile fallback + retryCameraStart
+│   └── apar-scanner-dialog.tsx            # Dialog + Card + Button, pre-prompt + denied guide + Coba lagi retry
+ app/apar/[aparId]/
 ├── page.tsx                               # normalize + isValid → notFound, ProtectedRoute wrapper
 ├── loading.tsx / error.tsx / not-found.tsx
 └── (field chrome-free shell)
+ next.config.ts:23                          # Permissions-Policy camera=(self) required for html5-qrcode
+ next-config.test.ts                        # regression: camera=(self) not camera=()
 ```
 
-Related: `features/README.md` registry + `features/AGENTS.md` boundaries + `docs/superpowers/specs/2026-09-01-apar-management-design.md` spec + `firebase/README.md` `firebase/AGENTS.md` `firebase/firestore.rules:6`.
+Related: `features/README.md` registry + `features/AGENTS.md` boundaries + `AGENTS.md` in this folder (scanner policy, shadcn) + `docs/superpowers/specs/2026-09-01-apar-management-design.md` spec + `firebase/README.md` `firebase/AGENTS.md` `firebase/firestore.rules:6` + `next.config.ts:23` `next-config.test.ts`.
 
 Not covered here: `firmware/` never imported; `production-flow/` month-key sharing not reused; `Storage` not touched.

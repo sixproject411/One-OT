@@ -2,9 +2,16 @@
   "$schema": "https://opencode.ai/config.json",
   "mcp": {
     "context7": {
-      "type": "remote",
-      "url": "https://mcp.context7.com/mcp",
-      "enabled": true
+      "type": "local",
+      "command": [
+        "npx",
+        "-y",
+        "@upstash/context7-mcp@latest"
+      ],
+      "enabled": true,
+      "environment": {
+        "CONTEXT7_API_KEY": "ctx7sk-374de715-db39-458c-9533-2663f2b502fc"
+      }
     },
     "exa": {
       "type": "local",

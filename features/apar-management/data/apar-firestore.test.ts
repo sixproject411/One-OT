@@ -127,7 +127,7 @@ test("N.OK inspection writes one event and one finding", async () => {
       checklist: { ...allOkChecklist, hose: "N.OK", safetyPin: "N.OK" },
       description: "Hose cracked",
       temporaryAction: "Tagged for replacement",
-      netWeightKg: 3.22,
+      grossWeightKg: 15.77,
     },
     actor,
   })
@@ -164,7 +164,7 @@ test("inspection uses submitted location and area interval", async () => {
       checklist: allOkChecklist,
       description: "",
       temporaryAction: "",
-      netWeightKg: 3.22,
+      grossWeightKg: 15.77,
     },
     actor,
   })
@@ -233,7 +233,7 @@ test("repeated finding closure rejects", async () => {
       checklist: { ...allOkChecklist, hose: "N.OK" },
       description: "Hose cracked",
       temporaryAction: "Tagged for replacement",
-      netWeightKg: 3.22,
+      grossWeightKg: 15.77,
     },
     actor,
   })

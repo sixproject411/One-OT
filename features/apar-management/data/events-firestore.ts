@@ -86,8 +86,11 @@ export async function submitAparInspection(input: {
     const nextDueAt = getNextDueAt(now, config.intervalDays)
 
     const emptyWeightKg = (asset.emptyWeightKg as number | null | undefined) ?? null
-    const netWeightKg = values.netWeightKg
-    const grossWeightKg = emptyWeightKg != null ? Math.round((emptyWeightKg + netWeightKg) * 100) / 100 : null
+    const grossWeightKg = values.grossWeightKg
+    if (emptyWeightKg != null && grossWeightKg <= emptyWeightKg)
+      throw new Error(`Brutto (${grossWeightKg.toFixed(2)} kg) harus lebih besar dari kosong (${emptyWeightKg.toFixed(2)} kg)`)
+    const netWeightKg = emptyWeightKg != null ? Math.round((grossWeightKg - emptyWeightKg) * 100) / 100 : null
+    if (netWeightKg != null && netWeightKg < 0.01) throw new Error("Netto minimal 0.01 kg")
     transaction.set(event, {
       aparId: input.aparId,
       type: "inspection",

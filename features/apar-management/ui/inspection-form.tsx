@@ -37,18 +37,18 @@ function errorMessage(error: unknown): string {
 export function InspectionForm({ projectId, actor, asset, open, onOpenChange }: InspectionFormProps) {
   const form = useForm<AparInspectionFormValues>({
     resolver: zodResolver(inspectionFormSchema),
-    defaultValues: { area: asset.currentArea, location: asset.currentLocation, checklist: allOkChecklist, description: "", temporaryAction: "", netWeightKg: "" as unknown as number },
+    defaultValues: { area: asset.currentArea, location: asset.currentLocation, checklist: allOkChecklist, description: "", temporaryAction: "", grossWeightKg: "" as unknown as number },
   })
   const checklist = useWatch({ control: form.control, name: "checklist" })
-  const netWeightKg = useWatch({ control: form.control, name: "netWeightKg" }) as unknown as number | string | undefined
+  const grossWeightKgInput = useWatch({ control: form.control, name: "grossWeightKg" }) as unknown as number | string | undefined
   const checklistIdPrefix = React.useId()
   const result = deriveInspectionResult(checklist)
   const failedCategories = getFailedChecklistCategories(checklist)
-  const parsedNet = typeof netWeightKg === "string" ? Number(netWeightKg) : (netWeightKg as number | undefined)
-  const grossWeightKg = asset.emptyWeightKg != null && parsedNet != null && Number.isFinite(parsedNet) && parsedNet > 0 ? Math.round((asset.emptyWeightKg + parsedNet) * 100) / 100 : null
+  const parsedGross = typeof grossWeightKgInput === "string" ? Number(grossWeightKgInput) : (grossWeightKgInput as number | undefined)
+  const netWeightKg = asset.emptyWeightKg != null && parsedGross != null && Number.isFinite(parsedGross) && parsedGross > 0 ? Math.round((parsedGross - asset.emptyWeightKg) * 100) / 100 : null
 
   React.useEffect(() => {
-    if (open) form.reset({ area: asset.currentArea, location: asset.currentLocation, checklist: allOkChecklist, description: "", temporaryAction: "", netWeightKg: "" as unknown as number })
+    if (open) form.reset({ area: asset.currentArea, location: asset.currentLocation, checklist: allOkChecklist, description: "", temporaryAction: "", grossWeightKg: "" as unknown as number })
   }, [asset, form, open])
 
   async function onSubmit(values: AparInspectionFormValues) {
@@ -91,25 +91,25 @@ export function InspectionForm({ projectId, actor, asset, open, onOpenChange }: 
             <div className="grid gap-4 sm:grid-cols-2">
               <FormField
                 control={form.control}
-                name="netWeightKg"
+                name="grossWeightKg"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Berat Netto (kg)</FormLabel>
+                    <FormLabel>Berat Brutto (kg) — timbangan</FormLabel>
                     <FormControl>
-                      <Input type="number" inputMode="decimal" step="0.01" placeholder="3.22" {...field} onChange={(e) => field.onChange(e.target.value)} />
+                      <Input type="number" inputMode="decimal" step="0.01" placeholder="15.77" {...field} onChange={(e) => field.onChange(e.target.value)} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
                 )}
               />
               <FormItem>
-                <FormLabel>Berat Brutto (kg)</FormLabel>
+                <FormLabel>Berat Netto (kg)</FormLabel>
                 <FormControl>
-                  <Input value={grossWeightKg != null ? grossWeightKg.toFixed(2) : asset.emptyWeightKg == null ? "Isi berat kosong dulu" : "—"} readOnly className="bg-muted" />
+                  <Input value={netWeightKg != null ? netWeightKg.toFixed(2) : asset.emptyWeightKg == null ? "Isi berat kosong dulu" : "—"} readOnly className="bg-muted" />
                 </FormControl>
               </FormItem>
             </div>
-            {asset.emptyWeightKg == null ? <p className="rounded-md border border-amber-200 bg-amber-500/10 p-3 text-sm text-amber-800">Berat kosong belum diisi. Lengkapi di Detail APAR untuk hitung brutto.</p> : null}
+            {asset.emptyWeightKg == null ? <p className="rounded-md border border-amber-200 bg-amber-500/10 p-3 text-sm text-amber-800">Berat kosong belum diisi. Lengkapi di Detail APAR untuk hitung netto.</p> : netWeightKg != null && netWeightKg <= 0 ? <p className="rounded-md border border-red-200 bg-red-500/10 p-3 text-sm text-red-700">Brutto harus lebih besar dari kosong ({asset.emptyWeightKg.toFixed(2)} kg).</p> : null}
             <DialogFooter><Button className="min-h-11" type="button" variant="outline" disabled={form.formState.isSubmitting} onClick={() => onOpenChange(false)}>Batal</Button><Button className="min-h-11" type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Menyimpan..." : "Simpan inspeksi"}</Button></DialogFooter>
           </form>
         </Form>

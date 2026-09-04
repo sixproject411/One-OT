@@ -91,6 +91,7 @@ export async function submitAparInspection(input: {
       throw new Error(`Brutto (${grossWeightKg.toFixed(2)} kg) harus lebih besar dari kosong (${emptyWeightKg.toFixed(2)} kg)`)
     const netWeightKg = emptyWeightKg != null ? Math.round((grossWeightKg - emptyWeightKg) * 100) / 100 : null
     if (netWeightKg != null && netWeightKg < 0.01) throw new Error("Netto minimal 0.01 kg")
+    const pressurePsi = values.pressurePsi ?? null
     transaction.set(event, {
       aparId: input.aparId,
       type: "inspection",
@@ -105,6 +106,7 @@ export async function submitAparInspection(input: {
       netWeightKg,
       grossWeightKg,
       emptyWeightKg,
+      pressurePsi,
       ...(inspection.result === "N.OK" ? { findingId: finding.id } : {}),
       createdAt: serverTimestamp(),
     })

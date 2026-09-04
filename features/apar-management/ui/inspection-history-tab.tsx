@@ -20,6 +20,7 @@ function formatWeights(event: AparEvent): string | null {
   if (event.emptyWeightKg != null) parts.push(`Kosong ${event.emptyWeightKg.toFixed(2)} kg`)
   if (event.netWeightKg != null) parts.push(`Netto ${event.netWeightKg.toFixed(2)} kg`)
   if (event.grossWeightKg != null) parts.push(`Brutto ${event.grossWeightKg.toFixed(2)} kg`)
+  if (event.pressurePsi != null) parts.push(`${event.pressurePsi} PSI`)
   return parts.length ? parts.join(" · ") : null
 }
 

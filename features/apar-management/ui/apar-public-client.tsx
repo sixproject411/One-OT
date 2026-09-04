@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { CalendarCheck, MapPin, ScanLine, TriangleAlert } from "lucide-react"
+import { ArrowLeft, CalendarCheck, MapPin, ScanLine, TriangleAlert } from "lucide-react"
 import { notFound, useRouter } from "next/navigation"
 
 import { getAparAsset } from "@/features/apar-management/data/assets-firestore"
@@ -59,6 +59,7 @@ export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
   return (
     <main className="mx-auto min-h-screen w-full max-w-xl px-4 py-6 sm:px-6">
       <div className="space-y-4">
+        <Button variant="ghost" size="sm" className="w-fit" onClick={() => router.push("/projects/apar-management")}><ArrowLeft className="mr-2 h-4 w-4" />Kembali ke UPA APAR Management</Button>
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">APAR Management</p>
         <Card className="overflow-hidden">
           <CardHeader className="gap-3 border-b bg-muted/30">

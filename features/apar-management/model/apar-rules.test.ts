@@ -100,6 +100,48 @@ test("requires description for an N.OK inspection", () => {
   )
 })
 
+test("allows inspection without pressurePsi (CO2)", () => {
+  assert.equal(
+    inspectionFormSchema.safeParse({
+      area: "Produksi",
+      location: "Line 18",
+      checklist: allOkChecklist,
+      temporaryAction: "",
+      grossWeightKg: 15.77,
+    }).success,
+    true
+  )
+})
+
+test("allows inspection with integer PSI", () => {
+  const parsed = inspectionFormSchema.safeParse({
+    area: "Produksi",
+    location: "Line 18",
+    checklist: allOkChecklist,
+    temporaryAction: "",
+    grossWeightKg: 15.77,
+    pressurePsi: 150,
+  })
+  assert.equal(parsed.success, true)
+  if (parsed.success) assert.equal(parsed.data.pressurePsi, 150)
+})
+
+test("rejects invalid PSI values", () => {
+  for (const pressurePsi of [0, -5, 150.5, 2000, "abc"]) {
+    assert.equal(
+      inspectionFormSchema.safeParse({
+        area: "Produksi",
+        location: "Line 18",
+        checklist: allOkChecklist,
+        temporaryAction: "",
+        grossWeightKg: 15.77,
+        pressurePsi,
+      }).success,
+      false
+    )
+  }
+})
+
 test("single and chunked QR documents share required print labels", async () => {
   const single = buildQrPrintHtml([{ aparId: "01.01.01" }], "https://host")
   const chunked = await buildQrPrintHtmlChunked([{ aparId: "01.01.01" }], "https://host")

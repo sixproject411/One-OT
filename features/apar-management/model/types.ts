@@ -64,6 +64,7 @@ export type AparEvent = {
   netWeightKg?: number | null
   grossWeightKg?: number | null
   emptyWeightKg?: number | null
+  pressurePsi?: number | null
   relocation?: {
     previousArea: AparArea
     previousLocation: string

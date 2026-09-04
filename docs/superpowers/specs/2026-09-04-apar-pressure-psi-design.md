@@ -27,12 +27,9 @@ Status: Approved user (4 bagian)
 
 ### 4.1 Schema — `model/schema.ts`
 
-- Tambah helper `pressurePsi`:
-  ```ts
-  const emptyToUndefined = (v: unknown) => (v === "" || v == null ? undefined : v)
-  pressurePsi: z.preprocess(emptyToUndefined, z.coerce.number({ invalid_type_error: "Tekanan wajib angka" }).min(1, "Minimal 1 PSI").max(1000, "Maksimal 1000 PSI").int("PSI bulat").optional())
-  ```
-- Masuk `inspectionFormSchema` sebagai `pressurePsi` opsional. Kosong → `undefined` → lolos. `0`, `abc`, `>1000`, desimal → fail dengan pesan Indonesia.
+- Tambah helper `pressurePsi`: `z.coerce.number().min(1).max(1000).int().optional()` (tanpa `z.preprocess` — preprocess merusak `z.infer` untuk `zodResolver`, picu TS2719).
+- Input kosong di-handle di UI: `onChange` kirim `undefined` bila `""`, `value={field.value ?? ""}`.
+- Masuk `inspectionFormSchema` sebagai `pressurePsi` opsional. Kosong/`undefined` → lolos. `0`, `abc`, `>1000`, desimal → fail dengan pesan Indonesia.
 - Tidak ubah `checklistSchema`, tidak ubah `superRefine` N.OK.
 
 ### 4.2 Data — `model/types.ts` + `data/events-firestore.ts`

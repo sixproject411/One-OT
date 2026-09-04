@@ -116,7 +116,7 @@ export function InspectionForm({ projectId, actor, asset, open, onOpenChange }: 
                 <FormItem>
                   <FormLabel>Tekanan Tabung (PSI, opsional)</FormLabel>
                   <FormControl>
-                    <Input type="number" inputMode="numeric" step="1" min="1" max="1000" placeholder="150" {...field} onChange={(e) => field.onChange(e.target.value)} />
+                    <Input type="number" inputMode="numeric" step="1" min="1" max="1000" placeholder="150 (opsional, kosongkan untuk CO2)" {...field} value={field.value ?? ""} onChange={(e) => field.onChange(e.target.value === "" ? undefined : e.target.value)} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

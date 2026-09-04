@@ -19,17 +19,12 @@ const weightKg = (max: number) =>
     .refine((v) => Math.round(v * 100) / 100 === v, "Maksimal 2 desimal")
     .transform((v) => Math.round(v * 100) / 100)
 
-const emptyToUndefined = (v: unknown) => (v === "" || v == null ? undefined : v)
-
-const pressurePsi = z.preprocess(
-  emptyToUndefined,
-  z.coerce
-    .number({ invalid_type_error: "Tekanan wajib angka" })
-    .min(1, "Minimal 1 PSI")
-    .max(1000, "Maksimal 1000 PSI")
-    .int("PSI bulat")
-    .optional()
-)
+const pressurePsi = z.coerce
+  .number({ invalid_type_error: "Tekanan wajib angka" })
+  .min(1, "Minimal 1 PSI")
+  .max(1000, "Maksimal 1000 PSI")
+  .int("PSI bulat")
+  .optional()
 
 export const assetFormSchema = z.object({
   aparId: aparIdSchema,

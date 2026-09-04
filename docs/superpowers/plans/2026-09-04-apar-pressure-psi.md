@@ -103,20 +103,15 @@ Expected: FAIL 3 test baru dengan `pressurePsi does not exist` / unknown key (Zo
 
 - [ ] **Step 3: Implementasi minimal di schema.ts**
 
-Sisip setelah helper `weightKg` (baris 20):
+Sisip setelah helper `weightKg` (baris 20). Tanpa `z.preprocess` — preprocess merusak `z.infer` untuk `zodResolver` (TS2719); string kosong di-handle di UI Task 3:
 
 ```ts
-const emptyToUndefined = (v: unknown) => (v === "" || v == null ? undefined : v)
-
-const pressurePsi = z.preprocess(
-  emptyToUndefined,
-  z.coerce
-    .number({ invalid_type_error: "Tekanan wajib angka" })
-    .min(1, "Minimal 1 PSI")
-    .max(1000, "Maksimal 1000 PSI")
-    .int("PSI bulat")
-    .optional()
-)
+const pressurePsi = z.coerce
+  .number({ invalid_type_error: "Tekanan wajib angka" })
+  .min(1, "Minimal 1 PSI")
+  .max(1000, "Maksimal 1000 PSI")
+  .int("PSI bulat")
+  .optional()
 ```
 
 Ubah `inspectionFormSchema` tambah satu baris setelah `grossWeightKg: weightKg(150),`:
@@ -226,7 +221,7 @@ Sisip setelah penutup `</div>` grid brutto/netto (baris 111) dan sebelum banner 
                 <FormItem>
                   <FormLabel>Tekanan Tabung (PSI, opsional)</FormLabel>
                   <FormControl>
-                    <Input type="number" inputMode="numeric" step="1" min="1" max="1000" placeholder="150" {...field} onChange={(e) => field.onChange(e.target.value)} />
+                    <Input type="number" inputMode="numeric" step="1" min="1" max="1000" placeholder="150 (opsional, kosongkan untuk CO2)" {...field} value={field.value ?? ""} onChange={(e) => field.onChange(e.target.value === "" ? undefined : e.target.value)} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>

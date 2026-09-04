@@ -1,8 +1,10 @@
 # APAR Management Feature
 
-Digital APAR master, inspection, spontaneous report, relocation, finding closure, compliance tracking, QR label printing, and in-web QR scanning for `projects/apar-management`. Single project holds ~150 cylinders. Every field action requires authenticated OT-UPA-Insight account; no anonymous auth, no Storage photos. Scanning uses `html5-qrcode 2.3.8` with camera and upload fallbacks.
+Digital APAR master, inspection (weight + cylinder pressure + expiry gating), spontaneous report, relocation, finding closure, admin hard delete, compliance tracking, QR label printing, and in-web QR scanning for `projects/apar-management`. Single project holds ~150 cylinders. Every field action requires authenticated OT-UPA-Insight account; no anonymous auth, no Storage photos. Scanning uses `html5-qrcode 2.3.8` with camera and upload fallbacks.
 
-`AparManagementDashboard` runs at `/projects/apar-management` via `app/(dashboard)/projects/[id]/page.tsx:40` (branch `apar-management`). Field action route `/apar/[aparId]` lives outside `(dashboard)` at `app/apar/[aparId]/page.tsx:1` but is still gated by `components/auth/protected-route.tsx:1` (`ProtectedRoute`): unauthenticated visit redirects to `/auth/login?from=/apar/APAR-001` and returns after login. Invalid ID (`!isValidAparId`) renders `notFound()`.
+`AparManagementDashboard` runs at `/projects/apar-management` via `app/(dashboard)/projects/[id]/page.tsx:40` (branch `apar-management`). Field action route `/apar/[aparId]` lives outside `(dashboard)` at `app/apar/[aparId]/page.tsx:1` but is still gated by `components/auth/protected-route.tsx:1` (`ProtectedRoute`): unauthenticated visit redirects to `/auth/login?from=/apar/01.01.01` and returns after login. Invalid ID (`!isValidAparId`) renders `notFound()`.
+
+APAR IDs use dotted format `^\d{2,4}\.\d{2,4}\.\d{2,4}$` (e.g. `01.01.01`); `normalizeAparId` trims only (`lib/ids.ts:3`). Weights are numeric kg with 2 decimals (`weightKg` in `model/schema.ts:14`); `capacity`/`emptyWeightKg` live on the asset, per-inspection `gross`/`net` on events.
 
 ---
 
@@ -12,10 +14,10 @@ All docs under one existing project doc `projects/apar-management`:
 
 | Collection | Doc ID | Writer | Description |
 |---|---|---|---|
-| `projects/apar-management/assets/{APAR-001}` | `^APAR-\d{3}$` (`aparIdSchema`) | `data/assets-firestore.ts` | Current master + rolled summary `lastActivityAt` `lastInspectionAt` `lastResult` `nextDueAt` `complianceStatus` `openFindingCount` `legacyId` |
-| `projects/apar-management/events/{eventId}` | auto | `data/events-firestore.ts` + `assets-firestore.ts` | Append-only audit: `asset_created` `asset_updated` `asset_status_changed` `inspection` `report` `relocation` `finding_closure` with actor/area/location snapshots |
+| `projects/apar-management/assets/{01.01.01}` | `^\d{2,4}\.\d{2,4}\.\d{2,4}$` (`aparIdSchema`) | `data/assets-firestore.ts` | Current master + rolled summary `lastActivityAt` `lastInspectionAt` `lastResult` `nextDueAt` `complianceStatus` `openFindingCount` `legacyId` + `capacity` (number kg) + `emptyWeightKg` (number kg \| null) + `expiryDate` (Timestamp \| null, required on write) |
+| `projects/apar-management/events/{eventId}` | auto | `data/events-firestore.ts` + `assets-firestore.ts` | Append-only audit: `asset_created` `asset_updated` `asset_status_changed` `asset_deleted` `inspection` `report` `relocation` `finding_closure` with actor/area/location snapshots; inspections also carry `netWeightKg`/`grossWeightKg`/`emptyWeightKg`/`pressurePsi` |
 | `projects/apar-management/findings/{findingId}` | auto | `data/events-firestore.ts` `data/findings-firestore.ts` | Open/closed corrective queue `sourceEventId` `sourceType` `categories` `description` `status` `correctiveAction` `closureNotes` |
-| `projects/apar-management/areaConfigs/{area}` | area name | `data/area-config-firestore.ts` | Interval policy per controlled area `intervalDays` `effectiveFrom` `active` — typed helper exists; dashboard UI deferred |
+| `projects/apar-management/areaConfigs/{area}` | area name | `data/area-config-firestore.ts` | Interval policy per controlled area `intervalDays` `effectiveFrom` `active`, editable in the `Konfigurasi` dashboard tab (`ui/area-config-tab.tsx`) |
 
 `assets` is mutable summary; `events` is immutable; `findings` mutable only for closure fields; `areaConfigs` privileged. Past events store actor/area/location so later relocation never rewrites history.
 
@@ -44,12 +46,45 @@ Compliance: `model/derived-status.ts:11` `deriveComplianceStatus` with `APAR_DUE
 
 ---
 
+## Weight — empty / brutto input / netto derived
+
+Weighing flow follows the scale reading, not manual subtraction (`ui/inspection-form.tsx:40` + `data/events-firestore.ts:88`):
+
+- Asset stores `emptyWeightKg` (berat kosong, set once in `asset-form-dialog.tsx`, numeric kg 2 decimals, `weightKg(100)`).
+- Inspection inputs `grossWeightKg` (berat brutto from the scale, `weightKg(150)`) and derives `net = round((gross - empty) * 100) / 100` live via `useWatch`; netto field is read-only.
+- Guards: brutto must exceed empty (`Brutto (X kg) harus lebih besar dari kosong (Y kg)`), netto minimum `0.01 kg`. Missing empty shows amber `Berat kosong belum diisi` banner.
+- Event stores all three (`netWeightKg`/`grossWeightKg`/`emptyWeightKg`); history renders `Kosong X · Netto Y · Brutto Z kg` (`ui/inspection-history-tab.tsx:17`).
+
+---
+
+## Tgl Exp — required expiry gating
+
+- `expiryDate: Timestamp | null` on `AparAsset` (`model/types.ts:39`), required input in asset form (`model/schema.ts:32` `z.coerce.date`, past dates allowed).
+- `submitAparInspection` and `submitAparReport` throw `Tgl Exp belum diisi. Lengkapi di Detail APAR.` when the asset has no expiry (`data/events-firestore.ts:82,164`); UI also disables public Inspection/Report buttons without expiry.
+- Display via `model/expiry.ts:11` `getExpiryRemaining`: `expired` (`Expired X tahun Y bulan Z hari lalu`), `expiring_soon`/`on_time` (`Kurang X ...`), threshold `APAR_EXPIRY_WARNING_DAYS=30` (`constants.ts:45`).
+
+---
+
+## Tekanan Tabung — optional PSI note
+
+- `pressurePsi?: number | null` on inspection events only (`model/types.ts:67`); schema is optional integer 1–1000 PSI (`model/schema.ts:24`, no `z.preprocess` — preprocess breaks `z.infer` for `zodResolver` with TS2719, so empty input maps to `undefined` in the UI `onChange`).
+- Independent of the `pressureGauge` (Manometer) checklist radio: no green-range validation, no auto-derive of `OK/N.OK`, empty allowed for CO2 (weighed, no gauge). History appends `· 150 PSI` when present.
+
+---
+
+## Hapus Aset — admin hard delete
+
+- `deleteAparAsset` (`data/assets-firestore.ts:168`) runs a transaction: `delete assets/{id}` + `set events asset_deleted` audit (actor/area/location). No soft-delete, no bulk delete.
+- UI in `asset-detail-sheet.tsx:137` renders `Hapus APAR` only for `isAdmin`; `AlertDialog` requires typing the exact APAR ID before `Ya, hapus` enables.
+
+---
+
 ## Routes
 
 | Route | File | Guard | UI |
 |---|---|---|---|
-| `/projects/apar-management` | `features/apar-management/ui/dashboard.tsx:24` | `(dashboard)` `ProtectedRoute` + `ProjectAccessRoute` | `AparManagementDashboard` (`ProjectDashboardHeader` rose) with 4 tabs: `Overview` `Master APAR` `Riwayat` `Temuan` (`Tabs` default `master`) |
-| `/apar/[aparId]` | `app/apar/[aparId]/page.tsx:9` + `features/apar-management/ui/apar-public-client.tsx:27` | `ProtectedRoute` (outside dashboard, no sidebar) | Mobile card + 3 large 56px actions `Inspection Berkala` `Report Temuan` `Update Lokasi`; inactive asset shows amber banner and disabled actions; throw → `error.tsx` card; missing → `notFound()` |
+| `/projects/apar-management` | `features/apar-management/ui/dashboard.tsx:24` | `(dashboard)` `ProtectedRoute` + `ProjectAccessRoute` | `AparManagementDashboard` (`ProjectDashboardHeader` rose) with 5 tabs: `Overview` `Master APAR` `Riwayat` `Temuan` `Konfigurasi` (`Tabs` default `master`) |
+| `/apar/[aparId]` | `app/apar/[aparId]/page.tsx:9` + `features/apar-management/ui/apar-public-client.tsx:30` | `ProtectedRoute` (outside dashboard, no sidebar) | Ghost back button `Kembali ke UPA APAR Management` → `/projects/apar-management`; mobile card + 3 large 56px actions `Inspection Berkala` `Report Temuan` `Update Lokasi`; inactive asset shows amber banner and disabled actions; missing expiry disables Inspection/Report; throw → `error.tsx` card; missing → `notFound()` |
 
 Dispatcher: `app/(dashboard)/projects/[id]/page.tsx:137` imports `AparManagementDashboard` from `components/dashboard/index.ts`.
 
@@ -64,12 +99,13 @@ All multi-doc writes are atomic via `runTransaction` (reads current asset/config
 | **Asset create** | `createAparAsset` `assets-firestore.ts:54` | `getDoc` + `transaction.get(ref)` dedupe | `set assets/{id}` (status/title/location/notes + `last*` null `complianceStatus unknown` `openFindingCount 0`) + `set events asset_created` | `lastActivityAt` |
 | **Asset edit** | `updateAparAsset` `assets-firestore.ts:96` | `transaction.get(ref)` exists | `update assets` (type/capacity/brand/serial/area/location/notes) + `set events asset_updated` | `lastActivityAt` |
 | **Status change** | `updateAparAssetStatus` `assets-firestore.ts:126` | `transaction.get(ref)` | `update assets assetStatus` + `set events asset_status_changed` with current area/location + description | `lastActivityAt` |
-| **Inspection** | `submitAparInspection` `events-firestore.ts:69` | `assertActiveAsset` + `assertActiveConfig(currentArea)` + `getInspectionResult` | `set events inspection` (checklist/result/categories/description/temporaryAction + `findingId` if N.OK) + `update assets` + conditional `set findings` | `lastActivityAt` `lastInspectionAt=now` `lastResult` `nextDueAt=now+intervalDays` `openFindingCount +1 if N.OK` `complianceStatus` derived |
+| **Inspection** | `submitAparInspection` `events-firestore.ts:69` | `assertActiveAsset` (+ expiry gate) + `assertActiveConfig(currentArea)` + `getInspectionResult` | `set events inspection` (checklist/result/categories/description/temporaryAction + `net/gross/emptyWeightKg` + `pressurePsi` + `findingId` if N.OK) + `update assets` + conditional `set findings` | `lastActivityAt` `lastInspectionAt=now` `lastResult` `nextDueAt=now+intervalDays` `openFindingCount +1 if N.OK` `complianceStatus` derived |
+| **Delete** | `deleteAparAsset` `assets-firestore.ts:168` | `transaction.get(ref)` exists | `delete assets/{id}` + `set events asset_deleted` (actor/area/location) | asset gone; audit event remains |
 | **Report** | `submitAparReport` `events-firestore.ts:140` | `assertActiveAsset` | `set events report` + `set findings` (one grouped finding) + `update assets` | `lastActivityAt` `openFindingCount+1`; does NOT touch `lastInspectionAt/lastResult/nextDueAt` |
 | **Relocation** | `relocateApar` `events-firestore.ts:195` | `assertActiveAsset` + `assertActiveConfig(newArea)` + `getNextDueAt(lastInspectionAt, newInterval)` | `set events relocation` with `relocation.{previousArea,previousLocation,reason}` + `update assets currentArea/currentLocation` | `lastActivityAt` `nextDueAt` recomputed `complianceStatus` recomputed; QR unchanged |
 | **Closure** | `closeAparFinding` `findings-firestore.ts:20` | `transaction.get(findingRef)` `status!=closed` + `transaction.get(assetRef)` `assetStatus==active` | `update findings` `status closed` + `correctiveAction/closureNotes/closedAt/closedBy` + `update assets openFindingCount=Math.max(0,-1)` + `set events finding_closure` with `assetSnapshot` | `lastActivityAt` |
 
-Validation rejects: missing/inactive asset, invalid controlled area, malformed `^APAR-\d{3}$`, empty N.OK description, closure against already-closed finding, negative openFindingCount. Client surfaces via `sonner toast`; dev via `console.error` + `ErrorStateCard` boundaries. Finding number `FND-YYYY-xxxx` derived from `event.id` prefix (`events-firestore.ts:65`).
+Validation rejects: missing/inactive asset, missing expiry on inspection/report, brutto ≤ empty weight, netto < 0.01 kg, invalid controlled area, malformed `^\d{2,4}\.\d{2,4}\.\d{2,4}$`, empty N.OK description, closure against already-closed finding, negative openFindingCount. Client surfaces via `sonner toast`; dev via `console.error` + `ErrorStateCard` boundaries. Finding number `FND-YYYY-xxxx` derived from `event.id` prefix (`events-firestore.ts:65`).
 
 Subscriptions (300 cap, client-side filtered to avoid composite indexes): `subscribeAparAssets` `orderBy aparId` (`assets-firestore.ts:35`), `subscribeAparAreaConfigs` `orderBy area`, `subscribeAparEvents` `orderBy createdAt desc` then filter `aparId/area/result/type`, `subscribeAparFindings` `orderBy createdAt desc` then filter `status`.
 
@@ -77,26 +113,26 @@ Subscriptions (300 cap, client-side filtered to avoid composite indexes): `subsc
 
 ## QR
 
-Canonical URL `features/apar-management/data/qr.ts:3` `buildAparQrUrl(aparId, origin) => new URL(`/apar/${encodeURIComponent(normalizeAparId(aparId))}`, origin).toString()`; aliases `getAparPublicUrl` `getAparQrValue`; helper `getAparPublicPath`. Normalizes via `lib/ids.ts:3` `normalizeAparId=trim+toUpperCase`, validates `isValidAparId` (`^APAR-\d{3}$`).
+Canonical URL `features/apar-management/data/qr.ts:3` `buildAparQrUrl(aparId, origin) => new URL(`/apar/${encodeURIComponent(normalizeAparId(aparId))}`, origin).toString()`; aliases `getAparPublicUrl` `getAparQrValue`; helper `getAparPublicPath`. Normalizes via `lib/ids.ts:3` `normalizeAparId=trim`, validates `isValidAparId` (`^\d{2,4}\.\d{2,4}\.\d{2,4}$`).
 
 **Content rule:** QR encodes only canonical public URL; never area/location/interval/result/changing data. Relocation preserves APAR ID so same QR stays valid.
 
-**Rendering:** `ui/qr-label-dialog.tsx:56` previews with `qrcode.react` `QRCodeSVG` `level="Q"` `marginSize={4}` `bgColor="#FFFFFF"` `fgColor="#000000"` `title="QR APAR-001"` `size={220}`. `data/qr.ts:588` also ships local `qrcodegen` SVG (`generateQrSvgString`) for print windows (no third-party fetch). `generatePath` quiet zone 4 modules, black on white, `role="img"`.
+**Rendering:** `ui/qr-label-dialog.tsx:56` previews with `qrcode.react` `QRCodeSVG` `level="Q"` `marginSize={4}` `bgColor="#FFFFFF"` `fgColor="#000000"` `title="QR 01.01.01"` `size={220}`. `data/qr.ts:588` also ships local `qrcodegen` SVG (`generateQrSvgString`) for print windows (no third-party fetch). `generatePath` quiet zone 4 modules, black on white, `role="img"`.
 
-- Single label: `downloadQrSvg(svg, aparId)` Blob `image/svg+xml` `${aparId}-qr.svg`; `buildQrPrintHtml` (`data/qr.ts:621`) single-doc HTML with label `62mm` `APAR-001` mono bold + `Scan untuk inspeksi / report APAR`, `page-break-after:always`, `window.onload→window.print()` after 200ms.
+- Single label: `downloadQrSvg(svg, aparId)` Blob `image/svg+xml` `${aparId}-qr.svg`; `buildQrPrintHtml` (`data/qr.ts:621`) single-doc HTML with label `62mm` `01.01.01` mono bold + `Scan untuk inspeksi / report APAR`, `page-break-after:always`, `window.onload→window.print()` after 200ms.
 - Bulk: `ui/master-apar-tab.tsx:126` `buildQrPrintHtmlChunked` async 30 per chunk yielding to main thread (`chunkArray` size 30), single `window.open` doc, active-only filter (`assetStatus==="active"`), toast on empty/blocked popup. Bulk sheet also via `openBulkQrPrint`.
 
-Scan: Native phone camera opening canonical URL remains supported. In-web scanning via `html5-qrcode 2.3.8` (`features/apar-management/ui/apar-scanner.tsx:4` `Html5Qrcode.start({facingMode:"environment"}, {fps:10, qrbox:250})` + `html5-qrcode:scanFile` fallback) is exposed through `ui/apar-scanner-dialog.tsx:28` (dynamic `false`, `retryCameraStart`, pre-prompt `getCameraPermissionState`). Field route `app/apar/[aparId]/page.tsx:9` and Master tab both offer `Scan QR` that parses `parseScannedAparId` `/apar/APAR-001` and navigates; container `#apar-scanner` stays mounted (`block`/`hidden`), stops on dialog close/unmount.
+Scan: Native phone camera opening canonical URL remains supported. In-web scanning via `html5-qrcode 2.3.8` (`features/apar-management/ui/apar-scanner.tsx:4` `Html5Qrcode.start({facingMode:"environment"}, {fps:10, qrbox:250})` + `html5-qrcode:scanFile` fallback) is exposed through `ui/apar-scanner-dialog.tsx:28` (dynamic `false`, `retryCameraStart`, pre-prompt `getCameraPermissionState`). Field route `app/apar/[aparId]/page.tsx:9` and Master tab both offer `Scan QR` that parses `parseScannedAparId` `/apar/01.01.01` and navigates; container `#apar-scanner` stays mounted (`block`/`hidden`), stops on dialog close/unmount.
 
 ---
 
 ## Scanner & Camera Policy
 
-In-web scanner `features/apar-management/ui/apar-scanner.tsx:4` `Html5Qrcode 2.3.8` via `AparScanner` + `ui/apar-scanner-dialog.tsx:28` `AparScannerDialog` (dynamic `false`, `retryCameraStart`, `getCameraPermissionState`). Camera modes: `Html5Qrcode.start({facingMode:"environment"}, {fps:10, qrbox:250})` with hidden `#apar-scanner-hidden` `scanFile(file, true)` fallback + `Upload gambar` `accept="image/*"`. Parsing via `lib/parse-scanned.ts` `parseScannedAparId` `/apar/APAR-001` only (trim + upperCase + `^APAR-\d{3}$`).
+In-web scanner `features/apar-management/ui/apar-scanner.tsx:4` `Html5Qrcode 2.3.8` via `AparScanner` + `ui/apar-scanner-dialog.tsx:28` `AparScannerDialog` (dynamic `false`, `retryCameraStart`, `getCameraPermissionState`). Camera modes: `Html5Qrcode.start({facingMode:"environment"}, {fps:10, qrbox:250})` with hidden `#apar-scanner-hidden` `scanFile(file, true)` fallback + `Upload gambar` `accept="image/*"`. Parsing via `lib/parse-scanned.ts` `parseScannedAparId` `/apar/01.01.01` dotted IDs only (trim + `^\d{2,4}\.\d{2,4}\.\d{2,4}$`).
 
-**Permissions-Policy header:** `next.config.ts:23` must stay `Permissions-Policy: camera=(self), geolocation=(), microphone=(), payment=(), usb=()` for `/(.*)`. `camera=()` blocks `getUserMedia` before the browser can prompt, producing `NotAllowedError` without popup/gembok (MDN `Permissions-Policy/camera` default `self`). Verify after build: `curl -I http://localhost:3113/apar/APAR-001 | grep Permissions-Policy` → `camera=(self)`. Client check: `curl -I` + DevTools `isSecureContext` must be `true` (`localhost` or `https`). Keep `X-Frame-Options DENY` + `HSTS` unchanged.
+**Permissions-Policy header:** `next.config.ts:23` must stay `Permissions-Policy: camera=(self), geolocation=(), microphone=(), payment=(), usb=()` for `/(.*)`. `camera=()` blocks `getUserMedia` before the browser can prompt, producing `NotAllowedError` without popup/gembok (MDN `Permissions-Policy/camera` default `self`). Verify after build: `curl -I http://localhost:3113/apar/01.01.01 | grep Permissions-Policy` → `camera=(self)`. Client check: `curl -I` + DevTools `isSecureContext` must be `true` (`localhost` or `https`). Keep `X-Frame-Options DENY` + `HSTS` unchanged.
 
-**Prompt flow:** `navigator.permissions.query({name:"camera"})` is display-only; only `Html5Qrcode.start` can trigger the permission prompt. `Coba lagi` uses `retryCameraStart` direct `start` without gating on `denied`; `getScannerErrorMessage` maps `NotAllowedError` to `Izin kamera ditolak atau diblokir · NotAllowedError` so `apar-scanner-dialog.tsx:55` `handleError` (`diblokir` keyword) retains the lock-icon guide. Lifecycle: `#apar-scanner` stays mounted (`block`/`hidden`), `scannerStopRef` stops on dialog close/unmount + cleanup effect, `getCameras` last-device fallback only for `Overconstrained`/`NotFound` with `__retried` flag.
+**Prompt flow:** `navigator.permissions.query({name:"camera"})` is display-only; only `Html5Qrcode.start` can trigger the permission prompt. `Coba lagi` uses `retryCameraStart` direct `start` without gating on `denied`; `getScannerErrorMessage` maps `NotAllowedError` to `Izin kamera ditolak atau diblokir · NotAllowedError` so `apar-scanner-dialog.tsx:55` `handleError` (`diblokir` keyword) retains the lock-icon guide. Parsing via `lib/parse-scanned.ts` `parseScannedAparId` accepts `/apar/01.01.01` dotted IDs only. Lifecycle: `#apar-scanner` stays mounted (`block`/`hidden`), `scannerStopRef` stops on dialog close/unmount + cleanup effect, `getCameras` last-device fallback only for `Overconstrained`/`NotFound` with `__retried` flag.
 
 ---
 
@@ -125,14 +161,15 @@ Current APAR subscriptions avoid composite indexes by querying with single `orde
 ## Quick Start
 
 1. **Create project:** admin login → `/admin/projects` (wrapped by `AdminRoute` `app/(dashboard)/admin/layout.tsx:1`) → create `id=apar-management` `name=UPA APAR Management` `description=Digital APAR inspection, findings, relocation, and asset tracking.` `category=maintenance` `iconName=ShieldCheck` `accentColor=rose` `status=active`. Appears at `/projects` via `lib/firebase/projects.ts`.
-2. **Create APAR:** open `/projects/apar-management` → `Master APAR` tab (`master-apar-tab.tsx`) → `Tambah APAR` (`asset-form-dialog.tsx` `assetFormSchema` `^APAR-\d{3}$`) fill `type/capacity/brand/serialNumber` + `currentArea` (Produksi/QC/Teknik/PPIC/Logistik) + `currentLocation` free text + `assetStatus` + `notes` → Save validates uniqueness (`createAparAsset` dedupes via `getDoc` + transaction) and writes `assets/{id}` + `events asset_created`. Optionally `ensureDefaultAparAreaConfigs` seeds `intervalDays=30` `active=true` per area.
-3. **Field scan:** on device camera scan printed QR (`/apar/APAR-001`) or open `/apar/APAR-001` directly. While unauthenticated, `ProtectedRoute` redirects to `/auth/login?from=/apar/APAR-001` then returns. Invalid raw ID → `notFound()` (`app/apar/[aparId]/not-found.tsx`). Valid page loads via `getAparAsset` (`apar-public-client.tsx:37`) shows `currentArea·location` `lastInspectionAt` `lastResult` `complianceStatus`; if `inactive/retired` banner and disabled buttons.
+2. **Create APAR:** open `/projects/apar-management` → `Master APAR` tab (`master-apar-tab.tsx`) → `Tambah APAR` (`asset-form-dialog.tsx` `assetFormSchema` `^\d{2,4}\.\d{2,4}\.\d{2,4}$`) fill `aparId` (e.g. `01.01.01`) + `type/capacity(kg numeric)/brand/serialNumber` + `currentArea` (Produksi/QC/Teknik/PPIC/Logistik) + `currentLocation` free text + `emptyWeightKg` (kg) + `expiryDate` (required, past allowed) + `assetStatus` + `notes` → Save validates uniqueness (`createAparAsset` dedupes via `getDoc` + transaction) and writes `assets/{id}` + `events asset_created`. Optionally `ensureDefaultAparAreaConfigs` seeds `intervalDays=30` `active=true` per area.
+3. **Field scan:** on device camera scan printed QR (`/apar/01.01.01`) or open `/apar/01.01.01` directly. While unauthenticated, `ProtectedRoute` redirects to `/auth/login?from=/apar/01.01.01` then returns. Invalid raw ID → `notFound()` (`app/apar/[aparId]/not-found.tsx`). Valid page loads via `getAparAsset` shows `currentArea·location` `lastInspectionAt` `lastResult` `complianceStatus` + `Tgl Exp` + weight card; if `inactive/retired` banner and disabled buttons; ghost back button returns to `/projects/apar-management`.
 4. **Inspection / Report / Relocation:**
-   - `Inspection Berkala` (`inspection-form.tsx`): pick area/location (defaults to current), set 10-item `OK/N.OK` radios, derived result badge, required `description` when `N.OK`, optional `temporaryAction`. Submit → `submitAparInspection` transaction; `OK` updates `lastInspectionAt/nextDueAt/complianceStatus` only, `N.OK` also creates one grouped `findings` doc with all `failedCategories`.
-   - `Report Temuan` (`report-form.tsx`): choose `categories` (multi from 10 keys), `description` required, `temporaryAction` optional → `submitAparReport` creates `report` event + open finding without touching due date.
+   - `Inspection Berkala` (`inspection-form.tsx`): pick area/location (defaults to current), set 10-item `OK/N.OK` radios, derived result badge, required `description` when `N.OK`, optional `temporaryAction`, input brutto from scale (netto auto-derived), optional PSI. Requires asset expiry. Submit → `submitAparInspection` transaction; `OK` updates `lastInspectionAt/nextDueAt/complianceStatus` only, `N.OK` also creates one grouped `findings` doc with all `failedCategories`.
+   - `Report Temuan` (`report-form.tsx`): choose `categories` (multi from 10 keys), `description` required, `temporaryAction` optional → `submitAparReport` creates `report` event + open finding without touching due date. Requires asset expiry.
    - `Update Lokasi` (`relocation-form.tsx`): new `area/location` + required `reason` → `relocateApar` event with `relocation.previous*` and recomputes `nextDueAt`; QR unchanged.
 5. **Finding closure:** internal `Temuan` tab (`findings-tab.tsx` `finding-closure-dialog.tsx`) or `Riwayat` (`inspection-history-tab.tsx`) lists findings/events; opening requires `correctiveAction`+`closureNotes` → `closeAparFinding` closes once, decrements `openFindingCount` (floor 0), emits `finding_closure` event; original inspection/report event never mutated.
-6. **Verify:** `Master APAR` search (ID/type/brand/location) + `area/status` filters + dense table (desktop) / cards (mobile) + detail sheet (`asset-detail-sheet.tsx`) with inline actions + status editor. `Overview` (`overview-tab.tsx` `deriveAparOverview` `overview.ts`) 6 KPIs (active/on_time/due_soon/overdue/openFindings/current N.OK) plus priority lists overdue + recent N.OK (8). `Riwayat` append-only filtered timeline. `Master` QR per row (`qr-label-dialog.tsx`) Download SVG / Cetak single, and bulk `Cetak Label (n)` (`master-apar-tab.tsx:126` chunked print, active-only). 320px layout has no horizontal scroll; all interactive targets meet 44px focus.
+6. **Delete (admin):** detail sheet `Hapus APAR` (visible only for `isAdmin`) → type exact APAR ID → `deleteAparAsset` removes asset + writes `asset_deleted` audit event.
+7. **Verify:** `Master APAR` search (ID/type/brand/location) + `area/status` filters + dense table (desktop) / cards (mobile) + detail sheet (`asset-detail-sheet.tsx`) with inline actions + status editor. `Overview` (`overview-tab.tsx` `deriveAparOverview` `overview.ts`) 6 KPIs (active/on_time/due_soon/overdue/openFindings/current N.OK) plus priority lists overdue + recent N.OK (8). `Riwayat` append-only filtered timeline (weights + PSI shown). `Master` QR per row (`qr-label-dialog.tsx`) Download SVG / Cetak single, and bulk `Cetak Label (n)` (`master-apar-tab.tsx:126` chunked print, active-only). `Konfigurasi` tab edits per-area `intervalDays`/`active`. 320px layout has no horizontal scroll; all interactive targets meet 44px focus.
 
 ---
 
@@ -142,18 +179,21 @@ Run on `pnpm dev` port `3113` after `pnpm lint` `npx tsc --noEmit` `pnpm build`.
 
 | # | Scenario | Steps | Expected |
 |---|---|---|---|
-| 1 | Asset CRUD | Create `APAR-001` Produksi/Lab-1 active; edit type/location; change status `active→inactive→retired` via detail sheet | Each step creates `asset_created`/`asset_updated`/`asset_status_changed` events; `lastActivityAt` bumps; inactive/retired excluded from due/overdue counts |
-| 2 | All-OK inspection | For active `APAR-001`, Inspection Berkala all 10 `OK`, empty description | New `inspection` event `result OK` `categories []`, asset `lastInspectionAt` now `lastResult OK` `nextDueAt = +30d` `complianceStatus on_time`, no finding, `openFindingCount` unchanged |
+| 1 | Asset CRUD | Create `01.01.01` Produksi/Lab-1 active with capacity 6 kg, empty 12.55 kg, expiry future; edit type/location; change status `active→inactive→retired` via detail sheet | Each step creates `asset_created`/`asset_updated`/`asset_status_changed` events; `lastActivityAt` bumps; inactive/retired excluded from due/overdue counts |
+| 2 | All-OK inspection | For active `01.01.01`, Inspection Berkala all 10 `OK`, empty description, brutto 15.77, PSI 150 | New `inspection` event `result OK` `categories []` + `gross 15.77` `net 3.22` `empty 12.55` `pressurePsi 150`, asset `lastInspectionAt` now `lastResult OK` `nextDueAt = +30d` `complianceStatus on_time`, no finding, `openFindingCount` unchanged |
 | 3 | Multi-fail grouped finding | Same asset, inspection with ≥2 `N.OK` (e.g. hose + seal) + description + temporaryAction | Single `inspection` event `result N.OK` `categories=[hose,seal]` + single open finding with same categories/description; `openFindingCount +1`; UI toast `Inspeksi N.OK dan temuan dibuka` |
 | 4 | Report non-compliance | Report Temuan with ≥1 category + description; unrelated future `lastInspectionAt` | New `report` event + open finding; `openFindingCount +1` but `lastInspectionAt/lastResult/nextDueAt` unchanged — due date not moved |
-| 5 | Relocation | Update Lokasi to QC/Lab-2 with reason | `relocation` event stores `previousArea/previousLocation/reason`; asset `currentArea/Location` updated; `nextDueAt` recomputed from `lastInspectionAt` + new area interval; QR URL still `/apar/APAR-001` |
+| 5 | Relocation | Update Lokasi to QC/Lab-2 with reason | `relocation` event stores `previousArea/previousLocation/reason`; asset `currentArea/Location` updated; `nextDueAt` recomputed from `lastInspectionAt` + new area interval; QR URL still `/apar/01.01.01` |
 | 6 | Closure | Temuan tab Open → Tutup Temuan with correctiveAction+closureNotes | Finding `open→closed` once, `closedAt/closedBy` set, `openFindingCount Math.max(0,-1)` decremented once, new `finding_closure` event with `assetSnapshot`; second close rejected `Finding already closed` |
-| 7 | Authenticated field route | In incognito, open `http://localhost:3113/apar/APAR-001` | Redirect `/auth/login?from=/apar/APAR-001`; login returns to asset page; asset card + 3 large buttons visible |
-| 8 | Invalid route | Open `/apar/bad-id` and `/apar/APAR-999` (missing) | `bad-id` → friendly `notFound()` before fetch (regex `^APAR-\d{3}$`); missing valid ID → `notFound()` after `getAparAsset` null |
-| 9 | 320px UI | Mobile widths 320px + 375px: internal tabs (Overview/Master/Riwayat/Temuan) + public `/apar/[id]` card + inspection radio groups | No horizontal scroll; wrapping `TabsList`, stacked filters, cards vs table breakpoints, 44px touch targets, keyboard focus, reduced-motion safe |
-| 10 | QR print/scan | Single QR Download/Cetak from detail sheet + master row; bulk select ≥1 active then `Cetak Label (n)`; scan printed label with phone camera | Single SVG `${aparId}-qr.svg` black #000000 on white #FFFFFF `level Q` margin 4 `<title>`; each print label shows only QR + mono `APAR-001` + hint `Scan untuk inspeksi / report APAR` (no location/due), `page-break-after:always`; scan opens canonical `/apar/APAR-001`; relocated asset still same QR; bulk active-only |
+| 7 | Authenticated field route | In incognito, open `http://localhost:3113/apar/01.01.01` | Redirect `/auth/login?from=/apar/01.01.01`; login returns to asset page; back button + asset card + 3 large buttons visible |
+| 8 | Invalid route | Open `/apar/bad-id` and `/apar/99.99.99` (missing) | `bad-id` → friendly `notFound()` before fetch (regex `^\d{2,4}\.\d{2,4}\.\d{2,4}$`); missing valid ID → `notFound()` after `getAparAsset` null |
+| 9 | 320px UI | Mobile widths 320px + 375px: internal tabs (Overview/Master/Riwayat/Temuan/Konfigurasi) + public `/apar/[id]` card + inspection radio groups | No horizontal scroll; wrapping `TabsList`, stacked filters, cards vs table breakpoints, 44px touch targets, keyboard focus, reduced-motion safe |
+| 10 | QR print/scan | Single QR Download/Cetak from detail sheet + master row; bulk select ≥1 active then `Cetak Label (n)`; scan printed label with phone camera | Single SVG `${aparId}-qr.svg` black #000000 on white #FFFFFF `level Q` margin 4 `<title>`; each print label shows only QR + mono `01.01.01` + hint `Scan untuk inspeksi / report APAR` (no location/due), `page-break-after:always`; scan opens canonical `/apar/01.01.01`; relocated asset still same QR; bulk active-only |
+| 11 | Expiry gate | Clear asset expiry (or new asset flow), try Inspection/Report | Transaction rejects `Tgl Exp belum diisi`; public buttons disabled; fill expiry → actions work |
+| 12 | Weight guards | Inspection with brutto ≤ empty; inspection without empty set | Rejects brutto-guard error / netto minimum; amber banner prompts completing empty in Detail APAR |
+| 13 | Admin delete | As admin, detail sheet Hapus APAR, type wrong ID then exact ID | Wrong ID keeps button disabled; exact ID deletes asset + writes `asset_deleted` event; non-admin never sees button |
 
-All 10 map directly to spec `Verification` section `docs/superpowers/specs/2026-09-01-apar-management-design.md:309`. No additional indexes or Storage paths are expected to be required during this pass.
+Rows 1–10 map directly to spec `Verification` section `docs/superpowers/specs/2026-09-01-apar-management-design.md:309`; rows 11–13 cover expiry gating, weight guards, and admin delete. No additional indexes or Storage paths are expected to be required during this pass.
 
 ---
 
@@ -163,7 +203,7 @@ All 10 map directly to spec `Verification` section `docs/superpowers/specs/2026-
 
 Deferred prod-hardening (requires explicit approval before deploy): tighten `firebase/firestore.rules` + `firebase/database.rules.json` from open `allow read, write: if true` to `request.auth != null` + role checks, enforce append-only `events` (allow create, deny update/delete), restrict `findings` closure fields, and keep `areaConfigs` privileged; validate via `pnpm deploy:firebase:dry` then approved deploy. See `firebase/AGENTS.md` + hardening plan `docs/superpowers/plans/2026-08-25-rtdb-rules.md`. Index additions stay on-demand via console error links only (see Index Findings).
 
-UX gaps tracked as non-blocking: no Area-Config dashboard editor (data helper exists; UI deferred), no photo evidence, no assignment/SLA queue, no Excel import, no offline queue/Bulk import helpers, no dedicated mobile header offline banner customization. Bulk print is single doc (async chunked 30 yielding to main thread) — splitting into multiple `window.open` docs (30 per window) was considered but would trigger popup blockers; keep single doc unless reviewer requests split.
+UX gaps tracked as non-blocking: no photo evidence, no assignment/SLA queue, no Excel import, no offline queue/Bulk import helpers, no dedicated mobile header offline banner customization. Bulk print is single doc (async chunked 30 yielding to main thread) — splitting into multiple `window.open` docs (30 per window) was considered but would trigger popup blockers; keep single doc unless reviewer requests split.
 
 Files untracked in repo (`docs/UPA_APAR_Management_*` local plan doc, `firestore-debug.log`) are intentionally preserved and not staged.
 
@@ -177,36 +217,37 @@ features/apar-management/
 ├── README.md                              # this file (Firestore, checklist, transactions, QR + scanner)
 ├── index.ts                               # barrel: AparManagementDashboard only
 ├── model/
-│   ├── constants.ts                       # 5 areas, 10 checklist keys/labels, statuses, intervals
-│   ├── types.ts                           # AparAsset/Event/Finding/AreaConfig unions
-│   ├── schema.ts                          # Zod: aparId ^APAR-\d{3}$, assetForm/inspection/report/relocation/closure/areaConfig
+│   ├── constants.ts                       # 5 areas, 10 checklist keys/labels, statuses, intervals + APAR_EXPIRY_WARNING_DAYS=30
+│   ├── types.ts                           # AparAsset/Event/Finding/AreaConfig unions (capacity number, emptyWeightKg, expiryDate, pressurePsi)
+│   ├── schema.ts                          # Zod: aparId ^\d{2,4}\.\d{2,4}\.\d{2,4}$, weightKg/pressurePsi, assetForm/inspection/report/relocation/closure/areaConfig
 │   ├── derived-status.ts                  # deriveComplianceStatus / getNextDueAt
+│   ├── expiry.ts                          # getExpiryRemaining / intervalToYMD (Kurang X / Expired X lalu)
 │   └── overview.ts                        # deriveAparOverview 6 KPIs
 ├── lib/
-│   ├── ids.ts                             # normalizeAparId / isValidAparId
+│   ├── ids.ts                             # normalizeAparId=trim / isValidAparId
 │   ├── checklist.ts                       # deriveInspectionResult / getFailedChecklistCategories
-│   └── parse-scanned.ts                   # parseScannedAparId /apar/APAR-001 canonical parser
+│   └── parse-scanned.ts                   # parseScannedAparId /apar/01.01.01 dotted-ID parser
 ├── data/
-│   ├── assets-firestore.ts                # subscribeAparAssets, getAparAsset, create/update/status
-│   ├── events-firestore.ts                # submitAparInspection/Report/relocateApar, subscribeAparEvents
+│   ├── assets-firestore.ts                # subscribeAparAssets, getAparAsset, create/update/status/deleteAparAsset
+│   ├── events-firestore.ts                # submitAparInspection/Report/relocateApar, subscribeAparEvents (weight + PSI + expiry gate)
 │   ├── findings-firestore.ts              # closeAparFinding, subscribeAparFindings
-│   ├── area-config-firestore.ts           # subscribeAparAreaConfigs, ensureDefaultAparAreaConfigs
+│   ├── area-config-firestore.ts           # subscribeAparAreaConfigs, ensureDefaultAparAreaConfigs, update helper
 │   └── qr.ts                              # buildAparQrUrl (+aliases), generateQrSvgString, downloadQrSvg, buildQrPrintHtml(+Chunked), openBulkQrPrint
 ├── ui/
 │   ├── dashboard.tsx                      # 5-tab shell ProjectDashboardHeader rose (Overview/Master/Riwayat/Temuan + Konfigurasi)
 │   ├── overview-tab.tsx                   # KPIs + overdue + recent N.OK
 │   ├── master-apar-tab.tsx                # search/filters, table+cards, bulk select/print, per-row QR + Scan QR trigger
-│   ├── inspection-history-tab.tsx         # filtered events timeline/table
+│   ├── inspection-history-tab.tsx         # filtered events timeline/table (weights + PSI)
 │   ├── findings-tab.tsx                   # Open/Closed/All + closure dialog
-│   ├── area-config-tab.tsx                # areaConfigs table (intervalDays, active, effectiveFrom)
-│   ├── asset-form-dialog.tsx              # Zod RHF create/edit (shadcn Form + Dialog + Input/Select/Textarea)
-│   ├── asset-detail-sheet.tsx             # detail + inline inspection/report/relocation/QR/status (Sheet + AlertDialog + Select)
-│   ├── inspection-form.tsx                # 10 radios + derived result badge + conditional description (Form + RadioGroup)
+│   ├── area-config-tab.tsx                # areaConfigs table editable (intervalDays, active, effectiveFrom)
+│   ├── asset-form-dialog.tsx              # Zod RHF create/edit numeric capacity/empty/expiry (Form + Dialog + Input/Select/Textarea)
+│   ├── asset-detail-sheet.tsx             # detail + inline inspection/report/relocation/QR/status/delete (Sheet + AlertDialog + Select)
+│   ├── inspection-form.tsx                # 10 radios + derived result badge + conditional description + brutto/PSI (Form + RadioGroup)
 │   ├── report-form.tsx                    # categories + description (Form + Checkbox)
 │   ├── relocation-form.tsx                # area/location + reason (Form + Select)
 │   ├── finding-closure-dialog.tsx         # correctiveAction + closureNotes (Dialog + Textarea)
 │   ├── qr-label-dialog.tsx                # QRCodeSVG Q/4 black/white + Download/Print single + Bulk chunked
-│   ├── apar-public-client.tsx             # /apar/[aparId] client: card + 3 large actions + Scan QR
+│   ├── apar-public-client.tsx             # /apar/[aparId] client: back button + card + 3 large actions + Scan QR
 │   ├── apar-scanner.tsx                   # Html5Qrcode 2.3.8 start({facingMode}) + scanFile fallback + retryCameraStart
 │   └── apar-scanner-dialog.tsx            # Dialog + Card + Button, pre-prompt + denied guide + Coba lagi retry
  app/apar/[aparId]/

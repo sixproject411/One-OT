@@ -143,14 +143,19 @@ test("rejects invalid PSI values", () => {
   }
 })
 
-test("single and chunked QR documents share required print labels", async () => {
+test("QR documents print one centered APAR label per Letter page", async () => {
   const single = buildQrPrintHtml([{ aparId: "01.01.01", serialNumber: "SN-123" }], "https://host")
   const chunked = await buildQrPrintHtmlChunked([{ aparId: "01.01.01", serialNumber: "SN-123" }], "https://host")
 
-  assert.match(single, /62mm/)
   assert.match(chunked, /Scan untuk inspeksi \/ report APAR/)
   assert.match(single, /No\. Seri: SN-123/)
   assert.match(chunked, /No\. Seri: SN-123/)
+  assert.match(single, /@page\{size:Letter portrait;margin:12mm\}/)
+  assert.match(single, /\.label\{width:100%;min-height:255\.4mm/)
+  assert.match(single, /\.qr\{width:85mm;height:85mm/)
+  assert.match(chunked, /page-break-after:always/)
+  assert.match(chunked, /\.label:last-child\{break-after:auto;page-break-after:auto\}/)
+  assert.match(chunked, /break-inside:avoid/)
   assert.equal(single, chunked)
 })
 

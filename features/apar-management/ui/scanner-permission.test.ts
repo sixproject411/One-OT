@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { describe, it, afterEach } from "node:test"
 import assert from "node:assert/strict"
-import { getCameraPermissionState } from "@/features/apar-management/ui/apar-scanner"
+import { getCameraPermissionState, getScannerControlState } from "@/features/apar-management/ui/apar-scanner"
 describe("getCameraPermissionState", () => {
   const orig = (global as any).navigator
   const origDescriptor = Object.getOwnPropertyDescriptor(globalThis as any, "navigator")
@@ -34,5 +34,31 @@ describe("getCameraPermissionState", () => {
   it("returns unsupported when no permissions", async () => {
     setNavigator({})
     assert.equal(await getCameraPermissionState(), "unsupported")
+  })
+})
+
+describe("getScannerControlState", () => {
+  it("disables controls while camera startup is pending", () => {
+    assert.deepEqual(getScannerControlState(true, false), {
+      canStart: false,
+      canStop: false,
+      canUpload: false,
+    })
+  })
+
+  it("enables only stop when camera is running", () => {
+    assert.deepEqual(getScannerControlState(false, true), {
+      canStart: false,
+      canStop: true,
+      canUpload: true,
+    })
+  })
+
+  it("enables start and upload while camera is stopped", () => {
+    assert.deepEqual(getScannerControlState(false, false), {
+      canStart: true,
+      canStop: false,
+      canUpload: true,
+    })
   })
 })

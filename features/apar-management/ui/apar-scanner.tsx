@@ -2,6 +2,7 @@
 
 import * as React from "react"
 import { Html5Qrcode } from "html5-qrcode"
+import { Loader2 } from "lucide-react"
 
 export function getErrName(err: unknown): string {
   if (typeof err === "string") {
@@ -71,6 +72,14 @@ export async function retryCameraStart(startCamera: (() => Promise<void>) | null
   return true
 }
 
+export function getScannerControlState(starting: boolean, running: boolean) {
+  return {
+    canStart: !starting && !running,
+    canStop: !starting && running,
+    canUpload: !starting,
+  }
+}
+
 export function AparScanner({
   onScanned,
   onError,
@@ -84,11 +93,15 @@ export function AparScanner({
 }) {
   const scannerRef = React.useRef<Html5Qrcode | null>(null)
   const runningRef = React.useRef(false)
+  const cancelledRef = React.useRef(false)
   const [starting, setStarting] = React.useState(false)
+  const [running, setRunning] = React.useState(false)
 
   const stopCamera = React.useCallback(async () => {
+    cancelledRef.current = true
     if (scannerRef.current && runningRef.current) {
       runningRef.current = false
+      setRunning(false)
       try {
         await scannerRef.current.stop()
         scannerRef.current.clear()
@@ -102,7 +115,9 @@ export function AparScanner({
 
   const startCamera = React.useCallback(async () => {
     if (runningRef.current) return
+    cancelledRef.current = false
     setStarting(true)
+    let scanner: Html5Qrcode | null = null
     try {
       if (typeof window !== "undefined" && !(window as unknown as { isSecureContext?: boolean }).isSecureContext) {
         onError?.(getScannerErrorMessage(Object.assign(new Error("secure"), { name: "SecurityError" })))
@@ -118,13 +133,15 @@ export function AparScanner({
         return
       }
       if (!scannerRef.current) scannerRef.current = new Html5Qrcode("apar-scanner", { verbose: false })
+      scanner = scannerRef.current
       runningRef.current = true
-      await scannerRef.current.start(
+      await scanner.start(
         { facingMode: "environment" } as unknown as { facingMode: string },
         { fps: 10, qrbox: { width: 250, height: 250 } },
         (decodedText) => {
           if (!runningRef.current) return
           runningRef.current = false
+          setRunning(false)
           scannerRef
             .current!.stop()
             .then(() => scannerRef.current!.clear())
@@ -133,8 +150,18 @@ export function AparScanner({
         },
         () => {}
       )
+      if (cancelledRef.current) {
+        runningRef.current = false
+        try {
+          await scanner.stop()
+          scanner.clear()
+        } catch {}
+        return
+      }
+      setRunning(true)
     } catch (error: unknown) {
       runningRef.current = false
+      setRunning(false)
       console.error("[APAR scanner] start failed", error)
       const name = getErrName(error)
       if (
@@ -146,16 +173,17 @@ export function AparScanner({
       ) {
         try {
           const cameras = await Html5Qrcode.getCameras()
-          if (cameras.length) {
+          if (cameras.length && scanner) {
             const lastId = cameras[cameras.length - 1].id
             ;(error as unknown as { __retried?: boolean }).__retried = true
             runningRef.current = true
-            await scannerRef.current!.start(
+            await scanner.start(
               { deviceId: { exact: lastId } } as unknown as { facingMode: string },
               { fps: 10, qrbox: { width: 250, height: 250 } },
               (decodedText) => {
                 if (!runningRef.current) return
                 runningRef.current = false
+                setRunning(false)
                 scannerRef
                   .current!.stop()
                   .then(() => scannerRef.current!.clear())
@@ -164,6 +192,15 @@ export function AparScanner({
               },
               () => {}
             )
+            if (cancelledRef.current) {
+              runningRef.current = false
+              try {
+                await scanner.stop()
+                scanner.clear()
+              } catch {}
+              return
+            }
+            setRunning(true)
             return
           }
         } catch {}
@@ -180,8 +217,10 @@ export function AparScanner({
 
   React.useEffect(
     () => () => {
+      cancelledRef.current = true
       if (runningRef.current) {
         runningRef.current = false
+        setRunning(false)
         scannerRef.current?.stop().then(() => scannerRef.current?.clear()).catch(() => {})
       }
     },
@@ -208,20 +247,30 @@ export function AparScanner({
     }
   }
 
+  const controls = getScannerControlState(starting, running)
+
   return (
     <div className="space-y-3">
-      <div id="apar-scanner" className="mx-auto aspect-square w-full max-w-[320px] overflow-hidden rounded-lg border bg-black" />
+      <div className="relative mx-auto aspect-square w-full max-w-[320px] overflow-hidden rounded-lg border bg-black">
+        <div id="apar-scanner" className="size-full" />
+        {starting ? (
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-black/65 text-center text-white" role="status">
+            <Loader2 className="size-8 animate-spin" />
+            <p className="text-sm font-medium">Menyalakan kamera...</p>
+          </div>
+        ) : null}
+      </div>
       <div id="apar-scanner-hidden" className="hidden" />
       <div className="flex gap-2">
         <button
           type="button"
           onClick={startCamera}
-          disabled={starting || runningRef.current}
+          disabled={!controls.canStart}
           className="min-h-11 flex-1 rounded-md border bg-white px-3 text-sm"
         >
-          Mulai Kamera
+          {starting ? <><Loader2 className="mr-2 inline size-4 animate-spin" />Menyalakan kamera...</> : "Mulai Kamera"}
         </button>
-        <button type="button" onClick={stopCamera} className="min-h-11 rounded-md border px-3 text-sm">
+        <button type="button" onClick={stopCamera} disabled={!controls.canStop} className="min-h-11 rounded-md border px-3 text-sm disabled:cursor-not-allowed disabled:opacity-50">
           Stop
         </button>
       </div>
@@ -230,9 +279,9 @@ export function AparScanner({
         <span className="text-xs text-muted-foreground">atau</span>
         <div className="h-px flex-1 bg-border" />
       </div>
-      <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-md border px-3 text-sm">
+      <label className="flex min-h-11 cursor-pointer items-center justify-center rounded-md border px-3 text-sm has-disabled:cursor-not-allowed has-disabled:opacity-50">
         Upload gambar
-        <input type="file" accept="image/*" className="hidden" onChange={onFile} />
+        <input type="file" accept="image/*" className="hidden" disabled={!controls.canUpload} onChange={onFile} />
       </label>
     </div>
   )

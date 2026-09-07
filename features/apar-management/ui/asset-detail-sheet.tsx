@@ -167,7 +167,7 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      {asset ? <><InspectionForm projectId={projectId} actor={actor} asset={asset} open={inspectionOpen} onOpenChange={setInspectionOpen} /><ReportForm projectId={projectId} actor={actor} asset={asset} open={reportOpen} onOpenChange={setReportOpen} /><RelocationForm projectId={projectId} actor={actor} asset={asset} open={relocationOpen} onOpenChange={setRelocationOpen} /><QrLabelDialog aparId={asset.aparId} open={qrOpen} onOpenChange={setQrOpen} /></> : null}
+      {asset ? <><InspectionForm projectId={projectId} actor={actor} asset={asset} open={inspectionOpen} onOpenChange={setInspectionOpen} /><ReportForm projectId={projectId} actor={actor} asset={asset} open={reportOpen} onOpenChange={setReportOpen} /><RelocationForm projectId={projectId} actor={actor} asset={asset} open={relocationOpen} onOpenChange={setRelocationOpen} /><QrLabelDialog aparId={asset.aparId} serialNumber={asset.serialNumber} open={qrOpen} onOpenChange={setQrOpen} /></> : null}
     </Sheet>
   )
 }

@@ -5,6 +5,7 @@ import { deriveInspectionResult } from "@/features/apar-management/lib/checklist
 import { isValidAparId } from "@/features/apar-management/lib/ids"
 import { buildQrPrintHtml, buildQrPrintHtmlChunked } from "@/features/apar-management/data/qr"
 import { deriveComplianceStatus } from "@/features/apar-management/model/derived-status"
+import { APAR_TUTORIAL_VIDEO_ID, getAparTutorialEmbedUrl, getAparTutorialThumbnailUrl, getAparTutorialWatchUrl } from "@/features/apar-management/model/constants"
 import { inspectionFormSchema } from "@/features/apar-management/model/schema"
 
 const allOkChecklist = {
@@ -143,10 +144,19 @@ test("rejects invalid PSI values", () => {
 })
 
 test("single and chunked QR documents share required print labels", async () => {
-  const single = buildQrPrintHtml([{ aparId: "01.01.01" }], "https://host")
-  const chunked = await buildQrPrintHtmlChunked([{ aparId: "01.01.01" }], "https://host")
+  const single = buildQrPrintHtml([{ aparId: "01.01.01", serialNumber: "SN-123" }], "https://host")
+  const chunked = await buildQrPrintHtmlChunked([{ aparId: "01.01.01", serialNumber: "SN-123" }], "https://host")
 
   assert.match(single, /62mm/)
   assert.match(chunked, /Scan untuk inspeksi \/ report APAR/)
+  assert.match(single, /No\. Seri: SN-123/)
+  assert.match(chunked, /No\. Seri: SN-123/)
   assert.equal(single, chunked)
+})
+
+test("uses privacy-enhanced APAR tutorial video URLs", () => {
+  assert.equal(APAR_TUTORIAL_VIDEO_ID, "JC5p2rNqx9c")
+  assert.equal(getAparTutorialWatchUrl(), "https://www.youtube.com/watch?v=JC5p2rNqx9c")
+  assert.equal(getAparTutorialThumbnailUrl(), "https://i.ytimg.com/vi/JC5p2rNqx9c/hqdefault.jpg")
+  assert.equal(getAparTutorialEmbedUrl(), "https://www.youtube-nocookie.com/embed/JC5p2rNqx9c?autoplay=1&rel=0")
 })

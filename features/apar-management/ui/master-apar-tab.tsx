@@ -57,7 +57,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
   const [detailOpen, setDetailOpen] = React.useState(false)
   const [formOpen, setFormOpen] = React.useState(false)
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set())
-  const [qrAparId, setQrAparId] = React.useState<string | null>(null)
+  const [qrAsset, setQrAsset] = React.useState<AparAsset | null>(null)
   const [bulkPrinting, setBulkPrinting] = React.useState(false)
   const selectedAssetId = selectedAsset?.aparId
 
@@ -267,7 +267,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
                     <TableCell><Badge variant="outline" className={complianceBadge(asset.complianceStatus).className}>{complianceBadge(asset.complianceStatus).label}</Badge></TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1">
-                        <Button className="min-h-11 min-w-11" variant="ghost" size="icon" onClick={() => setQrAparId(asset.aparId)} aria-label={`QR ${asset.aparId}`}>
+                        <Button className="min-h-11 min-w-11" variant="ghost" size="icon" onClick={() => setQrAsset(asset)} aria-label={`QR ${asset.aparId}`}>
                           <QrCode className="h-4 w-4" />
                         </Button>
                         <Button className="min-h-11" variant="outline" size="sm" onClick={() => openDetails(asset)}>
@@ -299,7 +299,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
                     </button>
                   </div>
                   <div className="flex items-center gap-1">
-                    <Button variant="ghost" size="icon" className="min-h-11 min-w-11" onClick={() => setQrAparId(asset.aparId)} aria-label={`QR ${asset.aparId}`}>
+                    <Button variant="ghost" size="icon" className="min-h-11 min-w-11" onClick={() => setQrAsset(asset)} aria-label={`QR ${asset.aparId}`}>
                       <QrCode className="h-4 w-4" />
                     </Button>
                     <Badge variant="outline" className={statusClass(asset.assetStatus)}>
@@ -322,7 +322,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
       </Card>
       <AssetFormDialog projectId={projectId} actor={actor} asset={editingAsset} open={formOpen} onOpenChange={setFormOpen} />
       <AssetDetailSheet projectId={projectId} actor={actor} asset={selectedAsset} open={detailOpen} onOpenChange={setDetailOpen} onEdit={openEdit} />
-      {qrAparId ? <QrLabelDialog aparId={qrAparId} open={!!qrAparId} onOpenChange={(open) => !open && setQrAparId(null)} /> : null}
+      {qrAsset ? <QrLabelDialog aparId={qrAsset.aparId} serialNumber={qrAsset.serialNumber} open={!!qrAsset} onOpenChange={(open) => !open && setQrAsset(null)} /> : null}
       <AparScannerDialog open={scanOpen} onOpenChange={setScanOpen} onScanned={(id) => { setScanOpen(false); router.push(getAparPublicPath(id)) }} />
     </>
   )

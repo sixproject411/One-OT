@@ -43,3 +43,18 @@ export const APAR_FINDING_STATUSES = ["open", "closed"] as const
 export const APAR_DEFAULT_INTERVAL_DAYS = 30
 export const APAR_DUE_SOON_DAYS = 7
 export const APAR_EXPIRY_WARNING_DAYS = 30
+export const APAR_TUTORIAL_VIDEO_ID = "JC5p2rNqx9c"
+export const APAR_TUTORIAL_VIDEO_TITLE = "Tutorial Penggunaan Alat Pemadam Api Ringan (APAR)"
+export const APAR_TUTORIAL_VIDEO_SOURCE = "Pemadam Jakarta"
+
+export function getAparTutorialWatchUrl(): string {
+  return `https://www.youtube.com/watch?v=${APAR_TUTORIAL_VIDEO_ID}`
+}
+
+export function getAparTutorialThumbnailUrl(): string {
+  return `https://i.ytimg.com/vi/${APAR_TUTORIAL_VIDEO_ID}/hqdefault.jpg`
+}
+
+export function getAparTutorialEmbedUrl(): string {
+  return `https://www.youtube-nocookie.com/embed/${APAR_TUTORIAL_VIDEO_ID}?autoplay=1&rel=0`
+}

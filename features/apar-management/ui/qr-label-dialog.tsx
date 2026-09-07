@@ -11,11 +11,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 
 type QrLabelDialogProps = {
   aparId: string
+  serialNumber?: string
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-export function QrLabelDialog({ aparId, open, onOpenChange }: QrLabelDialogProps) {
+export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLabelDialogProps) {
   const svgRef = React.useRef<SVGSVGElement>(null)
   const [origin, setOrigin] = React.useState("")
 
@@ -37,7 +38,7 @@ export function QrLabelDialog({ aparId, open, onOpenChange }: QrLabelDialogProps
 
   function handlePrintSingle() {
     if (!origin) return
-    const html = buildQrPrintHtml([{ aparId }], origin)
+    const html = buildQrPrintHtml([{ aparId, serialNumber }], origin)
     const win = window.open("", "_blank")
     if (!win) {
       toast.error("Popup diblokir. Izinkan popup untuk cetak label.")
@@ -75,6 +76,7 @@ export function QrLabelDialog({ aparId, open, onOpenChange }: QrLabelDialogProps
           </div>
           <div className="text-center">
             <p className="font-mono text-lg font-bold">{aparId}</p>
+            <p className="mt-1 text-sm text-muted-foreground">No. Seri: {serialNumber || "—"}</p>
             <p className="mt-1 text-sm text-muted-foreground">Scan untuk inspeksi / report APAR</p>
           </div>
         </div>

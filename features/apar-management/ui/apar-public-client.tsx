@@ -1,12 +1,13 @@
 "use client"
 
 import * as React from "react"
-import { ArrowLeft, CalendarCheck, MapPin, ScanLine, TriangleAlert } from "lucide-react"
+import { ArrowLeft, CalendarCheck, ExternalLink, MapPin, Play, ScanLine, TriangleAlert } from "lucide-react"
 import { notFound, useRouter } from "next/navigation"
 
 import { getAparAsset } from "@/features/apar-management/data/assets-firestore"
 import { getAparPublicPath } from "@/features/apar-management/data/qr"
 import { getExpiryRemaining } from "@/features/apar-management/model/expiry"
+import { APAR_TUTORIAL_VIDEO_SOURCE, APAR_TUTORIAL_VIDEO_TITLE, getAparTutorialEmbedUrl, getAparTutorialThumbnailUrl, getAparTutorialWatchUrl } from "@/features/apar-management/model/constants"
 import { InspectionForm } from "@/features/apar-management/ui/inspection-form"
 import { RelocationForm } from "@/features/apar-management/ui/relocation-form"
 import { ReportForm } from "@/features/apar-management/ui/report-form"
@@ -35,6 +36,7 @@ export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<Error | null>(null)
   const [form, setForm] = React.useState<"inspection" | "report" | "relocation" | null>(null)
+  const [tutorialPlaying, setTutorialPlaying] = React.useState(false)
 
   React.useEffect(() => {
     let cancelled = false
@@ -64,7 +66,7 @@ export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
         <Card className="overflow-hidden">
           <CardHeader className="gap-3 border-b bg-muted/30">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div><p className="font-mono text-3xl font-bold tracking-tight">{asset.aparId}</p><CardTitle className="mt-1 text-base font-medium">{asset.type} · {asset.capacity} kg</CardTitle></div>
+              <div><p className="font-mono text-3xl font-bold tracking-tight">{asset.aparId}</p><p className="mt-1 text-sm text-muted-foreground">No. Seri: {asset.serialNumber || "—"}</p><CardTitle className="mt-1 text-base font-medium">{asset.type} · {asset.capacity} kg</CardTitle></div>
               <Badge variant={asset.assetStatus === "active" ? "default" : "secondary"}>{asset.assetStatus}</Badge>
             </div>
             <Badge variant="outline" className="w-fit">{complianceLabel(asset.complianceStatus)}</Badge>
@@ -87,6 +89,45 @@ export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
         </Card>
         {inactive ? <p className="rounded-lg border border-amber-200 bg-amber-500/5 p-3 text-sm text-amber-800">APAR tidak aktif. Aksi lapangan tidak tersedia.</p> : null}
         {!asset.expiryDate ? <p className="rounded-lg border border-amber-200 bg-amber-500/5 p-3 text-sm text-amber-800">Tgl Exp belum diisi. Lengkapi di Detail APAR.</p> : null}
+        <Card>
+          <CardHeader>
+            <CardTitle>Tata cara menggunakan APAR</CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {tutorialPlaying ? (
+              <div className="aspect-video overflow-hidden rounded-lg bg-black">
+                <iframe
+                  className="h-full w-full"
+                  src={getAparTutorialEmbedUrl()}
+                  title={APAR_TUTORIAL_VIDEO_TITLE}
+                  loading="lazy"
+                  allow="accelerometer; autoplay; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                />
+              </div>
+            ) : (
+              <button
+                type="button"
+                className="relative aspect-video w-full overflow-hidden rounded-lg bg-muted bg-cover bg-center text-white"
+                style={{ backgroundImage: `url(${getAparTutorialThumbnailUrl()})` }}
+                onClick={() => setTutorialPlaying(true)}
+                aria-label={`Putar ${APAR_TUTORIAL_VIDEO_TITLE}`}
+              >
+                <span className="absolute inset-0 bg-black/45" />
+                <span className="relative flex h-full flex-col items-center justify-center gap-2 p-4">
+                  <span className="flex size-14 items-center justify-center rounded-full bg-primary text-primary-foreground"><Play className="ml-0.5 h-6 w-6 fill-current" /></span>
+                  <span className="text-center text-sm font-medium">Putar tutorial penggunaan APAR</span>
+                </span>
+              </button>
+            )}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+              <span>Sumber: {APAR_TUTORIAL_VIDEO_SOURCE}</span>
+              <a className="inline-flex min-h-11 items-center gap-1 text-primary underline-offset-4 hover:underline" href={getAparTutorialWatchUrl()} target="_blank" rel="noreferrer">
+                Tonton di YouTube <ExternalLink className="h-4 w-4" />
+              </a>
+            </div>
+          </CardContent>
+        </Card>
         <div className="grid gap-3">
           <Button className="min-h-11" variant="outline" onClick={() => setScanOpen(true)}><ScanLine className="mr-2 h-4 w-4" />Scan QR</Button>
           <Button className="min-h-14 w-full" disabled={inactive || !asset.expiryDate} onClick={() => setForm("inspection")}>Inspection Berkala</Button>

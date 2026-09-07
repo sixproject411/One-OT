@@ -618,12 +618,13 @@ export function chunkArray<T>(items: T[], size: number): T[][] {
   return result
 }
 
-type QrPrintAsset = { aparId: string }
+type QrPrintAsset = { aparId: string; serialNumber?: string }
 
 function renderQrPrintLabel(asset: QrPrintAsset, origin: string): string {
   const url = buildAparQrUrl(asset.aparId, origin)
   const svg = generateQrSvgString(url, `QR ${asset.aparId}`, 220)
-  return `<div class="label"><div class="qr">${svg}</div><div class="aparId">${escapeHtml(asset.aparId)}</div><div class="hint">Scan untuk inspeksi / report APAR</div></div>`
+  const serialNumber = escapeHtml(asset.serialNumber || "—")
+  return `<div class="label"><div class="qr">${svg}</div><div class="aparId">${escapeHtml(asset.aparId)}</div><div class="serial">No. Seri: ${serialNumber}</div><div class="hint">Scan untuk inspeksi / report APAR</div></div>`
 }
 
 function buildQrPrintDocument(labels: string): string {
@@ -634,8 +635,9 @@ function buildQrPrintDocument(labels: string): string {
   .label:last-child{page-break-after:auto}
   .qr{width:42mm;height:42mm;display:flex;align-items:center;justify-content:center}
   .qr svg{width:100%;height:100%}
-  .aparId{margin-top:3mm;font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:13pt;letter-spacing:0.02em}
-  .hint{margin-top:1.5mm;font-size:8pt;color:#374151}
+   .aparId{margin-top:3mm;font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:13pt;letter-spacing:0.02em}
+   .serial{margin-top:1mm;font-size:8pt;color:#374151}
+   .hint{margin-top:1.5mm;font-size:8pt;color:#374151}
   @media print{body{margin:0}.label{border:none;margin:0}}
   </style></head><body>${labels}<script>window.onload=function(){setTimeout(function(){window.print()},200)}<\/script></body></html>`
 }

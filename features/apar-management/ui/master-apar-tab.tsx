@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { Plus, Printer, QrCode, ScanLine, Search } from "lucide-react"
+import { Plus, Printer, QrCode, ScanLine, Search, Settings2 } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
@@ -9,11 +9,13 @@ import { subscribeAparAssets } from "@/features/apar-management/data/assets-fire
 import { buildQrPrintHtmlChunked, getAparPublicPath } from "@/features/apar-management/data/qr"
 import { APAR_AREAS, APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
 import { getExpiryRemaining } from "@/features/apar-management/model/expiry"
+import { DEFAULT_QR_PRINT_SETTINGS } from "@/features/apar-management/model/qr-print-settings"
 import type { AparActor, AparAsset, AparAssetStatus, AparComplianceStatus } from "@/features/apar-management/model/types"
 import { AparScannerDialog } from "@/features/apar-management/ui/apar-scanner-dialog"
 import { AssetDetailSheet } from "@/features/apar-management/ui/asset-detail-sheet"
 import { AssetFormDialog } from "@/features/apar-management/ui/asset-form-dialog"
 import { QrLabelDialog } from "@/features/apar-management/ui/qr-label-dialog"
+import { QrPrintSettingsDialog } from "@/features/apar-management/ui/qr-print-settings-dialog"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -21,6 +23,7 @@ import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { useLocalStorage } from "@/hooks/use-local-storage"
 
 type MasterAparTabProps = {
   projectId: string
@@ -59,6 +62,8 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
   const [selectedIds, setSelectedIds] = React.useState<Set<string>>(new Set())
   const [qrAsset, setQrAsset] = React.useState<AparAsset | null>(null)
   const [bulkPrinting, setBulkPrinting] = React.useState(false)
+  const [settingsOpen, setSettingsOpen] = React.useState(false)
+  const [printSettings, setPrintSettings] = useLocalStorage("apar-qr-print-settings-v1", DEFAULT_QR_PRINT_SETTINGS)
   const selectedAssetId = selectedAsset?.aparId
 
   React.useEffect(() => {
@@ -161,7 +166,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
     try {
       const origin = window.location.origin
       // Chunked generation avoids blocking main thread for 150 labels; 30 per chunk
-      const html = await buildQrPrintHtmlChunked(selectedActive, origin)
+      const html = await buildQrPrintHtmlChunked(selectedActive, origin, printSettings)
       const win = window.open("", "_blank")
       if (!win) {
         toast.error("Popup diblokir. Izinkan popup untuk cetak label.")
@@ -200,6 +205,9 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
               <div className="flex gap-2">
                 <Button className="min-h-11" variant="outline" size="sm" onClick={clearSelection}>
                   Hapus pilihan
+                </Button>
+                <Button className="min-h-11" variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>
+                  <Settings2 className="mr-2 h-4 w-4" />Pengaturan cetak
                 </Button>
                 <Button className="min-h-11" size="sm" onClick={handleBulkPrint} disabled={bulkPrinting}>
                   <Printer className="mr-2 h-4 w-4" />
@@ -323,6 +331,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
       <AssetFormDialog projectId={projectId} actor={actor} asset={editingAsset} open={formOpen} onOpenChange={setFormOpen} />
       <AssetDetailSheet projectId={projectId} actor={actor} asset={selectedAsset} open={detailOpen} onOpenChange={setDetailOpen} onEdit={openEdit} />
       {qrAsset ? <QrLabelDialog aparId={qrAsset.aparId} serialNumber={qrAsset.serialNumber} open={!!qrAsset} onOpenChange={(open) => !open && setQrAsset(null)} /> : null}
+      <QrPrintSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={printSettings} onSettingsChange={setPrintSettings} />
       <AparScannerDialog open={scanOpen} onOpenChange={setScanOpen} onScanned={(id) => { setScanOpen(false); router.push(getAparPublicPath(id)) }} />
     </>
   )

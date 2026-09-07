@@ -1,13 +1,16 @@
 "use client"
 
 import * as React from "react"
-import { Download, Printer } from "lucide-react"
+import { Download, Printer, Settings2 } from "lucide-react"
 import { QRCodeSVG } from "qrcode.react"
 import { toast } from "sonner"
 
 import { buildAparQrUrl, buildQrPrintHtml, downloadQrSvg } from "@/features/apar-management/data/qr"
+import { DEFAULT_QR_PRINT_SETTINGS } from "@/features/apar-management/model/qr-print-settings"
+import { QrPrintSettingsDialog } from "@/features/apar-management/ui/qr-print-settings-dialog"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { useLocalStorage } from "@/hooks/use-local-storage"
 
 type QrLabelDialogProps = {
   aparId: string
@@ -19,6 +22,8 @@ type QrLabelDialogProps = {
 export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLabelDialogProps) {
   const svgRef = React.useRef<SVGSVGElement>(null)
   const [origin, setOrigin] = React.useState("")
+  const [settingsOpen, setSettingsOpen] = React.useState(false)
+  const [printSettings, setPrintSettings] = useLocalStorage("apar-qr-print-settings-v1", DEFAULT_QR_PRINT_SETTINGS)
 
   React.useEffect(() => {
     setOrigin(window.location.origin)
@@ -38,7 +43,7 @@ export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLa
 
   function handlePrintSingle() {
     if (!origin) return
-    const html = buildQrPrintHtml([{ aparId, serialNumber }], origin)
+    const html = buildQrPrintHtml([{ aparId, serialNumber }], origin, printSettings)
     const win = window.open("", "_blank")
     if (!win) {
       toast.error("Popup diblokir. Izinkan popup untuk cetak label.")
@@ -50,7 +55,8 @@ export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLa
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <>
+      <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[calc(100vw-1rem)] sm:max-w-md">
         <DialogHeader>
           <DialogTitle>QR {aparId}</DialogTitle>
@@ -84,6 +90,9 @@ export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLa
           <Button className="min-h-11" variant="outline" onClick={() => onOpenChange(false)}>
             Tutup
           </Button>
+          <Button className="min-h-11" variant="outline" onClick={() => setSettingsOpen(true)}>
+            <Settings2 className="h-4 w-4" />Pengaturan
+          </Button>
           <Button className="min-h-11" variant="outline" onClick={handlePrintSingle} disabled={!qrValue}>
             <Printer className="h-4 w-4" />
             Cetak
@@ -94,6 +103,8 @@ export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLa
           </Button>
         </div>
       </DialogContent>
-    </Dialog>
+      </Dialog>
+      <QrPrintSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={printSettings} onSettingsChange={setPrintSettings} />
+    </>
   )
 }

@@ -2,7 +2,7 @@
 
 import * as React from "react"
 import { Download, Printer, Settings2 } from "lucide-react"
-import { QRCodeSVG } from "qrcode.react"
+import { QRCodeCanvas, QRCodeSVG } from "qrcode.react"
 import { toast } from "sonner"
 
 import { buildAparQrUrl, buildQrPrintHtml, downloadQrSvg } from "@/features/apar-management/data/qr"
@@ -21,8 +21,10 @@ type QrLabelDialogProps = {
 
 export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLabelDialogProps) {
   const svgRef = React.useRef<SVGSVGElement>(null)
+  const pngCanvasRef = React.useRef<HTMLCanvasElement>(null)
   const [origin, setOrigin] = React.useState("")
   const [settingsOpen, setSettingsOpen] = React.useState(false)
+  const [pngDownloading, setPngDownloading] = React.useState(false)
   const [printSettings, setPrintSettings] = useLocalStorage("apar-qr-print-settings-v1", DEFAULT_QR_PRINT_SETTINGS)
 
   React.useEffect(() => {
@@ -39,6 +41,35 @@ export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLa
     if (!svg) return
     downloadQrSvg(svg, aparId)
     toast.success("QR SVG diunduh")
+  }
+
+  async function handleDownloadPng() {
+    const canvas = pngCanvasRef.current
+    if (!canvas) return
+
+    setPngDownloading(true)
+    try {
+      const blob = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((png) => {
+          if (png) resolve(png)
+          else reject(new Error("PNG tidak dapat dibuat"))
+        }, "image/png")
+      })
+      const url = URL.createObjectURL(blob)
+      const anchor = document.createElement("a")
+      anchor.href = url
+      anchor.download = `${aparId}-qr.png`
+      document.body.appendChild(anchor)
+      anchor.click()
+      anchor.remove()
+      URL.revokeObjectURL(url)
+      toast.success("QR PNG diunduh")
+    } catch (error) {
+      console.error("APAR QR PNG download error:", error)
+      toast.error("PNG tidak dapat diunduh. Coba lagi.")
+    } finally {
+      setPngDownloading(false)
+    }
   }
 
   function handlePrintSingle() {
@@ -80,6 +111,7 @@ export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLa
               <div className="aspect-square w-full max-w-[220px] animate-pulse bg-muted motion-reduce:animate-none" />
             )}
           </div>
+          {qrValue ? <QRCodeCanvas ref={pngCanvasRef} value={qrValue} level="Q" marginSize={4} bgColor="#FFFFFF" fgColor="#000000" size={2048} className="hidden" aria-hidden /> : null}
           <div className="text-center">
             <p className="font-mono text-lg font-bold">{aparId}</p>
             <p className="mt-1 text-sm text-muted-foreground">No. Seri: {serialNumber || "—"}</p>
@@ -100,6 +132,10 @@ export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLa
           <Button className="min-h-11" onClick={handleDownload} disabled={!qrValue}>
             <Download className="h-4 w-4" />
             Download SVG
+          </Button>
+          <Button className="min-h-11" onClick={handleDownloadPng} disabled={!qrValue || pngDownloading}>
+            <Download className="h-4 w-4" />
+            {pngDownloading ? "Membuat PNG..." : "Download PNG"}
           </Button>
         </div>
       </DialogContent>

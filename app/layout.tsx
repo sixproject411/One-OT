@@ -9,6 +9,7 @@ import { Toaster } from "@/components/ui/sonner"
 import { ThemeProvider } from "@/components/theme-provider"
 import { AuthProvider } from "@/lib/firebase/auth-context"
 import { ReactGrab } from "@/components/dev/react-grab"
+import { PwaRegister } from "@/components/pwa/pwa-register"
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
@@ -108,6 +109,7 @@ export default function RootLayout({
           disableTransitionOnChange
         >
           <ConnectionStatusProvider>
+            <PwaRegister />
             <AuthProvider>{children}</AuthProvider>
           </ConnectionStatusProvider>
           <Toaster />

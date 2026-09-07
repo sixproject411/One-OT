@@ -12,6 +12,7 @@ import {
 import { AppSidebar } from "@/components/app-sidebar"
 import { ConnectionIndicator } from "@/components/connection-indicator"
 import { OfflineBanner } from "@/components/offline-banner"
+import { PwaInstallButton } from "@/components/pwa/pwa-install-button"
 
 interface SidebarLayoutProps {
   children: ReactNode
@@ -40,6 +41,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
                 </div>
                 <div className="flex items-center gap-3">
                   <ConnectionIndicator />
+                  <PwaInstallButton />
                   <div className="hidden items-center gap-2 text-xs text-muted-foreground sm:flex">
                     <span>Version 0.1</span>
                     <span className="h-1 w-1 rounded-full bg-muted-foreground/60" />

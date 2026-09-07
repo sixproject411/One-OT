@@ -118,24 +118,24 @@ export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLa
             <p className="mt-1 text-sm text-muted-foreground">Scan untuk inspeksi / report APAR</p>
           </div>
         </div>
-        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
-          <Button className="min-h-11" variant="outline" onClick={() => onOpenChange(false)}>
-            Tutup
-          </Button>
-          <Button className="min-h-11" variant="outline" onClick={() => setSettingsOpen(true)}>
+        <div className="grid grid-cols-2 gap-2">
+          <Button className="min-h-11 w-full" variant="outline" onClick={() => setSettingsOpen(true)}>
             <Settings2 className="h-4 w-4" />Pengaturan
           </Button>
-          <Button className="min-h-11" variant="outline" onClick={handlePrintSingle} disabled={!qrValue}>
+          <Button className="min-h-11 w-full" variant="outline" onClick={handlePrintSingle} disabled={!qrValue}>
             <Printer className="h-4 w-4" />
             Cetak
           </Button>
-          <Button className="min-h-11" onClick={handleDownload} disabled={!qrValue}>
+          <Button className="min-h-11 w-full" onClick={handleDownload} disabled={!qrValue}>
             <Download className="h-4 w-4" />
             Download SVG
           </Button>
-          <Button className="min-h-11" onClick={handleDownloadPng} disabled={!qrValue || pngDownloading}>
+          <Button className="min-h-11 w-full" onClick={handleDownloadPng} disabled={!qrValue || pngDownloading}>
             <Download className="h-4 w-4" />
             {pngDownloading ? "Membuat PNG..." : "Download PNG"}
+          </Button>
+          <Button className="col-span-2 min-h-11 w-full" variant="outline" onClick={() => onOpenChange(false)}>
+            Tutup
           </Button>
         </div>
       </DialogContent>

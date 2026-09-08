@@ -49,6 +49,7 @@ Subfolders with detailed READMEs: `mpp/README.md` 208 lines, `oee-sync/README.md
 | `migrate-production-flow-monthly.ts` | Copy 9 datasets from `latest` to `YYYY-MM` per project | safe skip when target exists, write with `--force` | `pnpm migrate:production-flow-monthly [--project=<id>] [--force]` |
 | `migrate-daily-report-draft.ts` | Copy draft `latest` to `monthKey` then delete `latest` | destructive, `latest` disappears | `pnpm tsx scripts/migrate-daily-report-draft.ts [--project=<id>] [--dry-run]` |
 | `seed-quick-attendance.ts` | Seed 7 master collections for `quick-attendance`, 9 lines 3 teams 11 statuses `lib/firebase/seed-quick-attendance.ts` | safe merge, idempotent | `pnpm seed:quick-attendance` |
+| `seed-apar-august.ts` | Preview/import 90 APAR masters and 8 area configs from August 2026 workbook | dry-run by default, `--apply` writes Firestore | `pnpm seed:apar-august [--apply]` |
 | `delete-item-mappings.ts` | Delete all `productionFlowItemMappingsByLine` in batches of 450 | destructive, 3 second window before execution | `pnpm tsx scripts/delete-item-mappings.ts [--project=<id>] [--dry-run]` |
 | `check-pva-cluster.ts` | Compare `buildPlanVsActualClusterAoa` against fixture `features/production-flow/output/mapping-group-cluster-2026-04.json` | read-only, exit 0/1/2 | `pnpm tsx scripts/check-pva-cluster.ts` |
 

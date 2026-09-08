@@ -2,7 +2,7 @@ import { APAR_AREAS, APAR_CHECKLIST_KEYS } from "@/features/apar-management/mode
 import type { AparArea, AparAsset, AparEvent } from "@/features/apar-management/model/types"
 import type { Workbook, Worksheet } from "exceljs"
 
-const RECAP_TEMPLATE_URL = "/F.425.IC CO Rekap Pemeriksaan APAR BULAN Agustus  2026.xlsx"
+const RECAP_TEMPLATE_URL = "/api/apar/recap-template"
 const DATA_START_ROW = 9
 const LAST_TEMPLATE_DATA_ROW = 27
 const TEMPLATE_FOOTER_ROW = 29

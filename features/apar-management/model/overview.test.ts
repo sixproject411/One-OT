@@ -71,6 +71,7 @@ test("derives overview due status from next due time despite stale persisted sta
     updatedAt: timestamp("2026-09-01T00:00:00.000Z"),
   }]
   const events: AparEvent[] = [{
+    id: "event-1",
     aparId: "01.01.01",
     type: "inspection",
     actor: { uid: "tester", name: "Tester", email: "test@example.com" },

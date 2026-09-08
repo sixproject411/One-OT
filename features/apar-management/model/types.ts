@@ -51,6 +51,7 @@ export type AparAsset = {
 }
 
 export type AparEvent = {
+  id: string
   aparId: string
   type: AparEventType
   actor: AparActor

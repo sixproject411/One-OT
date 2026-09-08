@@ -215,6 +215,16 @@ test("relocation retains asset APAR ID", async () => {
   assert.equal(asset?.aparId, aparId)
   assert.equal(asset?.currentArea, "QC")
   assert.equal(asset?.currentLocation, "Lab 1")
+
+  const relocation = (await getDocs(query(
+    collection(db, "projects", projectId, "events"),
+    where("aparId", "==", aparId),
+    where("type", "==", "relocation")
+  ))).docs[0]
+  await assert.rejects(
+    events.deleteAparEvent({ projectId, eventId: relocation.id, actor }),
+    /only inspection and report/i
+  )
 })
 
 test("repeated finding closure rejects", async () => {
@@ -275,4 +285,127 @@ test("repeated finding closure rejects", async () => {
     }),
     /already closed/i
   )
+})
+
+test("event and finding CRUD keep linked records and asset summary synchronized", async () => {
+  await seedAsset()
+  const inspection = await events.submitAparInspection({
+    projectId,
+    aparId,
+    values: {
+      area: "Produksi",
+      location: "Line 1",
+      checklist: { ...allOkChecklist, hose: "N.OK" },
+      description: "Hose cracked",
+      temporaryAction: "Tagged",
+      grossWeightKg: 15.77,
+    },
+    actor,
+  })
+
+  await events.updateAparEvent({
+    projectId,
+    eventId: inspection.eventId,
+    values: {
+      area: "QC",
+      location: "Lab 2",
+      checklist: allOkChecklist,
+      description: "",
+      temporaryAction: "",
+      grossWeightKg: 15.8,
+    },
+    actor,
+  })
+
+  assert.equal((await getDoc(doc(db, "projects", projectId, "findings", inspection.findingId!))).exists(), false)
+  const afterInspectionUpdate = (await getDoc(assetRef())).data()
+  assert.equal(afterInspectionUpdate?.openFindingCount, 0)
+  assert.equal(afterInspectionUpdate?.lastResult, "OK")
+  assert.equal(afterInspectionUpdate?.nextDueAt.toDate().getTime(), afterInspectionUpdate?.lastInspectionAt.toDate().getTime() + 45 * DAY_MS)
+
+  await events.deleteAparEvent({ projectId, eventId: inspection.eventId, actor })
+  const afterInspectionDelete = (await getDoc(assetRef())).data()
+  assert.equal(afterInspectionDelete?.lastInspectionAt, null)
+  assert.equal(afterInspectionDelete?.lastResult, null)
+  assert.equal(afterInspectionDelete?.nextDueAt, null)
+
+  const report = await events.submitAparReport({
+    projectId,
+    aparId,
+    values: {
+      area: "Produksi",
+      location: "Line 1",
+      categories: ["hose"],
+      description: "Missing hose",
+      temporaryAction: "Tagged",
+    },
+    actor,
+  })
+
+  await findings.updateAparFinding({
+    projectId,
+    findingId: report.findingId,
+    values: {
+      area: "QC",
+      location: "Lab 3",
+      categories: ["lever"],
+      description: "Lever damaged",
+      temporaryAction: "Blocked",
+    },
+    actor,
+  })
+
+  const updatedReport = (await getDoc(doc(db, "projects", projectId, "events", report.eventId))).data()
+  const updatedFinding = (await getDoc(doc(db, "projects", projectId, "findings", report.findingId))).data()
+  assert.deepEqual(updatedFinding?.categories, ["lever"])
+  assert.equal(updatedFinding?.description, "Lever damaged")
+  assert.equal(updatedReport?.location, updatedFinding?.location)
+  assert.deepEqual(updatedReport?.categories, updatedFinding?.categories)
+
+  await events.deleteAparEvent({ projectId, eventId: report.eventId, actor })
+  assert.equal((await getDoc(doc(db, "projects", projectId, "events", report.eventId))).exists(), false)
+  assert.equal((await getDoc(doc(db, "projects", projectId, "findings", report.findingId))).exists(), false)
+  assert.equal((await getDoc(assetRef())).data()?.openFindingCount, 0)
+})
+
+test("finding delete permits closed findings and recomputes open count", async () => {
+  await seedAsset()
+  const report = await events.submitAparReport({
+    projectId,
+    aparId,
+    values: {
+      area: "Produksi",
+      location: "Line 1",
+      categories: ["hose"],
+      description: "Missing hose",
+      temporaryAction: "Tagged",
+    },
+    actor,
+  })
+  await findings.closeAparFinding({
+    projectId,
+    findingId: report.findingId,
+    values: { correctiveAction: "Replaced hose", closureNotes: "Verified" },
+    actor,
+  })
+
+  await assert.rejects(
+    findings.updateAparFinding({
+      projectId,
+      findingId: report.findingId,
+      values: {
+        area: "Produksi",
+        location: "Line 1",
+        categories: ["hose"],
+        description: "Missing hose",
+        temporaryAction: "Tagged",
+      },
+      actor,
+    }),
+    /only open findings/i
+  )
+
+  await findings.deleteAparFinding({ projectId, findingId: report.findingId, actor })
+  assert.equal((await getDoc(doc(db, "projects", projectId, "findings", report.findingId))).exists(), false)
+  assert.equal((await getDoc(assetRef())).data()?.openFindingCount, 0)
 })

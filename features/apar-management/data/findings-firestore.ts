@@ -1,21 +1,72 @@
 import {
   collection,
   doc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
   query,
   runTransaction,
   serverTimestamp,
+  Timestamp,
   type Unsubscribe,
+  where,
 } from "firebase/firestore"
 import type { z } from "zod"
 
-import { findingClosureSchema } from "@/features/apar-management/model/schema"
-import type { AparActor, AparAsset, AparFinding } from "@/features/apar-management/model/types"
+import { getInspectionResult } from "@/features/apar-management/lib/checklist"
+import { deriveComplianceStatus, getNextDueAt } from "@/features/apar-management/model/derived-status"
+import { findingClosureSchema, reportFormSchema } from "@/features/apar-management/model/schema"
+import type { AparActor, AparAsset, AparChecklist, AparEvent, AparFinding } from "@/features/apar-management/model/types"
 import { db } from "@/lib/firebase/config"
 
 export type AparFindingClosureValues = z.infer<typeof findingClosureSchema>
+export type AparFindingUpdateValues = z.infer<typeof reportFormSchema>
+
+function assetRef(projectId: string, aparId: string) {
+  return doc(db, "projects", projectId, "assets", aparId)
+}
+
+function eventsRef(projectId: string) {
+  return collection(db, "projects", projectId, "events")
+}
+
+function findingsRef(projectId: string) {
+  return collection(db, "projects", projectId, "findings")
+}
+
+function getOpenFindingCount(findings: AparFinding[]) {
+  return findings.filter((finding) => finding.status === "open").length
+}
+
+async function getInspectionSummary(input: {
+  projectId: string
+  transaction: Parameters<Parameters<typeof runTransaction>[1]>[0]
+  asset: AparAsset
+  events: AparEvent[]
+}) {
+  const latestInspection = input.events
+    .filter((event) => event.type === "inspection")
+    .sort((a, b) => b.createdAt.toMillis() - a.createdAt.toMillis())[0]
+  if (!latestInspection) {
+    return {
+      lastInspectionAt: null,
+      lastResult: null,
+      nextDueAt: null,
+      complianceStatus: deriveComplianceStatus({ assetStatus: input.asset.assetStatus, nextDueAt: null, now: new Date() }),
+    }
+  }
+
+  const configSnapshot = await input.transaction.get(doc(db, "projects", input.projectId, "areaConfigs", latestInspection.area))
+  if (!configSnapshot.exists()) throw new Error("Area configuration not found")
+  const nextDueAt = getNextDueAt(latestInspection.createdAt.toDate(), configSnapshot.data().intervalDays)
+  return {
+    lastInspectionAt: latestInspection.createdAt,
+    lastResult: latestInspection.result ?? null,
+    nextDueAt: nextDueAt ? Timestamp.fromDate(nextDueAt) : null,
+    complianceStatus: deriveComplianceStatus({ assetStatus: input.asset.assetStatus, nextDueAt, now: new Date() }),
+  }
+}
 
 export async function closeAparFinding(input: {
   projectId: string
@@ -78,6 +129,148 @@ export async function closeAparFinding(input: {
       closureNotes: values.closureNotes,
       findingId: input.findingId,
       createdAt: serverTimestamp(),
+    })
+  })
+}
+
+export async function updateAparFinding(input: {
+  projectId: string
+  findingId: string
+  values: AparFindingUpdateValues
+  actor: AparActor
+}): Promise<void> {
+  const values = reportFormSchema.parse(input.values)
+  const findingRef = doc(findingsRef(input.projectId), input.findingId)
+
+  await runTransaction(db, async (transaction) => {
+    const findingSnapshot = await transaction.get(findingRef)
+    if (!findingSnapshot.exists()) throw new Error("Finding not found")
+    const finding = { id: findingSnapshot.id, ...findingSnapshot.data() } as AparFinding
+    if (finding.status !== "open") throw new Error("Only open findings can be edited")
+
+    const sourceEventRef = doc(eventsRef(input.projectId), finding.sourceEventId)
+    const sourceEventSnapshot = await transaction.get(sourceEventRef)
+    if (!sourceEventSnapshot.exists()) throw new Error("Source event not found")
+    const sourceEvent = { id: sourceEventSnapshot.id, ...sourceEventSnapshot.data() } as AparEvent
+    if (sourceEvent.type !== "inspection" && sourceEvent.type !== "report") throw new Error("Only inspection and report findings can be edited")
+
+    const assetSnapshot = await transaction.get(assetRef(input.projectId, finding.aparId))
+    if (!assetSnapshot.exists()) throw new Error("APAR not found")
+    const asset = assetSnapshot.data() as AparAsset
+    const [eventsSnapshot, findingsSnapshot] = await Promise.all([
+      getDocs(query(eventsRef(input.projectId), where("aparId", "==", finding.aparId))),
+      getDocs(query(findingsRef(input.projectId), where("aparId", "==", finding.aparId))),
+    ])
+    const allEvents = eventsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparEvent)
+    const allFindings = findingsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparFinding)
+
+    let updatedEvent: AparEvent
+    let sourceEventUpdates: Record<string, unknown>
+    if (sourceEvent.type === "inspection") {
+      if (!sourceEvent.checklist) throw new Error("Inspection checklist not found")
+      const checklist: AparChecklist = { ...sourceEvent.checklist }
+      for (const key of Object.keys(checklist) as Array<keyof typeof checklist>) {
+        checklist[key] = values.categories.includes(key) ? "N.OK" : "OK"
+      }
+      const inspection = getInspectionResult(checklist)
+      updatedEvent = {
+        ...sourceEvent,
+        actor: input.actor,
+        area: values.area,
+        location: values.location,
+        checklist: inspection.checklist,
+        result: inspection.result,
+        categories: inspection.failedCategories,
+        description: values.description,
+        temporaryAction: values.temporaryAction,
+      }
+      sourceEventUpdates = {
+        actor: input.actor,
+        area: values.area,
+        location: values.location,
+        checklist: inspection.checklist,
+        result: inspection.result,
+        categories: inspection.failedCategories,
+        description: values.description,
+        temporaryAction: values.temporaryAction,
+      }
+    } else {
+      updatedEvent = {
+        ...sourceEvent,
+        actor: input.actor,
+        area: values.area,
+        location: values.location,
+        categories: values.categories,
+        description: values.description,
+        temporaryAction: values.temporaryAction,
+      }
+      sourceEventUpdates = {
+        actor: input.actor,
+        area: values.area,
+        location: values.location,
+        categories: values.categories,
+        description: values.description,
+        temporaryAction: values.temporaryAction,
+      }
+    }
+    const summary = await getInspectionSummary({
+      projectId: input.projectId,
+      transaction,
+      asset,
+      events: allEvents.map((event) => event.id === sourceEvent.id ? updatedEvent : event),
+    })
+    const categories = updatedEvent.categories ?? []
+    transaction.update(sourceEventRef, sourceEventUpdates)
+    transaction.update(findingRef, {
+      area: values.area,
+      location: values.location,
+      categories,
+      description: values.description,
+      temporaryAction: values.temporaryAction,
+      updatedAt: serverTimestamp(),
+    })
+    transaction.update(assetRef(input.projectId, finding.aparId), {
+      ...summary,
+      openFindingCount: getOpenFindingCount(allFindings),
+      lastActivityAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      updatedBy: input.actor.uid,
+    })
+  })
+}
+
+export async function deleteAparFinding(input: {
+  projectId: string
+  findingId: string
+  actor: AparActor
+}): Promise<void> {
+  const findingRef = doc(findingsRef(input.projectId), input.findingId)
+
+  await runTransaction(db, async (transaction) => {
+    const findingSnapshot = await transaction.get(findingRef)
+    if (!findingSnapshot.exists()) throw new Error("Finding not found")
+    const finding = { id: findingSnapshot.id, ...findingSnapshot.data() } as AparFinding
+    const sourceEventRef = doc(eventsRef(input.projectId), finding.sourceEventId)
+    const [sourceEventSnapshot, assetSnapshot, eventsSnapshot, findingsSnapshot] = await Promise.all([
+      transaction.get(sourceEventRef),
+      transaction.get(assetRef(input.projectId, finding.aparId)),
+      getDocs(query(eventsRef(input.projectId), where("aparId", "==", finding.aparId))),
+      getDocs(query(findingsRef(input.projectId), where("aparId", "==", finding.aparId))),
+    ])
+    if (!assetSnapshot.exists()) throw new Error("APAR not found")
+    const asset = assetSnapshot.data() as AparAsset
+    const allEvents = eventsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparEvent)
+    const allFindings = findingsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparFinding)
+    const summary = await getInspectionSummary({ projectId: input.projectId, transaction, asset, events: allEvents })
+
+    transaction.delete(findingRef)
+    if (sourceEventSnapshot.exists()) transaction.update(sourceEventRef, { findingId: null })
+    transaction.update(assetRef(input.projectId, finding.aparId), {
+      ...summary,
+      openFindingCount: getOpenFindingCount(allFindings.filter((item) => item.id !== finding.id)),
+      lastActivityAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      updatedBy: input.actor.uid,
     })
   })
 }

@@ -39,7 +39,7 @@ export function AparManagementDashboard({ projectId, projectName, projectDescrip
           <TabsList className="h-auto w-full flex-wrap justify-start gap-1 sm:w-auto"><TabsTrigger className="min-h-11" value="overview">Overview</TabsTrigger><TabsTrigger className="min-h-11" value="master">Master APAR</TabsTrigger><TabsTrigger className="min-h-11" value="history">Riwayat</TabsTrigger><TabsTrigger className="min-h-11" value="findings">Temuan</TabsTrigger><TabsTrigger value="config" className="min-h-11">Konfigurasi</TabsTrigger></TabsList>
           <TabsContent value="overview"><OverviewTab projectId={projectId} /></TabsContent>
           <TabsContent value="master"><MasterAparTab projectId={projectId} actor={actor} /></TabsContent>
-          <TabsContent value="history"><InspectionHistoryTab projectId={projectId} /></TabsContent>
+          <TabsContent value="history"><InspectionHistoryTab projectId={projectId} actor={actor} /></TabsContent>
           <TabsContent value="findings"><FindingsTab projectId={projectId} actor={actor} /></TabsContent>
           <TabsContent value="config"><AreaConfigTab projectId={projectId} actor={actor} /></TabsContent>
         </Tabs>

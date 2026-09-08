@@ -1,13 +1,13 @@
 import { z } from "zod"
 
 import {
-  APAR_AREAS,
   APAR_ASSET_STATUSES,
   APAR_CHECKLIST_KEYS,
   APAR_RESULTS,
 } from "@/features/apar-management/model/constants"
 
 const requiredText = z.string().trim().min(1)
+export const areaNameSchema = requiredText.max(80).refine((value) => !value.includes("/"), "Nama area tidak boleh berisi /")
 
 export const aparIdSchema = z.string().regex(/^\d{2,4}\.\d{2,4}\.\d{2,4}$/, "Gunakan format 01.01.01")
 
@@ -32,7 +32,7 @@ export const assetFormSchema = z.object({
   capacity: weightKg(100),
   brand: requiredText.max(80),
   serialNumber: requiredText.max(100),
-  currentArea: z.enum(APAR_AREAS),
+  currentArea: areaNameSchema,
   currentLocation: requiredText.max(160),
   assetStatus: z.enum(APAR_ASSET_STATUSES),
   emptyWeightKg: weightKg(100),
@@ -50,7 +50,7 @@ const checklistSchema = z.object({
 
 export const inspectionFormSchema = z
   .object({
-    area: z.enum(APAR_AREAS),
+    area: areaNameSchema,
     location: requiredText.max(160),
     checklist: checklistSchema,
     description: z.string().trim().max(1000).optional(),
@@ -69,7 +69,7 @@ export const inspectionFormSchema = z
   })
 
 export const reportFormSchema = z.object({
-  area: z.enum(APAR_AREAS),
+  area: areaNameSchema,
   location: requiredText.max(160),
   categories: z.array(z.enum(APAR_CHECKLIST_KEYS)).min(1),
   description: requiredText.max(1000),
@@ -77,7 +77,7 @@ export const reportFormSchema = z.object({
 })
 
 export const relocationFormSchema = z.object({
-  area: z.enum(APAR_AREAS),
+  area: areaNameSchema,
   location: requiredText.max(160),
   reason: requiredText.max(1000),
 })
@@ -88,7 +88,7 @@ export const findingClosureSchema = z.object({
 })
 
 export const areaConfigSchema = z.object({
-  area: z.enum(APAR_AREAS),
+  area: areaNameSchema,
   intervalDays: z.number().int().min(1).max(365),
   effectiveFrom: z.date(),
   active: z.boolean(),

@@ -7,11 +7,11 @@ import { toast } from "sonner"
 import { z } from "zod"
 
 import {
+  createAparAreaConfig,
   ensureDefaultAparAreaConfigs,
   subscribeAparAreaConfigs,
   updateAparAreaConfig,
 } from "@/features/apar-management/data/area-config-firestore"
-import { APAR_AREAS } from "@/features/apar-management/model/constants"
 import { areaConfigSchema } from "@/features/apar-management/model/schema"
 import type { AparActor, AparAreaConfig } from "@/features/apar-management/model/types"
 import { Button } from "@/components/ui/button"
@@ -194,6 +194,8 @@ export function AreaConfigTab({ projectId, actor }: { projectId: string; actor: 
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
   const [retry, setRetry] = React.useState(0)
+  const [newArea, setNewArea] = React.useState("")
+  const [creating, setCreating] = React.useState(false)
 
   React.useEffect(() => {
     setLoading(true)
@@ -215,10 +217,21 @@ export function AreaConfigTab({ projectId, actor }: { projectId: string; actor: 
     )
   }, [projectId, actor, retry])
 
-  const sortedConfigs = React.useMemo(() => {
-    const order = new Map(APAR_AREAS.map((area, index) => [area, index] as const))
-    return [...configs].sort((a, b) => (order.get(a.area) ?? 99) - (order.get(b.area) ?? 99))
-  }, [configs])
+  const sortedConfigs = React.useMemo(() => [...configs].sort((a, b) => a.area.localeCompare(b.area, "id")), [configs])
+
+  async function createArea() {
+    if (!actor) return toast.error("Sesi pengguna belum siap")
+    setCreating(true)
+    try {
+      await createAparAreaConfig({ projectId, area: newArea, intervalDays: 30, notes: "", actor })
+      setNewArea("")
+      toast.success("Area ditambahkan")
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Gagal menambah area")
+    } finally {
+      setCreating(false)
+    }
+  }
 
   return (
     <Card>
@@ -227,6 +240,10 @@ export function AreaConfigTab({ projectId, actor }: { projectId: string; actor: 
         <CardDescription>Atur interval inspeksi per area. Perubahan hanya untuk inspeksi berikutnya.</CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Input value={newArea} onChange={(event) => setNewArea(event.target.value)} placeholder="Nama area baru" aria-label="Nama area baru" />
+          <Button className="min-h-11 shrink-0" onClick={() => void createArea()} disabled={creating || !newArea.trim()}>{creating ? "Menambah..." : "Tambah area"}</Button>
+        </div>
         {error ? (
           <div className="rounded-lg border border-destructive/30 p-4">
             <p className="text-sm text-destructive">{error}</p>

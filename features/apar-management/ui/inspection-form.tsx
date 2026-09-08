@@ -7,10 +7,11 @@ import { toast } from "sonner"
 
 import { submitAparInspection, type AparInspectionFormValues } from "@/features/apar-management/data/events-firestore"
 import { deriveInspectionResult, getFailedChecklistCategories } from "@/features/apar-management/lib/checklist"
-import { APAR_AREAS, APAR_CHECKLIST_KEYS, APAR_CHECKLIST_LABELS } from "@/features/apar-management/model/constants"
+import { APAR_CHECKLIST_KEYS, APAR_CHECKLIST_LABELS } from "@/features/apar-management/model/constants"
 import { getExpiryRemaining } from "@/features/apar-management/model/expiry"
 import { inspectionFormSchema } from "@/features/apar-management/model/schema"
 import type { AparActor, AparAsset, AparChecklist } from "@/features/apar-management/model/types"
+import { useAparAreaConfigs } from "@/features/apar-management/hooks/use-apar-area-configs"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -35,6 +36,7 @@ function errorMessage(error: unknown): string {
 }
 
 export function InspectionForm({ projectId, actor, asset, open, onOpenChange }: InspectionFormProps) {
+  const { activeAreas } = useAparAreaConfigs(projectId)
   const form = useForm<AparInspectionFormValues>({
     resolver: zodResolver(inspectionFormSchema),
     defaultValues: { area: asset.currentArea, location: asset.currentLocation, checklist: allOkChecklist, description: "", temporaryAction: "", grossWeightKg: "" as unknown as number, pressurePsi: "" as unknown as number },
@@ -82,7 +84,7 @@ export function InspectionForm({ projectId, actor, asset, open, onOpenChange }: 
               <div className="rounded-md border border-amber-200 bg-amber-500/10 p-3 text-sm text-amber-800">Tgl Exp belum diisi. Lengkapi di Detail APAR.</div>
             )}
             <div className="grid gap-4 sm:grid-cols-2">
-              <FormField control={form.control} name="area" render={({ field }) => <FormItem><FormLabel>Area inspeksi</FormLabel><Select value={field.value} onValueChange={field.onChange}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent>{APAR_AREAS.map((area) => <SelectItem key={area} value={area}>{area}</SelectItem>)}</SelectContent></Select><FormMessage /></FormItem>} />
+              <FormField control={form.control} name="area" render={({ field }) => <FormItem><FormLabel>Area inspeksi</FormLabel><Select value={field.value} onValueChange={field.onChange}><FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl><SelectContent>{activeAreas.map((area) => <SelectItem key={area} value={area}>{area}</SelectItem>)}</SelectContent></Select><FormMessage /></FormItem>} />
               <FormField control={form.control} name="location" render={({ field }) => <FormItem><FormLabel>Lokasi inspeksi</FormLabel><FormControl><Input autoComplete="off" placeholder="Contoh: Lab QC" {...field} /></FormControl><FormMessage /></FormItem>} />
             </div>
             <div className="space-y-3">{APAR_CHECKLIST_KEYS.map((key) => <FormField key={key} control={form.control} name={`checklist.${key}`} render={({ field }) => <FormItem className="rounded-lg border p-3"><FormLabel>{APAR_CHECKLIST_LABELS[key]}</FormLabel><FormControl><RadioGroup className="mt-2 grid grid-cols-2 gap-2" value={field.value} onValueChange={field.onChange}>{(["OK", "N.OK"] as const).map((value) => { const id = `${checklistIdPrefix}-${key}-${value}`; return <label key={value} htmlFor={id} className={value === "N.OK" ? "flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm text-rose-700" : "flex min-h-11 cursor-pointer items-center gap-2 rounded-md border px-3 text-sm"}><RadioGroupItem value={value} id={id} />{value}</label> })}</RadioGroup></FormControl><FormMessage /></FormItem>} />)}</div>

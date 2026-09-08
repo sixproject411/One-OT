@@ -28,6 +28,14 @@ function eventRef(projectId: string) {
   return doc(collection(db, "projects", projectId, "events"))
 }
 
+function areaConfigRef(projectId: string, area: string) {
+  return doc(db, "projects", projectId, "areaConfigs", area)
+}
+
+function assertActiveAreaConfig(snapshot: { exists(): boolean; data(): unknown }) {
+  if (!snapshot.exists() || !(snapshot.data() as { active?: boolean }).active) throw new Error("Area aktif tidak ditemukan")
+}
+
 function mapAparAsset(raw: Record<string, unknown>): AparAsset {
   return {
     ...(raw as AparAsset),
@@ -77,6 +85,7 @@ export async function createAparAsset(
     if ((await transaction.get(ref)).exists()) {
       throw new Error("APAR already exists")
     }
+    assertActiveAreaConfig(await transaction.get(areaConfigRef(projectId, parsed.currentArea)))
 
     transaction.set(ref, {
       ...parsed,
@@ -116,7 +125,10 @@ export async function updateAparAsset(
   const ref = assetRef(projectId, aparId)
 
   await runTransaction(db, async (transaction) => {
-    if (!(await transaction.get(ref)).exists()) throw new Error("APAR not found")
+    const currentSnapshot = await transaction.get(ref)
+    if (!currentSnapshot.exists()) throw new Error("APAR not found")
+    const current = currentSnapshot.data() as AparAsset
+    if (current.currentArea !== parsed.currentArea) assertActiveAreaConfig(await transaction.get(areaConfigRef(projectId, parsed.currentArea)))
     transaction.update(ref, {
       ...assetUpdates,
       expiryDate: Timestamp.fromDate((assetUpdates as unknown as { expiryDate: Date }).expiryDate),

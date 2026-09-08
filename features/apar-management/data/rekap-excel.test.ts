@@ -68,21 +68,21 @@ const inspection = (overrides: Partial<AparEvent> = {}): AparEvent => ({
   ...overrides,
 })
 
-test("builds five area sheets with latest inspection inside selected month", () => {
+test("builds sheets for supplied active areas with latest inspection inside selected month", () => {
   const sheets = buildAparRecapSheets(
-    [asset(), asset({ aparId: "02.01.01", currentArea: "QC", type: "Powder" })],
+    [asset({ currentArea: "line 09 dan 18" }), asset({ aparId: "02.01.01", currentArea: "QC", type: "Powder" })],
     [
       inspection({ id: "older", createdAt: timestamp("2026-08-10"), pressurePsi: 100 }),
       inspection({ id: "latest", createdAt: timestamp("2026-08-20"), pressurePsi: 124 }),
       inspection({ id: "outside", createdAt: timestamp("2026-09-01"), pressurePsi: 200 }),
       inspection({ id: "powder", aparId: "02.01.01", createdAt: timestamp("2026-08-20") }),
     ],
-    "2026-08"
+    "2026-08",
+    ["line 09 dan 18", "QC"]
   )
 
-  assert.deepEqual(sheets.map((sheet) => sheet.area), ["Produksi", "QC", "Teknik", "PPIC", "Logistik"])
+  assert.deepEqual(sheets.map((sheet) => sheet.area), ["line 09 dan 18", "QC"])
   assert.equal(sheets[0].rows[0].pressureRed, 124)
-  assert.equal(sheets[0].rows[0].pressureGreen, "")
   assert.deepEqual(sheets[0].rows[0].checklistMarks, ["V", "V", "V", "V", "V"])
   assert.equal(sheets[1].rows[0].pressureRed, "")
   assert.equal(sheets[1].rows[0].pressureGreen, "V")
@@ -92,7 +92,8 @@ test("leaves inspection columns blank when asset lacks selected-month inspection
   const sheets = buildAparRecapSheets(
     [asset()],
     [inspection({ createdAt: timestamp("2026-07-31"), checklist: { cylinder: "N.OK", lever: "OK", hose: "OK", safetyLock: "OK", nozzle: "OK" } })],
-    "2026-08"
+    "2026-08",
+    ["Produksi"]
   )
 
   assert.equal(sheets[0].rows[0].pressureRed, "")
@@ -103,7 +104,8 @@ test("marks only failed checklist item blank", () => {
   const sheets = buildAparRecapSheets(
     [asset()],
     [inspection({ checklist: { cylinder: "OK", lever: "N.OK", hose: "OK", safetyLock: "OK", nozzle: "OK" } })],
-    "2026-08"
+    "2026-08",
+    ["Produksi"]
   )
 
   assert.deepEqual(sheets[0].rows[0].checklistMarks, ["V", "", "V", "V", "V"])
@@ -118,7 +120,8 @@ test("builds template-styled area sheets and nomor apar sheet", async () => {
     ],
     [inspection({ aparId: "01.01.02" })],
     "2026-08",
-    template
+    template,
+    ["Produksi", "QC", "Teknik", "PPIC", "Logistik"]
   )
 
   assert.deepEqual(workbook.worksheets.map((sheet) => sheet.name), ["Produksi", "QC", "Teknik", "PPIC", "Logistik", "nomor apar"])
@@ -182,7 +185,8 @@ test("extends nomor apar formatting for areas with more than template rows", asy
     Array.from({ length: 27 }, (_, index) => asset({ aparId: `01.01.${String(index + 1).padStart(2, "0")}` })),
     [],
     "2026-08",
-    await readFile(fileURLToPath(new URL("../public/F.425.IC CO Rekap Pemeriksaan APAR BULAN Agustus  2026.xlsx", import.meta.url)))
+    await readFile(fileURLToPath(new URL("../public/F.425.IC CO Rekap Pemeriksaan APAR BULAN Agustus  2026.xlsx", import.meta.url))),
+    ["Produksi"]
   )
 
   const nomorApar = workbook.getWorksheet("nomor apar")

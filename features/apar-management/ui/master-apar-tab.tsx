@@ -7,10 +7,11 @@ import { toast } from "sonner"
 
 import { subscribeAparAssets } from "@/features/apar-management/data/assets-firestore"
 import { buildQrPrintHtmlChunked, getAparPublicPath } from "@/features/apar-management/data/qr"
-import { APAR_AREAS, APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
+import { APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
 import { getExpiryRemaining } from "@/features/apar-management/model/expiry"
 import { DEFAULT_QR_PRINT_SETTINGS } from "@/features/apar-management/model/qr-print-settings"
 import type { AparActor, AparAsset, AparAssetStatus, AparComplianceStatus } from "@/features/apar-management/model/types"
+import { useAparAreaConfigs } from "@/features/apar-management/hooks/use-apar-area-configs"
 import { AparScannerDialog } from "@/features/apar-management/ui/apar-scanner-dialog"
 import { AssetDetailSheet } from "@/features/apar-management/ui/asset-detail-sheet"
 import { AssetFormDialog } from "@/features/apar-management/ui/asset-form-dialog"
@@ -47,6 +48,7 @@ function complianceBadge(status: AparComplianceStatus): { className: string; lab
 
 export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
   const router = useRouter()
+  const { configs } = useAparAreaConfigs(projectId)
   const [scanOpen, setScanOpen] = React.useState(false)
   const [assets, setAssets] = React.useState<AparAsset[]>([])
   const [loading, setLoading] = React.useState(true)
@@ -97,6 +99,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
       return matchesSearch && (area === ALL_FILTER || asset.currentArea === area) && (status === ALL_FILTER || asset.assetStatus === status)
     })
   )
+  const areas = [...new Set([...configs.map((config) => config.area), ...assets.map((asset) => asset.currentArea)])].sort((a, b) => a.localeCompare(b, "id"))
 
   function openDetails(asset: AparAsset) {
     setSelectedAsset(asset)
@@ -195,7 +198,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
         <CardContent className="space-y-4">
           <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_180px_180px]">
             <div className="relative"><Search className="pointer-events-none absolute top-3 left-3 h-4 w-4 text-muted-foreground" /><Input aria-label="Cari APAR" name="apar-search" autoComplete="off" className="min-h-11 pl-9" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari ID, merek, jenis, atau lokasi..." /></div>
-            <Select value={area} onValueChange={setArea}><SelectTrigger className="min-h-11"><SelectValue placeholder="Semua area" /></SelectTrigger><SelectContent><SelectItem value={ALL_FILTER}>Semua area</SelectItem>{APAR_AREAS.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
+            <Select value={area} onValueChange={setArea}><SelectTrigger className="min-h-11"><SelectValue placeholder="Semua area" /></SelectTrigger><SelectContent><SelectItem value={ALL_FILTER}>Semua area</SelectItem>{areas.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
             <Select value={status} onValueChange={setStatus}><SelectTrigger className="min-h-11"><SelectValue placeholder="Semua status" /></SelectTrigger><SelectContent><SelectItem value={ALL_FILTER}>Semua status</SelectItem>{APAR_ASSET_STATUSES.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent></Select>
           </div>
           {error ? <div className="rounded-lg border border-destructive/30 p-4"><p className="text-sm text-destructive">{error}</p><Button className="mt-3 min-h-11" size="sm" onClick={() => setRetry((value) => value + 1)}>Coba lagi</Button></div> : null}

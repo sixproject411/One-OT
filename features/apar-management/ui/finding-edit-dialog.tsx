@@ -6,9 +6,10 @@ import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 
 import { updateAparFinding, type AparFindingUpdateValues } from "@/features/apar-management/data/findings-firestore"
-import { APAR_AREAS, APAR_CHECKLIST_KEYS, APAR_CHECKLIST_LABELS } from "@/features/apar-management/model/constants"
+import { APAR_CHECKLIST_KEYS, APAR_CHECKLIST_LABELS } from "@/features/apar-management/model/constants"
 import { reportFormSchema } from "@/features/apar-management/model/schema"
 import type { AparActor, AparChecklistKey, AparFinding } from "@/features/apar-management/model/types"
+import { useAparAreaConfigs } from "@/features/apar-management/hooks/use-apar-area-configs"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -21,6 +22,7 @@ type FindingEditDialogProps = { projectId: string; actor: AparActor | null; find
 function errorMessage(error: unknown): string { return error instanceof Error ? error.message : "Gagal menyimpan temuan" }
 
 export function FindingEditDialog({ projectId, actor, finding, open, onOpenChange }: FindingEditDialogProps) {
+  const { activeAreas: APAR_AREAS } = useAparAreaConfigs(projectId)
   const form = useForm<AparFindingUpdateValues>({ resolver: zodResolver(reportFormSchema) })
   const idPrefix = React.useId()
   React.useEffect(() => { if (open && finding) form.reset({ area: finding.area, location: finding.location, categories: finding.categories, description: finding.description, temporaryAction: finding.temporaryAction }) }, [finding, form, open])

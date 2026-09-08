@@ -6,9 +6,10 @@ import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 
 import { createAparAsset, updateAparAsset, type AparAssetFormValues } from "@/features/apar-management/data/assets-firestore"
-import { APAR_AREAS, APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
+import { APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
 import { assetFormSchema } from "@/features/apar-management/model/schema"
 import type { AparActor, AparAsset } from "@/features/apar-management/model/types"
+import { useAparAreaConfigs } from "@/features/apar-management/hooks/use-apar-area-configs"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form"
@@ -30,7 +31,7 @@ const emptyValues: AparAssetFormValues = {
   capacity: "" as unknown as number,
   brand: "",
   serialNumber: "",
-  currentArea: "Produksi",
+  currentArea: "",
   currentLocation: "",
   assetStatus: "active",
   emptyWeightKg: "" as unknown as number,
@@ -66,6 +67,8 @@ function errorMessage(error: unknown): string {
 }
 
 export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }: AssetFormDialogProps) {
+  const { activeAreas } = useAparAreaConfigs(projectId)
+  const areas = [...new Set([...activeAreas, ...(asset ? [asset.currentArea] : [])])]
   const form = useForm<AparAssetFormValues>({
     resolver: zodResolver(assetFormSchema),
     defaultValues: emptyValues,
@@ -73,9 +76,9 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
 
   React.useEffect(() => {
     if (open) {
-      form.reset(asset ? toFormValues(asset) : emptyValues)
+      form.reset(asset ? toFormValues(asset) : { ...emptyValues, currentArea: activeAreas[0] ?? "" })
     }
-  }, [asset, form, open])
+  }, [activeAreas, asset, form, open])
 
   async function onSubmit(values: AparAssetFormValues) {
     if (!actor) {
@@ -163,7 +166,7 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
                   <FormLabel>Area</FormLabel>
                   <Select value={field.value} onValueChange={field.onChange}>
                     <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
-                    <SelectContent>{APAR_AREAS.map((area) => <SelectItem key={area} value={area}>{area}</SelectItem>)}</SelectContent>
+                    <SelectContent>{areas.map((area) => <SelectItem key={area} value={area}>{area}</SelectItem>)}</SelectContent>
                   </Select>
                   <FormMessage />
                 </FormItem>

@@ -4,9 +4,10 @@ import * as React from "react"
 import { toast } from "sonner"
 
 import { deleteAparEvent, subscribeAparEvents } from "@/features/apar-management/data/events-firestore"
-import { APAR_AREAS, APAR_EVENT_TYPES, APAR_RESULTS } from "@/features/apar-management/model/constants"
+import { APAR_EVENT_TYPES, APAR_RESULTS } from "@/features/apar-management/model/constants"
 import { getAparAsyncState } from "@/features/apar-management/model/overview"
 import type { AparActor, AparEvent } from "@/features/apar-management/model/types"
+import { useAparAreaConfigs } from "@/features/apar-management/hooks/use-apar-area-configs"
 import { EventEditDialog } from "@/features/apar-management/ui/event-edit-dialog"
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog"
 import { Button } from "@/components/ui/button"
@@ -40,6 +41,7 @@ function HistorySkeleton() {
 function errorMessage(error: unknown): string { return error instanceof Error ? error.message : "Gagal menghapus aktivitas" }
 
 export function InspectionHistoryTab({ projectId, actor }: InspectionHistoryTabProps) {
+  const { configs } = useAparAreaConfigs(projectId)
   const [events, setEvents] = React.useState<AparEvent[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
@@ -53,6 +55,7 @@ export function InspectionHistoryTab({ projectId, actor }: InspectionHistoryTabP
   const [editingEvent, setEditingEvent] = React.useState<AparEvent | null>(null)
   const [deletingEvent, setDeletingEvent] = React.useState<AparEvent | null>(null)
   const [deletingId, setDeletingId] = React.useState<string | null>(null)
+  const APAR_AREAS = [...new Set([...configs.map((config) => config.area), ...events.map((event) => event.area)])].sort((a, b) => a.localeCompare(b, "id"))
 
   React.useEffect(() => {
     setLoading(true)

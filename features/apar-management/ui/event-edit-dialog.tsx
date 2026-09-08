@@ -6,9 +6,10 @@ import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 
 import { updateAparEvent, type AparInspectionFormValues, type AparReportFormValues } from "@/features/apar-management/data/events-firestore"
-import { APAR_AREAS, APAR_CHECKLIST_KEYS, APAR_CHECKLIST_LABELS } from "@/features/apar-management/model/constants"
+import { APAR_CHECKLIST_KEYS, APAR_CHECKLIST_LABELS } from "@/features/apar-management/model/constants"
 import { inspectionFormSchema, reportFormSchema } from "@/features/apar-management/model/schema"
 import type { AparActor, AparChecklist, AparChecklistKey, AparEvent } from "@/features/apar-management/model/types"
+import { useAparAreaConfigs } from "@/features/apar-management/hooks/use-apar-area-configs"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -36,6 +37,7 @@ async function saveEvent(projectId: string, actor: AparActor | null, event: Apar
 }
 
 function InspectionEventEditDialog({ projectId, actor, event, open, onOpenChange }: EventEditDialogProps & { event: AparEvent }) {
+  const { activeAreas: APAR_AREAS } = useAparAreaConfigs(projectId)
   const form = useForm<AparInspectionFormValues>({ resolver: zodResolver(inspectionFormSchema) })
   const idPrefix = React.useId()
   React.useEffect(() => {
@@ -45,6 +47,7 @@ function InspectionEventEditDialog({ projectId, actor, event, open, onOpenChange
 }
 
 function ReportEventEditDialog({ projectId, actor, event, open, onOpenChange }: EventEditDialogProps & { event: AparEvent }) {
+  const { activeAreas: APAR_AREAS } = useAparAreaConfigs(projectId)
   const form = useForm<AparReportFormValues>({ resolver: zodResolver(reportFormSchema) })
   const idPrefix = React.useId()
   React.useEffect(() => { if (open) form.reset({ area: event.area, location: event.location, categories: event.categories ?? [], description: event.description ?? "", temporaryAction: event.temporaryAction ?? "" }) }, [event, form, open])

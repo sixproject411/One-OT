@@ -1,5 +1,5 @@
-import { APAR_AREAS, APAR_CHECKLIST_KEYS } from "@/features/apar-management/model/constants"
-import type { AparArea, AparAsset, AparEvent } from "@/features/apar-management/model/types"
+import { APAR_CHECKLIST_KEYS } from "@/features/apar-management/model/constants"
+import type { AparAsset, AparEvent } from "@/features/apar-management/model/types"
 import type { Workbook, Worksheet } from "exceljs"
 
 const RECAP_TEMPLATE_URL = "/api/apar/recap-template"
@@ -20,7 +20,7 @@ export type AparRecapRow = {
 }
 
 export type AparRecapSheet = {
-  area: AparArea
+  area: string
   rows: AparRecapRow[]
 }
 
@@ -61,9 +61,9 @@ function buildRecapRow(asset: AparAsset, inspection: AparEvent | undefined): Apa
   }
 }
 
-export function buildAparRecapSheets(assets: AparAsset[], events: AparEvent[], monthKey: string): AparRecapSheet[] {
+export function buildAparRecapSheets(assets: AparAsset[], events: AparEvent[], monthKey: string, areas: readonly string[]): AparRecapSheet[] {
   const latestByAparId = latestInspections(events, monthKey)
-  return APAR_AREAS.map((area) => ({
+  return areas.map((area) => ({
     area,
     rows: assets
       .filter((asset) => asset.currentArea === area)
@@ -206,7 +206,7 @@ function populateNumberSheet(ws: Worksheet, sheets: AparRecapSheet[]): void {
   })
 }
 
-export async function buildAparRecapWorkbook(assets: AparAsset[], events: AparEvent[], monthKey: string, template: ArrayBuffer | Uint8Array): Promise<Workbook> {
+export async function buildAparRecapWorkbook(assets: AparAsset[], events: AparEvent[], monthKey: string, template: ArrayBuffer | Uint8Array, areas: readonly string[]): Promise<Workbook> {
   const { default: ExcelJS } = await import("exceljs")
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(template as ArrayBuffer)
@@ -215,7 +215,7 @@ export async function buildAparRecapWorkbook(assets: AparAsset[], events: AparEv
   if (!recapTemplate || !numberTemplate) throw new Error("Template rekap APAR tidak lengkap")
   const originalSheets = [...workbook.worksheets]
   workbook.removeWorksheet(numberTemplate.id)
-  const sheets = buildAparRecapSheets(assets, events, monthKey)
+  const sheets = buildAparRecapSheets(assets, events, monthKey, areas)
   sheets.forEach((sheet) => {
     const worksheet = cloneWorksheet(workbook, recapTemplate, sheet.area)
     normalizeTemplateMergedBorders(worksheet, recapTemplate)
@@ -231,10 +231,10 @@ export async function buildAparRecapWorkbook(assets: AparAsset[], events: AparEv
   return workbook
 }
 
-export async function downloadAparMonthlyRecap(assets: AparAsset[], events: AparEvent[], monthKey: string): Promise<void> {
+export async function downloadAparMonthlyRecap(assets: AparAsset[], events: AparEvent[], monthKey: string, areas: readonly string[]): Promise<void> {
   const response = await fetch(RECAP_TEMPLATE_URL)
   if (!response.ok) throw new Error("Template rekap APAR tidak dapat dimuat")
-  const workbook = await buildAparRecapWorkbook(assets, events, monthKey, await response.arrayBuffer())
+  const workbook = await buildAparRecapWorkbook(assets, events, monthKey, await response.arrayBuffer(), areas)
   const buffer = await workbook.xlsx.writeBuffer()
   downloadBlob(`F.425.IC CO Rekap Pemeriksaan APAR BULAN ${monthLabel(monthKey)}.xlsx`, new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }))
 }

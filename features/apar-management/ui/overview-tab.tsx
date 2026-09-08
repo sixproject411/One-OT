@@ -8,6 +8,7 @@ import { subscribeAparAssets } from "@/features/apar-management/data/assets-fire
 import { subscribeAparEvents } from "@/features/apar-management/data/events-firestore"
 import { subscribeAparFindings } from "@/features/apar-management/data/findings-firestore"
 import { downloadAparMonthlyRecap } from "@/features/apar-management/data/rekap-excel"
+import { useAparAreaConfigs } from "@/features/apar-management/hooks/use-apar-area-configs"
 import { deriveAparOverview, getAparAsyncState } from "@/features/apar-management/model/overview"
 import type { AparAsset, AparEvent, AparFinding } from "@/features/apar-management/model/types"
 import { Button } from "@/components/ui/button"
@@ -36,6 +37,7 @@ function currentMonthKey(): string {
 }
 
 export function OverviewTab({ projectId }: { projectId: string }) {
+  const { activeAreas } = useAparAreaConfigs(projectId)
   const [assets, setAssets] = React.useState<AparAsset[]>([])
   const [findings, setFindings] = React.useState<AparFinding[]>([])
   const [events, setEvents] = React.useState<AparEvent[]>([])
@@ -78,9 +80,10 @@ export function OverviewTab({ projectId }: { projectId: string }) {
   const metrics = [["Total Active", overview.counts.totalActive], ["On Time", overview.counts.onTime], ["Due Soon", overview.counts.dueSoon], ["Overdue", overview.counts.overdue], ["Open Findings", overview.counts.openFindings], ["Current N.OK", overview.counts.currentNotOk]]
   async function handleDownload() {
     if (assets.length === 0) return toast.error("Tidak ada data APAR untuk direkap")
+    if (activeAreas.length === 0) return toast.error("Belum ada area aktif untuk direkap")
     setDownloading(true)
     try {
-      await downloadAparMonthlyRecap(assets, events, monthKey)
+      await downloadAparMonthlyRecap(assets, events, monthKey, activeAreas)
       toast.success("Rekap APAR berhasil diunduh")
     } catch (downloadError) {
       console.error("APAR recap download error:", downloadError)

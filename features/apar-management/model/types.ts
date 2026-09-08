@@ -1,5 +1,4 @@
 import type {
-  APAR_AREAS,
   APAR_ASSET_STATUSES,
   APAR_CHECKLIST_KEYS,
   APAR_COMPLIANCE_STATUSES,
@@ -9,7 +8,7 @@ import type {
 } from "@/features/apar-management/model/constants"
 import type { Timestamp } from "firebase/firestore"
 
-export type AparArea = (typeof APAR_AREAS)[number]
+export type AparArea = string
 export type AparChecklistKey = (typeof APAR_CHECKLIST_KEYS)[number]
 export type AparResult = (typeof APAR_RESULTS)[number]
 export type AparAssetStatus = (typeof APAR_ASSET_STATUSES)[number]

@@ -2,7 +2,6 @@
 
 import * as React from "react"
 
-import { ensureDefaultAparAreaConfigs } from "@/features/apar-management/data/area-config-firestore"
 import { MasterAparTab } from "@/features/apar-management/ui/master-apar-tab"
 import { FindingsTab } from "@/features/apar-management/ui/findings-tab"
 import { InspectionHistoryTab } from "@/features/apar-management/ui/inspection-history-tab"
@@ -31,10 +30,6 @@ export function AparManagementDashboard({ projectId, projectName, projectDescrip
     [accent.text, iconName]
   )
   const actor = React.useMemo(() => user ? { uid: user.uid, name: userProfile?.fullName ?? user.displayName ?? user.email ?? "Pengguna", email: user.email ?? "" } : null, [user, userProfile?.fullName])
-
-  React.useEffect(() => {
-    if (actor) ensureDefaultAparAreaConfigs(projectId, actor).catch((error) => console.error("APAR area configuration seed error:", error))
-  }, [actor, projectId])
 
   return (
     <div className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">

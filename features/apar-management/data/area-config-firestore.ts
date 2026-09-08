@@ -13,7 +13,6 @@ import {
   type Unsubscribe,
 } from "firebase/firestore"
 
-import { DEFAULT_APAR_AREAS, APAR_DEFAULT_INTERVAL_DAYS } from "@/features/apar-management/model/constants"
 import { areaConfigSchema } from "@/features/apar-management/model/schema"
 import type { AparActor, AparAreaConfig } from "@/features/apar-management/model/types"
 import { db } from "@/lib/firebase/config"
@@ -31,29 +30,6 @@ export function subscribeAparAreaConfigs(
     query(collection(db, "projects", projectId, "areaConfigs"), orderBy("area"), limit(300)),
     (snapshot) => onData(snapshot.docs.map((config) => config.data() as AparAreaConfig)),
     onError
-  )
-}
-
-export async function ensureDefaultAparAreaConfigs(
-  projectId: string,
-  _actor: AparActor
-): Promise<void> {
-  await Promise.all(
-    DEFAULT_APAR_AREAS.map(async (area) => {
-      const ref = areaConfigRef(projectId, area)
-      await runTransaction(db, async (transaction) => {
-        if ((await transaction.get(ref)).exists()) return
-        transaction.set(ref, {
-          area,
-          intervalDays: APAR_DEFAULT_INTERVAL_DAYS,
-          effectiveFrom: Timestamp.now(),
-          active: true,
-          notes: "",
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        })
-      })
-    })
   )
 }
 

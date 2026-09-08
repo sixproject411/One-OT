@@ -109,6 +109,7 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
         </DialogHeader>
         <Form {...form}>
           <form className="grid gap-4 sm:grid-cols-2" onSubmit={form.handleSubmit(onSubmit)}>
+            {activeAreas.length === 0 && !asset ? <p className="sm:col-span-2 rounded-md border border-amber-200 bg-amber-500/10 p-3 text-sm text-amber-800">Belum ada area aktif. Tambahkan area lewat tab Konfigurasi.</p> : null}
             <FormField
               control={form.control}
               name="aparId"
@@ -208,7 +209,7 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
             </div>
             <DialogFooter className="sm:col-span-2">
               <Button className="min-h-11" type="button" variant="outline" onClick={() => onOpenChange(false)}>Batal</Button>
-              <Button className="min-h-11" type="submit" disabled={form.formState.isSubmitting}>{form.formState.isSubmitting ? "Menyimpan..." : "Simpan APAR"}</Button>
+              <Button className="min-h-11" type="submit" disabled={form.formState.isSubmitting || (!asset && activeAreas.length === 0)}>{form.formState.isSubmitting ? "Menyimpan..." : "Simpan APAR"}</Button>
             </DialogFooter>
           </form>
         </Form>

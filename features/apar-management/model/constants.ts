@@ -1,5 +1,3 @@
-export const DEFAULT_APAR_AREAS = ["Produksi", "QC", "Teknik", "PPIC", "Logistik"] as const
-
 export const APAR_CHECKLIST_KEYS = [
   "cylinder",
   "lever",

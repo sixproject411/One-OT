@@ -8,7 +8,6 @@ import { z } from "zod"
 
 import {
   createAparAreaConfig,
-  ensureDefaultAparAreaConfigs,
   subscribeAparAreaConfigs,
   updateAparAreaConfig,
 } from "@/features/apar-management/data/area-config-firestore"
@@ -205,9 +204,6 @@ export function AreaConfigTab({ projectId, actor }: { projectId: string; actor: 
       (next) => {
         setConfigs(next)
         setLoading(false)
-        if (next.length === 0 && actor) {
-          ensureDefaultAparAreaConfigs(projectId, actor).catch((e) => console.error(e))
-        }
       },
       (e) => {
         console.error(e)
@@ -267,7 +263,7 @@ export function AreaConfigTab({ projectId, actor }: { projectId: string; actor: 
           </div>
         ) : null}
         {!loading && !error && sortedConfigs.length === 0 ? (
-          <p className="py-10 text-center text-sm text-muted-foreground">Belum ada konfigurasi area.</p>
+          <p className="py-10 text-center text-sm text-muted-foreground">Belum ada area. Tambahkan area pertama di atas.</p>
         ) : null}
         {!loading && !error && sortedConfigs.length > 0 ? (
           <>

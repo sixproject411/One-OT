@@ -51,6 +51,8 @@ async function main(): Promise<void> {
   const result = await seedAparAugust(getFirestore(app), plan)
   console.log(`Area dibuat: ${result.areaConfigsCreated}, skip: ${result.areaConfigsSkipped}`)
   console.log(`Aset dibuat: ${result.assetsCreated}, skip: ${result.assetsSkipped}`)
+  // Firestore client keeps the event loop alive; exit explicitly.
+  process.exit(0)
 }
 
 main().catch((error) => {

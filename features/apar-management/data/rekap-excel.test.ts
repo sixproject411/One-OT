@@ -180,6 +180,23 @@ test("builds template-styled area sheets and nomor apar sheet", async () => {
   }
 })
 
+test("builds area sheets when area names collide with template sheet names", async () => {
+  const template = await readFile(fileURLToPath(new URL("../public/F.425.IC CO Rekap Pemeriksaan APAR BULAN Agustus  2026.xlsx", import.meta.url)))
+  const workbook = await buildAparRecapWorkbook(
+    [asset({ aparId: "06.01.48", currentArea: "area luar", currentLocation: "tangga masuk kantor" })],
+    [],
+    "2026-08",
+    template,
+    ["area luar", "ballmill atm"]
+  )
+
+  assert.deepEqual(workbook.worksheets.map((sheet) => sheet.name), ["area luar", "ballmill atm", "nomor apar"])
+  const areaLuar = workbook.getWorksheet("area luar")
+  assert.ok(areaLuar)
+  assert.equal(areaLuar.getCell("D9").value, "06.01.48")
+  assert.equal(areaLuar.model.merges.length, 51)
+})
+
 test("extends nomor apar formatting for areas with more than template rows", async () => {
   const workbook = await buildAparRecapWorkbook(
     Array.from({ length: 27 }, (_, index) => asset({ aparId: `01.01.${String(index + 1).padStart(2, "0")}` })),

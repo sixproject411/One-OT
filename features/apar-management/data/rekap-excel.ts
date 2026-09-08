@@ -216,18 +216,23 @@ export async function buildAparRecapWorkbook(assets: AparAsset[], events: AparEv
   const originalSheets = [...workbook.worksheets]
   workbook.removeWorksheet(numberTemplate.id)
   const sheets = buildAparRecapSheets(assets, events, monthKey, areas)
-  sheets.forEach((sheet) => {
-    const worksheet = cloneWorksheet(workbook, recapTemplate, sheet.area)
+  // Clone under temporary names: an area can share its name with a template
+  // sheet (e.g. "area luar"), and ExcelJS rejects duplicate sheet names.
+  const clones = sheets.map((sheet, index) => {
+    const worksheet = cloneWorksheet(workbook, recapTemplate, `__recap_${index}`)
     normalizeTemplateMergedBorders(worksheet, recapTemplate)
     populateDataSheet(worksheet, sheet.rows)
     normalizeWorksheetAppearance(worksheet)
+    return { worksheet, name: sheet.area }
   })
-  const numberWorksheet = cloneWorksheet(workbook, numberTemplate, "nomor apar")
+  const numberWorksheet = cloneWorksheet(workbook, numberTemplate, "__nomor_apar")
   populateNumberSheet(numberWorksheet, sheets)
   normalizeWorksheetAppearance(numberWorksheet)
   originalSheets
     .filter((sheet) => sheet.id !== numberTemplate.id)
     .forEach((sheet) => workbook.removeWorksheet(sheet.id))
+  for (const clone of clones) clone.worksheet.name = clone.name
+  numberWorksheet.name = "nomor apar"
   return workbook
 }
 

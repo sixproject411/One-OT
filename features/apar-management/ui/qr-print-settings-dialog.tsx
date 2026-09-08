@@ -15,10 +15,10 @@ type QrPrintSettingsDialogProps = {
 }
 
 const controls: Array<{ key: keyof QrPrintSettings; label: string; minimum: number; maximum: number; unit: string }> = [
-  { key: "qrSizeMm", label: "Ukuran QR", minimum: 60, maximum: 150, unit: "mm" },
-  { key: "aparIdSizePt", label: "Ukuran ID APAR", minimum: 16, maximum: 40, unit: "pt" },
-  { key: "serialSizePt", label: "Ukuran nomor seri", minimum: 10, maximum: 24, unit: "pt" },
-  { key: "hintSizePt", label: "Ukuran instruksi scan", minimum: 8, maximum: 18, unit: "pt" },
+  { key: "qrSizeMm", label: "Ukuran QR", minimum: 25, maximum: 34, unit: "mm" },
+  { key: "aparIdSizePt", label: "Ukuran ID APAR", minimum: 12, maximum: 16, unit: "pt" },
+  { key: "serialSizePt", label: "Ukuran nomor seri", minimum: 7, maximum: 9, unit: "pt" },
+  { key: "hintSizePt", label: "Ukuran instruksi scan", minimum: 6, maximum: 8, unit: "pt" },
 ]
 
 export function QrPrintSettingsDialog({ open, onOpenChange, settings, onSettingsChange }: QrPrintSettingsDialogProps) {
@@ -27,7 +27,7 @@ export function QrPrintSettingsDialog({ open, onOpenChange, settings, onSettings
       <DialogContent className="max-w-[calc(100vw-1rem)] sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Pengaturan ukuran cetak QR</DialogTitle>
-          <DialogDescription>Tersimpan otomatis di perangkat ini dan dipakai untuk cetak label berikutnya.</DialogDescription>
+          <DialogDescription>Ukuran untuk grid 3x5 di kertas Letter. Tersimpan otomatis di perangkat ini.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-wrap gap-2">
           {Object.entries(QR_PRINT_SETTINGS_PRESETS).map(([name, preset]) => (

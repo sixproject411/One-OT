@@ -63,7 +63,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
   const [qrAsset, setQrAsset] = React.useState<AparAsset | null>(null)
   const [bulkPrinting, setBulkPrinting] = React.useState(false)
   const [settingsOpen, setSettingsOpen] = React.useState(false)
-  const [printSettings, setPrintSettings] = useLocalStorage("apar-qr-print-settings-v1", DEFAULT_QR_PRINT_SETTINGS)
+  const [printSettings, setPrintSettings] = useLocalStorage("apar-qr-print-settings-v2", DEFAULT_QR_PRINT_SETTINGS)
   const selectedAssetId = selectedAsset?.aparId
 
   React.useEffect(() => {

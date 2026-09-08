@@ -162,27 +162,32 @@ test("rejects invalid PSI values", () => {
   }
 })
 
-test("QR documents print one centered APAR label per Letter page", async () => {
-  const single = buildQrPrintHtml([{ aparId: "01.01.01", serialNumber: "SN-123" }], "https://host")
-  const chunked = await buildQrPrintHtmlChunked([{ aparId: "01.01.01", serialNumber: "SN-123" }], "https://host")
+test("QR documents print fifteen outlined APAR labels in a 3x5 Letter grid", async () => {
+  const assets = Array.from({ length: 15 }, (_, index) => ({ aparId: `01.01.${String(index + 1).padStart(2, "0")}`, serialNumber: `SN-${index + 1}` }))
+  const single = buildQrPrintHtml(assets, "https://host")
+  const chunked = await buildQrPrintHtmlChunked(assets, "https://host")
   const custom = buildQrPrintHtml(
     [{ aparId: "01.01.01", serialNumber: "SN-123" }],
     "https://host",
-    { qrSizeMm: 140, aparIdSizePt: 36, serialSizePt: 20, hintSizePt: 16 }
+    { qrSizeMm: 34, aparIdSizePt: 16, serialSizePt: 9, hintSizePt: 8 }
   )
 
   assert.match(chunked, /Scan untuk inspeksi \/ report APAR/)
-  assert.match(single, /No\. Seri: SN-123/)
-  assert.match(chunked, /No\. Seri: SN-123/)
+  assert.match(single, /No\. Seri: SN-1/)
+  assert.match(chunked, /No\. Seri: SN-15/)
   assert.match(single, /@page\{size:Letter portrait;margin:12mm\}/)
-  assert.match(single, /\.label\{width:100%;min-height:255\.4mm/)
-  assert.match(single, /\.qr\{width:85mm;height:85mm/)
-  assert.match(custom, /\.qr\{width:140mm;height:140mm/)
-  assert.match(custom, /font-size:36pt/)
-  assert.match(custom, /font-size:20pt/)
+  assert.match(single, /grid-template-columns:repeat\(3,1fr\)/)
+  assert.match(single, /grid-auto-rows:51\.08mm/)
+  assert.match(single, /\.label\{height:51\.08mm;padding:2mm.*border:0\.25mm dashed #9ca3af/)
+  assert.match(single, /\.qr\{width:30mm;height:30mm/)
+  assert.match(custom, /\.qr\{width:34mm;height:34mm/)
   assert.match(custom, /font-size:16pt/)
-  assert.match(chunked, /page-break-after:always/)
-  assert.match(chunked, /\.label:last-child\{break-after:auto;page-break-after:auto\}/)
+  assert.match(custom, /font-size:9pt/)
+  assert.match(custom, /font-size:8pt/)
+  assert.equal((single.match(/class="label"/g) ?? []).length, 15)
+  assert.match(chunked, /\.labels\{[^}]*page-break-after:always/)
+  assert.doesNotMatch(chunked, /\.label\{[^}]*page-break-after/)
+  assert.doesNotMatch(chunked, /border:none/)
   assert.match(chunked, /break-inside:avoid/)
   assert.equal(single, chunked)
 })

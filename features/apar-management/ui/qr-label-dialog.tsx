@@ -25,7 +25,7 @@ export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLa
   const [origin, setOrigin] = React.useState("")
   const [settingsOpen, setSettingsOpen] = React.useState(false)
   const [pngDownloading, setPngDownloading] = React.useState(false)
-  const [printSettings, setPrintSettings] = useLocalStorage("apar-qr-print-settings-v1", DEFAULT_QR_PRINT_SETTINGS)
+  const [printSettings, setPrintSettings] = useLocalStorage("apar-qr-print-settings-v2", DEFAULT_QR_PRINT_SETTINGS)
 
   React.useEffect(() => {
     setOrigin(window.location.origin)

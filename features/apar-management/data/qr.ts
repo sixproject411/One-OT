@@ -629,37 +629,37 @@ function renderQrPrintLabel(asset: QrPrintAsset, origin: string): string {
   return `<div class="label"><div class="qr">${svg}</div><div class="aparId">${escapeHtml(asset.aparId)}</div><div class="serial">No. Seri: ${serialNumber}</div><div class="hint">Scan untuk inspeksi / report APAR</div></div>`
 }
 
-function buildQrPrintDocument(labels: string, settings?: Partial<QrPrintSettings>): string {
+function buildQrPrintDocument(labelPages: string[], settings?: Partial<QrPrintSettings>): string {
   const { qrSizeMm, aparIdSizePt, serialSizePt, hintSizePt } = normalizeQrPrintSettings(settings)
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"/><title>Cetak QR APAR</title><style>
   @page{size:Letter portrait;margin:12mm}
   *{box-sizing:border-box;margin:0;padding:0}
   body{font-family:ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;background:#fff;color:#000}
-  .labels{width:100%}
-  .label{width:100%;min-height:255.4mm;padding:10mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;break-inside:avoid;page-break-inside:avoid;break-after:page;page-break-after:always;border:1px dashed #e5e7eb}
-  .label:last-child{break-after:auto;page-break-after:auto}
-  .qr{width:${qrSizeMm}mm;height:${qrSizeMm}mm;display:flex;align-items:center;justify-content:center}
-  .qr svg{width:100%;height:100%}
-  .aparId{margin-top:4mm;font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:${aparIdSizePt}pt;letter-spacing:0.02em}
-  .serial{margin-top:1.5mm;font-size:${serialSizePt}pt;color:#374151}
-  .hint{margin-top:2.5mm;font-size:${hintSizePt}pt;color:#374151}
-  @media print{body{margin:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}.label{border:none}}
-  </style></head><body><main class="labels">${labels}</main><script>window.onload=function(){setTimeout(function(){window.print()},200)}<\/script></body></html>`
+   .labels{width:191.9mm;height:255.4mm;display:grid;grid-template-columns:repeat(3,1fr);grid-auto-rows:51.08mm;align-content:start;break-after:page;page-break-after:always}
+   .labels:last-child{break-after:auto;page-break-after:auto}
+   .label{height:51.08mm;padding:2mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;break-inside:avoid;page-break-inside:avoid;border:0.25mm dashed #9ca3af}
+   .qr{width:${qrSizeMm}mm;height:${qrSizeMm}mm;display:flex;align-items:center;justify-content:center}
+   .qr svg{width:100%;height:100%}
+   .aparId{margin-top:1mm;font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:${aparIdSizePt}pt;letter-spacing:0.02em}
+   .serial{margin-top:0.5mm;font-size:${serialSizePt}pt;color:#374151}
+   .hint{margin-top:0.75mm;font-size:${hintSizePt}pt;color:#374151}
+   @media print{body{margin:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
+   </style></head><body><main>${labelPages.map((labels) => `<section class="labels">${labels}</section>`).join("")}</main><script>window.onload=function(){setTimeout(function(){window.print()},200)}<\/script></body></html>`
 }
 
 export function buildQrPrintHtml(assets: QrPrintAsset[], origin: string, settings?: Partial<QrPrintSettings>): string {
-  return buildQrPrintDocument(assets.map((asset) => renderQrPrintLabel(asset, origin)).join(""), settings)
+  return buildQrPrintDocument(chunkArray(assets, 15).map((page) => page.map((asset) => renderQrPrintLabel(asset, origin)).join("")), settings)
 }
 
 export async function buildQrPrintHtmlChunked(assets: QrPrintAsset[], origin: string, settings?: Partial<QrPrintSettings>): Promise<string> {
   const chunks = chunkArray(assets, 30)
-  const parts: string[] = []
+  const labels: string[] = []
   for (const chunk of chunks) {
-    parts.push(chunk.map((asset) => renderQrPrintLabel(asset, origin)).join(""))
+    labels.push(...chunk.map((asset) => renderQrPrintLabel(asset, origin)))
     // Yield to main thread to avoid blocking rendering of large selections
     await new Promise<void>((resolve) => setTimeout(resolve, 0))
   }
-  return buildQrPrintDocument(parts.join(""), settings)
+  return buildQrPrintDocument(chunkArray(labels, 15).map((page) => page.join("")), settings)
 }
 
 export function openBulkQrPrint(assets: Array<{ aparId: string; assetStatus: string }>, origin: string): void {

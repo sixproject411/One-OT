@@ -137,7 +137,7 @@ test("builds template-styled area sheets and nomor apar sheet", async () => {
   const reloaded = new ExcelJS.Workbook()
   await reloaded.xlsx.load(await workbook.xlsx.writeBuffer())
   const templateWorkbook = new ExcelJS.Workbook()
-  await templateWorkbook.xlsx.load(template as unknown as Buffer)
+  await templateWorkbook.xlsx.load(template as never)
   const templateSheet = templateWorkbook.getWorksheet("line 09 dan 18")
   assert.ok(templateSheet)
   assert.deepEqual(reloaded.worksheets.map((sheet) => sheet.name), ["Produksi", "QC", "Teknik", "PPIC", "Logistik", "nomor apar"])

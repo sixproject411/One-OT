@@ -1,14 +1,18 @@
 "use client"
 
 import * as React from "react"
+import { Download } from "lucide-react"
+import { toast } from "sonner"
 
 import { subscribeAparAssets } from "@/features/apar-management/data/assets-firestore"
 import { subscribeAparEvents } from "@/features/apar-management/data/events-firestore"
 import { subscribeAparFindings } from "@/features/apar-management/data/findings-firestore"
+import { downloadAparMonthlyRecap } from "@/features/apar-management/data/rekap-excel"
 import { deriveAparOverview, getAparAsyncState } from "@/features/apar-management/model/overview"
 import type { AparAsset, AparEvent, AparFinding } from "@/features/apar-management/model/types"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
+import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 
 function formatDate(value: AparAsset["nextDueAt"] | AparEvent["createdAt"]) {
@@ -26,6 +30,11 @@ function OverviewSkeleton() {
   </div>
 }
 
+function currentMonthKey(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`
+}
+
 export function OverviewTab({ projectId }: { projectId: string }) {
   const [assets, setAssets] = React.useState<AparAsset[]>([])
   const [findings, setFindings] = React.useState<AparFinding[]>([])
@@ -33,6 +42,8 @@ export function OverviewTab({ projectId }: { projectId: string }) {
   const [completed, setCompleted] = React.useState({ assets: false, findings: false, events: false })
   const [error, setError] = React.useState<string | null>(null)
   const [retry, setRetry] = React.useState(0)
+  const [monthKey, setMonthKey] = React.useState(currentMonthKey)
+  const [downloading, setDownloading] = React.useState(false)
 
   React.useEffect(() => {
     setAssets([])
@@ -65,6 +76,19 @@ export function OverviewTab({ projectId }: { projectId: string }) {
 
   const overview = deriveAparOverview({ assets, findings, events })
   const metrics = [["Total Active", overview.counts.totalActive], ["On Time", overview.counts.onTime], ["Due Soon", overview.counts.dueSoon], ["Overdue", overview.counts.overdue], ["Open Findings", overview.counts.openFindings], ["Current N.OK", overview.counts.currentNotOk]]
+  async function handleDownload() {
+    if (assets.length === 0) return toast.error("Tidak ada data APAR untuk direkap")
+    setDownloading(true)
+    try {
+      await downloadAparMonthlyRecap(assets, events, monthKey)
+      toast.success("Rekap APAR berhasil diunduh")
+    } catch (downloadError) {
+      console.error("APAR recap download error:", downloadError)
+      toast.error("Gagal membuat rekap APAR")
+    } finally {
+      setDownloading(false)
+    }
+  }
 
-  return <div className="space-y-4"><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{metrics.map(([label, value]) => <Card key={label as string}><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold">{value}</p></CardContent></Card>)}</div><div className="grid gap-4 xl:grid-cols-2"><Card><CardHeader><CardTitle>APAR terlambat</CardTitle></CardHeader><CardContent className="space-y-3">{overview.overdueAssets.length ? overview.overdueAssets.map((asset) => <div key={asset.aparId} className="flex items-center justify-between gap-3 border-b pb-3 last:border-0 last:pb-0"><div className="min-w-0"><p className="font-mono font-medium break-words">{asset.aparId}</p><p className="text-sm text-muted-foreground break-words">{asset.currentArea} · {asset.currentLocation}</p></div><p className="shrink-0 text-sm text-destructive">{formatDate(asset.nextDueAt)}</p></div>) : <p className="text-sm text-muted-foreground">Tidak ada APAR terlambat.</p>}</CardContent></Card><Card><CardHeader><CardTitle>Temuan N.OK terbaru</CardTitle></CardHeader><CardContent className="space-y-3">{overview.recentNotOkEvents.length ? overview.recentNotOkEvents.map((event, index) => <div key={`${event.aparId}-${event.createdAt?.toMillis() ?? index}`} className="min-w-0 border-b pb-3 last:border-0 last:pb-0"><p className="font-mono font-medium break-words">{event.aparId}</p><p className="text-sm text-muted-foreground break-words">{event.area} · {event.location}</p><p className="text-sm text-destructive">{formatDate(event.createdAt)}</p></div>) : <p className="text-sm text-muted-foreground">Belum ada event N.OK.</p>}</CardContent></Card></div></div>
+  return <div className="space-y-4"><Card><CardHeader className="gap-3 sm:flex-row sm:items-center sm:justify-between"><div><CardTitle>Download rekap pemeriksaan</CardTitle><p className="mt-1 text-sm text-muted-foreground">Satu sheet untuk setiap area APAR. Kolom inspeksi memakai pemeriksaan terakhir pada bulan dipilih.</p></div><div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row"><Input className="min-h-11 sm:w-44" type="month" aria-label="Bulan rekap pemeriksaan" value={monthKey} onChange={(event) => setMonthKey(event.target.value)} /><Button className="min-h-11" onClick={() => void handleDownload()} disabled={downloading || !monthKey}><Download className="mr-2 h-4 w-4" />{downloading ? "Membuat..." : "Download rekap"}</Button></div></CardHeader></Card><div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{metrics.map(([label, value]) => <Card key={label as string}><CardHeader className="pb-2"><CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle></CardHeader><CardContent><p className="text-3xl font-bold">{value}</p></CardContent></Card>)}</div><div className="grid gap-4 xl:grid-cols-2"><Card><CardHeader><CardTitle>APAR terlambat</CardTitle></CardHeader><CardContent className="space-y-3">{overview.overdueAssets.length ? overview.overdueAssets.map((asset) => <div key={asset.aparId} className="flex items-center justify-between gap-3 border-b pb-3 last:border-0 last:pb-0"><div className="min-w-0"><p className="font-mono font-medium break-words">{asset.aparId}</p><p className="text-sm text-muted-foreground break-words">{asset.currentArea} · {asset.currentLocation}</p></div><p className="shrink-0 text-sm text-destructive">{formatDate(asset.nextDueAt)}</p></div>) : <p className="text-sm text-muted-foreground">Tidak ada APAR terlambat.</p>}</CardContent></Card><Card><CardHeader><CardTitle>Temuan N.OK terbaru</CardTitle></CardHeader><CardContent className="space-y-3">{overview.recentNotOkEvents.length ? overview.recentNotOkEvents.map((event, index) => <div key={`${event.aparId}-${event.createdAt?.toMillis() ?? index}`} className="min-w-0 border-b pb-3 last:border-0 last:pb-0"><p className="font-mono font-medium break-words">{event.aparId}</p><p className="text-sm text-muted-foreground break-words">{event.area} · {event.location}</p><p className="text-sm text-destructive">{formatDate(event.createdAt)}</p></div>) : <p className="text-sm text-muted-foreground">Belum ada event N.OK.</p>}</CardContent></Card></div></div>
 }

@@ -1,0 +1,91 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+import { Timestamp } from "firebase/firestore"
+
+import { buildAparRecapSheets } from "@/features/apar-management/data/rekap-excel"
+import type { AparAsset, AparEvent } from "@/features/apar-management/model/types"
+
+const timestamp = (value: string) => Timestamp.fromDate(new Date(value))
+
+const asset = (overrides: Partial<AparAsset> = {}): AparAsset => ({
+  aparId: "01.01.01",
+  assetStatus: "active",
+  type: "CO2",
+  capacity: 3.2,
+  brand: "Test",
+  serialNumber: "SN-1",
+  legacyId: "",
+  currentArea: "Produksi",
+  currentLocation: "Line 1",
+  emptyWeightKg: 12,
+  expiryDate: timestamp("2028-01-10"),
+  lastActivityAt: null,
+  lastInspectionAt: null,
+  lastResult: null,
+  nextDueAt: null,
+  complianceStatus: "unknown",
+  openFindingCount: 0,
+  notes: "",
+  createdAt: timestamp("2026-01-01"),
+  createdBy: "tester",
+  updatedAt: timestamp("2026-01-01"),
+  updatedBy: "tester",
+  ...overrides,
+})
+
+const inspection = (overrides: Partial<AparEvent> = {}): AparEvent => ({
+  id: "inspection-1",
+  aparId: "01.01.01",
+  type: "inspection",
+  actor: { uid: "tester", name: "Tester", email: "test@example.com" },
+  area: "Produksi",
+  location: "Line 1",
+  checklist: { cylinder: "OK", lever: "OK", hose: "OK", safetyLock: "OK", nozzle: "OK" },
+  result: "OK",
+  categories: [],
+  grossWeightKg: 15,
+  pressurePsi: 124,
+  createdAt: timestamp("2026-08-20"),
+  ...overrides,
+})
+
+test("builds five area sheets with latest inspection inside selected month", () => {
+  const sheets = buildAparRecapSheets(
+    [asset(), asset({ aparId: "02.01.01", currentArea: "QC", type: "Powder" })],
+    [
+      inspection({ id: "older", createdAt: timestamp("2026-08-10"), pressurePsi: 100 }),
+      inspection({ id: "latest", createdAt: timestamp("2026-08-20"), pressurePsi: 124 }),
+      inspection({ id: "outside", createdAt: timestamp("2026-09-01"), pressurePsi: 200 }),
+      inspection({ id: "powder", aparId: "02.01.01", createdAt: timestamp("2026-08-20") }),
+    ],
+    "2026-08"
+  )
+
+  assert.deepEqual(sheets.map((sheet) => sheet.area), ["Produksi", "QC", "Teknik", "PPIC", "Logistik"])
+  assert.equal(sheets[0].rows[0].pressureRed, 124)
+  assert.equal(sheets[0].rows[0].pressureGreen, "")
+  assert.deepEqual(sheets[0].rows[0].checklistMarks, ["V", "V", "V", "V", "V"])
+  assert.equal(sheets[1].rows[0].pressureRed, "")
+  assert.equal(sheets[1].rows[0].pressureGreen, "V")
+})
+
+test("leaves inspection columns blank when asset lacks selected-month inspection", () => {
+  const sheets = buildAparRecapSheets(
+    [asset()],
+    [inspection({ createdAt: timestamp("2026-07-31"), checklist: { cylinder: "N.OK", lever: "OK", hose: "OK", safetyLock: "OK", nozzle: "OK" } })],
+    "2026-08"
+  )
+
+  assert.equal(sheets[0].rows[0].pressureRed, "")
+  assert.deepEqual(sheets[0].rows[0].checklistMarks, ["", "", "", "", ""])
+})
+
+test("marks only failed checklist item blank", () => {
+  const sheets = buildAparRecapSheets(
+    [asset()],
+    [inspection({ checklist: { cylinder: "OK", lever: "N.OK", hose: "OK", safetyLock: "OK", nozzle: "OK" } })],
+    "2026-08"
+  )
+
+  assert.deepEqual(sheets[0].rows[0].checklistMarks, ["V", "", "V", "V", "V"])
+})

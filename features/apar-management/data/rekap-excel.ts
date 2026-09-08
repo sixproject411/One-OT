@@ -106,23 +106,37 @@ function cloneWorksheet(workbook: Workbook, template: Worksheet, name: string): 
   return worksheet
 }
 
-function normalizeDataMergeBorders(ws: Worksheet, template: Worksheet): void {
-  for (let rowNumber = DATA_START_ROW; rowNumber <= LAST_TEMPLATE_DATA_ROW; rowNumber += 1) {
-    ws.unMergeCells(`F${rowNumber}:G${rowNumber}`)
-    copyCellStyle(template, ws, `F${rowNumber}`, `F${rowNumber}`)
-    ws.getCell(`F${rowNumber}`).border = {
-      ...structuredClone(ws.getCell(`F${rowNumber}`).border),
-      right: structuredClone(template.getCell(`G${rowNumber}`).border.right),
+function normalizeTemplateMergedBorders(ws: Worksheet, template: Worksheet): void {
+  for (const range of template.model.merges) {
+    const [startAddress, endAddress] = range.split(":") as [string, string]
+    const start = template.getCell(startAddress)
+    const end = template.getCell(endAddress)
+    let top = start.border.top
+    let right = start.border.right
+    let bottom = start.border.bottom
+    let left = start.border.left
+    for (let column = start.col; column <= end.col; column += 1) {
+      const topBorder = template.getCell(start.row, column).border.top
+      const bottomBorder = template.getCell(end.row, column).border.bottom
+      if (!top?.style && topBorder?.style) top = topBorder
+      if (!bottom?.style && bottomBorder?.style) bottom = bottomBorder
     }
-    ws.mergeCells(`F${rowNumber}:G${rowNumber}`)
-
-    ws.unMergeCells(`P${rowNumber}:Q${rowNumber}`)
-    copyCellStyle(template, ws, `P${rowNumber}`, `P${rowNumber}`)
-    ws.getCell(`P${rowNumber}`).border = {
-      ...structuredClone(ws.getCell(`P${rowNumber}`).border),
-      right: structuredClone(template.getCell(`Q${rowNumber}`).border.right),
+    for (let row = start.row; row <= end.row; row += 1) {
+      const rightBorder = template.getCell(row, end.col).border.right
+      const leftBorder = template.getCell(row, start.col).border.left
+      if (!right?.style && rightBorder?.style) right = rightBorder
+      if (!left?.style && leftBorder?.style) left = leftBorder
     }
-    ws.mergeCells(`P${rowNumber}:Q${rowNumber}`)
+    ws.unMergeCells(range)
+    copyCellStyle(template, ws, startAddress, startAddress)
+    ws.getCell(startAddress).border = {
+      ...structuredClone(ws.getCell(startAddress).border),
+      ...(top ? { top: structuredClone(top) } : {}),
+      ...(right ? { right: structuredClone(right) } : {}),
+      ...(bottom ? { bottom: structuredClone(bottom) } : {}),
+      ...(left ? { left: structuredClone(left) } : {}),
+    }
+    ws.mergeCells(range)
   }
 }
 
@@ -204,7 +218,7 @@ export async function buildAparRecapWorkbook(assets: AparAsset[], events: AparEv
   const sheets = buildAparRecapSheets(assets, events, monthKey)
   sheets.forEach((sheet) => {
     const worksheet = cloneWorksheet(workbook, recapTemplate, sheet.area)
-    normalizeDataMergeBorders(worksheet, recapTemplate)
+    normalizeTemplateMergedBorders(worksheet, recapTemplate)
     populateDataSheet(worksheet, sheet.rows)
     normalizeWorksheetAppearance(worksheet)
   })

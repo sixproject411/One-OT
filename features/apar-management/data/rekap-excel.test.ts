@@ -6,8 +6,25 @@ import { Timestamp } from "firebase/firestore"
 
 import { buildAparRecapSheets, buildAparRecapWorkbook } from "@/features/apar-management/data/rekap-excel"
 import type { AparAsset, AparEvent } from "@/features/apar-management/model/types"
+import type { Worksheet } from "exceljs"
 
 const timestamp = (value: string) => Timestamp.fromDate(new Date(value))
+
+function mergedBorderStyles(sheet: Worksheet, range: string): { top?: string; right?: string; bottom?: string; left?: string } {
+  const [startAddress, endAddress] = range.split(":") as [string, string]
+  const start = sheet.getCell(startAddress)
+  const end = sheet.getCell(endAddress)
+  const styles: { top?: string; right?: string; bottom?: string; left?: string } = {}
+  for (let column = start.col; column <= end.col; column += 1) {
+    styles.top ||= sheet.getCell(start.row, column).border.top?.style
+    styles.bottom ||= sheet.getCell(end.row, column).border.bottom?.style
+  }
+  for (let row = start.row; row <= end.row; row += 1) {
+    styles.left ||= sheet.getCell(row, start.col).border.left?.style
+    styles.right ||= sheet.getCell(row, end.col).border.right?.style
+  }
+  return styles
+}
 
 const asset = (overrides: Partial<AparAsset> = {}): AparAsset => ({
   aparId: "01.01.01",
@@ -119,6 +136,10 @@ test("builds template-styled area sheets and nomor apar sheet", async () => {
   const { default: ExcelJS } = await import("exceljs")
   const reloaded = new ExcelJS.Workbook()
   await reloaded.xlsx.load(await workbook.xlsx.writeBuffer())
+  const templateWorkbook = new ExcelJS.Workbook()
+  await templateWorkbook.xlsx.load(template as unknown as Buffer)
+  const templateSheet = templateWorkbook.getWorksheet("line 09 dan 18")
+  assert.ok(templateSheet)
   assert.deepEqual(reloaded.worksheets.map((sheet) => sheet.name), ["Produksi", "QC", "Teknik", "PPIC", "Logistik", "nomor apar"])
   const reloadedProduksi = reloaded.getWorksheet("Produksi")
   assert.ok(reloadedProduksi)
@@ -127,6 +148,14 @@ test("builds template-styled area sheets and nomor apar sheet", async () => {
   assert.ok(reloadedProduksi.model.merges.includes("F29:H29"))
   assert.equal(reloadedProduksi.getCell("F29").value, "Dibuat Oleh")
   assert.equal(reloadedProduksi.getCell("D38").value, "Note: TB - Tabung ; T - Tuas ; S - Selang ; KP - Kunci Pengaman ; C - Corong")
+  for (const range of templateSheet.model.merges) {
+    const actual = reloadedProduksi.getCell(range.split(":")[0])
+    const expected = mergedBorderStyles(templateSheet, range)
+    assert.equal(actual.border.top?.style, expected.top, `${range} top border`)
+    assert.equal(actual.border.right?.style, expected.right, `${range} right border`)
+    assert.equal(actual.border.bottom?.style, expected.bottom, `${range} bottom border`)
+    assert.equal(actual.border.left?.style, expected.left, `${range} left border`)
+  }
    assert.equal(reloadedProduksi.getCell("F9").value, "CO2")
    assert.equal(reloadedProduksi.getCell("P9").value?.toString(), timestamp("2028-01-10").toDate().toString())
    assert.equal(reloadedProduksi.getCell("S9").formula, "P9-$T$6")

@@ -93,6 +93,7 @@ test("marks only failed checklist item blank", () => {
 })
 
 test("builds template-styled area sheets and nomor apar sheet", async () => {
+  const template = await readFile(fileURLToPath(new URL("../public/F.425.IC CO Rekap Pemeriksaan APAR BULAN Agustus  2026.xlsx", import.meta.url)))
   const workbook = await buildAparRecapWorkbook(
     [
       asset({ aparId: "01.01.02", currentLocation: "Line 2" }),
@@ -100,7 +101,7 @@ test("builds template-styled area sheets and nomor apar sheet", async () => {
     ],
     [inspection({ aparId: "01.01.02" })],
     "2026-08",
-    await readFile(fileURLToPath(new URL("../public/F.425.IC CO Rekap Pemeriksaan APAR BULAN Agustus  2026.xlsx", import.meta.url)))
+    template
   )
 
   assert.deepEqual(workbook.worksheets.map((sheet) => sheet.name), ["Produksi", "QC", "Teknik", "PPIC", "Logistik", "nomor apar"])
@@ -119,6 +120,32 @@ test("builds template-styled area sheets and nomor apar sheet", async () => {
   const reloaded = new ExcelJS.Workbook()
   await reloaded.xlsx.load(await workbook.xlsx.writeBuffer())
   assert.deepEqual(reloaded.worksheets.map((sheet) => sheet.name), ["Produksi", "QC", "Teknik", "PPIC", "Logistik", "nomor apar"])
+  const reloadedProduksi = reloaded.getWorksheet("Produksi")
+  assert.ok(reloadedProduksi)
+  assert.equal(reloadedProduksi.model.merges.length, 51)
+  assert.ok(reloadedProduksi.model.merges.includes("D3:T4"))
+  assert.ok(reloadedProduksi.model.merges.includes("F29:H29"))
+  assert.equal(reloadedProduksi.getCell("F29").value, "Dibuat Oleh")
+  assert.equal(reloadedProduksi.getCell("D38").value, "Note: TB - Tabung ; T - Tuas ; S - Selang ; KP - Kunci Pengaman ; C - Corong")
+   assert.equal(reloadedProduksi.getCell("F9").value, "CO2")
+   assert.equal(reloadedProduksi.getCell("P9").value?.toString(), timestamp("2028-01-10").toDate().toString())
+   assert.equal(reloadedProduksi.getCell("S9").formula, "P9-$T$6")
+   assert.equal(reloadedProduksi.getCell("S12").value, "")
+  assert.equal(reloadedProduksi.getCell("F9").border.right?.style, "thin")
+  assert.equal(reloadedProduksi.getCell("P9").border.right?.style, "thin")
+  for (let rowNumber = 9; rowNumber <= 27; rowNumber += 1) {
+    assert.equal(reloadedProduksi.getCell(`F${rowNumber}`).border.right?.style, "thin")
+    assert.equal(reloadedProduksi.getCell(`P${rowNumber}`).border.right?.style, "thin")
+  }
+  for (const sheet of reloaded.worksheets) {
+    assert.equal((sheet as unknown as { conditionalFormattings: unknown[] }).conditionalFormattings.length, 0, `${sheet.name} conditional formatting`)
+    sheet.eachRow({ includeEmpty: false }, (row) => {
+      row.eachCell({ includeEmpty: false }, (cell) => {
+        if (cell.value !== null && cell.value !== "") assert.equal(cell.font.color?.argb, "FF000000", `${sheet.name}!${cell.address}`)
+        assert.ok(cell.fill.type === "pattern" && cell.fill.pattern === "none", `${sheet.name}!${cell.address} fill`)
+      })
+    })
+  }
 })
 
 test("extends nomor apar formatting for areas with more than template rows", async () => {

@@ -6,6 +6,7 @@ const RECAP_TEMPLATE_URL = "/api/apar/recap-template"
 const DATA_START_ROW = 9
 const LAST_TEMPLATE_DATA_ROW = 27
 const TEMPLATE_FOOTER_ROW = 29
+const WRITABLE_DATA_COLUMNS = [4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20]
 
 export type AparRecapRow = {
   aparId: string
@@ -96,16 +97,49 @@ function copyCellStyle(source: Worksheet, target: Worksheet, sourceAddress: stri
 
 function cloneWorksheet(workbook: Workbook, template: Worksheet, name: string): Worksheet {
   const worksheet = workbook.addWorksheet(name)
-  const model = structuredClone(template.model)
+  const model = structuredClone(template.model) as typeof template.model & { mergeCells: string[] }
   model.id = worksheet.id
   model.name = name
+  // ExcelJS serializes merges as `merges` but restores from `mergeCells`.
+  model.mergeCells = model.merges
   worksheet.model = model
   return worksheet
+}
+
+function normalizeDataMergeBorders(ws: Worksheet, template: Worksheet): void {
+  for (let rowNumber = DATA_START_ROW; rowNumber <= LAST_TEMPLATE_DATA_ROW; rowNumber += 1) {
+    ws.unMergeCells(`F${rowNumber}:G${rowNumber}`)
+    copyCellStyle(template, ws, `F${rowNumber}`, `F${rowNumber}`)
+    ws.getCell(`F${rowNumber}`).border = {
+      ...structuredClone(ws.getCell(`F${rowNumber}`).border),
+      right: structuredClone(template.getCell(`G${rowNumber}`).border.right),
+    }
+    ws.mergeCells(`F${rowNumber}:G${rowNumber}`)
+
+    ws.unMergeCells(`P${rowNumber}:Q${rowNumber}`)
+    copyCellStyle(template, ws, `P${rowNumber}`, `P${rowNumber}`)
+    ws.getCell(`P${rowNumber}`).border = {
+      ...structuredClone(ws.getCell(`P${rowNumber}`).border),
+      right: structuredClone(template.getCell(`Q${rowNumber}`).border.right),
+    }
+    ws.mergeCells(`P${rowNumber}:Q${rowNumber}`)
+  }
+}
+
+function normalizeWorksheetAppearance(ws: Worksheet): void {
+  ws.removeConditionalFormatting(null)
+  ws.eachRow({ includeEmpty: false }, (row) => {
+    row.eachCell({ includeEmpty: false }, (cell) => {
+      if (cell.value !== null && cell.value !== "") cell.font = { ...cell.font, color: { argb: "FF000000" } }
+      cell.fill = { type: "pattern", pattern: "none" }
+    })
+  })
 }
 
 function prepareDataRows(ws: Worksheet, rowCount: number): number {
   const extraRows = Math.max(0, rowCount - (LAST_TEMPLATE_DATA_ROW - DATA_START_ROW + 1))
   if (extraRows > 0) {
+    const mergeIndex = (ws as unknown as { _merges: Record<string, unknown> })._merges
     ws.spliceRows(TEMPLATE_FOOTER_ROW, 0, ...Array.from({ length: extraRows }, () => []))
     for (let index = 0; index < extraRows; index += 1) {
       const rowNumber = LAST_TEMPLATE_DATA_ROW + 1 + index
@@ -113,12 +147,12 @@ function prepareDataRows(ws: Worksheet, rowCount: number): number {
       for (let column = 4; column <= 20; column += 1) {
         copyCellStyle(ws, ws, `${String.fromCharCode(64 + column)}${LAST_TEMPLATE_DATA_ROW}`, `${String.fromCharCode(64 + column)}${rowNumber}`)
       }
-      ws.mergeCells(`F${rowNumber}:G${rowNumber}`)
-      ws.mergeCells(`P${rowNumber}:Q${rowNumber}`)
+      if (!mergeIndex[`F${rowNumber}`]) ws.mergeCells(`F${rowNumber}:G${rowNumber}`)
+      if (!mergeIndex[`P${rowNumber}`]) ws.mergeCells(`P${rowNumber}:Q${rowNumber}`)
     }
   }
   for (let rowNumber = DATA_START_ROW; rowNumber < DATA_START_ROW + Math.max(rowCount, LAST_TEMPLATE_DATA_ROW - DATA_START_ROW + 1); rowNumber += 1) {
-    for (let column = 4; column <= 20; column += 1) ws.getCell(rowNumber, column).value = null
+    for (const column of WRITABLE_DATA_COLUMNS) ws.getCell(rowNumber, column).value = column === 19 ? "" : null
   }
   return TEMPLATE_FOOTER_ROW + extraRows
 }
@@ -129,9 +163,8 @@ function populateDataSheet(ws: Worksheet, rows: AparRecapRow[]): void {
   ws.getCell("T6").value = { formula: "TODAY()" }
   for (const [index, row] of rows.entries()) {
     const rowNumber = DATA_START_ROW + index
-    const values: Array<string | number | Date | null> = [row.aparId, row.location, row.type, null, row.capacity, row.pressureRed, row.pressureGreen, ...row.checklistMarks, row.expiryDate, null, null, null, null]
-    const columns = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
-    columns.forEach((column, valueIndex) => { ws.getCell(rowNumber, column).value = values[valueIndex] ?? null })
+    const values: Array<string | number | Date | null> = [row.aparId, row.location, row.type, row.capacity, row.pressureRed, row.pressureGreen, ...row.checklistMarks, row.expiryDate, null, null, null]
+    WRITABLE_DATA_COLUMNS.forEach((column, valueIndex) => { ws.getCell(rowNumber, column).value = values[valueIndex] ?? null })
     ws.getCell(`P${rowNumber}`).numFmt = "mm-dd-yy"
     ws.getCell(`R${rowNumber}`).value = { formula: `P${rowNumber}-30` }
     ws.getCell(`R${rowNumber}`).numFmt = "mm-dd-yy"
@@ -163,14 +196,21 @@ export async function buildAparRecapWorkbook(assets: AparAsset[], events: AparEv
   const { default: ExcelJS } = await import("exceljs")
   const workbook = new ExcelJS.Workbook()
   await workbook.xlsx.load(template as ArrayBuffer)
-  const recapTemplate = workbook.worksheets[0]
+  const recapTemplate = workbook.getWorksheet("line 09 dan 18")
   const numberTemplate = workbook.getWorksheet("nomor apar")
   if (!recapTemplate || !numberTemplate) throw new Error("Template rekap APAR tidak lengkap")
   const originalSheets = [...workbook.worksheets]
   workbook.removeWorksheet(numberTemplate.id)
   const sheets = buildAparRecapSheets(assets, events, monthKey)
-  sheets.forEach((sheet) => populateDataSheet(cloneWorksheet(workbook, recapTemplate, sheet.area), sheet.rows))
-  populateNumberSheet(cloneWorksheet(workbook, numberTemplate, "nomor apar"), sheets)
+  sheets.forEach((sheet) => {
+    const worksheet = cloneWorksheet(workbook, recapTemplate, sheet.area)
+    normalizeDataMergeBorders(worksheet, recapTemplate)
+    populateDataSheet(worksheet, sheet.rows)
+    normalizeWorksheetAppearance(worksheet)
+  })
+  const numberWorksheet = cloneWorksheet(workbook, numberTemplate, "nomor apar")
+  populateNumberSheet(numberWorksheet, sheets)
+  normalizeWorksheetAppearance(numberWorksheet)
   originalSheets
     .filter((sheet) => sheet.id !== numberTemplate.id)
     .forEach((sheet) => workbook.removeWorksheet(sheet.id))

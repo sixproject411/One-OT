@@ -41,16 +41,11 @@ export const assetFormSchema = z.object({
 })
 
 const checklistSchema = z.object({
-  pressureGauge: z.enum(APAR_RESULTS),
-  safetyPin: z.enum(APAR_RESULTS),
-  seal: z.enum(APAR_RESULTS),
+  cylinder: z.enum(APAR_RESULTS),
+  lever: z.enum(APAR_RESULTS),
   hose: z.enum(APAR_RESULTS),
+  safetyLock: z.enum(APAR_RESULTS),
   nozzle: z.enum(APAR_RESULTS),
-  cylinderCondition: z.enum(APAR_RESULTS),
-  bracketPlacement: z.enum(APAR_RESULTS),
-  signage: z.enum(APAR_RESULTS),
-  accessibility: z.enum(APAR_RESULTS),
-  refillCondition: z.enum(APAR_RESULTS),
 })
 
 export const inspectionFormSchema = z

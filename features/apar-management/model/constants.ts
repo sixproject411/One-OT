@@ -1,29 +1,19 @@
 export const APAR_AREAS = ["Produksi", "QC", "Teknik", "PPIC", "Logistik"] as const
 
 export const APAR_CHECKLIST_KEYS = [
-  "pressureGauge",
-  "safetyPin",
-  "seal",
+  "cylinder",
+  "lever",
   "hose",
+  "safetyLock",
   "nozzle",
-  "cylinderCondition",
-  "bracketPlacement",
-  "signage",
-  "accessibility",
-  "refillCondition",
 ] as const
 
 export const APAR_CHECKLIST_LABELS = {
-  pressureGauge: "Manometer tekanan",
-  safetyPin: "Pin pengaman",
-  seal: "Segel pengaman",
+  cylinder: "Tabung",
+  lever: "Tuas",
   hose: "Selang",
-  nozzle: "Nozel",
-  cylinderCondition: "Kondisi tabung",
-  bracketPlacement: "Braket dan penempatan",
-  signage: "Tanda lokasi APAR",
-  accessibility: "Aksesibilitas",
-  refillCondition: "Kondisi isi ulang",
+  safetyLock: "Kunci Pengaman",
+  nozzle: "Corong",
 } as const
 
 export const APAR_RESULTS = ["OK", "N.OK"] as const

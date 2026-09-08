@@ -23,22 +23,17 @@ All docs under one existing project doc `projects/apar-management`:
 
 ---
 
-## Checklist — 10 Items (derived result)
+## Checklist — 5 Items (derived result)
 
 Defined in `model/constants.ts:3` `APAR_CHECKLIST_KEYS` + `APAR_CHECKLIST_LABELS`, validated in `model/schema.ts:26` `checklistSchema`, rendered in `ui/inspection-form.tsx:65`:
 
 | # | Key | Label | Values |
 |---|---|---|---|
-| 1 | `pressureGauge` | Manometer tekanan | `OK` / `N.OK` |
-| 2 | `safetyPin` | Pin pengaman | `OK` / `N.OK` |
-| 3 | `seal` | Segel pengaman | `OK` / `N.OK` |
-| 4 | `hose` | Selang | `OK` / `N.OK` |
-| 5 | `nozzle` | Nozel | `OK` / `N.OK` |
-| 6 | `cylinderCondition` | Kondisi tabung | `OK` / `N.OK` |
-| 7 | `bracketPlacement` | Braket dan penempatan | `OK` / `N.OK` |
-| 8 | `signage` | Tanda lokasi APAR | `OK` / `N.OK` |
-| 9 | `accessibility` | Aksesibilitas | `OK` / `N.OK` |
-| 10 | `refillCondition` | Kondisi isi ulang | `OK` / `N.OK` |
+| 1 | `cylinder` | Tabung | `OK` / `N.OK` |
+| 2 | `lever` | Tuas | `OK` / `N.OK` |
+| 3 | `hose` | Selang | `OK` / `N.OK` |
+| 4 | `safetyLock` | Kunci Pengaman | `OK` / `N.OK` |
+| 5 | `nozzle` | Corong | `OK` / `N.OK` |
 
 Result is derived (`lib/checklist.ts:9` `deriveInspectionResult` / `getFailedChecklistCategories` / `getInspectionResult`): any `N.OK` → `N.OK`, else `OK`. SuperRefine in `inspectionFormSchema:47` requires non-empty `description` when result `N.OK`. `temporaryAction` optional.
 
@@ -68,7 +63,7 @@ Weighing flow follows the scale reading, not manual subtraction (`ui/inspection-
 ## Tekanan Tabung — optional PSI note
 
 - `pressurePsi?: number | null` on inspection events only (`model/types.ts:67`); schema is optional integer 1–1000 PSI (`model/schema.ts:24`, no `z.preprocess` — preprocess breaks `z.infer` for `zodResolver` with TS2719, so empty input maps to `undefined` in the UI `onChange`).
-- Independent of the `pressureGauge` (Manometer) checklist radio: no green-range validation, no auto-derive of `OK/N.OK`, empty allowed for CO2 (weighed, no gauge). History appends `· 150 PSI` when present.
+- Independent of checklist result: no green-range validation, no auto-derive of `OK/N.OK`, empty allowed for CO2 (weighed, no gauge). History appends `· 150 PSI` when present.
 
 ---
 
@@ -180,8 +175,8 @@ Run on `pnpm dev` port `3113` after `pnpm lint` `npx tsc --noEmit` `pnpm build`.
 | # | Scenario | Steps | Expected |
 |---|---|---|---|
 | 1 | Asset CRUD | Create `01.01.01` Produksi/Lab-1 active with capacity 6 kg, empty 12.55 kg, expiry future; edit type/location; change status `active→inactive→retired` via detail sheet | Each step creates `asset_created`/`asset_updated`/`asset_status_changed` events; `lastActivityAt` bumps; inactive/retired excluded from due/overdue counts |
-| 2 | All-OK inspection | For active `01.01.01`, Inspection Berkala all 10 `OK`, empty description, brutto 15.77, PSI 150 | New `inspection` event `result OK` `categories []` + `gross 15.77` `net 3.22` `empty 12.55` `pressurePsi 150`, asset `lastInspectionAt` now `lastResult OK` `nextDueAt = +30d` `complianceStatus on_time`, no finding, `openFindingCount` unchanged |
-| 3 | Multi-fail grouped finding | Same asset, inspection with ≥2 `N.OK` (e.g. hose + seal) + description + temporaryAction | Single `inspection` event `result N.OK` `categories=[hose,seal]` + single open finding with same categories/description; `openFindingCount +1`; UI toast `Inspeksi N.OK dan temuan dibuka` |
+| 2 | All-OK inspection | For active `01.01.01`, Inspection Berkala all 5 `OK`, empty description, brutto 15.77, PSI 150 | New `inspection` event `result OK` `categories []` + `gross 15.77` `net 3.22` `empty 12.55` `pressurePsi 150`, asset `lastInspectionAt` now `lastResult OK` `nextDueAt = +30d` `complianceStatus on_time`, no finding, `openFindingCount` unchanged |
+| 3 | Multi-fail grouped finding | Same asset, inspection with ≥2 `N.OK` (e.g. hose + lever) + description + temporaryAction | Single `inspection` event `result N.OK` `categories=[hose,lever]` + single open finding with same categories/description; `openFindingCount +1`; UI toast `Inspeksi N.OK dan temuan dibuka` |
 | 4 | Report non-compliance | Report Temuan with ≥1 category + description; unrelated future `lastInspectionAt` | New `report` event + open finding; `openFindingCount +1` but `lastInspectionAt/lastResult/nextDueAt` unchanged — due date not moved |
 | 5 | Relocation | Update Lokasi to QC/Lab-2 with reason | `relocation` event stores `previousArea/previousLocation/reason`; asset `currentArea/Location` updated; `nextDueAt` recomputed from `lastInspectionAt` + new area interval; QR URL still `/apar/01.01.01` |
 | 6 | Closure | Temuan tab Open → Tutup Temuan with correctiveAction+closureNotes | Finding `open→closed` once, `closedAt/closedBy` set, `openFindingCount Math.max(0,-1)` decremented once, new `finding_closure` event with `assetSnapshot`; second close rejected `Finding already closed` |
@@ -217,7 +212,7 @@ features/apar-management/
 ├── README.md                              # this file (Firestore, checklist, transactions, QR + scanner)
 ├── index.ts                               # barrel: AparManagementDashboard only
 ├── model/
-│   ├── constants.ts                       # 5 areas, 10 checklist keys/labels, statuses, intervals + APAR_EXPIRY_WARNING_DAYS=30
+│   ├── constants.ts                       # 5 areas, 5 checklist keys/labels, statuses, intervals + APAR_EXPIRY_WARNING_DAYS=30
 │   ├── types.ts                           # AparAsset/Event/Finding/AreaConfig unions (capacity number, emptyWeightKg, expiryDate, pressurePsi)
 │   ├── schema.ts                          # Zod: aparId ^\d{2,4}\.\d{2,4}\.\d{2,4}$, weightKg/pressurePsi, assetForm/inspection/report/relocation/closure/areaConfig
 │   ├── derived-status.ts                  # deriveComplianceStatus / getNextDueAt
@@ -242,7 +237,7 @@ features/apar-management/
 │   ├── area-config-tab.tsx                # areaConfigs table editable (intervalDays, active, effectiveFrom)
 │   ├── asset-form-dialog.tsx              # Zod RHF create/edit numeric capacity/empty/expiry (Form + Dialog + Input/Select/Textarea)
 │   ├── asset-detail-sheet.tsx             # detail + inline inspection/report/relocation/QR/status/delete (Sheet + AlertDialog + Select)
-│   ├── inspection-form.tsx                # 10 radios + derived result badge + conditional description + brutto/PSI (Form + RadioGroup)
+│   ├── inspection-form.tsx                # 5 radios + derived result badge + conditional description + brutto/PSI (Form + RadioGroup)
 │   ├── report-form.tsx                    # categories + description (Form + Checkbox)
 │   ├── relocation-form.tsx                # area/location + reason (Form + Select)
 │   ├── finding-closure-dialog.tsx         # correctiveAction + closureNotes (Dialog + Textarea)

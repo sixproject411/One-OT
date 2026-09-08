@@ -6,16 +6,16 @@ export type QrPrintSettings = {
 }
 
 export const DEFAULT_QR_PRINT_SETTINGS: QrPrintSettings = {
-  qrSizeMm: 130,
-  aparIdSizePt: 32,
-  serialSizePt: 18,
-  hintSizePt: 14,
+  qrSizeMm: 85,
+  aparIdSizePt: 20,
+  serialSizePt: 12,
+  hintSizePt: 10,
 }
 
 export const QR_PRINT_SETTINGS_PRESETS = {
-  kecil: { qrSizeMm: 90, aparIdSizePt: 22, serialSizePt: 13, hintSizePt: 10 },
-  sedang: { qrSizeMm: 110, aparIdSizePt: 27, serialSizePt: 16, hintSizePt: 12 },
-  besar: DEFAULT_QR_PRINT_SETTINGS,
+  kecil: { qrSizeMm: 70, aparIdSizePt: 18, serialSizePt: 11, hintSizePt: 9 },
+  sedang: DEFAULT_QR_PRINT_SETTINGS,
+  besar: { qrSizeMm: 110, aparIdSizePt: 26, serialSizePt: 16, hintSizePt: 12 },
 } as const satisfies Record<string, QrPrintSettings>
 
 function clamp(value: number | undefined, minimum: number, maximum: number, fallback: number): number {

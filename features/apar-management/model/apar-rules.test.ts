@@ -9,16 +9,11 @@ import { APAR_TUTORIAL_VIDEO_ID, getAparTutorialEmbedUrl, getAparTutorialThumbna
 import { inspectionFormSchema } from "@/features/apar-management/model/schema"
 
 const allOkChecklist = {
-  pressureGauge: "OK",
-  safetyPin: "OK",
-  seal: "OK",
+  cylinder: "OK",
+  lever: "OK",
   hose: "OK",
+  safetyLock: "OK",
   nozzle: "OK",
-  cylinderCondition: "OK",
-  bracketPlacement: "OK",
-  signage: "OK",
-  accessibility: "OK",
-  refillCondition: "OK",
 } as const
 
 test("derives OK when every checklist item is OK", () => {
@@ -84,6 +79,30 @@ test("allows an all-OK inspection without description", () => {
       grossWeightKg: 15.77,
     }).success,
     true
+  )
+})
+
+test("rejects legacy ten-item inspection checklist", () => {
+  assert.equal(
+    inspectionFormSchema.safeParse({
+      area: "Produksi",
+      location: "Line 18",
+      checklist: {
+        pressureGauge: "OK",
+        safetyPin: "OK",
+        seal: "OK",
+        hose: "OK",
+        nozzle: "OK",
+        cylinderCondition: "OK",
+        bracketPlacement: "OK",
+        signage: "OK",
+        accessibility: "OK",
+        refillCondition: "OK",
+      },
+      temporaryAction: "",
+      grossWeightKg: 15.77,
+    }).success,
+    false
   )
 })
 
@@ -157,7 +176,7 @@ test("QR documents print one centered APAR label per Letter page", async () => {
   assert.match(chunked, /No\. Seri: SN-123/)
   assert.match(single, /@page\{size:Letter portrait;margin:12mm\}/)
   assert.match(single, /\.label\{width:100%;min-height:255\.4mm/)
-  assert.match(single, /\.qr\{width:130mm;height:130mm/)
+  assert.match(single, /\.qr\{width:85mm;height:85mm/)
   assert.match(custom, /\.qr\{width:140mm;height:140mm/)
   assert.match(custom, /font-size:36pt/)
   assert.match(custom, /font-size:20pt/)

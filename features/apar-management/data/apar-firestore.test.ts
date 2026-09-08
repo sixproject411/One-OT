@@ -25,16 +25,11 @@ const aparId = "01.01.01"
 const actor = { uid: "tester-1", name: "Test Operator", email: "test@example.com" }
 const DAY_MS = 24 * 60 * 60 * 1000
 const allOkChecklist = {
-  pressureGauge: "OK",
-  safetyPin: "OK",
-  seal: "OK",
+  cylinder: "OK",
+  lever: "OK",
   hose: "OK",
+  safetyLock: "OK",
   nozzle: "OK",
-  cylinderCondition: "OK",
-  bracketPlacement: "OK",
-  signage: "OK",
-  accessibility: "OK",
-  refillCondition: "OK",
 } as const
 
 let db: ReturnType<typeof getFirestore>
@@ -124,7 +119,7 @@ test("N.OK inspection writes one event and one finding", async () => {
     values: {
       area: "Produksi",
       location: "Line 1",
-      checklist: { ...allOkChecklist, hose: "N.OK", safetyPin: "N.OK" },
+      checklist: { ...allOkChecklist, hose: "N.OK", lever: "N.OK" },
       description: "Hose cracked",
       temporaryAction: "Tagged for replacement",
       grossWeightKg: 15.77,
@@ -147,7 +142,7 @@ test("N.OK inspection writes one event and one finding", async () => {
 
   assert.equal(inspectionEvents.size, 1)
   assert.equal(assetFindings.size, 1)
-  assert.deepEqual(assetFindings.docs[0].data().categories.sort(), ["hose", "safetyPin"])
+  assert.deepEqual(assetFindings.docs[0].data().categories.sort(), ["hose", "lever"])
   assert.equal(asset?.openFindingCount, 1)
 })
 

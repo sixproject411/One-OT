@@ -1,5 +1,11 @@
 import { APAR_AREAS, APAR_CHECKLIST_KEYS } from "@/features/apar-management/model/constants"
 import type { AparArea, AparAsset, AparEvent } from "@/features/apar-management/model/types"
+import type { Workbook, Worksheet } from "exceljs"
+
+const RECAP_TEMPLATE_URL = "/F.425.IC CO Rekap Pemeriksaan APAR BULAN Agustus  2026.xlsx"
+const DATA_START_ROW = 9
+const LAST_TEMPLATE_DATA_ROW = 27
+const TEMPLATE_FOOTER_ROW = 29
 
 export type AparRecapRow = {
   aparId: string
@@ -81,98 +87,100 @@ function downloadBlob(fileName: string, blob: Blob): void {
   window.setTimeout(() => URL.revokeObjectURL(url), 0)
 }
 
-export async function downloadAparMonthlyRecap(assets: AparAsset[], events: AparEvent[], monthKey: string): Promise<void> {
-  const ExcelJS = await import("exceljs")
-  const workbook = new ExcelJS.Workbook()
-  const sheets = buildAparRecapSheets(assets, events, monthKey)
-  const thinBorder = { top: { style: "thin" as const }, left: { style: "thin" as const }, bottom: { style: "thin" as const }, right: { style: "thin" as const } }
-  const center = { horizontal: "center" as const, vertical: "middle" as const, wrapText: true }
+function copyCellStyle(source: Worksheet, target: Worksheet, sourceAddress: string, targetAddress: string): void {
+  const sourceCell = source.getCell(sourceAddress)
+  const targetCell = target.getCell(targetAddress)
+  targetCell.style = structuredClone(sourceCell.style)
+  targetCell.numFmt = sourceCell.numFmt
+}
 
-  for (const sheet of sheets) {
-    const ws = workbook.addWorksheet(sheet.area, { pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 0 } })
-    const widths: Record<string, number> = { D: 11, E: 37, F: 10, G: 2, H: 15, I: 8, J: 8, K: 5, L: 5, M: 5, N: 5, O: 5, P: 15, Q: 2, R: 17, S: 12, T: 15 }
-    Object.entries(widths).forEach(([column, width]) => { ws.getColumn(column).width = width })
-    ws.mergeCells("D3:T4")
-    ws.getCell("D3").value = "REKAP PEMERIKSAAN ALAT PEMADAM API RINGAN (APAR)"
-    ws.getCell("D3").font = { name: "Arial", bold: true, size: 20 }
-    ws.getCell("D3").alignment = center
-    ws.getCell("P6").value = "Tanggal Pemeriksaan :"
-    ws.getCell("P6").font = { name: "Arial", bold: true, size: 12 }
-    ws.getCell("T6").numFmt = "dd-mm-yyyy"
+function cloneWorksheet(workbook: Workbook, template: Worksheet, name: string): Worksheet {
+  const worksheet = workbook.addWorksheet(name)
+  const model = structuredClone(template.model)
+  model.id = worksheet.id
+  model.name = name
+  worksheet.model = model
+  return worksheet
+}
 
-    const mergedHeaders = ["D7:D8", "E7:E8", "F7:G8", "H7:H8", "I7:J7", "K7:O7", "P7:Q8", "R7:R8", "S7:S8", "T7:T8"]
-    mergedHeaders.forEach((range) => ws.mergeCells(range))
-    const headers: Array<[string, string]> = [
-      ["D7", "Kode APAR"], ["E7", "Lokasi APAR"], ["F7", "Jenis APAR"], ["H7", "Kapasitas APAR (kg)"],
-      ["I7", "Tekanan Tabung"], ["K7", "Kondisi Fisik Tabung"], ["P7", "Tanggal Expired"],
-      ["R7", "Tanggal Pengisian Ulang"], ["S7", "Catatan"], ["T7", "Checklist\nHRGA"],
-      ["I8", "Merah"], ["J8", "Hijau"], ["K8", "TB"], ["L8", "T"], ["M8", "S"], ["N8", "KP"], ["O8", "C"],
-    ]
-    headers.forEach(([cell, value]) => {
-      const target = ws.getCell(cell)
-      target.value = value
-      target.font = { name: "Arial", bold: cell.endsWith("7"), size: 11 }
-      target.alignment = center
-      target.border = thinBorder
-    })
-    for (const rowNumber of [7, 8]) {
+function prepareDataRows(ws: Worksheet, rowCount: number): number {
+  const extraRows = Math.max(0, rowCount - (LAST_TEMPLATE_DATA_ROW - DATA_START_ROW + 1))
+  if (extraRows > 0) {
+    ws.spliceRows(TEMPLATE_FOOTER_ROW, 0, ...Array.from({ length: extraRows }, () => []))
+    for (let index = 0; index < extraRows; index += 1) {
+      const rowNumber = LAST_TEMPLATE_DATA_ROW + 1 + index
+      ws.getRow(rowNumber).height = ws.getRow(LAST_TEMPLATE_DATA_ROW).height
       for (let column = 4; column <= 20; column += 1) {
-        const cell = ws.getCell(rowNumber, column)
-        cell.border = thinBorder
-        cell.alignment = center
+        copyCellStyle(ws, ws, `${String.fromCharCode(64 + column)}${LAST_TEMPLATE_DATA_ROW}`, `${String.fromCharCode(64 + column)}${rowNumber}`)
       }
-      ws.getRow(rowNumber).height = 30
-    }
-
-    const dataStartRow = 9
-    for (const [index, row] of sheet.rows.entries()) {
-      const rowNumber = dataStartRow + index
       ws.mergeCells(`F${rowNumber}:G${rowNumber}`)
       ws.mergeCells(`P${rowNumber}:Q${rowNumber}`)
-      const values: Array<string | number | Date | null> = [
-        row.aparId, row.location, row.type, null, row.capacity, row.pressureRed, row.pressureGreen,
-        ...row.checklistMarks, row.expiryDate, null, null, null, null,
-      ]
-      const columns = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
-      columns.forEach((column, valueIndex) => {
-        const cell = ws.getCell(rowNumber, column)
-        cell.value = values[valueIndex] ?? null
-        cell.font = { name: "Arial", size: 11 }
-        cell.border = thinBorder
-        cell.alignment = column === 5 ? { vertical: "middle", wrapText: true } : center
-      })
-      ws.getCell(`P${rowNumber}`).numFmt = "dd-mm-yyyy"
-      ws.getCell(`R${rowNumber}`).value = { formula: `P${rowNumber}-30` }
-      ws.getCell(`R${rowNumber}`).numFmt = "dd-mm-yyyy"
-      ws.getCell(`S${rowNumber}`).value = { formula: `P${rowNumber}-$T$6` }
-      ws.getRow(rowNumber).height = 22
     }
-
-    const footerRow = Math.max(dataStartRow + sheet.rows.length + 2, 29)
-    ws.mergeCells(`F${footerRow}:H${footerRow}`)
-    ws.mergeCells(`P${footerRow}:R${footerRow}`)
-    ws.getCell(`F${footerRow}`).value = "Dibuat Oleh"
-    ws.getCell(`P${footerRow}`).value = "Diperiksa Oleh"
-    for (const cell of [`F${footerRow}`, `P${footerRow}`]) ws.getCell(cell).alignment = center
-    const footerFields = ["Nama", "Jabatan", "Tanggal"]
-    footerFields.forEach((label, index) => {
-      const rowNumber = footerRow + 5 + index
-      ws.getCell(`F${rowNumber}`).value = label
-      ws.getCell(`G${rowNumber}`).value = ":"
-      ws.getCell(`P${rowNumber}`).value = label
-      ws.getCell(`Q${rowNumber}`).value = ":"
-      ws.getCell(`H${rowNumber}`).alignment = { vertical: "middle" }
-      ws.getCell(`R${rowNumber}`).alignment = { vertical: "middle" }
-    })
-    const noteRow = footerRow + 9
-    ws.mergeCells(`D${noteRow}:T${noteRow}`)
-    ws.getCell(`D${noteRow}`).value = "Note: TB - Tabung ; T - Tuas ; S - Selang ; KP - Kunci Pengaman ; C - Corong"
-    ws.getCell(`D${noteRow}`).font = { name: "Arial", size: 10 }
-    ws.getCell(`T${noteRow + 1}`).value = "Rev 0 / F.425.IC.CO"
-    ws.getCell(`T${noteRow + 1}`).alignment = { horizontal: "right" }
-    ws.pageSetup.printArea = `B1:V${noteRow + 2}`
   }
+  for (let rowNumber = DATA_START_ROW; rowNumber < DATA_START_ROW + Math.max(rowCount, LAST_TEMPLATE_DATA_ROW - DATA_START_ROW + 1); rowNumber += 1) {
+    for (let column = 4; column <= 20; column += 1) ws.getCell(rowNumber, column).value = null
+  }
+  return TEMPLATE_FOOTER_ROW + extraRows
+}
 
+function populateDataSheet(ws: Worksheet, rows: AparRecapRow[]): void {
+  const footerRow = prepareDataRows(ws, rows.length)
+  ws.getCell("S6").value = null
+  ws.getCell("T6").value = { formula: "TODAY()" }
+  for (const [index, row] of rows.entries()) {
+    const rowNumber = DATA_START_ROW + index
+    const values: Array<string | number | Date | null> = [row.aparId, row.location, row.type, null, row.capacity, row.pressureRed, row.pressureGreen, ...row.checklistMarks, row.expiryDate, null, null, null, null]
+    const columns = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20]
+    columns.forEach((column, valueIndex) => { ws.getCell(rowNumber, column).value = values[valueIndex] ?? null })
+    ws.getCell(`P${rowNumber}`).numFmt = "mm-dd-yy"
+    ws.getCell(`R${rowNumber}`).value = { formula: `P${rowNumber}-30` }
+    ws.getCell(`R${rowNumber}`).numFmt = "mm-dd-yy"
+    ws.getCell(`S${rowNumber}`).value = { formula: `P${rowNumber}-$T$6` }
+  }
+  const signatureRow = footerRow + 5
+  for (const column of ["H", "R"]) {
+    for (let rowNumber = signatureRow; rowNumber <= signatureRow + 2; rowNumber += 1) ws.getCell(`${column}${rowNumber}`).value = null
+  }
+  ws.pageSetup.printArea = `B1:V${footerRow + 11}`
+}
+
+function populateNumberSheet(ws: Worksheet, sheets: AparRecapSheet[]): void {
+  for (let rowNumber = 1; rowNumber <= ws.rowCount; rowNumber += 1) {
+    for (let column = 1; column <= 23; column += 1) ws.getCell(rowNumber, column).value = null
+  }
+  sheets.forEach((sheet, index) => {
+    const startColumn = 1 + index * 3
+    ws.getCell(1, startColumn).value = sheet.area
+    sheet.rows.forEach((row, rowIndex) => {
+      const rowNumber = rowIndex + 2
+      ws.getCell(rowNumber, startColumn).value = row.aparId
+      ws.getCell(rowNumber, startColumn + 1).value = row.location
+    })
+  })
+}
+
+export async function buildAparRecapWorkbook(assets: AparAsset[], events: AparEvent[], monthKey: string, template: ArrayBuffer | Uint8Array): Promise<Workbook> {
+  const { default: ExcelJS } = await import("exceljs")
+  const workbook = new ExcelJS.Workbook()
+  await workbook.xlsx.load(template as ArrayBuffer)
+  const recapTemplate = workbook.worksheets[0]
+  const numberTemplate = workbook.getWorksheet("nomor apar")
+  if (!recapTemplate || !numberTemplate) throw new Error("Template rekap APAR tidak lengkap")
+  const originalSheets = [...workbook.worksheets]
+  workbook.removeWorksheet(numberTemplate.id)
+  const sheets = buildAparRecapSheets(assets, events, monthKey)
+  sheets.forEach((sheet) => populateDataSheet(cloneWorksheet(workbook, recapTemplate, sheet.area), sheet.rows))
+  populateNumberSheet(cloneWorksheet(workbook, numberTemplate, "nomor apar"), sheets)
+  originalSheets
+    .filter((sheet) => sheet.id !== numberTemplate.id)
+    .forEach((sheet) => workbook.removeWorksheet(sheet.id))
+  return workbook
+}
+
+export async function downloadAparMonthlyRecap(assets: AparAsset[], events: AparEvent[], monthKey: string): Promise<void> {
+  const response = await fetch(RECAP_TEMPLATE_URL)
+  if (!response.ok) throw new Error("Template rekap APAR tidak dapat dimuat")
+  const workbook = await buildAparRecapWorkbook(assets, events, monthKey, await response.arrayBuffer())
   const buffer = await workbook.xlsx.writeBuffer()
   downloadBlob(`F.425.IC CO Rekap Pemeriksaan APAR BULAN ${monthLabel(monthKey)}.xlsx`, new Blob([buffer], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }))
 }

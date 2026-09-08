@@ -1,8 +1,10 @@
 import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
 import test from "node:test"
+import { fileURLToPath } from "node:url"
 import { Timestamp } from "firebase/firestore"
 
-import { buildAparRecapSheets } from "@/features/apar-management/data/rekap-excel"
+import { buildAparRecapSheets, buildAparRecapWorkbook } from "@/features/apar-management/data/rekap-excel"
 import type { AparAsset, AparEvent } from "@/features/apar-management/model/types"
 
 const timestamp = (value: string) => Timestamp.fromDate(new Date(value))
@@ -88,4 +90,48 @@ test("marks only failed checklist item blank", () => {
   )
 
   assert.deepEqual(sheets[0].rows[0].checklistMarks, ["V", "", "V", "V", "V"])
+})
+
+test("builds template-styled area sheets and nomor apar sheet", async () => {
+  const workbook = await buildAparRecapWorkbook(
+    [
+      asset({ aparId: "01.01.02", currentLocation: "Line 2" }),
+      asset({ aparId: "02.01.01", currentArea: "QC", currentLocation: "Lab QC" }),
+    ],
+    [inspection({ aparId: "01.01.02" })],
+    "2026-08",
+    await readFile(fileURLToPath(new URL("../public/F.425.IC CO Rekap Pemeriksaan APAR BULAN Agustus  2026.xlsx", import.meta.url)))
+  )
+
+  assert.deepEqual(workbook.worksheets.map((sheet) => sheet.name), ["Produksi", "QC", "Teknik", "PPIC", "Logistik", "nomor apar"])
+  const produksi = workbook.getWorksheet("Produksi")
+  const nomorApar = workbook.getWorksheet("nomor apar")
+  assert.ok(produksi)
+  assert.ok(nomorApar)
+  assert.equal(produksi.pageSetup.orientation, "portrait")
+  assert.equal(produksi.getCell("D3").font.name, "Times New Roman")
+  assert.equal(produksi.getCell("D9").value, "01.01.02")
+  assert.equal(produksi.getCell("T6").formula, "TODAY()")
+  assert.equal(nomorApar.getCell("A2").value, "01.01.02")
+  assert.equal(nomorApar.getCell("B2").value, "Line 2")
+
+  const { default: ExcelJS } = await import("exceljs")
+  const reloaded = new ExcelJS.Workbook()
+  await reloaded.xlsx.load(await workbook.xlsx.writeBuffer())
+  assert.deepEqual(reloaded.worksheets.map((sheet) => sheet.name), ["Produksi", "QC", "Teknik", "PPIC", "Logistik", "nomor apar"])
+})
+
+test("extends nomor apar formatting for areas with more than template rows", async () => {
+  const workbook = await buildAparRecapWorkbook(
+    Array.from({ length: 27 }, (_, index) => asset({ aparId: `01.01.${String(index + 1).padStart(2, "0")}` })),
+    [],
+    "2026-08",
+    await readFile(fileURLToPath(new URL("../public/F.425.IC CO Rekap Pemeriksaan APAR BULAN Agustus  2026.xlsx", import.meta.url)))
+  )
+
+  const nomorApar = workbook.getWorksheet("nomor apar")
+  assert.ok(nomorApar)
+  assert.equal(nomorApar.getCell("A28").value, "01.01.27")
+  assert.equal(nomorApar.getCell("A28").font.name, "Times New Roman")
+  assert.equal(nomorApar.getCell("B28").font.name, "Times New Roman")
 })

@@ -105,7 +105,7 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl" showCloseButton={!form.formState.isSubmitting} onInteractOutside={(event) => { if (form.formState.isSubmitting) event.preventDefault() }} onEscapeKeyDown={(event) => { if (form.formState.isSubmitting) event.preventDefault() }}>
         <DialogHeader>
           <DialogTitle>{asset ? "Ubah APAR" : "Tambah APAR"}</DialogTitle>
           <DialogDescription>Lengkapi identitas, lokasi, dan status aset APAR.</DialogDescription>

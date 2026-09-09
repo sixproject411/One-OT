@@ -17,7 +17,10 @@ export function getExpiryRemaining(expiryDate: Date | null, now: Date = new Date
     return { status: "expired", days, label: formatExpired(dur) }
   }
   const dur = intervalToYMD(now, expiryDate)
-  if (days === 0) return { status: "expired", days, label: "Kadaluarsa hari ini" }
+  if (days === 0) {
+    const hours = Math.max(1, Math.floor((now.getTime() - expiryDate.getTime()) / 3_600_000))
+    return { status: "expired", days, label: `Kadaluarsa ${hours} jam lalu` }
+  }
   if (days <= APAR_EXPIRY_WARNING_DAYS) return { status: "expiring_soon", days, label: `Kurang ${formatYMD(dur)}` }
   return { status: "on_time", days, label: `Kurang ${formatYMD(dur)}` }
 }
@@ -27,28 +30,16 @@ export function getExpiryRemaining(expiryDate: Date | null, now: Date = new Date
 export function intervalToYMD(start: Date, end: Date): { years: number; months: number; days: number } {
   let years = end.getFullYear() - start.getFullYear()
   let months = end.getMonth() - start.getMonth()
-  let tmp = new Date(start)
-  tmp.setFullYear(start.getFullYear() + years)
-  if (tmp > end) {
-    years--
-    tmp.setFullYear(start.getFullYear() + years)
-  }
-  months = (end.getFullYear() - tmp.getFullYear()) * 12 + (end.getMonth() - tmp.getMonth())
-  tmp = new Date(tmp)
-  tmp.setMonth(tmp.getMonth() + months)
-  if (tmp > end) {
+  let days = end.getDate() - start.getDate()
+  if (days < 0) {
     months--
-    tmp = new Date(start)
-    tmp.setFullYear(start.getFullYear() + years)
-    tmp.setMonth(start.getMonth() + months)
+    days += new Date(end.getFullYear(), end.getMonth(), 0).getDate()
   }
-  const monthEnd = new Date(tmp)
-  monthEnd.setMonth(monthEnd.getMonth() + 1)
-  monthEnd.setDate(0)
-  // compute days remaining
-  const tmp2 = new Date(tmp)
-  const d = Math.max(0, Math.round((end.getTime() - tmp2.getTime()) / 86_400_000))
-  return { years: Math.max(0, years), months: Math.max(0, months), days: d }
+  if (months < 0) {
+    years--
+    months += 12
+  }
+  return { years: Math.max(0, years), months: Math.max(0, months), days: Math.max(0, days) }
 }
 
 function formatYMD(dur: { years: number; months: number; days: number }): string {

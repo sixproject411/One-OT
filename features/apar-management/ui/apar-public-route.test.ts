@@ -2,6 +2,13 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
 
+test("APAR public client refreshes asset after field forms close", async () => {
+  const client = await readFile("features/apar-management/ui/apar-public-client.tsx", "utf8")
+
+  assert.match(client, /setRefresh/)
+  assert.match(client, /refresh/, "effect must depend on refresh counter")
+})
+
 test("APAR page delegates asset lookup to protected client subtree", async () => {
   const page = await readFile("app/apar/[aparId]/page.tsx", "utf8")
   const client = await readFile("features/apar-management/ui/apar-public-client.tsx", "utf8")
@@ -116,6 +123,25 @@ test("APAR edit dialogs open with safe default values", async () => {
 
   assert.match(eventDialog, /useForm<AparReportFormValues>\(\{[^}]*defaultValues: \{[^}]*categories: \[\]/)
   assert.match(findingDialog, /useForm<AparFindingUpdateValues>\(\{[^}]*defaultValues: \{[^}]*categories: \[\]/)
+})
+
+test("APAR dialogs lock outside and escape while saving", async () => {
+  const [eventDialog, findingDialog, assetDialog] = await Promise.all([
+    readFile("features/apar-management/ui/event-edit-dialog.tsx", "utf8"),
+    readFile("features/apar-management/ui/finding-edit-dialog.tsx", "utf8"),
+    readFile("features/apar-management/ui/asset-form-dialog.tsx", "utf8"),
+  ])
+
+  for (const content of [eventDialog, findingDialog, assetDialog]) {
+    assert.match(content, /onInteractOutside=\{\(event\) => \{ if \(form\.formState\.isSubmitting\) event\.preventDefault\(\) \}\}/)
+    assert.match(content, /onEscapeKeyDown=\{\(event\) => \{ if \(form\.formState\.isSubmitting\) event\.preventDefault\(\) \}\}/)
+  }
+})
+
+test("APAR area creation trims client input", async () => {
+  const areaTab = await readFile("features/apar-management/ui/area-config-tab.tsx", "utf8")
+
+  assert.match(areaTab, /area: newArea\.trim\(\)/)
 })
 
 test("APAR dashboard exposes area config tab", async () => {

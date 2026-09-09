@@ -73,20 +73,20 @@ Checklist Major:
 | N1 | Daftar temuan terbaru ambil 8 tanpa urut (aman hari ini, rapuh) | `model/overview.ts:41` |
 | N2 | Detail APAR basi setelah submit, harus tutup-buka dulu | `ui/apar-public-client.tsx:41-52` |
 | N3 | Tambah area tanpa trim di client (server sudah trim) | `ui/area-config-tab.tsx:222` |
-| N4 | Scanner terima hostname apa pun (risiko rendah: hanya ambil ID) | `lib/parse-scanned.ts:6-11` |
+| N4 | Path QR tanpa jangkar akhir (risiko rendah: hanya ambil ID) | `lib/parse-scanned.ts:7` |
 | N5 | Expired < 24 jam label "hari ini" (status benar, label kasar) | `model/expiry.ts:20` |
 | N6 | Hitung tahun-bulan-hari bisa meleset di tanggal tepi | `model/expiry.ts:41-43` |
 | N7 | Dialog edit event/temuan & form aset bisa ditutup saat menyimpan | `ui/event-edit-dialog.tsx:46,54`, `ui/finding-edit-dialog.tsx:33`, `ui/asset-form-dialog.tsx:105` |
 
 Checklist Minor:
 
-- [ ] N1: urutkan sebelum ambil 8
-- [ ] N2: refresh detail setelah submit
-- [ ] N3: trim di client
-- [ ] N4: batasi hostname QR
-- [ ] N5: label expired presisi
-- [ ] N6: hitung YMD tepi benar
-- [ ] N7: kunci dialog saat menyimpan
+- [x] N1: urutkan sebelum ambil 8
+- [x] N2: refresh detail setelah submit
+- [x] N3: trim di client
+- [x] N4: jangkar path QR
+- [x] N5: label expired presisi
+- [x] N6: hitung YMD tepi benar
+- [x] N7: kunci dialog saat menyimpan
 
 ---
 

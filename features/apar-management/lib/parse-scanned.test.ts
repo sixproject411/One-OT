@@ -6,6 +6,12 @@ describe("parseScannedAparId", () => {
   it("parses canonical URL", () => {
     assert.equal(parseScannedAparId("https://host/apar/01.01.01"), "01.01.01")
   })
+  it("parses canonical URL with trailing slash", () => {
+    assert.equal(parseScannedAparId("https://host/apar/01.01.01/"), "01.01.01")
+  })
+  it("rejects ID with trailing garbage in path", () => {
+    assert.equal(parseScannedAparId("https://host/apar/01.01.01EVIL"), null)
+  })
   it("parses plain id trimmed", () => {
     assert.equal(parseScannedAparId(" 01.01.01 "), "01.01.01")
   })

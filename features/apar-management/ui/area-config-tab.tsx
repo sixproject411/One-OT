@@ -219,7 +219,7 @@ export function AreaConfigTab({ projectId, actor }: { projectId: string; actor: 
     if (!actor) return toast.error("Sesi pengguna belum siap")
     setCreating(true)
     try {
-      await createAparAreaConfig({ projectId, area: newArea, intervalDays: 30, notes: "", actor })
+      await createAparAreaConfig({ projectId, area: newArea.trim(), intervalDays: 30, notes: "", actor })
       setNewArea("")
       toast.success("Area ditambahkan")
     } catch (error) {

@@ -38,6 +38,9 @@ export function deriveAparOverview(input: {
       .filter((value) => value.complianceStatus === "overdue")
       .map((value) => value.asset)
       .sort((left, right) => (left.nextDueAt?.toMillis() ?? Infinity) - (right.nextDueAt?.toMillis() ?? Infinity)),
-    recentNotOkEvents: input.events.filter((event) => event.result === "N.OK").slice(0, 8),
+    recentNotOkEvents: input.events
+      .filter((event) => event.result === "N.OK")
+      .sort((left, right) => (right.createdAt?.toMillis() ?? 0) - (left.createdAt?.toMillis() ?? 0))
+      .slice(0, 8),
   }
 }

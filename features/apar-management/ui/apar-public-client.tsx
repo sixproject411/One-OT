@@ -37,6 +37,7 @@ export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
   const [error, setError] = React.useState<Error | null>(null)
   const [form, setForm] = React.useState<"inspection" | "report" | "relocation" | null>(null)
   const [tutorialPlaying, setTutorialPlaying] = React.useState(false)
+  const [refresh, setRefresh] = React.useState(0)
 
   React.useEffect(() => {
     let cancelled = false
@@ -49,11 +50,16 @@ export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
     })
 
     return () => { cancelled = true }
-  }, [aparId, projectId])
+  }, [aparId, projectId, refresh])
 
   if (error) throw error
   if (!loading && !asset) notFound()
   if (!asset) return <main className="mx-auto min-h-screen w-full max-w-xl px-4 py-6 sm:px-6" />
+
+  function closeForm() {
+    setForm(null)
+    setRefresh((value) => value + 1)
+  }
 
   const actor: AparActor | null = user ? { uid: user.uid, name: userProfile?.fullName ?? user.displayName ?? user.email ?? "Pengguna", email: user.email ?? "" } : null
   const inactive = asset.assetStatus !== "active"
@@ -135,9 +141,9 @@ export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
           <Button className="min-h-14 w-full" variant="outline" disabled={inactive} onClick={() => setForm("relocation")}>Update Lokasi</Button>
         </div>
       </div>
-      <InspectionForm projectId={projectId} actor={actor} asset={asset} open={form === "inspection"} onOpenChange={(open) => setForm(open ? "inspection" : null)} />
-      <ReportForm projectId={projectId} actor={actor} asset={asset} open={form === "report"} onOpenChange={(open) => setForm(open ? "report" : null)} />
-      <RelocationForm projectId={projectId} actor={actor} asset={asset} open={form === "relocation"} onOpenChange={(open) => setForm(open ? "relocation" : null)} />
+      <InspectionForm projectId={projectId} actor={actor} asset={asset} open={form === "inspection"} onOpenChange={(open) => { if (open) setForm("inspection"); else closeForm() }} />
+      <ReportForm projectId={projectId} actor={actor} asset={asset} open={form === "report"} onOpenChange={(open) => { if (open) setForm("report"); else closeForm() }} />
+      <RelocationForm projectId={projectId} actor={actor} asset={asset} open={form === "relocation"} onOpenChange={(open) => { if (open) setForm("relocation"); else closeForm() }} />
       <AparScannerDialog open={scanOpen} onOpenChange={setScanOpen} onScanned={(id) => { setScanOpen(false); router.push(getAparPublicPath(id)) }} />
     </main>
   )

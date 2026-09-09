@@ -99,3 +99,21 @@ test("derives overview due status from next due time despite stale persisted sta
   assert.deepEqual(overview.overdueAssets.map((value) => value.aparId), ["01.01.02", "01.01.01"])
   assert.deepEqual(overview.recentNotOkEvents, events)
 })
+
+test("sorts recent N.OK events newest first before slicing", () => {
+  const event = (id: string, createdAt: string): AparEvent => ({
+    id,
+    aparId: "01.01.01",
+    type: "inspection",
+    actor: { uid: "tester", name: "Tester", email: "test@example.com" },
+    area: "Produksi",
+    location: "Line 1",
+    result: "N.OK",
+    createdAt: timestamp(createdAt),
+  })
+  const events = [event("old", "2026-08-01T00:00:00.000Z"), event("new", "2026-09-01T00:00:00.000Z"), event("mid", "2026-08-15T00:00:00.000Z")]
+
+  const overview = deriveAparOverview({ assets: [], findings: [], events, now: new Date("2026-09-02T00:00:00.000Z") })
+
+  assert.deepEqual(overview.recentNotOkEvents.map((value) => value.id), ["new", "mid", "old"])
+})

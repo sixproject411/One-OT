@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 
 import { getApp, getApps, initializeApp } from "firebase/app"
+import { getAuth, signInWithEmailAndPassword } from "firebase/auth"
 import { getFirestore } from "firebase/firestore"
 
 import { AUGUST_APAR_WORKBOOK_PATH, loadAparAugustSeedPlan, seedAparAugust } from "./seed-apar-august-data"
@@ -48,6 +49,11 @@ async function main(): Promise<void> {
         measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID,
       })
     : getApp()
+  // Rules APAR wajib admin untuk tulis; sign-in sebelum operasi Firestore.
+  const adminEmail = process.env.APAR_ADMIN_EMAIL
+  const adminPassword = process.env.APAR_ADMIN_PASSWORD
+  if (!adminEmail || !adminPassword) throw new Error("Set APAR_ADMIN_EMAIL dan APAR_ADMIN_PASSWORD di .env.local (akun admin).")
+  await signInWithEmailAndPassword(getAuth(app), adminEmail, adminPassword)
   const result = await seedAparAugust(getFirestore(app), plan)
   console.log(`Area dibuat: ${result.areaConfigsCreated}, skip: ${result.areaConfigsSkipped}`)
   console.log(`Aset dibuat: ${result.assetsCreated}, skip: ${result.assetsSkipped}`)

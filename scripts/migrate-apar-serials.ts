@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs"
 import path from "node:path"
 
 import { getApp, getApps, initializeApp } from "firebase/app"
+import { getAuth, signInWithEmailAndPassword } from "firebase/auth"
 import { collection, getDocs, serverTimestamp, writeBatch } from "firebase/firestore"
 import { getFirestore } from "firebase/firestore"
 
@@ -50,6 +51,11 @@ async function main(): Promise<void> {
       })
     : getApp()
   const db = getFirestore(app)
+  // Baca APAR wajib login setelah rules dikunci.
+  const adminEmail = process.env.APAR_ADMIN_EMAIL
+  const adminPassword = process.env.APAR_ADMIN_PASSWORD
+  if (!adminEmail || !adminPassword) throw new Error("Set APAR_ADMIN_EMAIL dan APAR_ADMIN_PASSWORD di .env.local (akun admin).")
+  await signInWithEmailAndPassword(getAuth(app), adminEmail, adminPassword)
 
   const snapshot = await getDocs(collection(db, "projects", APAR_PROJECT_ID, "assets"))
   const docs = snapshot.docs.map((item) => ({ id: item.id, ref: item.ref, data: item.data() as { type?: unknown; serialNumber?: unknown } }))

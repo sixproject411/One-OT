@@ -2,8 +2,79 @@ rules_version = '2';
 
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /{document=**} {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // ---- APAR: projects/apar-management/* (per-role) ----
+
+    match /projects/apar-management/assets/{assetId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /projects/apar-management/areaConfigs/{area} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /projects/apar-management/events/{eventId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn()
+        && request.resource.data.actor.uid == request.auth.uid;
+      allow update: if isAdmin()
+        || (isSignedIn()
+          && resource.data.actor.uid == request.auth.uid
+          && request.resource.data.status == resource.data.status);
+      allow delete: if isAdmin();
+    }
+
+    match /projects/apar-management/findings/{findingId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update: if isAdmin()
+        || (isSignedIn()
+          && request.resource.data.status == resource.data.status);
+      allow delete: if isAdmin();
+    }
+
+    // ---- Users: profil sendiri, role hanya admin ----
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId);
+      allow update: if isAdmin()
+        || (isOwner(userId) && request.resource.data.role == resource.data.role);
+      allow delete: if isAdmin();
+    }
+
+    // ---- Sisa path: sementara terbuka (TODO: kunci per fitur) ----
+    // APAR dikecualikan agar aturan ketat di atas tidak di-OR oleh catch-all.
+    match /positions/{docId} {
       allow read, write: if true;
+    }
+
+    match /settings/{docId} {
+      allow read, write: if true;
+    }
+
+    match /ai-provider-models/{docId} {
+      allow read, write: if true;
+    }
+
+    match /projects/{projectId}/{document=**} {
+      allow read, write: if projectId != 'apar-management';
     }
   }
 }

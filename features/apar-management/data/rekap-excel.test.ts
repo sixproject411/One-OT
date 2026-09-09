@@ -152,6 +152,24 @@ test("leaves refill and remaining formulas blank when expiry is missing", async 
   assert.equal(sheet.getCell("S9").value, "")
 })
 
+test("fills signature block with August signatories", async () => {
+  const template = await readFile(fileURLToPath(new URL("../public/apar-recap-template.xlsx", import.meta.url)))
+  const workbook = await buildAparRecapWorkbook(
+    [asset({ aparId: "02.01.01", currentArea: "QC" })],
+    [],
+    "2026-08",
+    template,
+    ["QC"]
+  )
+
+  const sheet = workbook.getWorksheet("QC")
+  assert.ok(sheet)
+  assert.equal(sheet.getCell("H34").value, "Krisna")
+  assert.equal(sheet.getCell("R34").value, "Eko Setiawan")
+  assert.equal(sheet.getCell("H36").formula, "R36")
+  assert.equal(sheet.getCell("R36").formula, "S6")
+})
+
 test("sanitizes illegal and colliding area names for worksheets", async () => {
   const template = await readFile(fileURLToPath(new URL("../public/apar-recap-template.xlsx", import.meta.url)))
   const longArea = "Area Sangat Panjang Sekali Melebihi Tiga Puluh Satu Karakter"

@@ -7,6 +7,8 @@ const DATA_START_ROW = 9
 const LAST_TEMPLATE_DATA_ROW = 27
 const TEMPLATE_FOOTER_ROW = 29
 const WRITABLE_DATA_COLUMNS = [4, 5, 6, 8, 9, 10, 11, 12, 13, 14, 15, 16, 18, 19, 20]
+const RECAP_PREPARED_BY = "Krisna"
+const RECAP_CHECKED_BY = "Eko Setiawan"
 
 export type AparRecapRow = {
   aparId: string
@@ -222,9 +224,10 @@ function populateDataSheet(ws: Worksheet, rows: AparRecapRow[]): void {
     }
   }
   const signatureRow = footerRow + 5
-  for (const column of ["H", "R"]) {
-    for (let rowNumber = signatureRow; rowNumber <= signatureRow + 2; rowNumber += 1) ws.getCell(`${column}${rowNumber}`).value = null
-  }
+  ws.getCell(`H${signatureRow}`).value = RECAP_PREPARED_BY
+  ws.getCell(`R${signatureRow}`).value = RECAP_CHECKED_BY
+  ws.getCell(`H${signatureRow + 2}`).value = { formula: `R${signatureRow + 2}` }
+  ws.getCell(`R${signatureRow + 2}`).value = { formula: "S6" }
   ws.pageSetup.printArea = `B1:V${footerRow + 11}`
 }
 

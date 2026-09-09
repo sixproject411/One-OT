@@ -19,6 +19,7 @@ export type AparRecapRow = {
   pressureRed: number | ""
   pressureGreen: "V" | ""
   checklistMarks: Array<"V" | "">
+  hrgaNote: string
 }
 
 export type AparRecapSheet = {
@@ -27,30 +28,41 @@ export type AparRecapSheet = {
 }
 
 function isInMonth(event: AparEvent, monthKey: string): boolean {
-  if (event.type !== "inspection" || !event.createdAt) return false
+  if ((event.type !== "inspection" && event.type !== "report") || !event.createdAt) return false
   const date = event.createdAt.toDate()
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}` === monthKey
 }
 
-function latestInspections(events: AparEvent[], monthKey: string): Map<string, AparEvent> {
+function latestByType(events: AparEvent[], monthKey: string, type: AparEvent["type"]): Map<string, AparEvent> {
   const latest = new Map<string, AparEvent>()
   for (const event of events) {
-    if (!isInMonth(event, monthKey)) continue
+    if (event.type !== type || !isInMonth(event, monthKey)) continue
     const current = latest.get(event.aparId)
     if (!current || event.createdAt.toMillis() > current.createdAt.toMillis()) latest.set(event.aparId, event)
   }
   return latest
 }
 
+function latestInspections(events: AparEvent[], monthKey: string): Map<string, AparEvent> {
+  return latestByType(events, monthKey, "inspection")
+}
+
+function latestReports(events: AparEvent[], monthKey: string): Map<string, AparEvent> {
+  return latestByType(events, monthKey, "report")
+}
+
 function isPowder(asset: AparAsset): boolean {
   return asset.type.toLowerCase().includes("powder")
 }
 
-function buildRecapRow(asset: AparAsset, inspection: AparEvent | undefined): AparRecapRow {
+function buildRecapRow(asset: AparAsset, inspection: AparEvent | undefined, report: AparEvent | undefined): AparRecapRow {
   const checklistMarks = APAR_CHECKLIST_KEYS.map((key) => {
     if (!inspection?.checklist) return "" as const
     return inspection.checklist[key] === "OK" ? "V" : ""
   })
+  const notes: string[] = []
+  if (inspection?.result === "N.OK" && inspection.description?.trim()) notes.push(inspection.description.trim())
+  if (report?.description?.trim()) notes.push(report.description.trim())
   return {
     aparId: asset.aparId,
     location: asset.currentLocation,
@@ -60,6 +72,7 @@ function buildRecapRow(asset: AparAsset, inspection: AparEvent | undefined): Apa
     pressureRed: inspection && !isPowder(asset) && inspection.pressurePsi != null ? inspection.pressurePsi : "",
     pressureGreen: inspection && isPowder(asset) && inspection.result === "OK" ? "V" : "",
     checklistMarks,
+    hrgaNote: notes.join(", "),
   }
 }
 
@@ -91,18 +104,19 @@ export function mapRecapRowToColumns(row: AparRecapRow): Record<number, string |
   columns[16] = row.expiryDate
   columns[18] = null
   columns[19] = null
-  columns[20] = null
+  columns[20] = row.hrgaNote
   return columns
 }
 
 export function buildAparRecapSheets(assets: AparAsset[], events: AparEvent[], monthKey: string, areas: readonly string[]): AparRecapSheet[] {
   const latestByAparId = latestInspections(events, monthKey)
+  const latestReportByAparId = latestReports(events, monthKey)
   return areas.map((area) => ({
     area,
     rows: assets
       .filter((asset) => asset.currentArea === area)
       .sort((a, b) => a.aparId.localeCompare(b.aparId, "id"))
-      .map((asset) => buildRecapRow(asset, latestByAparId.get(asset.aparId))),
+      .map((asset) => buildRecapRow(asset, latestByAparId.get(asset.aparId), latestReportByAparId.get(asset.aparId))),
   }))
 }
 
@@ -216,6 +230,12 @@ function populateDataSheet(ws: Worksheet, rows: AparRecapRow[]): void {
     const rowNumber = DATA_START_ROW + index
     const columns = mapRecapRowToColumns(row)
     WRITABLE_DATA_COLUMNS.forEach((column) => { ws.getCell(rowNumber, column).value = columns[column] ?? null })
+    const hrgaCell = ws.getCell(rowNumber, 20)
+    hrgaCell.alignment = { ...hrgaCell.alignment, wrapText: true }
+    if (row.hrgaNote.length > 14) {
+      const baseHeight = ws.getRow(rowNumber).height ?? 15.75
+      ws.getRow(rowNumber).height = baseHeight * Math.ceil(row.hrgaNote.length / 14)
+    }
     ws.getCell(`P${rowNumber}`).numFmt = "mm-dd-yy"
     if (row.expiryDate) {
       ws.getCell(`R${rowNumber}`).value = { formula: `P${rowNumber}-30` }

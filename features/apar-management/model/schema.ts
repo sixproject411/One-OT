@@ -2,7 +2,7 @@ import { z } from "zod"
 
 import {
   APAR_ASSET_STATUSES,
-  APAR_CHECKLIST_KEYS,
+  APAR_FINDING_CATEGORIES,
   APAR_RESULTS,
 } from "@/features/apar-management/model/constants"
 
@@ -71,7 +71,7 @@ export const inspectionFormSchema = z
 export const reportFormSchema = z.object({
   area: areaNameSchema,
   location: requiredText.max(160),
-  categories: z.array(z.enum(APAR_CHECKLIST_KEYS)).min(1),
+  categories: z.array(z.enum(APAR_FINDING_CATEGORIES)).min(1),
   description: requiredText.max(1000),
   temporaryAction: z.string().trim().max(1000),
 })

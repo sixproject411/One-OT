@@ -71,7 +71,7 @@ test("derives overdue within twenty four hours after due date", () => {
   )
 })
 
-import { inspectionFormSchema } from "@/features/apar-management/model/schema"
+import { inspectionFormSchema, reportFormSchema } from "@/features/apar-management/model/schema"
 
 const baseInspection = {
   area: "area luar",
@@ -92,6 +92,21 @@ test("accepts numeric string pressurePsi", () => {
 test("inspection form defaults blank pressurePsi to undefined", async () => {
   const source = await readFile("features/apar-management/ui/inspection-form.tsx", "utf8")
   assert.doesNotMatch(source, /pressurePsi: ""/)
+})
+
+test("accepts Lain-lain as report finding category", () => {
+  const base = { area: "area luar", location: "pos satpam", description: "Cat hilang", temporaryAction: "" }
+  assert.equal(reportFormSchema.safeParse({ ...base, categories: ["other", "cylinder"] }).success, true)
+  assert.equal(reportFormSchema.safeParse({ ...base, categories: ["bogus"] }).success, false)
+})
+
+test("inspection checklist stays five items without Lain-lain", async () => {
+  const [inspectionSource, reportSource] = await Promise.all([
+    readFile("features/apar-management/ui/inspection-form.tsx", "utf8"),
+    readFile("features/apar-management/ui/report-form.tsx", "utf8"),
+  ])
+  assert.doesNotMatch(inspectionSource, /APAR_FINDING_CATEGORIES/)
+  assert.match(reportSource, /APAR_FINDING_CATEGORIES/)
 })
 
 test("validates canonical APAR IDs", () => {

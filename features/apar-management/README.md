@@ -37,6 +37,8 @@ Defined in `model/constants.ts:3` `APAR_CHECKLIST_KEYS` + `APAR_CHECKLIST_LABELS
 
 Result is derived (`lib/checklist.ts:9` `deriveInspectionResult` / `getFailedChecklistCategories` / `getInspectionResult`): any `N.OK` → `N.OK`, else `OK`. SuperRefine in `inspectionFormSchema:47` requires non-empty `description` when result `N.OK`. `temporaryAction` optional.
 
+Report/finding categories reuse the 5 checklist keys plus `other` ("Lain-lain", `APAR_FINDING_CATEGORIES` / `APAR_FINDING_CATEGORY_LABELS`): report-only, never an inspection radio, never a recap column. HRGA column (T) in the monthly recap auto-fills from the latest N.OK inspection description + latest report description of the month, joined by comma.
+
 Compliance: `model/derived-status.ts:11` `deriveComplianceStatus` with `APAR_DUE_SOON_DAYS=7` (`constants.ts:43`). `inactive`/`retired` → `unknown`. Otherwise `nextDueAt` vs `now`: `<0 overdue`, `<=7 due_soon`, else `on_time`. `nextDueAt = lastInspectionAt + active area interval` via `getNextDueAt`; report never recalculates it, relocation recalculates from same `lastInspectionAt` + new area interval.
 
 ---

@@ -68,6 +68,20 @@ const inspection = (overrides: Partial<AparEvent> = {}): AparEvent => ({
   ...overrides,
 })
 
+const report = (overrides: Partial<AparEvent> = {}): AparEvent => ({
+  id: "report-1",
+  aparId: "01.01.01",
+  type: "report",
+  actor: { uid: "tester", name: "Tester", email: "test@example.com" },
+  area: "Produksi",
+  location: "Line 1",
+  categories: ["cylinder"],
+  description: "Tabung penyok",
+  temporaryAction: "",
+  createdAt: timestamp("2026-08-22"),
+  ...overrides,
+})
+
 test("builds sheets for supplied active areas with latest inspection inside selected month", () => {
   const sheets = buildAparRecapSheets(
     [asset({ currentArea: "line 09 dan 18" }), asset({ aparId: "02.01.01", currentArea: "QC", type: "Powder" })],
@@ -98,6 +112,27 @@ test("leaves inspection columns blank when asset lacks selected-month inspection
 
   assert.equal(sheets[0].rows[0].pressureRed, "")
   assert.deepEqual(sheets[0].rows[0].checklistMarks, ["", "", "", "", ""])
+})
+
+test("joins N.OK inspection and latest report descriptions into HRGA note", () => {
+  const sheets = buildAparRecapSheets(
+    [asset()],
+    [
+      inspection({ result: "N.OK", description: "Jarum merah", checklist: { cylinder: "N.OK", lever: "OK", hose: "OK", safetyLock: "OK", nozzle: "OK" } }),
+      report({ description: "Tabung penyok" }),
+      report({ id: "report-2", description: "Laporan terbaru", createdAt: timestamp("2026-08-25") }),
+    ],
+    "2026-08",
+    ["Produksi"]
+  )
+
+  assert.equal(sheets[0].rows[0].hrgaNote, "Jarum merah, Laporan terbaru")
+})
+
+test("leaves HRGA note blank when inspection is OK and no report exists", () => {
+  const sheets = buildAparRecapSheets([asset()], [inspection({ result: "OK", description: "" })], "2026-08", ["Produksi"])
+
+  assert.equal(sheets[0].rows[0].hrgaNote, "")
 })
 
 test("marks only failed checklist item blank", () => {
@@ -134,6 +169,23 @@ test("maps recap rows to template columns by name", () => {
   assert.equal(columns[10], "V")
   assert.deepEqual([columns[11], columns[12], columns[13], columns[14], columns[15]], ["V", "V", "V", "V", "V"])
   assert.equal(columns[16]?.toString(), timestamp("2028-01-10").toDate().toString())
+})
+
+test("wraps long HRGA note and grows row height", async () => {
+  const template = await readFile(fileURLToPath(new URL("../public/apar-recap-template.xlsx", import.meta.url)))
+  const longDescription = "Jarum penunjuk tekanan sudah masuk zona merah dan perlu segera diganti tabungnya"
+  const workbook = await buildAparRecapWorkbook(
+    [asset({ currentArea: "QC" })],
+    [inspection({ aparId: "01.01.01", result: "N.OK", description: longDescription, checklist: { cylinder: "N.OK", lever: "OK", hose: "OK", safetyLock: "OK", nozzle: "OK" } })],
+    "2026-08",
+    template,
+    ["QC"]
+  )
+
+  const sheet = workbook.getWorksheet("QC")
+  assert.ok(sheet)
+  assert.equal(sheet.getCell("T9").alignment.wrapText, true)
+  assert.ok((sheet.getRow(9).height ?? 0) > 15.75)
 })
 
 test("leaves refill and remaining formulas blank when expiry is missing", async () => {

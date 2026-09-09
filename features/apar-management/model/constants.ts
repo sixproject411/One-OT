@@ -14,6 +14,13 @@ export const APAR_CHECKLIST_LABELS = {
   nozzle: "Corong",
 } as const
 
+export const APAR_FINDING_CATEGORIES = [...APAR_CHECKLIST_KEYS, "other"] as const
+
+export const APAR_FINDING_CATEGORY_LABELS: Record<(typeof APAR_FINDING_CATEGORIES)[number], string> = {
+  ...APAR_CHECKLIST_LABELS,
+  other: "Lain-lain",
+}
+
 export const APAR_RESULTS = ["OK", "N.OK"] as const
 export const APAR_ASSET_STATUSES = ["active", "inactive", "retired"] as const
 export const APAR_COMPLIANCE_STATUSES = ["unknown", "on_time", "due_soon", "overdue"] as const

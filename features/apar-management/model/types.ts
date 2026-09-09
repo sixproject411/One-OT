@@ -3,6 +3,7 @@ import type {
   APAR_CHECKLIST_KEYS,
   APAR_COMPLIANCE_STATUSES,
   APAR_EVENT_TYPES,
+  APAR_FINDING_CATEGORIES,
   APAR_FINDING_STATUSES,
   APAR_RESULTS,
 } from "@/features/apar-management/model/constants"
@@ -10,6 +11,7 @@ import type { Timestamp } from "firebase/firestore"
 
 export type AparArea = string
 export type AparChecklistKey = (typeof APAR_CHECKLIST_KEYS)[number]
+export type AparFindingCategory = (typeof APAR_FINDING_CATEGORIES)[number]
 export type AparResult = (typeof APAR_RESULTS)[number]
 export type AparAssetStatus = (typeof APAR_ASSET_STATUSES)[number]
 export type AparComplianceStatus = (typeof APAR_COMPLIANCE_STATUSES)[number]
@@ -58,7 +60,7 @@ export type AparEvent = {
   location: string
   checklist?: AparChecklist
   result?: AparResult
-  categories?: AparChecklistKey[]
+  categories?: AparFindingCategory[]
   description?: string
   temporaryAction?: string
   netWeightKg?: number | null
@@ -103,7 +105,7 @@ export type AparFinding = {
   openedBy: string
   area: AparArea
   location: string
-  categories: AparChecklistKey[]
+  categories: AparFindingCategory[]
   description: string
   temporaryAction: string
   status: AparFindingStatus

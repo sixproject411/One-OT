@@ -39,7 +39,7 @@ export function InspectionForm({ projectId, actor, asset, open, onOpenChange }: 
   const { activeAreas } = useAparAreaConfigs(projectId)
   const form = useForm<AparInspectionFormValues>({
     resolver: zodResolver(inspectionFormSchema),
-    defaultValues: { area: asset.currentArea, location: asset.currentLocation, checklist: allOkChecklist, description: "", temporaryAction: "", grossWeightKg: "" as unknown as number, pressurePsi: "" as unknown as number },
+    defaultValues: { area: asset.currentArea, location: asset.currentLocation, checklist: allOkChecklist, description: "", temporaryAction: "", grossWeightKg: "" as unknown as number, pressurePsi: undefined },
   })
   const checklist = useWatch({ control: form.control, name: "checklist" })
   const grossWeightKgInput = useWatch({ control: form.control, name: "grossWeightKg" }) as unknown as number | string | undefined
@@ -52,7 +52,7 @@ export function InspectionForm({ projectId, actor, asset, open, onOpenChange }: 
   const previousOpen = React.useRef(false)
   const areaOptions = activeAreas.includes(asset.currentArea) ? activeAreas : [asset.currentArea, ...activeAreas]
   React.useEffect(() => {
-    if (open && !previousOpen.current) form.reset({ area: asset.currentArea, location: asset.currentLocation, checklist: allOkChecklist, description: "", temporaryAction: "", grossWeightKg: "" as unknown as number, pressurePsi: "" as unknown as number })
+    if (open && !previousOpen.current) form.reset({ area: asset.currentArea, location: asset.currentLocation, checklist: allOkChecklist, description: "", temporaryAction: "", grossWeightKg: "" as unknown as number, pressurePsi: undefined })
     previousOpen.current = open
   }, [asset.currentArea, asset.currentLocation, form, open])
 

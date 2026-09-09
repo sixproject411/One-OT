@@ -363,6 +363,7 @@ export async function updateAparEvent(input: {
     if (!assetSnapshot.exists()) throw new Error("APAR not found")
     const asset = assetSnapshot.data() as AparAsset
     const linkedFinding = allFindings.find((finding) => finding.id === event.findingId || finding.sourceEventId === event.id)
+    if (linkedFinding?.status === "closed") throw new Error("Temuan sudah ditutup, aktivitas tidak bisa diubah")
 
     if (event.type === "inspection") {
       const values = inspectionFormSchema.parse(input.values)

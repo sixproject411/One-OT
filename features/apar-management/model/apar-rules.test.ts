@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
 import test from "node:test"
 
 import { deriveInspectionResult } from "@/features/apar-management/lib/checklist"
@@ -6,7 +7,6 @@ import { isValidAparId } from "@/features/apar-management/lib/ids"
 import { buildQrPrintHtml, buildQrPrintHtmlChunked } from "@/features/apar-management/data/qr"
 import { deriveComplianceStatus } from "@/features/apar-management/model/derived-status"
 import { APAR_TUTORIAL_VIDEO_ID, getAparTutorialEmbedUrl, getAparTutorialThumbnailUrl, getAparTutorialWatchUrl } from "@/features/apar-management/model/constants"
-import { inspectionFormSchema } from "@/features/apar-management/model/schema"
 
 const allOkChecklist = {
   cylinder: "OK",
@@ -69,6 +69,29 @@ test("derives overdue within twenty four hours after due date", () => {
     }),
     "overdue"
   )
+})
+
+import { inspectionFormSchema } from "@/features/apar-management/model/schema"
+
+const baseInspection = {
+  area: "area luar",
+  location: "pos satpam",
+  checklist: { cylinder: "OK", lever: "OK", hose: "OK", safetyLock: "OK", nozzle: "OK" },
+  temporaryAction: "",
+  grossWeightKg: 8,
+} as const
+
+test("accepts missing optional pressurePsi as undefined", () => {
+  assert.equal(inspectionFormSchema.parse({ ...baseInspection, pressurePsi: undefined }).pressurePsi, undefined)
+})
+
+test("accepts numeric string pressurePsi", () => {
+  assert.equal(inspectionFormSchema.parse({ ...baseInspection, pressurePsi: "150" }).pressurePsi, 150)
+})
+
+test("inspection form defaults blank pressurePsi to undefined", async () => {
+  const source = await readFile("features/apar-management/ui/inspection-form.tsx", "utf8")
+  assert.doesNotMatch(source, /pressurePsi: ""/)
 })
 
 test("validates canonical APAR IDs", () => {

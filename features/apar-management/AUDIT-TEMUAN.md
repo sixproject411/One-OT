@@ -13,7 +13,13 @@ Status: **Critical selesai. Major selesai. Minor belum.**
 | C1 | APAR yang telat kurang dari 1 hari tampil "segera jatuh tempo", bukan "terlambat" | `model/derived-status.ts:14` | APAR telat hilang dari daftar terlambat + KPI salah |
 | C2 | Dialog "Ubah laporan" dan "Ubah temuan" crash saat dibuka | `ui/event-edit-dialog.tsx:54`, `ui/finding-edit-dialog.tsx:33` | Form tidak bisa dibuka sama sekali |
 | C3 | Hitung ulang ringkasan baca data di luar transaksi | `data/events-firestore.ts` (pre-read + `transaction.get`) | Angka "temuan terbuka" bisa meleset bila dua orang simpan barengan (risiko sisa: kecil, SDK larang query dalam tx) |
-| C4 | Hapus aktivitas ikut hapus temuan yang sudah ditutup | `data/events-firestore.ts:523-524` | Jejak audit hilang permanen |
+| C4 | Hapus aktivitas ikut hapus temuan yang sudah ditutup | `data/events-firestore.ts` (`assertEventDeletable`) | Jejak audit hilang permanen |
+| C5 | Hitung ulang temuan baca di dalam transaksi | `data/findings-firestore.ts` (pre-read + `transaction.get`) | Retry pakai data basi, ringkasan salah permanen |
+| C6 | Ubah temuan tanpa cek area/aset aktif | `data/findings-firestore.ts` (cek config + status) | Temuan nyangkut area nonaktif |
+| C7 | Hapus APAR yatimkan temuan terbuka | `data/assets-firestore.ts` (tolak bila open > 0) | Temuan tak bisa ditutup selamanya |
+| C8 | Hapus temuan tertutup lolos | `data/findings-firestore.ts` (tolak bila closed) | Jejak audit hilang via jalur hapus |
+| C10 | Ubah aktivitas tembak temuan tertutup | `data/events-firestore.ts` (tolak bila linked closed) | Audit hancur via jalur ubah |
+| C11 | PSI kosong tolak submit inspeksi | `ui/inspection-form.tsx` (default undefined) | Alur lapangan CO2 macet |
 
 Checklist Critical:
 
@@ -21,6 +27,13 @@ Checklist Critical:
 - [x] C2: dialog ubah laporan & temuan bisa dibuka
 - [x] C3: hitung ringkasan atomik / tidak drift
 - [x] C4: temuan tertutup tidak ikut terhapus
+- [x] C5: query temuan keluar transaksi
+- [x] C6: ubah temuan cek area/aset aktif
+- [x] C7: hapus APAR tolak bila temuan terbuka
+- [x] C8: hapus temuan tertutup ditolak
+- [x] C10: ubah aktivitas temuan closed ditolak
+- [x] C11: PSI kosong bisa submit
+- [x] C9: hapus temuan vs event N.OK yatim (by design: result historis tetap, findingId dibersihkan)
 
 ---
 

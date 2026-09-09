@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
 import test from "node:test"
 
 import type { AparEvent, AparFinding } from "@/features/apar-management/model/types"
@@ -56,6 +57,32 @@ test("allows deleting events with open or no linked finding", async () => {
   const assertEventDeletable = await loadHelper()
   assert.doesNotThrow(() => assertEventDeletable(event(), finding()))
   assert.doesNotThrow(() => assertEventDeletable(event(), undefined))
+})
+
+test("updateAparEvent rejects editing events with closed findings", async () => {
+  await loadHelper()
+  const source = await readFile("features/apar-management/data/events-firestore.ts", "utf8")
+  assert.match(source, /linkedFinding\?\.status === "closed"\) throw new Error\("Temuan sudah ditutup, aktivitas tidak bisa diubah"\)/)
+})
+
+test("deleteAparAsset rejects assets with open findings", async () => {
+  await loadHelper()
+  const source = await readFile("features/apar-management/data/assets-firestore.ts", "utf8")
+  assert.match(source, /openFindingCount \?\? 0\) > 0\) throw new Error\("Tutup semua temuan APAR ini dulu/)
+})
+
+test("finding writes keep queries outside transactions", async () => {
+  await loadHelper()
+  const source = await readFile("features/apar-management/data/findings-firestore.ts", "utf8")
+  const txBlocks = source.split("runTransaction(db, async (transaction) => {").slice(1)
+  assert.ok(txBlocks.length > 0)
+  for (const block of txBlocks) {
+    const body = block.slice(0, block.indexOf("\n  })"))
+    assert.doesNotMatch(body, /[^.]getDocs\(query\(/)
+  }
+  assert.match(source, /if \(finding\.status === "closed"\) throw new Error\("Temuan sudah ditutup, tidak bisa dihapus"\)/)
+  assert.match(source, /asset\.assetStatus !== "active"\) throw new Error\("APAR is not active"\)/)
+  assert.match(source, /active !== true\) \{\s*\n?\s*throw new Error\("Active area configuration not found"\)/)
 })
 
 test("rejects deleting non-editable event types", async () => {

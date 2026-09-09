@@ -196,6 +196,7 @@ export async function deleteAparAsset(
     const snapshot = await transaction.get(ref)
     if (!snapshot.exists()) throw new Error("APAR not found")
     const asset = snapshot.data() as AparAsset
+    if ((asset.openFindingCount ?? 0) > 0) throw new Error("Tutup semua temuan APAR ini dulu sebelum menghapus")
     transaction.delete(ref)
     transaction.set(eventRef(projectId), {
       aparId,

@@ -4,7 +4,7 @@ Scope: `features/apar-management/` only. Self-contained Firestore-only feature o
 
 > Read `../../AGENTS.md:1` for `pnpm lint` `npx tsc --noEmit` `pnpm build` and `pnpm only`.
 > Read `../AGENTS.md:1` for dashboard shell and `../README.md:1` for portal registry.
-> Canonical reference for this feature is `README.md:1` in this folder plus `model/schema.ts:1` `data/events-firestore.ts:69` `lib/checklist.ts:9` `data/qr.ts:3`.
+> Canonical reference for this feature is `README.md:1` in this folder plus `model/schema.ts` `data/events-firestore.ts` (`submitAparInspection`) `lib/checklist.ts` (`deriveInspectionResult`) `data/qr.ts` (`buildAparQrUrl`).
 
 ---
 
@@ -12,10 +12,11 @@ Scope: `features/apar-management/` only. Self-contained Firestore-only feature o
 
 | Path | Contents | When you touch it |
 |------|----------|-------------------|
-| `model/` | `constants.ts` 5 areas + 5 checklist `APAR_CHECKLIST_KEYS` + `APAR_DUE_SOON_DAYS=7` + `APAR_EXPIRY_WARNING_DAYS=30`, `schema.ts` Zod `^\d{2,4}\.\d{2,4}\.\d{2,4}$` + asset/inspection/report/relocation/closure + `weightKg`/`pressurePsi`, `types.ts` `as const` unions, `derived-status.ts` `deriveComplianceStatus`/`getNextDueAt`, `expiry.ts` `getExpiryRemaining`/`intervalToYMD`, `overview.ts` 6 KPIs | checklist, compliance, validation, expiry |
+| `model/` | `constants.ts` dynamic areas + 5 checklist `APAR_CHECKLIST_KEYS` + 6 finding categories `APAR_FINDING_CATEGORIES` + `APAR_PAGE_SIZE=30` + `APAR_DUE_SOON_DAYS=7` + `APAR_EXPIRY_WARNING_DAYS=30`, `schema.ts` Zod `^\d{2,4}\.\d{2,4}\.\d{2,4}$` + asset/inspection/report/relocation/closure + `weightKg`/`pressurePsi`, `types.ts` `as const` unions, `derived-status.ts` `deriveComplianceStatus`/`getNextDueAt`, `expiry.ts` `getExpiryRemaining`/`intervalToYMD`, `overview.ts` 6 KPIs | checklist, compliance, validation, expiry |
 | `lib/` | `ids.ts` `normalizeAparId`=trim/`isValidAparId`, `checklist.ts` `deriveInspectionResult` | ID or result helpers |
-| `data/` | `assets-firestore.ts` assets + summary + `deleteAparAsset`, `events-firestore.ts` `submitAparInspection`/`submitAparReport`/`relocateApar`, `findings-firestore.ts` `closeAparFinding`, `area-config-firestore.ts`, `qr.ts` `buildAparQrUrl` + `qrcodegen` print | Firestore writes, QR |
-| `ui/` | `dashboard.tsx` 5 tabs, `overview-tab.tsx`, `master-apar-tab.tsx` master + bulk QR, `inspection-history-tab.tsx`, `findings-tab.tsx`, `asset-form-dialog.tsx` numeric capacity/empty/expiry, `asset-detail-sheet.tsx` + admin delete, `inspection-form.tsx` 5 radios + brutto/PSI, `report-form.tsx`, `relocation-form.tsx`, `finding-closure-dialog.tsx`, `qr-label-dialog.tsx` `QRCodeSVG level Q`, `apar-public-client.tsx` `/apar/[aparId]` + back button, `apar-scanner.tsx` + `apar-scanner-dialog.tsx` `html5-qrcode 2.3.8`, `area-config-tab.tsx` editable | master, inspection, field QR/scan |
+| `data/` | `assets-firestore.ts` assets + summary + `create/update/status/deleteAparAsset` + `fetchAllAparAssets` + serial uniqueness guard, `events-firestore.ts` `submitAparInspection`/`submitAparReport`/`relocateApar` + `updateAparEvent`/`deleteAparEvent` + `fetchAllAparEvents`, `findings-firestore.ts` `closeAparFinding` + `updateAparFinding`/`deleteAparFinding` + `fetchAllAparFindings`, `area-config-firestore.ts`, `qr.ts` `buildAparQrUrl` + `qrcodegen` print (`buildQrPrintHtml`/`buildQrPrintHtmlChunked`/`openBulkQrPrint`) | Firestore writes, QR |
+| `ui/` | `dashboard.tsx` 5 tabs, `overview-tab.tsx`, `master-apar-tab.tsx` master + bulk QR, `inspection-history-tab.tsx`, `findings-tab.tsx`, `asset-form-dialog.tsx` numeric capacity/empty/expiry, `asset-detail-sheet.tsx` + admin delete, `inspection-form.tsx` 5 radios + brutto/PSI, `report-form.tsx`, `relocation-form.tsx`, `finding-closure-dialog.tsx`, `event-edit-dialog.tsx`, `finding-edit-dialog.tsx`, `qr-label-dialog.tsx` `QRCodeSVG level Q`, `qr-print-settings-dialog.tsx`, `apar-public-client.tsx` `/apar/[aparId]` + back button, `apar-scanner.tsx` + `apar-scanner-dialog.tsx` `html5-qrcode 2.3.8`, `area-config-tab.tsx` editable | master, inspection, field QR/scan |
+| `hooks/` | `use-apar-area-configs.ts` active areas subscription | area options in forms |
 | `index.ts` | Barrel `AparManagementDashboard` only | dispatcher entry |
 
 Field route `app/apar/[aparId]/page.tsx:9` is outside `(dashboard)` but wrapped with `ProtectedRoute` `?from=/apar/01.01.01`; `index.ts` must not re-export `data/*`.
@@ -29,8 +30,8 @@ Field route `app/apar/[aparId]/page.tsx:9` is outside `(dashboard)` but wrapped 
 - **No firmware import:** Never import `firmware/` into this feature.
 - **No Storage photos in MVP:** `model/schema.ts` forms carry `description` + `temporaryAction`/`correctiveAction` text only; adding Storage requires new `firebase/storage.rules` path + schema + data helper after approval.
 - **QR canonical:** `data/qr.ts:3` `buildAparQrUrl` encodes only normalized `01.01.01`; relocation never changes QR. Never encode area/location/result in QR.
-- **Asset fields:** `capacity`/`emptyWeightKg` are numbers (kg, 2 decimals via `weightKg`); `expiryDate` is required `Timestamp|null` and blocks inspection/report when null (`events-firestore.ts:82,164`); inspection takes scale `grossWeightKg` and derives `net = gross - empty`; `pressurePsi` is optional integer 1–1000, independent of checklist result.
-- **Delete:** `deleteAparAsset` is admin-only (`isAdmin` gate in `asset-detail-sheet.tsx:137`), requires typing the APAR ID, emits `asset_deleted` audit event. Never soft-delete.
+- **Asset fields:** `capacity`/`emptyWeightKg` are numbers (kg, 2 decimals via `weightKg`); `expiryDate` is required `Timestamp|null` and blocks inspection/report when null (`submitAparInspection`/`submitAparReport` expiry gate); inspection takes scale `grossWeightKg` and derives `net = gross - empty`; `pressurePsi` is optional integer 1–1000, independent of checklist result.
+- **Delete:** `deleteAparAsset` is admin-only (`isAdmin` gate in `asset-detail-sheet.tsx`), requires typing the APAR ID, rejects when open findings remain, emits `asset_deleted` audit event. Never soft-delete.
 - **Shadcn UI (new-york):** Style `new-york` via `components.json:4` with `cssVariables` true and `cn()` from `lib/utils.ts:1`. Extend with `cva` only where existing pattern uses it. Installed primitives: `dialog` `card` `badge` `tabs` `table` `button` `input` `select` `textarea` `sheet` `alert-dialog` `checkbox` `skeleton` `form` `radio-group` `progress` `label`. Compose via primitives; do not build custom `div` alerts/empty states.
 
 ---
@@ -41,7 +42,7 @@ Field route `app/apar/[aparId]/page.tsx:9` is outside `(dashboard)` but wrapped 
 - **Shell:** `ProjectDashboardHeader` then `Tabs` then `Card`. Keep `"use client"` only for hooks/browser (`html5-qrcode`, `Html5Qrcode`).
 - **Validation:** Zod in `model/schema.ts` with `superRefine` for `N.OK → description required`; display via `components/ui/form` `FormField` `FormMessage` + `toast` from `sonner` and `console.error` for dev diagnostics.
 - **Accessibility (Radix):** Preserve `DialogTitle`/`DialogDescription`, `Label` + `aria-invalid`, `Focus` trap in `dialog`/`sheet`/`alert-dialog`. Use semantic colors `bg-primary` `text-muted-foreground`, not raw `bg-blue-500`. Provide 44px targets (`min-h-11`) on field buttons and scan controls.
-- **Subscriptions:** `subscribeAparAssets` `orderBy aparId` limit 300, `subscribeAparEvents`/`subscribeAparFindings` `orderBy createdAt desc` then client-side filter to avoid composite indexes. Do not add `firebase/firestore.indexes.json` entries without a concrete console error link.
+- **Subscriptions:** `subscribeAparAssets`/`subscribeAparEvents`/`subscribeAparFindings` take `limitCount` (default `APAR_PAGE_SIZE=30`, `orderBy aparId` / `orderBy createdAt desc`) with `Muat lagi` +50 in UI; active filters and recap export use one-shot `fetchAll*` instead, then client-side filter to avoid composite indexes. Do not add `firebase/firestore.indexes.json` entries without a concrete console error link.
 - **Transactions:** All multi-doc writes via `runTransaction` reading current `assets/{id}` and `areaConfigs/{area}` then creating `events/{id}`/`findings/{id}` + updating asset summary (`lastActivityAt` `lastInspectionAt` `lastResult` `nextDueAt` `complianceStatus` `openFindingCount`). Derive QR/reprint never mutates history.
 
 ---
@@ -50,7 +51,7 @@ Field route `app/apar/[aparId]/page.tsx:9` is outside `(dashboard)` but wrapped 
 
 - **Dependency:** `html5-qrcode@2.3.8` via `ui/apar-scanner.tsx:4` `Html5Qrcode.start({facingMode:"environment"}, {fps:10, qrbox:250})` with hidden `apar-scanner-hidden` `scanFile` fallback and `Upload gambar` `accept="image/*"`. Generation stays `qrcode.react@4.2.0` `QRCodeSVG level Q margin 4`.
 - **Permissions header:** `next.config.ts:23` must be `Permissions-Policy: camera=(self), geolocation=(), microphone=(), payment=(), usb=()` (global `/(.*)`). `camera=()` blocks `getUserMedia` before browser prompt. Verify with `curl -I http://localhost:3113/apar/01.01.01 | grep Permissions-Policy` → `camera=(self)` required.
-- **Prompt flow:** `navigator.permissions.query({name:"camera"})` in `ui/apar-scanner.tsx:55` is read-only. Only `Html5Qrcode.start` triggers the actual browser prompt via `getUserMedia`. Keep `retryCameraStart` direct `start` without gating on `denied`; map any `NotAllowedError` to `Izin kamera ditolak atau diblokir · NotAllowedError` so `handleError` in `apar-scanner-dialog.tsx:55` retains the denied guide (`diblokir` keyword).
+- **Prompt flow:** `navigator.permissions.query({name:"camera"})` in `ui/apar-scanner.tsx` is read-only. Only `Html5Qrcode.start` triggers the actual browser prompt via `getUserMedia`. Keep `retryCameraStart` direct `start` without gating on `denied`; map any `NotAllowedError` to `Izin kamera ditolak atau diblokir · NotAllowedError` so `handleError` in `apar-scanner-dialog.tsx` retains the denied guide (`diblokir` keyword).
 - **Lifecycle:** Camera container `#apar-scanner` stays mounted (`block`/`hidden` toggle), `scannerStopRef` stops on `open=false` and unmount cleanup. `Html5Qrcode.getCameras` last-device fallback only for `Overconstrained`/`NotFound`.
 
 ---
@@ -59,14 +60,14 @@ Field route `app/apar/[aparId]/page.tsx:9` is outside `(dashboard)` but wrapped 
 
 | Task | Read first |
 |------|------------|
-| Master / asset CRUD | `README.md:1` + `model/schema.ts:1` `data/assets-firestore.ts:1` `data/area-config-firestore.ts:1` |
-| Inspection / report / relocation | `data/events-firestore.ts:69` + `lib/checklist.ts:9` + `model/derived-status.ts:11` |
-| Field route / public client | `app/apar/[aparId]/page.tsx:9` + `ui/apar-public-client.tsx:30` + `ProtectedRoute` |
-| Expiry / weight / pressure | `model/expiry.ts:11` + `model/schema.ts:14` (`weightKg`) + `data/events-firestore.ts:88` |
-| Scanner / camera header | `ui/apar-scanner.tsx:55` `ui/apar-scanner-dialog.tsx:28` + `next.config.ts:23` + `next-config.test.ts` |
-| QR print | `data/qr.ts:3` `588 generateQrSvgString` `621 buildQrPrintHtml` + `ui/qr-label-dialog.tsx:56` |
-| Compliance / overview | `model/derived-status.ts:11` `model/overview.ts:1` + `ui/overview-tab.tsx` |
-| Shadcn form / dialog | `components/ui/dialog.tsx` `form.tsx` `sheet.tsx` + `ui/inspection-form.tsx:65` `asset-form-dialog.tsx` |
+| Master / asset CRUD | `README.md:1` + `model/schema.ts` `data/assets-firestore.ts` `data/area-config-firestore.ts` |
+| Inspection / report / relocation | `data/events-firestore.ts` (`submitAparInspection`) + `lib/checklist.ts` + `model/derived-status.ts` |
+| Field route / public client | `app/apar/[aparId]/page.tsx:9` + `ui/apar-public-client.tsx` + `ProtectedRoute` |
+| Expiry / weight / pressure | `model/expiry.ts` + `model/schema.ts` (`weightKg`) + `data/events-firestore.ts` (expiry gate) |
+| Scanner / camera header | `ui/apar-scanner.tsx` `ui/apar-scanner-dialog.tsx` + `next.config.ts` + `next-config.test.ts` |
+| QR print | `data/qr.ts` (`generateQrSvgString` `buildQrPrintHtml`) + `ui/qr-label-dialog.tsx` |
+| Compliance / overview | `model/derived-status.ts` `model/overview.ts` + `ui/overview-tab.tsx` |
+| Shadcn form / dialog | `components/ui/dialog.tsx` `form.tsx` `sheet.tsx` + `ui/inspection-form.tsx` `asset-form-dialog.tsx` |
 
 ---
 

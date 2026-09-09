@@ -20,6 +20,8 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Textarea } from "@/components/ui/textarea"
+import { useRole } from "@/lib/hooks/use-role"
+import { AdminButton } from "@/features/apar-management/ui/admin-button"
 
 const rowSchema = areaConfigSchema.pick({ intervalDays: true, active: true, notes: true })
 type RowFormValues = z.infer<typeof rowSchema>
@@ -33,6 +35,7 @@ function AreaConfigDesktopRow({
   config: AparAreaConfig
   actor: AparActor | null
 }) {
+  const { isAdmin } = useRole()
   const form = useForm<RowFormValues>({
     resolver: zodResolver(rowSchema),
     defaultValues: { intervalDays: config.intervalDays, active: config.active, notes: config.notes ?? "" },
@@ -45,6 +48,10 @@ function AreaConfigDesktopRow({
   async function onSubmit(values: RowFormValues) {
     if (!actor) {
       toast.error("Sesi pengguna belum siap")
+      return
+    }
+    if (!isAdmin) {
+      toast.error("Khusus admin")
       return
     }
     try {
@@ -97,9 +104,9 @@ function AreaConfigDesktopRow({
         ) : null}
       </TableCell>
       <TableCell className="text-right">
-        <Button type="button" className="min-h-11" disabled={form.formState.isSubmitting} onClick={form.handleSubmit(onSubmit)}>
+        <AdminButton isAdmin={isAdmin} type="button" className="min-h-11" disabled={form.formState.isSubmitting} onClick={form.handleSubmit(onSubmit)}>
           {form.formState.isSubmitting ? "Menyimpan..." : "Simpan"}
-        </Button>
+        </AdminButton>
       </TableCell>
     </TableRow>
   )
@@ -114,6 +121,7 @@ function AreaConfigMobileCard({
   config: AparAreaConfig
   actor: AparActor | null
 }) {
+  const { isAdmin } = useRole()
   const form = useForm<RowFormValues>({
     resolver: zodResolver(rowSchema),
     defaultValues: { intervalDays: config.intervalDays, active: config.active, notes: config.notes ?? "" },
@@ -126,6 +134,10 @@ function AreaConfigMobileCard({
   async function onSubmit(values: RowFormValues) {
     if (!actor) {
       toast.error("Sesi pengguna belum siap")
+      return
+    }
+    if (!isAdmin) {
+      toast.error("Khusus admin")
       return
     }
     try {
@@ -180,15 +192,16 @@ function AreaConfigMobileCard({
             <p className="mt-1 text-xs text-destructive">{form.formState.errors.notes.message}</p>
           ) : null}
         </div>
-        <Button type="submit" className="min-h-11 w-full" disabled={form.formState.isSubmitting}>
+        <AdminButton isAdmin={isAdmin} type="submit" className="min-h-11 w-full" disabled={form.formState.isSubmitting}>
           {form.formState.isSubmitting ? "Menyimpan..." : "Simpan"}
-        </Button>
+        </AdminButton>
       </div>
     </form>
   )
 }
 
 export function AreaConfigTab({ projectId, actor }: { projectId: string; actor: AparActor | null }) {
+  const { isAdmin } = useRole()
   const [configs, setConfigs] = React.useState<AparAreaConfig[]>([])
   const [loading, setLoading] = React.useState(true)
   const [error, setError] = React.useState<string | null>(null)
@@ -217,6 +230,7 @@ export function AreaConfigTab({ projectId, actor }: { projectId: string; actor: 
 
   async function createArea() {
     if (!actor) return toast.error("Sesi pengguna belum siap")
+    if (!isAdmin) return toast.error("Khusus admin")
     setCreating(true)
     try {
       await createAparAreaConfig({ projectId, area: newArea.trim(), intervalDays: 30, notes: "", actor })
@@ -238,7 +252,7 @@ export function AreaConfigTab({ projectId, actor }: { projectId: string; actor: 
       <CardContent className="space-y-4">
         <div className="flex flex-col gap-2 sm:flex-row">
           <Input value={newArea} onChange={(event) => setNewArea(event.target.value)} placeholder="Nama area baru" aria-label="Nama area baru" />
-          <Button className="min-h-11 shrink-0" onClick={() => void createArea()} disabled={creating || !newArea.trim()}>{creating ? "Menambah..." : "Tambah area"}</Button>
+          <AdminButton isAdmin={isAdmin} className="min-h-11 shrink-0" onClick={() => void createArea()} disabled={creating || !newArea.trim()}>{creating ? "Menambah..." : "Tambah area"}</AdminButton>
         </div>
         {error ? (
           <div className="rounded-lg border border-destructive/30 p-4">

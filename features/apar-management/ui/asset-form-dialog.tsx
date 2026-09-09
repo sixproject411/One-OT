@@ -6,6 +6,7 @@ import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 
 import { createAparAsset, updateAparAsset, type AparAssetFormValues } from "@/features/apar-management/data/assets-firestore"
+import { useRole } from "@/lib/hooks/use-role"
 import { APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
 import { assetFormSchema } from "@/features/apar-management/model/schema"
 import type { AparActor, AparAsset } from "@/features/apar-management/model/types"
@@ -61,6 +62,7 @@ function errorMessage(error: unknown): string {
 }
 
 export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }: AssetFormDialogProps) {
+  const { isAdmin } = useRole()
   const { activeAreas } = useAparAreaConfigs(projectId)
   const areas = [...new Set([...activeAreas, ...(asset ? [asset.currentArea] : [])])]
   const form = useForm<AparAssetFormValues>({
@@ -80,6 +82,10 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
   async function onSubmit(values: AparAssetFormValues) {
     if (!actor) {
       toast.error("Sesi pengguna belum siap")
+      return
+    }
+    if (!isAdmin) {
+      toast.error("Khusus admin")
       return
     }
 

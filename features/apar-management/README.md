@@ -72,7 +72,13 @@ Weighing flow follows the scale reading, not manual subtraction (`ui/inspection-
 ## Hapus Aset — admin hard delete
 
 - `deleteAparAsset` (`data/assets-firestore.ts`) runs a transaction: `delete assets/{id}` + `set events asset_deleted` audit (actor/area/location). No soft-delete, no bulk delete. Delete is rejected while open findings remain.
-- UI in `asset-detail-sheet.tsx` renders `Hapus APAR` only for `isAdmin` (handler re-checks `isAdmin`); `AlertDialog` requires typing the exact APAR ID before `Ya, hapus` enables.
+- UI in `asset-detail-sheet.tsx` renders `Hapus APAR` disabled with lock tooltip for non-admin (handler re-checks `isAdmin`); `AlertDialog` requires typing the exact APAR ID before `Ya, hapus` enables.
+
+## Peran — user vs admin (UI gate)
+
+- User: lihat dashboard, scan QR, inspeksi, lapor temuan, ubah laporan sendiri.
+- Admin: tambah/ubah/hapus APAR, ubah status, konfigurasi area, relokasi, tutup/hapus temuan, edit/hapus aktivitas, cetak label QR, download rekap.
+- Tombol admin tetap tampil untuk user tapi disabled + tooltip gembok `Khusus admin` (`ui/admin-button.tsx`, span wrapper karena `disabled:pointer-events-none` matikan hover). Tiap submit tolak non-admin via toast. UI-only: bypass via console masih bisa; penegakan penuh butuh Firestore rules (tahap berikut).
 
 ---
 
@@ -228,6 +234,7 @@ features/apar-management/
 ├── lib/
 │   ├── ids.ts                             # normalizeAparId=trim / isValidAparId
 │   ├── checklist.ts                       # deriveInspectionResult / getFailedChecklistCategories
+│   ├── date-input.ts                        # formatTanggalId / parse+toDateInputValue / formatMonthKeyId (id-ID)
 │   └── parse-scanned.ts                   # parseScannedAparId /apar/01.01.01 dotted-ID parser
 ├── data/
 │   ├── assets-firestore.ts                # subscribeAparAssets (+limitCount), fetchAllAparAssets, getAparAsset, create/update/status/deleteAparAsset (+serial guard)
@@ -253,6 +260,8 @@ features/apar-management/
 │   ├── event-edit-dialog.tsx              # edit inspection/report events (closed-finding guard)
 │   ├── finding-edit-dialog.tsx            # edit open finding fields
 │   ├── qr-print-settings-dialog.tsx       # QR/size sliders (persisted v2 key)
+│   ├── apar-date-picker.tsx               # shadcn Popover+Calendar id-ID Senin (expiry, filter tanggal)
+│   ├── apar-month-picker.tsx              # grid 12 bulan id-ID (bulan rekap)
 │   ├── qr-label-dialog.tsx                # QRCodeSVG Q/4 black/white + Download/Print single + Bulk chunked
 │   ├── apar-public-client.tsx             # /apar/[aparId] client: back button + card + 3 large actions + Scan QR
 │   ├── apar-scanner.tsx                   # Html5Qrcode 2.3.8 start({facingMode}) + scanFile fallback + retryCameraStart

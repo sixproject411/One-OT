@@ -26,6 +26,8 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { useLocalStorage } from "@/hooks/use-local-storage"
+import { useRole } from "@/lib/hooks/use-role"
+import { AdminButton } from "@/features/apar-management/ui/admin-button"
 
 type MasterAparTabProps = {
   projectId: string
@@ -49,6 +51,7 @@ function complianceBadge(status: AparComplianceStatus): { className: string; lab
 
 export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
   const router = useRouter()
+  const { isAdmin } = useRole()
   const { configs } = useAparAreaConfigs(projectId)
   const [scanOpen, setScanOpen] = React.useState(false)
   const [assets, setAssets] = React.useState<AparAsset[]>([])
@@ -222,7 +225,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
           <div><CardTitle>Master APAR</CardTitle><CardDescription>Kelola identitas, lokasi, dan status setiap aset APAR.</CardDescription></div>
           <div className="flex gap-2">
             <Button className="min-h-11" variant="outline" onClick={() => setScanOpen(true)}><ScanLine className="mr-2 h-4 w-4" />Scan QR</Button>
-            <Button className="min-h-11" onClick={openCreate}><Plus className="mr-2 h-4 w-4" />Tambah APAR</Button>
+            <AdminButton isAdmin={isAdmin} className="min-h-11" onClick={openCreate}><Plus className="mr-2 h-4 w-4" />Tambah APAR</AdminButton>
           </div>
         </CardHeader>
         <CardContent className="space-y-4">
@@ -239,13 +242,13 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
                 <Button className="min-h-11" variant="outline" size="sm" onClick={clearSelection}>
                   Hapus pilihan
                 </Button>
-                <Button className="min-h-11" variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>
+                <AdminButton isAdmin={isAdmin} className="min-h-11" variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>
                   <Settings2 className="mr-2 h-4 w-4" />Pengaturan cetak
-                </Button>
-                <Button className="min-h-11" size="sm" onClick={handleBulkPrint} disabled={bulkPrinting}>
+                </AdminButton>
+                <AdminButton isAdmin={isAdmin} className="min-h-11" size="sm" onClick={handleBulkPrint} disabled={bulkPrinting}>
                   <Printer className="mr-2 h-4 w-4" />
                   {bulkPrinting ? "Menyiapkan..." : `Cetak Label (${assets.filter((a) => selectedIds.has(a.aparId) && a.assetStatus === "active").length})`}
-                </Button>
+                </AdminButton>
               </div>
             </div>
           ) : null}

@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { useRole } from "@/lib/hooks/use-role"
+import { AdminButton } from "@/features/apar-management/ui/admin-button"
 
 type AssetDetailSheetProps = {
   projectId: string
@@ -134,20 +135,18 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
             <div className="grid gap-2 border-t pt-5 sm:grid-cols-3">
               <Button className="min-h-11" onClick={() => setInspectionOpen(true)} disabled={!actor || !asset.expiryDate}><ClipboardCheck className="mr-2 h-4 w-4" />Inspeksi</Button>
               <Button className="min-h-11" variant="outline" onClick={() => setReportOpen(true)} disabled={!actor || !asset.expiryDate}><TriangleAlert className="mr-2 h-4 w-4" />Lapor</Button>
-              <Button className="min-h-11" variant="outline" onClick={() => setRelocationOpen(true)} disabled={!actor}><MapPin className="mr-2 h-4 w-4" />Relokasi</Button>
+              <AdminButton isAdmin={isAdmin} className="min-h-11" variant="outline" onClick={() => setRelocationOpen(true)} disabled={!actor}><MapPin className="mr-2 h-4 w-4" />Relokasi</AdminButton>
             </div>
             {!asset.expiryDate ? <p className="text-xs text-amber-800">Lengkapi Tgl Exp dulu untuk Inspeksi/Temuan.</p> : null}
-            <Button className="min-h-11 w-full" variant="outline" onClick={() => setQrOpen(true)}><QrCode className="mr-2 h-4 w-4" />Lihat QR Label</Button>
+            <AdminButton isAdmin={isAdmin} className="min-h-11 w-full" variant="outline" onClick={() => setQrOpen(true)}><QrCode className="mr-2 h-4 w-4" />Lihat QR Label</AdminButton>
             <div className="space-y-3 border-t pt-5">
               <p className="text-sm font-medium">Ubah status aset</p>
-              <div className="flex gap-2"><Select value={status} onValueChange={(value) => setStatus(value as AparAssetStatus)}><SelectTrigger className="min-h-11"><SelectValue /></SelectTrigger><SelectContent>{APAR_ASSET_STATUSES.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select><Button className="min-h-11" onClick={() => setStatusConfirmOpen(true)} disabled={!actor || saving || status === asset.assetStatus}>Simpan</Button></div>
+              <div className="flex gap-2"><Select value={status} onValueChange={(value) => setStatus(value as AparAssetStatus)}><SelectTrigger className="min-h-11"><SelectValue /></SelectTrigger><SelectContent>{APAR_ASSET_STATUSES.map((option) => <SelectItem key={option} value={option}>{option}</SelectItem>)}</SelectContent></Select><AdminButton isAdmin={isAdmin} className="min-h-11" onClick={() => setStatusConfirmOpen(true)} disabled={!actor || saving || status === asset.assetStatus}>Simpan</AdminButton></div>
             </div>
-            <Button className="min-h-11 w-full" variant="outline" onClick={() => onEdit(asset)}><Pencil className="mr-2 h-4 w-4" />Ubah data APAR</Button>
-            {isAdmin ? (
-              <Button className="min-h-11 w-full" variant="destructive" onClick={() => setDeleteOpen(true)} disabled={deleting}>
-                <Trash2 className="mr-2 h-4 w-4" />Hapus APAR
-              </Button>
-            ) : null}
+            <AdminButton isAdmin={isAdmin} className="min-h-11 w-full" variant="outline" onClick={() => onEdit(asset)}><Pencil className="mr-2 h-4 w-4" />Ubah data APAR</AdminButton>
+            <AdminButton isAdmin={isAdmin} className="min-h-11 w-full" variant="destructive" onClick={() => setDeleteOpen(true)} disabled={deleting}>
+              <Trash2 className="mr-2 h-4 w-4" />Hapus APAR
+            </AdminButton>
           </div>
         </> : null}
       </SheetContent>

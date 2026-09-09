@@ -166,6 +166,43 @@ test("APAR date filters use shadcn pickers, not native inputs", async () => {
   assert.doesNotMatch(history, /type="date"/)
   assert.doesNotMatch(overview, /type="month"/)
 })
+test("APAR admin-only actions render disabled with lock tooltip for non-admin", async () => {
+  const [helper, masterTab, detailSheet, dashboard, findingsTab, historyTab, overviewTab] = await Promise.all([
+    readFile("features/apar-management/ui/admin-button.tsx", "utf8"),
+    readFile("features/apar-management/ui/master-apar-tab.tsx", "utf8"),
+    readFile("features/apar-management/ui/asset-detail-sheet.tsx", "utf8"),
+    readFile("features/apar-management/ui/dashboard.tsx", "utf8"),
+    readFile("features/apar-management/ui/findings-tab.tsx", "utf8"),
+    readFile("features/apar-management/ui/inspection-history-tab.tsx", "utf8"),
+    readFile("features/apar-management/ui/overview-tab.tsx", "utf8"),
+  ])
+
+  assert.match(helper, /AdminButton/)
+  assert.match(helper, /Khusus admin/)
+  assert.match(helper, /Tooltip/)
+  assert.match(masterTab, /AdminButton/)
+  assert.match(detailSheet, /AdminButton/)
+  assert.match(dashboard, /AdminButton|isAdmin/)
+  assert.match(findingsTab, /AdminButton/)
+  assert.match(historyTab, /AdminButton/)
+  assert.match(overviewTab, /AdminButton/)
+})
+
+test("APAR admin-only submits reject non-admin with toast", async () => {
+  const [assetForm, relocationForm, closureDialog, eventDialog, areaTab] = await Promise.all([
+    readFile("features/apar-management/ui/asset-form-dialog.tsx", "utf8"),
+    readFile("features/apar-management/ui/relocation-form.tsx", "utf8"),
+    readFile("features/apar-management/ui/finding-closure-dialog.tsx", "utf8"),
+    readFile("features/apar-management/ui/event-edit-dialog.tsx", "utf8"),
+    readFile("features/apar-management/ui/area-config-tab.tsx", "utf8"),
+  ])
+
+  for (const source of [assetForm, relocationForm, closureDialog, eventDialog, areaTab]) {
+    assert.match(source, /isAdmin/)
+    assert.match(source, /Khusus admin/)
+  }
+})
+
 test("APAR dashboard exposes area config tab", async () => {
   const dashboard = await readFile("features/apar-management/ui/dashboard.tsx", "utf8")
   const areaTab = await readFile("features/apar-management/ui/area-config-tab.tsx", "utf8")

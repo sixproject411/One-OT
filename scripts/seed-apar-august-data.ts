@@ -32,11 +32,8 @@ const AUGUST_AREAS = [
 ] as const
 
 const SEED_NOTES = "Impor Agustus 2026 - lengkapi data"
-const SEED_ACTOR = {
-  uid: "seed-apar-august",
-  name: "Seeder APAR Agustus",
-  email: "system@ot-upa.local",
-}
+
+export type AparAugustSeedActor = { uid: string; name: string; email: string }
 
 export type AparAugustSeedAsset = {
   aparId: string
@@ -147,7 +144,7 @@ export async function loadAparAugustSeedPlan(filePath = AUGUST_APAR_WORKBOOK_PAT
   return { areas: AUGUST_AREAS, assets }
 }
 
-export async function seedAparAugust(db: Firestore, plan: AparAugustSeedPlan): Promise<AparAugustSeedResult> {
+export async function seedAparAugust(db: Firestore, plan: AparAugustSeedPlan, actor: AparAugustSeedActor): Promise<AparAugustSeedResult> {
   const areaRefs = plan.areas.map((area) => doc(db, "projects", APAR_PROJECT_ID, "areaConfigs", area))
   const assetRefs = plan.assets.map((asset) => doc(db, "projects", APAR_PROJECT_ID, "assets", asset.aparId))
   const [areaSnapshots, assetSnapshots] = await Promise.all([
@@ -174,9 +171,9 @@ export async function seedAparAugust(db: Firestore, plan: AparAugustSeedPlan): P
       active: true,
       notes: "Impor Agustus 2026",
       createdAt: serverTimestamp(),
-      createdBy: SEED_ACTOR.uid,
+      createdBy: actor.uid,
       updatedAt: serverTimestamp(),
-      updatedBy: SEED_ACTOR.uid,
+      updatedBy: actor.uid,
     })
   })
 
@@ -199,14 +196,14 @@ export async function seedAparAugust(db: Firestore, plan: AparAugustSeedPlan): P
       complianceStatus: "unknown",
       openFindingCount: 0,
       createdAt: serverTimestamp(),
-      createdBy: SEED_ACTOR.uid,
+      createdBy: actor.uid,
       updatedAt: serverTimestamp(),
-      updatedBy: SEED_ACTOR.uid,
+      updatedBy: actor.uid,
     })
     batch.set(doc(collection(db, "projects", APAR_PROJECT_ID, "events")), {
       aparId: asset.aparId,
       type: "asset_created",
-      actor: SEED_ACTOR,
+      actor,
       area: asset.currentArea,
       location: asset.currentLocation,
       createdAt: serverTimestamp(),

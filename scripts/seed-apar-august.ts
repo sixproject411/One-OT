@@ -54,7 +54,9 @@ async function main(): Promise<void> {
   const adminPassword = process.env.APAR_ADMIN_PASSWORD
   if (!adminEmail || !adminPassword) throw new Error("Set APAR_ADMIN_EMAIL dan APAR_ADMIN_PASSWORD di .env.local (akun admin).")
   await signInWithEmailAndPassword(getAuth(app), adminEmail, adminPassword)
-  const result = await seedAparAugust(getFirestore(app), plan)
+  const admin = getAuth(app).currentUser
+  if (!admin?.email) throw new Error("Sign-in admin gagal.")
+  const result = await seedAparAugust(getFirestore(app), plan, { uid: admin.uid, name: "Seeder APAR Agustus", email: admin.email })
   console.log(`Area dibuat: ${result.areaConfigsCreated}, skip: ${result.areaConfigsSkipped}`)
   console.log(`Aset dibuat: ${result.assetsCreated}, skip: ${result.assetsSkipped}`)
   // Firestore client keeps the event loop alive; exit explicitly.

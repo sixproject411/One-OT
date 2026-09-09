@@ -16,11 +16,17 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
+    function onlySummaryChanged() {
+      return request.resource.data.diff(resource.data).affectedKeys()
+        .hasOnly(['lastActivityAt', 'lastInspectionAt', 'lastResult', 'nextDueAt', 'complianceStatus', 'openFindingCount', 'updatedAt', 'updatedBy']);
+    }
+
     // ---- APAR: projects/apar-management/* (per-role) ----
 
     match /projects/apar-management/assets/{assetId} {
       allow read: if isSignedIn();
-      allow write: if isAdmin();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (isSignedIn() && onlySummaryChanged());
     }
 
     match /projects/apar-management/areaConfigs/{area} {
@@ -34,8 +40,7 @@ service cloud.firestore {
         && request.resource.data.actor.uid == request.auth.uid;
       allow update: if isAdmin()
         || (isSignedIn()
-          && resource.data.actor.uid == request.auth.uid
-          && request.resource.data.status == resource.data.status);
+          && resource.data.actor.uid == request.auth.uid);
       allow delete: if isAdmin();
     }
 
@@ -44,7 +49,9 @@ service cloud.firestore {
       allow create: if isSignedIn();
       allow update: if isAdmin()
         || (isSignedIn()
-          && request.resource.data.status == resource.data.status);
+          && resource.data.openedBy == request.auth.uid
+          && resource.data.status == 'open'
+          && request.resource.data.status == 'open');
       allow delete: if isAdmin();
     }
 
@@ -70,6 +77,18 @@ service cloud.firestore {
     }
 
     match /ai-provider-models/{docId} {
+      allow read, write: if true;
+    }
+
+    match /ai-provider-models/{provider}/models/{modelId} {
+      allow read, write: if true;
+    }
+
+    match /{path=**}/activity/{activityId} {
+      allow read, write: if true;
+    }
+
+    match /projects/{projectId} {
       allow read, write: if true;
     }
 

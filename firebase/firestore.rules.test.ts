@@ -13,6 +13,22 @@ test("firestore rules lock APAR paths by role", async () => {
   assert.match(rules, /match \/projects\/apar-management\/events\//)
   assert.match(rules, /match \/projects\/apar-management\/findings\//)
   assert.match(rules, /actor\.uid == request\.auth\.uid/)
+  assert.match(rules, /affectedKeys\(\)\s*\.hasOnly\(\[/)
+  assert.match(rules, /openedBy == request\.auth\.uid/)
+})
+
+test("non-APAR paths keep legacy open behavior", async () => {
+  const rules = await readFile("firebase/firestore.rules", "utf8")
+
+  assert.match(rules, /match \/projects\/\{projectId\} \{[^}]*allow read, write: if true;/s)
+  assert.match(rules, /match \/\{path=\*\*}\/activity\/\{activityId\} \{[^}]*allow read, write: if true;/s)
+  assert.match(rules, /match \/ai-provider-models\/\{provider\}\/models\/\{modelId\} \{[^}]*allow read, write: if true;/s)
+})
+
+test("event update does not compare missing status field", async () => {
+  const rules = await readFile("firebase/firestore.rules", "utf8")
+  const eventsBlock = rules.slice(rules.indexOf("events/{eventId}"), rules.indexOf("findings/{findingId}"))
+  assert.doesNotMatch(eventsBlock, /\.status/)
 })
 
 test("APAR scripts sign in before writing", async () => {

@@ -1,6 +1,7 @@
 import {
   collection,
   doc,
+  getDoc,
   getDocs,
   limit,
   onSnapshot,
@@ -337,6 +338,19 @@ export async function updateAparEvent(input: {
 }): Promise<void> {
   const eventRef = doc(db, "projects", input.projectId, "events", input.eventId)
 
+  // Pre-read outside the transaction: the Web SDK cannot run queries inside
+  // runTransaction, so the event list is a best-effort snapshot while the
+  // mutated docs below stay transaction-guarded.
+  const eventPreSnapshot = await getDoc(eventRef)
+  if (!eventPreSnapshot.exists()) throw new Error("Event not found")
+  const eventAparId = (eventPreSnapshot.data() as AparEvent).aparId
+  const [eventsSnapshot, findingsSnapshot] = await Promise.all([
+    getDocs(query(eventsRef(input.projectId), where("aparId", "==", eventAparId))),
+    getDocs(query(findingsRef(input.projectId), where("aparId", "==", eventAparId))),
+  ])
+  const allEvents = eventsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparEvent)
+  const allFindings = findingsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparFinding)
+
   await runTransaction(db, async (transaction) => {
     const eventSnapshot = await transaction.get(eventRef)
     if (!eventSnapshot.exists()) throw new Error("Event not found")
@@ -346,12 +360,6 @@ export async function updateAparEvent(input: {
     const assetSnapshot = await transaction.get(assetRef(input.projectId, event.aparId))
     if (!assetSnapshot.exists()) throw new Error("APAR not found")
     const asset = assetSnapshot.data() as AparAsset
-    const [eventsSnapshot, findingsSnapshot] = await Promise.all([
-      getDocs(query(eventsRef(input.projectId), where("aparId", "==", event.aparId))),
-      getDocs(query(findingsRef(input.projectId), where("aparId", "==", event.aparId))),
-    ])
-    const allEvents = eventsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparEvent)
-    const allFindings = findingsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparFinding)
     const linkedFinding = allFindings.find((finding) => finding.id === event.findingId || finding.sourceEventId === event.id)
 
     if (event.type === "inspection") {
@@ -490,6 +498,11 @@ export async function updateAparEvent(input: {
   })
 }
 
+export function assertEventDeletable(event: AparEvent, linkedFinding: AparFinding | undefined): void {
+  if (event.type !== "inspection" && event.type !== "report") throw new Error("Only inspection and report events can be deleted")
+  if (linkedFinding?.status === "closed") throw new Error("Temuan sudah ditutup, aktivitas tidak bisa dihapus")
+}
+
 export async function deleteAparEvent(input: {
   projectId: string
   eventId: string
@@ -497,22 +510,28 @@ export async function deleteAparEvent(input: {
 }): Promise<void> {
   const eventRef = doc(db, "projects", input.projectId, "events", input.eventId)
 
+  // Pre-read outside the transaction (Web SDK has no transaction.get(query));
+  // the mutated docs below stay transaction-guarded.
+  const eventPreSnapshot = await getDoc(eventRef)
+  if (!eventPreSnapshot.exists()) throw new Error("Event not found")
+  const eventAparId = (eventPreSnapshot.data() as AparEvent).aparId
+  const [eventsSnapshot, findingsSnapshot] = await Promise.all([
+    getDocs(query(eventsRef(input.projectId), where("aparId", "==", eventAparId))),
+    getDocs(query(findingsRef(input.projectId), where("aparId", "==", eventAparId))),
+  ])
+  const allEvents = eventsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparEvent)
+  const allFindings = findingsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparFinding)
+
   await runTransaction(db, async (transaction) => {
     const eventSnapshot = await transaction.get(eventRef)
     if (!eventSnapshot.exists()) throw new Error("Event not found")
     const event = { id: eventSnapshot.id, ...eventSnapshot.data() } as AparEvent
-    if (event.type !== "inspection" && event.type !== "report") throw new Error("Only inspection and report events can be deleted")
 
     const assetSnapshot = await transaction.get(assetRef(input.projectId, event.aparId))
     if (!assetSnapshot.exists()) throw new Error("APAR not found")
     const asset = assetSnapshot.data() as AparAsset
-    const [eventsSnapshot, findingsSnapshot] = await Promise.all([
-      getDocs(query(eventsRef(input.projectId), where("aparId", "==", event.aparId))),
-      getDocs(query(findingsRef(input.projectId), where("aparId", "==", event.aparId))),
-    ])
-    const allEvents = eventsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparEvent)
-    const allFindings = findingsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparFinding)
     const linkedFinding = allFindings.find((finding) => finding.id === event.findingId || finding.sourceEventId === event.id)
+    assertEventDeletable(event, linkedFinding)
     const summary = await getInspectionSummary({
       projectId: input.projectId,
       transaction,

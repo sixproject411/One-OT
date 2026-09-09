@@ -33,6 +33,16 @@ test("APAR management protects touch targets, table width, and status writes", a
   assert.match(detailSheet, /AlertDialogAction className="min-h-11"/)
 })
 
+test("APAR edit dialogs open with safe default values", async () => {
+  const [eventDialog, findingDialog] = await Promise.all([
+    readFile("features/apar-management/ui/event-edit-dialog.tsx", "utf8"),
+    readFile("features/apar-management/ui/finding-edit-dialog.tsx", "utf8"),
+  ])
+
+  assert.match(eventDialog, /useForm<AparReportFormValues>\(\{[^}]*defaultValues: \{[^}]*categories: \[\]/)
+  assert.match(findingDialog, /useForm<AparFindingUpdateValues>\(\{[^}]*defaultValues: \{[^}]*categories: \[\]/)
+})
+
 test("APAR dashboard exposes area config tab", async () => {
   const dashboard = await readFile("features/apar-management/ui/dashboard.tsx", "utf8")
   const areaTab = await readFile("features/apar-management/ui/area-config-tab.tsx", "utf8")

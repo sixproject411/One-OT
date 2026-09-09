@@ -23,7 +23,7 @@ function errorMessage(error: unknown): string { return error instanceof Error ? 
 
 export function FindingEditDialog({ projectId, actor, finding, open, onOpenChange }: FindingEditDialogProps) {
   const { activeAreas: APAR_AREAS } = useAparAreaConfigs(projectId)
-  const form = useForm<AparFindingUpdateValues>({ resolver: zodResolver(reportFormSchema) })
+  const form = useForm<AparFindingUpdateValues>({ resolver: zodResolver(reportFormSchema), defaultValues: { area: "", location: "", categories: [], description: "", temporaryAction: "" } })
   const idPrefix = React.useId()
   React.useEffect(() => { if (open && finding) form.reset({ area: finding.area, location: finding.location, categories: finding.categories, description: finding.description, temporaryAction: finding.temporaryAction }) }, [finding, form, open])
   async function onSubmit(values: AparFindingUpdateValues) {

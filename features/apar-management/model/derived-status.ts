@@ -11,8 +11,11 @@ export function deriveComplianceStatus(input: {
 }): AparComplianceStatus {
   if (input.assetStatus !== "active" || !input.nextDueAt) return "unknown"
 
-  const days = Math.ceil((input.nextDueAt.getTime() - input.now.getTime()) / 86_400_000)
-  if (days < 0) return "overdue"
+  // Compare raw milliseconds first: Math.ceil on a negative fraction
+  // yields -0, and -0 < 0 is false, hiding sub-24h overdue as due_soon.
+  const diffMs = input.nextDueAt.getTime() - input.now.getTime()
+  if (diffMs < 0) return "overdue"
+  const days = Math.ceil(diffMs / 86_400_000)
   return days <= APAR_DUE_SOON_DAYS ? "due_soon" : "on_time"
 }
 

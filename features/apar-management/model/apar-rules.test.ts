@@ -60,6 +60,17 @@ test("derives overdue after due date", () => {
   )
 })
 
+test("derives overdue within twenty four hours after due date", () => {
+  assert.equal(
+    deriveComplianceStatus({
+      assetStatus: "active",
+      nextDueAt: new Date("2026-09-01T00:00:00.000Z"),
+      now: new Date("2026-09-01T05:00:00.000Z"),
+    }),
+    "overdue"
+  )
+})
+
 test("validates canonical APAR IDs", () => {
   assert.equal(isValidAparId("01.01.01"), true)
   assert.equal(isValidAparId("0001.001.01"), true)

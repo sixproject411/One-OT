@@ -5,7 +5,8 @@ import { Plus, Printer, QrCode, ScanLine, Search, Settings2 } from "lucide-react
 import { useRouter } from "next/navigation"
 import { toast } from "sonner"
 
-import { subscribeAparAssets } from "@/features/apar-management/data/assets-firestore"
+import { fetchAllAparAssets, subscribeAparAssets } from "@/features/apar-management/data/assets-firestore"
+import { APAR_PAGE_SIZE, APAR_PAGE_STEP } from "@/features/apar-management/model/constants"
 import { buildQrPrintHtmlChunked, getAparPublicPath } from "@/features/apar-management/data/qr"
 import { APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
 import { getExpiryRemaining } from "@/features/apar-management/model/expiry"
@@ -57,6 +58,8 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
   const [search, setSearch] = React.useState("")
   const [area, setArea] = React.useState(ALL_FILTER)
   const [status, setStatus] = React.useState(ALL_FILTER)
+  const [limitCount, setLimitCount] = React.useState(APAR_PAGE_SIZE)
+  const [filterLoading, setFilterLoading] = React.useState(false)
   const [selectedAsset, setSelectedAsset] = React.useState<AparAsset | null>(null)
   const [editingAsset, setEditingAsset] = React.useState<AparAsset | null>(null)
   const [detailOpen, setDetailOpen] = React.useState(false)
@@ -68,7 +71,28 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
   const [printSettings, setPrintSettings] = useLocalStorage("apar-qr-print-settings-v2", DEFAULT_QR_PRINT_SETTINGS)
   const selectedAssetId = selectedAsset?.aparId
 
+  const filterActive = search.trim() !== "" || area !== ALL_FILTER || status !== ALL_FILTER
+
   React.useEffect(() => {
+    // Filtered view fetches the full set once so results and select-all stay complete.
+    if (!filterActive) return
+    let cancelled = false
+    setFilterLoading(true)
+    fetchAllAparAssets(projectId).then((nextAssets) => {
+      if (cancelled) return
+      setAssets(nextAssets)
+      setFilterLoading(false)
+    }).catch((fetchError) => {
+      if (cancelled) return
+      console.error("APAR master filter fetch error:", fetchError)
+      setError("Data master APAR tidak dapat dimuat. Periksa koneksi lalu coba lagi.")
+      setFilterLoading(false)
+    })
+    return () => { cancelled = true }
+  }, [filterActive, projectId, retry])
+
+  React.useEffect(() => {
+    if (filterActive) return
     setError(null)
     setLoading(true)
     return subscribeAparAssets(
@@ -82,9 +106,10 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
         console.error("APAR master subscription error:", nextError)
         setError("Data master APAR tidak dapat dimuat. Periksa koneksi lalu coba lagi.")
         setLoading(false)
-      }
+      },
+      limitCount
     )
-  }, [projectId, retry])
+  }, [filterActive, limitCount, projectId, retry])
 
   React.useEffect(() => {
     if (selectedAssetId) {
@@ -165,21 +190,26 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
       return
     }
     if (typeof window === "undefined") return
+    // Open synchronously inside the click gesture so popup blockers allow it.
+    const win = window.open("", "_blank")
+    if (!win) {
+      toast.error("Popup diblokir. Izinkan popup untuk cetak label.")
+      return
+    }
+    win.document.open()
+    win.document.write("<p>Menyiapkan label cetak...</p>")
+    win.document.close()
     setBulkPrinting(true)
     try {
       const origin = window.location.origin
       // Chunked generation avoids blocking main thread for 150 labels; 30 per chunk
       const html = await buildQrPrintHtmlChunked(selectedActive, origin, printSettings)
-      const win = window.open("", "_blank")
-      if (!win) {
-        toast.error("Popup diblokir. Izinkan popup untuk cetak label.")
-        return
-      }
       win.document.open()
       win.document.write(html)
       win.document.close()
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Gagal membuka cetak label")
+      win.close()
     } finally {
       setBulkPrinting(false)
     }
@@ -327,8 +357,16 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
               </div>
             ))}
           </div>
-          {!loading && filteredAssets.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">Belum ada APAR yang sesuai dengan filter.</p> : null}
-          {loading ? <p className="py-10 text-center text-sm text-muted-foreground">Memuat master APAR...</p> : null}
+          {!loading && !filterLoading && filteredAssets.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">Belum ada APAR yang sesuai dengan filter.</p> : null}
+          {loading || filterLoading ? <p className="py-10 text-center text-sm text-muted-foreground">Memuat master APAR...</p> : null}
+          {!loading && !filterLoading && filteredAssets.length > 0 ? (
+            <div className="flex flex-col items-center gap-2 py-4">
+              <p className="text-sm text-muted-foreground">{filteredAssets.length} APAR ditampilkan{filterActive ? " (semua hasil filter)" : ""}</p>
+              {!filterActive && assets.length >= limitCount ? (
+                <Button className="min-h-11" variant="outline" onClick={() => setLimitCount((value) => value + APAR_PAGE_STEP)}>Muat lagi</Button>
+              ) : null}
+            </div>
+          ) : null}
         </CardContent>
       </Card>
       <AssetFormDialog projectId={projectId} actor={actor} asset={editingAsset} open={formOpen} onOpenChange={setFormOpen} />

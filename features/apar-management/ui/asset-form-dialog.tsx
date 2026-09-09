@@ -74,11 +74,14 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
     defaultValues: emptyValues,
   })
 
+  const previousOpen = React.useRef("")
   React.useEffect(() => {
-    if (open) {
-      form.reset(asset ? toFormValues(asset) : { ...emptyValues, currentArea: activeAreas[0] ?? "" })
+    const resetKey = open ? `${asset?.aparId ?? "new"}:${activeAreas.length}` : "closed"
+    if (resetKey !== previousOpen.current) {
+      previousOpen.current = resetKey
+      if (open) form.reset(asset ? toFormValues(asset) : { ...emptyValues, currentArea: activeAreas[0] ?? "" })
     }
-  }, [activeAreas, asset, form, open])
+  }, [activeAreas, activeAreas.length, asset, form, open])
 
   async function onSubmit(values: AparAssetFormValues) {
     if (!actor) {

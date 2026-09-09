@@ -1,11 +1,12 @@
 import { readFile } from "node:fs/promises"
 import { join } from "node:path"
 
-const RECAP_TEMPLATE_PATH = join(
-  process.cwd(),
-  "features/apar-management/public/F.425.IC CO Rekap Pemeriksaan APAR BULAN Agustus  2026.xlsx"
-)
+const RECAP_TEMPLATE_PATH = join(process.cwd(), "features/apar-management/public/apar-recap-template.xlsx")
 
-export function getAparRecapTemplate(): Promise<Buffer> {
-  return readFile(RECAP_TEMPLATE_PATH)
+export async function getAparRecapTemplate(): Promise<Buffer> {
+  try {
+    return await readFile(RECAP_TEMPLATE_PATH)
+  } catch {
+    throw new Error(`Template rekap tidak ditemukan di ${RECAP_TEMPLATE_PATH}. Pulihkan apar-recap-template.xlsx lalu coba lagi.`)
+  }
 }

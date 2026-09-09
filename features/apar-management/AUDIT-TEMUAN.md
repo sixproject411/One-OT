@@ -2,7 +2,7 @@
 
 Tanggal: 8 September 2026
 Cara cek: baca semua file kode di folder ini + verifikasi tiap baris.
-Status semua temuan: **belum diperbaiki**.
+Status: **Critical selesai. Major selesai. Minor belum.**
 
 ---
 
@@ -12,7 +12,7 @@ Status semua temuan: **belum diperbaiki**.
 |----|------------------------|--------|--------|
 | C1 | APAR yang telat kurang dari 1 hari tampil "segera jatuh tempo", bukan "terlambat" | `model/derived-status.ts:14` | APAR telat hilang dari daftar terlambat + KPI salah |
 | C2 | Dialog "Ubah laporan" dan "Ubah temuan" crash saat dibuka | `ui/event-edit-dialog.tsx:54`, `ui/finding-edit-dialog.tsx:33` | Form tidak bisa dibuka sama sekali |
-| C3 | Hitung ulang ringkasan baca data di luar transaksi | `data/events-firestore.ts:349-352, 509-512` | Angka "temuan terbuka" bisa meleset bila dua orang simpan barengan |
+| C3 | Hitung ulang ringkasan baca data di luar transaksi | `data/events-firestore.ts` (pre-read + `transaction.get`) | Angka "temuan terbuka" bisa meleset bila dua orang simpan barengan (risiko sisa: kecil, SDK larang query dalam tx) |
 | C4 | Hapus aktivitas ikut hapus temuan yang sudah ditutup | `data/events-firestore.ts:523-524` | Jejak audit hilang permanen |
 
 Checklist Critical:
@@ -42,23 +42,27 @@ Checklist Critical:
 | M12 | Edit data area nonaktif: pilihan tampil kosong, gagal saat simpan | `ui/inspection-form.tsx:87`, `ui/report-form.tsx:34`, `ui/relocation-form.tsx:30` | Bingung, dikira rusak |
 | M13 | Cek "maksimal 2 desimal" pakai float, input valid tertentu ditolak | `model/schema.ts:14-20` | Berat valid ditolak form |
 | M14 | Jendela print dibuka setelah proses async → diblokir browser | `data/qr.ts:671` | Print massal gagal diam-diam |
+| M15 | Daftar potong 300 diam-diam tanpa pagination | `data/*-firestore.ts` (langganan `limit`) | Data > 300 hilang dari layar |
+| M16 | Path file template hardcode + spasi ganda, tanpa pesan error jelas | `data/recap-template.ts` | File hilang/rename → download 500 misterius |
 
 Checklist Major:
 
-- [ ] M1: cek area vs transaksi aman
-- [ ] M2: cek mencakup semua aset
-- [ ] M3: hapus cek admin di handler
-- [ ] M4: dialog status tertutup setelah sukses
-- [ ] M5: tidak reset sendiri saat data update
-- [ ] M6: laporan cek area aktif
-- [ ] M7: hijau Powder ikut hasil asli
-- [ ] M8: rumus hanya bila expiry ada
-- [ ] M9: mapping kolom aman
-- [ ] M10: nama area aneh tidak bikin export error
-- [ ] M11: ketikan tidak kehapus
-- [ ] M12: area nonaktif tetap bisa diedit
-- [ ] M13: desimal valid diterima
-- [ ] M14: print tidak diblokir browser
+- [x] M1: cek area vs transaksi aman
+- [x] M2: cek mencakup semua aset
+- [x] M3: hapus cek admin di handler
+- [x] M4: dialog status tertutup setelah sukses
+- [x] M5: tidak reset sendiri saat data update
+- [x] M6: laporan cek area aktif
+- [x] M7: hijau Powder ikut hasil asli
+- [x] M8: rumus hanya bila expiry ada
+- [x] M9: mapping kolom aman
+- [x] M10: nama area aneh tidak bikin export error
+- [x] M11: ketikan tidak kehapus
+- [x] M12: area nonaktif tetap bisa diedit
+- [x] M13: desimal valid diterima
+- [x] M14: print tidak diblokir browser
+- [x] M15: pagination + filter penuh
+- [x] M16: path template stabil
 
 ---
 
@@ -71,7 +75,7 @@ Checklist Major:
 | N3 | Tambah area tanpa trim di client (server sudah trim) | `ui/area-config-tab.tsx:222` |
 | N4 | Scanner terima hostname apa pun (risiko rendah: hanya ambil ID) | `lib/parse-scanned.ts:6-11` |
 | N5 | Expired < 24 jam label "hari ini" (status benar, label kasar) | `model/expiry.ts:20` |
-| N6 | Hitung tahun-bulan-h+ari bisa meleset di tanggal tepi | `model/expiry.ts:41-43` |
+| N6 | Hitung tahun-bulan-hari bisa meleset di tanggal tepi | `model/expiry.ts:41-43` |
 | N7 | Dialog edit event/temuan & form aset bisa ditutup saat menyimpan | `ui/event-edit-dialog.tsx:46,54`, `ui/finding-edit-dialog.tsx:33`, `ui/asset-form-dialog.tsx:105` |
 
 Checklist Minor:

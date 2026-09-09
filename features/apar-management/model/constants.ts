@@ -29,6 +29,8 @@ export const APAR_EVENT_TYPES = [
 ] as const
 export const APAR_FINDING_STATUSES = ["open", "closed"] as const
 export const APAR_DEFAULT_INTERVAL_DAYS = 30
+export const APAR_PAGE_SIZE = 30
+export const APAR_PAGE_STEP = 50
 export const APAR_DUE_SOON_DAYS = 7
 export const APAR_EXPIRY_WARNING_DAYS = 30
 export const APAR_TUTORIAL_VIDEO_ID = "JC5p2rNqx9c"

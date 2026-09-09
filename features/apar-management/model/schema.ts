@@ -16,7 +16,7 @@ const weightKg = (max: number) =>
     .number({ invalid_type_error: "Berat wajib angka" })
     .min(0.01, "Minimal 0.01 kg")
     .max(max, `Maksimal ${max} kg`)
-    .refine((v) => Math.round(v * 100) / 100 === v, "Maksimal 2 desimal")
+    .refine((v) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6, "Maksimal 2 desimal")
     .transform((v) => Math.round(v * 100) / 100)
 
 const pressurePsi = z.coerce

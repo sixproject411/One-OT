@@ -16,6 +16,7 @@ import {
 import type { z } from "zod"
 
 import { getInspectionResult } from "@/features/apar-management/lib/checklist"
+import { APAR_PAGE_SIZE } from "@/features/apar-management/model/constants"
 import { getNextDueAt, deriveComplianceStatus } from "@/features/apar-management/model/derived-status"
 import {
   inspectionFormSchema,
@@ -246,6 +247,7 @@ export async function submitAparReport(input: {
   await runTransaction(db, async (transaction) => {
     const asset = assertActiveAsset(await transaction.get(assetRef(input.projectId, input.aparId)))
     if (!asset.expiryDate) throw new Error("Tgl Exp belum diisi. Lengkapi di Detail APAR.")
+    assertActiveConfig(await transaction.get(areaConfigRef(input.projectId, values.area)))
     transaction.set(event, {
       aparId: input.aparId,
       type: "report",
@@ -449,6 +451,7 @@ export async function updateAparEvent(input: {
     }
 
     const values = reportFormSchema.parse(input.values)
+    assertActiveConfig(await transaction.get(areaConfigRef(input.projectId, values.area)))
     const nextFindingRef = linkedFinding ? null : doc(findingsRef(input.projectId))
     const findingId = linkedFinding?.id ?? nextFindingRef!.id
     const summary = await getInspectionSummary({
@@ -555,10 +558,11 @@ export function subscribeAparEvents(
   projectId: string,
   filters: AparEventFilters,
   onData: (events: AparEvent[]) => void,
-  onError: (error: Error) => void
+  onError: (error: Error) => void,
+  limitCount: number = APAR_PAGE_SIZE
 ): Unsubscribe {
   return onSnapshot(
-    query(collection(db, "projects", projectId, "events"), orderBy("createdAt", "desc"), limit(300)),
+    query(collection(db, "projects", projectId, "events"), orderBy("createdAt", "desc"), limit(limitCount)),
     (snapshot) => {
       const events = snapshot.docs.map((event) => ({ id: event.id, ...event.data() }) as AparEvent).filter((event) => (
         (!filters.aparId || event.aparId === filters.aparId) &&
@@ -570,4 +574,9 @@ export function subscribeAparEvents(
     },
     onError
   )
+}
+
+export async function fetchAllAparEvents(projectId: string): Promise<AparEvent[]> {
+  const snapshot = await getDocs(query(collection(db, "projects", projectId, "events"), orderBy("createdAt", "desc")))
+  return snapshot.docs.map((event) => ({ id: event.id, ...event.data() }) as AparEvent)
 }

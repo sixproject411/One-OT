@@ -2,6 +2,7 @@ import {
   collection,
   doc,
   getDoc,
+  getDocs,
   limit,
   onSnapshot,
   orderBy,
@@ -13,6 +14,7 @@ import {
 } from "firebase/firestore"
 import type { z } from "zod"
 
+import { APAR_PAGE_SIZE } from "@/features/apar-management/model/constants"
 import { assetFormSchema } from "@/features/apar-management/model/schema"
 import type { AparActor, AparAsset, AparAssetStatus } from "@/features/apar-management/model/types"
 import { db } from "@/lib/firebase/config"
@@ -47,13 +49,19 @@ function mapAparAsset(raw: Record<string, unknown>): AparAsset {
 export function subscribeAparAssets(
   projectId: string,
   onData: (assets: AparAsset[]) => void,
-  onError: (error: Error) => void
+  onError: (error: Error) => void,
+  limitCount: number = APAR_PAGE_SIZE
 ): Unsubscribe {
   return onSnapshot(
-    query(collection(db, "projects", projectId, "assets"), orderBy("aparId"), limit(300)),
+    query(collection(db, "projects", projectId, "assets"), orderBy("aparId"), limit(limitCount)),
     (snapshot) => onData(snapshot.docs.map((asset) => mapAparAsset(asset.data() as Record<string, unknown>))),
     onError
   )
+}
+
+export async function fetchAllAparAssets(projectId: string): Promise<AparAsset[]> {
+  const snapshot = await getDocs(query(collection(db, "projects", projectId, "assets"), orderBy("aparId")))
+  return snapshot.docs.map((asset) => mapAparAsset(asset.data() as Record<string, unknown>))
 }
 
 export async function getAparAsset(

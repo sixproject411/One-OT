@@ -131,6 +131,17 @@ test("requires description for an N.OK inspection", () => {
   )
 })
 
+test("accepts two-decimal weights and rejects three-decimal weights", () => {
+  const base = {
+    area: "Produksi",
+    location: "Line 18",
+    checklist: allOkChecklist,
+    temporaryAction: "",
+  }
+  assert.equal(inspectionFormSchema.safeParse({ ...base, grossWeightKg: 19.99 }).success, true)
+  assert.equal(inspectionFormSchema.safeParse({ ...base, grossWeightKg: 15.775 }).success, false)
+})
+
 test("allows inspection without pressurePsi (CO2)", () => {
   assert.equal(
     inspectionFormSchema.safeParse({

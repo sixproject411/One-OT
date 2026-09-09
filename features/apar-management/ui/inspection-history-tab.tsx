@@ -3,7 +3,8 @@
 import * as React from "react"
 import { toast } from "sonner"
 
-import { deleteAparEvent, subscribeAparEvents } from "@/features/apar-management/data/events-firestore"
+import { deleteAparEvent, fetchAllAparEvents, subscribeAparEvents } from "@/features/apar-management/data/events-firestore"
+import { APAR_PAGE_SIZE, APAR_PAGE_STEP } from "@/features/apar-management/model/constants"
 import { APAR_EVENT_TYPES, APAR_RESULTS } from "@/features/apar-management/model/constants"
 import { getAparAsyncState } from "@/features/apar-management/model/overview"
 import type { AparActor, AparEvent } from "@/features/apar-management/model/types"
@@ -55,24 +56,44 @@ export function InspectionHistoryTab({ projectId, actor }: InspectionHistoryTabP
   const [editingEvent, setEditingEvent] = React.useState<AparEvent | null>(null)
   const [deletingEvent, setDeletingEvent] = React.useState<AparEvent | null>(null)
   const [deletingId, setDeletingId] = React.useState<string | null>(null)
+  const [limitCount, setLimitCount] = React.useState(APAR_PAGE_SIZE)
+  const [filterLoading, setFilterLoading] = React.useState(false)
   const APAR_AREAS = [...new Set([...configs.map((config) => config.area), ...events.map((event) => event.area)])].sort((a, b) => a.localeCompare(b, "id"))
-
-  React.useEffect(() => {
-    setLoading(true)
-    setError(null)
-    return subscribeAparEvents(projectId, {}, (nextEvents) => { setEvents(nextEvents); setLoading(false) }, (nextError) => {
-      console.error("APAR history subscription error:", nextError)
-      setError("Riwayat aktivitas tidak dapat dimuat. Periksa koneksi lalu coba lagi.")
-      setLoading(false)
-    })
-  }, [projectId, retry])
 
   const filtered = events.filter((event) => {
     const eventDate = event.createdAt?.toDate()
     return (!dateFrom || (eventDate && eventDate >= new Date(`${dateFrom}T00:00:00`))) && (!dateTo || (eventDate && eventDate <= new Date(`${dateTo}T23:59:59.999`))) && (!aparId || event.aparId.toLowerCase().includes(aparId.toLowerCase())) && (area === all || event.area === area) && (result === all || event.result === result) && (type === all || event.type === type)
   })
   const hasFilters = Boolean(dateFrom || dateTo || aparId || area !== all || result !== all || type !== all)
-  const state = getAparAsyncState(loading, error)
+
+  React.useEffect(() => {
+    if (!hasFilters) return
+    let cancelled = false
+    setFilterLoading(true)
+    fetchAllAparEvents(projectId).then((nextEvents) => {
+      if (cancelled) return
+      setEvents(nextEvents)
+      setFilterLoading(false)
+    }).catch((fetchError) => {
+      if (cancelled) return
+      console.error("APAR history filter fetch error:", fetchError)
+      setError("Riwayat aktivitas tidak dapat dimuat. Periksa koneksi lalu coba lagi.")
+      setFilterLoading(false)
+    })
+    return () => { cancelled = true }
+  }, [dateFrom, dateTo, aparId, area, result, type, hasFilters, projectId, retry])
+
+  React.useEffect(() => {
+    if (hasFilters) return
+    setLoading(true)
+    setError(null)
+    return subscribeAparEvents(projectId, {}, (nextEvents) => { setEvents(nextEvents); setLoading(false) }, (nextError) => {
+      console.error("APAR history subscription error:", nextError)
+      setError("Riwayat aktivitas tidak dapat dimuat. Periksa koneksi lalu coba lagi.")
+      setLoading(false)
+    }, limitCount)
+  }, [hasFilters, limitCount, projectId, retry])
+  const state = getAparAsyncState(loading || filterLoading, error)
   const resetFilters = () => { setDateFrom(""); setDateTo(""); setAparId(""); setArea(all); setResult(all); setType(all) }
   const canEdit = (event: AparEvent) => event.type === "inspection" || event.type === "report"
 
@@ -90,5 +111,5 @@ export function InspectionHistoryTab({ projectId, actor }: InspectionHistoryTabP
     }
   }
 
-  return <><Card><CardHeader><CardTitle>Riwayat aktivitas</CardTitle></CardHeader><CardContent className="space-y-4"><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3"><Input type="date" aria-label="Dari tanggal" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /><Input type="date" aria-label="Sampai tanggal" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /><Input placeholder="Filter ID APAR" aria-label="Filter ID APAR" value={aparId} onChange={(event) => setAparId(event.target.value)} /><Select value={area} onValueChange={setArea}><SelectTrigger><SelectValue placeholder="Semua area" /></SelectTrigger><SelectContent><SelectItem value={all}>Semua area</SelectItem>{APAR_AREAS.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select><Select value={result} onValueChange={setResult}><SelectTrigger><SelectValue placeholder="Semua hasil" /></SelectTrigger><SelectContent><SelectItem value={all}>Semua hasil</SelectItem>{APAR_RESULTS.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select><Select value={type} onValueChange={setType}><SelectTrigger><SelectValue placeholder="Semua tipe" /></SelectTrigger><SelectContent><SelectItem value={all}>Semua tipe</SelectItem>{APAR_EVENT_TYPES.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-muted-foreground">{filtered.length} dari {events.length} aktivitas</p>{hasFilters ? <Button className="min-h-11" variant="ghost" size="sm" onClick={resetFilters}>Hapus filter</Button> : null}</div>{state === "error" ? <div className="rounded-lg border border-destructive/30 p-4"><p className="text-sm text-destructive">{error}</p><Button className="mt-3 min-h-11" size="sm" onClick={() => setRetry((value) => value + 1)}>Coba lagi</Button></div> : null}{state === "loading" ? <HistorySkeleton /> : null}{state === "loaded" && filtered.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">Tidak ada aktivitas sesuai filter.</p> : null}{state === "loaded" ? <div className="space-y-3">{filtered.map((event) => <article key={event.id} className="rounded-lg border p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-medium">{event.aparId} · {event.type}</p><p className="mt-1 text-sm text-muted-foreground">{event.area} · {event.location}{event.createdAt ? ` · ${dateFormatter.format(event.createdAt.toDate())}` : ""}</p></div><div className="flex flex-wrap gap-2">{canEdit(event) ? <><Button className="min-h-11" size="sm" variant="outline" onClick={() => setEditingEvent(event)} disabled={!actor || deletingId === event.id}>Edit</Button><Button className="min-h-11" size="sm" variant="destructive" onClick={() => setDeletingEvent(event)} disabled={!actor || deletingId === event.id}>Hapus</Button></> : null}</div></div><p className="mt-3 text-sm">{formatEvent(event)}</p><p className="mt-2 text-xs text-muted-foreground">Pelaksana: {event.actor.name}{event.result ? ` · Hasil: ${event.result}` : ""}</p></article>)}</div> : null}</CardContent></Card><EventEditDialog projectId={projectId} actor={actor} event={editingEvent} open={Boolean(editingEvent)} onOpenChange={(open) => { if (!open) setEditingEvent(null) }} /><AlertDialog open={Boolean(deletingEvent)} onOpenChange={(open) => { if (!open && !deletingId) setDeletingEvent(null) }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Hapus aktivitas?</AlertDialogTitle><AlertDialogDescription>Aktivitas {deletingEvent?.aparId} akan dihapus permanen. Ringkasan APAR dan temuan terkait akan diperbarui.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel className="min-h-11" disabled={Boolean(deletingId)}>Tidak</AlertDialogCancel><AlertDialogAction className="min-h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={!actor || Boolean(deletingId)} onClick={() => void handleDelete()}>{deletingId ? "Menghapus..." : "Ya"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></>
+  return <><Card><CardHeader><CardTitle>Riwayat aktivitas</CardTitle></CardHeader><CardContent className="space-y-4"><div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3"><Input type="date" aria-label="Dari tanggal" value={dateFrom} onChange={(event) => setDateFrom(event.target.value)} /><Input type="date" aria-label="Sampai tanggal" value={dateTo} onChange={(event) => setDateTo(event.target.value)} /><Input placeholder="Filter ID APAR" aria-label="Filter ID APAR" value={aparId} onChange={(event) => setAparId(event.target.value)} /><Select value={area} onValueChange={setArea}><SelectTrigger><SelectValue placeholder="Semua area" /></SelectTrigger><SelectContent><SelectItem value={all}>Semua area</SelectItem>{APAR_AREAS.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select><Select value={result} onValueChange={setResult}><SelectTrigger><SelectValue placeholder="Semua hasil" /></SelectTrigger><SelectContent><SelectItem value={all}>Semua hasil</SelectItem>{APAR_RESULTS.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select><Select value={type} onValueChange={setType}><SelectTrigger><SelectValue placeholder="Semua tipe" /></SelectTrigger><SelectContent><SelectItem value={all}>Semua tipe</SelectItem>{APAR_EVENT_TYPES.map((value) => <SelectItem key={value} value={value}>{value}</SelectItem>)}</SelectContent></Select></div><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm text-muted-foreground">{filtered.length} dari {events.length} aktivitas{hasFilters ? " (semua data)" : ""}</p>{!hasFilters && events.length >= limitCount ? <Button className="min-h-11" variant="outline" size="sm" onClick={() => setLimitCount((value) => value + APAR_PAGE_STEP)}>Muat lagi</Button> : null}{hasFilters ? <Button className="min-h-11" variant="ghost" size="sm" onClick={resetFilters}>Hapus filter</Button> : null}</div>{state === "error" ? <div className="rounded-lg border border-destructive/30 p-4"><p className="text-sm text-destructive">{error}</p><Button className="mt-3 min-h-11" size="sm" onClick={() => setRetry((value) => value + 1)}>Coba lagi</Button></div> : null}{state === "loading" ? <HistorySkeleton /> : null}{state === "loaded" && filtered.length === 0 ? <p className="py-10 text-center text-sm text-muted-foreground">Tidak ada aktivitas sesuai filter.</p> : null}{state === "loaded" ? <div className="space-y-3">{filtered.map((event) => <article key={event.id} className="rounded-lg border p-4"><div className="flex flex-wrap items-start justify-between gap-3"><div><p className="font-medium">{event.aparId} · {event.type}</p><p className="mt-1 text-sm text-muted-foreground">{event.area} · {event.location}{event.createdAt ? ` · ${dateFormatter.format(event.createdAt.toDate())}` : ""}</p></div><div className="flex flex-wrap gap-2">{canEdit(event) ? <><Button className="min-h-11" size="sm" variant="outline" onClick={() => setEditingEvent(event)} disabled={!actor || deletingId === event.id}>Edit</Button><Button className="min-h-11" size="sm" variant="destructive" onClick={() => setDeletingEvent(event)} disabled={!actor || deletingId === event.id}>Hapus</Button></> : null}</div></div><p className="mt-3 text-sm">{formatEvent(event)}</p><p className="mt-2 text-xs text-muted-foreground">Pelaksana: {event.actor.name}{event.result ? ` · Hasil: ${event.result}` : ""}</p></article>)}</div> : null}</CardContent></Card><EventEditDialog projectId={projectId} actor={actor} event={editingEvent} open={Boolean(editingEvent)} onOpenChange={(open) => { if (!open) setEditingEvent(null) }} /><AlertDialog open={Boolean(deletingEvent)} onOpenChange={(open) => { if (!open && !deletingId) setDeletingEvent(null) }}><AlertDialogContent><AlertDialogHeader><AlertDialogTitle>Hapus aktivitas?</AlertDialogTitle><AlertDialogDescription>Aktivitas {deletingEvent?.aparId} akan dihapus permanen. Ringkasan APAR dan temuan terkait akan diperbarui.</AlertDialogDescription></AlertDialogHeader><AlertDialogFooter><AlertDialogCancel className="min-h-11" disabled={Boolean(deletingId)}>Tidak</AlertDialogCancel><AlertDialogAction className="min-h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90" disabled={!actor || Boolean(deletingId)} onClick={() => void handleDelete()}>{deletingId ? "Menghapus..." : "Ya"}</AlertDialogAction></AlertDialogFooter></AlertDialogContent></AlertDialog></>
 }

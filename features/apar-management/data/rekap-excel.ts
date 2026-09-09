@@ -56,9 +56,41 @@ function buildRecapRow(asset: AparAsset, inspection: AparEvent | undefined): Apa
     capacity: asset.capacity,
     expiryDate: asset.expiryDate?.toDate() ?? null,
     pressureRed: inspection && !isPowder(asset) && inspection.pressurePsi != null ? inspection.pressurePsi : "",
-    pressureGreen: inspection && isPowder(asset) ? "V" : "",
+    pressureGreen: inspection && isPowder(asset) && inspection.result === "OK" ? "V" : "",
     checklistMarks,
   }
+}
+
+export function sanitizeWorksheetName(area: string, taken: Set<string>): string {
+  const cleaned = area.replace(/[/\\?*[\]:]/g, "-").slice(0, 31).trim() || "Area"
+  let name = cleaned
+  let counter = 2
+  while (taken.has(name.toLowerCase())) {
+    const suffix = ` (${counter})`
+    name = `${cleaned.slice(0, 31 - suffix.length)}${suffix}`
+    counter += 1
+  }
+  taken.add(name.toLowerCase())
+  return name
+}
+
+export function mapRecapRowToColumns(row: AparRecapRow): Record<number, string | number | Date | null> {
+  const columns: Record<number, string | number | Date | null> = {
+    4: row.aparId,
+    5: row.location,
+    6: row.type,
+    8: row.capacity,
+    9: row.pressureRed,
+    10: row.pressureGreen,
+  }
+  const checklistColumns = [11, 12, 13, 14, 15]
+  if (row.checklistMarks.length !== checklistColumns.length) throw new Error("Jumlah kolom checklist tidak selaras dengan template")
+  row.checklistMarks.forEach((mark, index) => { columns[checklistColumns[index]] = mark })
+  columns[16] = row.expiryDate
+  columns[18] = null
+  columns[19] = null
+  columns[20] = null
+  return columns
 }
 
 export function buildAparRecapSheets(assets: AparAsset[], events: AparEvent[], monthKey: string, areas: readonly string[]): AparRecapSheet[] {
@@ -177,12 +209,17 @@ function populateDataSheet(ws: Worksheet, rows: AparRecapRow[]): void {
   ws.getCell("T6").value = { formula: "TODAY()" }
   for (const [index, row] of rows.entries()) {
     const rowNumber = DATA_START_ROW + index
-    const values: Array<string | number | Date | null> = [row.aparId, row.location, row.type, row.capacity, row.pressureRed, row.pressureGreen, ...row.checklistMarks, row.expiryDate, null, null, null]
-    WRITABLE_DATA_COLUMNS.forEach((column, valueIndex) => { ws.getCell(rowNumber, column).value = values[valueIndex] ?? null })
+    const columns = mapRecapRowToColumns(row)
+    WRITABLE_DATA_COLUMNS.forEach((column) => { ws.getCell(rowNumber, column).value = columns[column] ?? null })
     ws.getCell(`P${rowNumber}`).numFmt = "mm-dd-yy"
-    ws.getCell(`R${rowNumber}`).value = { formula: `P${rowNumber}-30` }
-    ws.getCell(`R${rowNumber}`).numFmt = "mm-dd-yy"
-    ws.getCell(`S${rowNumber}`).value = { formula: `P${rowNumber}-$T$6` }
+    if (row.expiryDate) {
+      ws.getCell(`R${rowNumber}`).value = { formula: `P${rowNumber}-30` }
+      ws.getCell(`R${rowNumber}`).numFmt = "mm-dd-yy"
+      ws.getCell(`S${rowNumber}`).value = { formula: `P${rowNumber}-$T$6` }
+    } else {
+      ws.getCell(`R${rowNumber}`).value = ""
+      ws.getCell(`S${rowNumber}`).value = ""
+    }
   }
   const signatureRow = footerRow + 5
   for (const column of ["H", "R"]) {
@@ -231,8 +268,9 @@ export async function buildAparRecapWorkbook(assets: AparAsset[], events: AparEv
   originalSheets
     .filter((sheet) => sheet.id !== numberTemplate.id)
     .forEach((sheet) => workbook.removeWorksheet(sheet.id))
-  for (const clone of clones) clone.worksheet.name = clone.name
-  numberWorksheet.name = "nomor apar"
+  const takenNames = new Set<string>()
+  for (const clone of clones) clone.worksheet.name = sanitizeWorksheetName(clone.name, takenNames)
+  numberWorksheet.name = sanitizeWorksheetName("nomor apar", takenNames)
   return workbook
 }
 

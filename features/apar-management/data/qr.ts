@@ -665,11 +665,15 @@ export async function buildQrPrintHtmlChunked(assets: QrPrintAsset[], origin: st
 export function openBulkQrPrint(assets: Array<{ aparId: string; assetStatus: string }>, origin: string): void {
   const active = assets.filter((asset) => asset.assetStatus === "active")
   if (active.length === 0) return
+  // Open synchronously inside the click gesture so popup blockers allow it.
+  const win = window.open("", "_blank")
+  if (!win) return
+  win.document.open()
+  win.document.write("<p>Menyiapkan label cetak...</p>")
+  win.document.close()
   // Avoid blocking main thread for large selections by chunking async generation
   void (async () => {
     const html = await buildQrPrintHtmlChunked(active, origin)
-    const win = window.open("", "_blank")
-    if (!win) return
     win.document.open()
     win.document.write(html)
     win.document.close()

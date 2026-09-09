@@ -4,7 +4,7 @@ import test from "node:test"
 import { fileURLToPath } from "node:url"
 import { Timestamp } from "firebase/firestore"
 
-import { buildAparRecapSheets, buildAparRecapWorkbook } from "@/features/apar-management/data/rekap-excel"
+import { buildAparRecapSheets, buildAparRecapWorkbook, mapRecapRowToColumns } from "@/features/apar-management/data/rekap-excel"
 import type { AparAsset, AparEvent } from "@/features/apar-management/model/types"
 import type { Worksheet } from "exceljs"
 
@@ -111,8 +111,72 @@ test("marks only failed checklist item blank", () => {
   assert.deepEqual(sheets[0].rows[0].checklistMarks, ["V", "", "V", "V", "V"])
 })
 
+test("leaves powder green blank when inspection result is N.OK", () => {
+  const sheets = buildAparRecapSheets(
+    [asset({ aparId: "02.01.01", currentArea: "QC", type: "Powder" })],
+    [inspection({ aparId: "02.01.01", result: "N.OK", checklist: { cylinder: "N.OK", lever: "OK", hose: "OK", safetyLock: "OK", nozzle: "OK" } })],
+    "2026-08",
+    ["QC"]
+  )
+
+  assert.equal(sheets[0].rows[0].pressureGreen, "")
+})
+
+test("maps recap rows to template columns by name", () => {
+  const sheets = buildAparRecapSheets([asset({ type: "Powder" })], [inspection()], "2026-08", ["Produksi"])
+  const columns = mapRecapRowToColumns(sheets[0].rows[0])
+
+  assert.equal(columns[4], "01.01.01")
+  assert.equal(columns[5], "Line 1")
+  assert.equal(columns[6], "Powder")
+  assert.equal(columns[8], 3.2)
+  assert.equal(columns[9], "")
+  assert.equal(columns[10], "V")
+  assert.deepEqual([columns[11], columns[12], columns[13], columns[14], columns[15]], ["V", "V", "V", "V", "V"])
+  assert.equal(columns[16]?.toString(), timestamp("2028-01-10").toDate().toString())
+})
+
+test("leaves refill and remaining formulas blank when expiry is missing", async () => {
+  const template = await readFile(fileURLToPath(new URL("../public/apar-recap-template.xlsx", import.meta.url)))
+  const workbook = await buildAparRecapWorkbook(
+    [asset({ aparId: "02.01.01", currentArea: "QC", expiryDate: null })],
+    [],
+    "2026-08",
+    template,
+    ["QC"]
+  )
+
+  const sheet = workbook.getWorksheet("QC")
+  assert.ok(sheet)
+  assert.equal(sheet.getCell("R9").value, "")
+  assert.equal(sheet.getCell("S9").value, "")
+})
+
+test("sanitizes illegal and colliding area names for worksheets", async () => {
+  const template = await readFile(fileURLToPath(new URL("../public/apar-recap-template.xlsx", import.meta.url)))
+  const longArea = "Area Sangat Panjang Sekali Melebihi Tiga Puluh Satu Karakter"
+  const workbook = await buildAparRecapWorkbook(
+    [
+      asset({ aparId: "01.01.01", currentArea: "A/B:C*D?E[F]G", currentLocation: "L1" }),
+      asset({ aparId: "01.01.02", currentArea: longArea, currentLocation: "L2" }),
+      asset({ aparId: "01.01.03", currentArea: "area luar", currentLocation: "L3" }),
+      asset({ aparId: "01.01.04", currentArea: "Area Luar", currentLocation: "L4" }),
+    ],
+    [],
+    "2026-08",
+    template,
+    ["A/B:C*D?E[F]G", longArea, "area luar", "Area Luar"]
+  )
+
+  const names = workbook.worksheets.map((sheet) => sheet.name)
+  assert.ok(names.includes("A-B-C-D-E-F-G"))
+  assert.ok(names.some((name) => name.length <= 31 && name.startsWith("Area Sangat Panjang")))
+  assert.equal(new Set(names).size, names.length)
+  assert.equal(names.filter((name) => name.toLowerCase() === "area luar").length, 1)
+})
+
 test("builds template-styled area sheets and nomor apar sheet", async () => {
-  const template = await readFile(fileURLToPath(new URL("../public/F.425.IC CO Rekap Pemeriksaan APAR BULAN Agustus  2026.xlsx", import.meta.url)))
+  const template = await readFile(fileURLToPath(new URL("../public/apar-recap-template.xlsx", import.meta.url)))
   const workbook = await buildAparRecapWorkbook(
     [
       asset({ aparId: "01.01.02", currentLocation: "Line 2" }),
@@ -181,7 +245,7 @@ test("builds template-styled area sheets and nomor apar sheet", async () => {
 })
 
 test("builds area sheets when area names collide with template sheet names", async () => {
-  const template = await readFile(fileURLToPath(new URL("../public/F.425.IC CO Rekap Pemeriksaan APAR BULAN Agustus  2026.xlsx", import.meta.url)))
+  const template = await readFile(fileURLToPath(new URL("../public/apar-recap-template.xlsx", import.meta.url)))
   const workbook = await buildAparRecapWorkbook(
     [asset({ aparId: "06.01.48", currentArea: "area luar", currentLocation: "tangga masuk kantor" })],
     [],
@@ -202,7 +266,7 @@ test("extends nomor apar formatting for areas with more than template rows", asy
     Array.from({ length: 27 }, (_, index) => asset({ aparId: `01.01.${String(index + 1).padStart(2, "0")}` })),
     [],
     "2026-08",
-    await readFile(fileURLToPath(new URL("../public/F.425.IC CO Rekap Pemeriksaan APAR BULAN Agustus  2026.xlsx", import.meta.url))),
+    await readFile(fileURLToPath(new URL("../public/apar-recap-template.xlsx", import.meta.url))),
     ["Produksi"]
   )
 

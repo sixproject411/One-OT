@@ -15,6 +15,7 @@ import {
 import type { z } from "zod"
 
 import { getInspectionResult } from "@/features/apar-management/lib/checklist"
+import { APAR_PAGE_SIZE } from "@/features/apar-management/model/constants"
 import { deriveComplianceStatus, getNextDueAt } from "@/features/apar-management/model/derived-status"
 import { findingClosureSchema, reportFormSchema } from "@/features/apar-management/model/schema"
 import type { AparActor, AparAsset, AparChecklist, AparEvent, AparFinding } from "@/features/apar-management/model/types"
@@ -279,10 +280,11 @@ export function subscribeAparFindings(
   projectId: string,
   status: "open" | "closed" | "all",
   onData: (findings: AparFinding[]) => void,
-  onError: (error: Error) => void
+  onError: (error: Error) => void,
+  limitCount: number = APAR_PAGE_SIZE
 ): Unsubscribe {
   return onSnapshot(
-    query(collection(db, "projects", projectId, "findings"), orderBy("createdAt", "desc"), limit(300)),
+    query(collection(db, "projects", projectId, "findings"), orderBy("createdAt", "desc"), limit(limitCount)),
     (snapshot) => onData(
       snapshot.docs
         .map((finding) => ({ id: finding.id, ...finding.data() }) as AparFinding)
@@ -290,4 +292,9 @@ export function subscribeAparFindings(
     ),
     onError
   )
+}
+
+export async function fetchAllAparFindings(projectId: string): Promise<AparFinding[]> {
+  const snapshot = await getDocs(query(collection(db, "projects", projectId, "findings"), orderBy("createdAt", "desc")))
+  return snapshot.docs.map((finding) => ({ id: finding.id, ...finding.data() }) as AparFinding)
 }

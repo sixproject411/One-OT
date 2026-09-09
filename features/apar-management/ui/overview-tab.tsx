@@ -4,9 +4,9 @@ import * as React from "react"
 import { Download } from "lucide-react"
 import { toast } from "sonner"
 
-import { subscribeAparAssets } from "@/features/apar-management/data/assets-firestore"
-import { subscribeAparEvents } from "@/features/apar-management/data/events-firestore"
-import { subscribeAparFindings } from "@/features/apar-management/data/findings-firestore"
+import { fetchAllAparAssets } from "@/features/apar-management/data/assets-firestore"
+import { fetchAllAparEvents } from "@/features/apar-management/data/events-firestore"
+import { fetchAllAparFindings } from "@/features/apar-management/data/findings-firestore"
 import { downloadAparMonthlyRecap } from "@/features/apar-management/data/rekap-excel"
 import { useAparAreaConfigs } from "@/features/apar-management/hooks/use-apar-area-configs"
 import { deriveAparOverview, getAparAsyncState } from "@/features/apar-management/model/overview"
@@ -48,28 +48,35 @@ export function OverviewTab({ projectId }: { projectId: string }) {
   const [downloading, setDownloading] = React.useState(false)
 
   React.useEffect(() => {
+    // Overview needs full collections for correct KPIs, so it fetches once
+    // instead of a capped realtime subscription. Lists refresh via retry.
+    let cancelled = false
     setAssets([])
     setFindings([])
     setEvents([])
     setCompleted({ assets: false, findings: false, events: false })
     setError(null)
-    const reportError = (nextError: Error) => {
-      console.error("APAR overview subscription error:", nextError)
+    const fail = (fetchError: unknown) => {
+      if (cancelled) return
+      console.error("APAR overview fetch error:", fetchError)
       setError("Ringkasan APAR tidak dapat dimuat. Periksa koneksi lalu coba lagi.")
     }
-    const unsubscribeAssets = subscribeAparAssets(projectId, (nextAssets) => {
+    fetchAllAparAssets(projectId).then((nextAssets) => {
+      if (cancelled) return
       setAssets(nextAssets)
       setCompleted((current) => ({ ...current, assets: true }))
-    }, reportError)
-    const unsubscribeFindings = subscribeAparFindings(projectId, "all", (nextFindings) => {
+    }).catch(fail)
+    fetchAllAparFindings(projectId).then((nextFindings) => {
+      if (cancelled) return
       setFindings(nextFindings)
       setCompleted((current) => ({ ...current, findings: true }))
-    }, reportError)
-    const unsubscribeEvents = subscribeAparEvents(projectId, {}, (nextEvents) => {
+    }).catch(fail)
+    fetchAllAparEvents(projectId).then((nextEvents) => {
+      if (cancelled) return
       setEvents(nextEvents)
       setCompleted((current) => ({ ...current, events: true }))
-    }, reportError)
-    return () => { unsubscribeAssets(); unsubscribeFindings(); unsubscribeEvents() }
+    }).catch(fail)
+    return () => { cancelled = true }
   }, [projectId, retry])
 
   const state = getAparAsyncState(!completed.assets || !completed.findings || !completed.events, error)

@@ -50,7 +50,8 @@ export async function updateAparAreaConfig(input: {
   })
   const ref = doc(db, "projects", input.projectId, "areaConfigs", input.area)
   if (!parsed.active) {
-    const assets = await getDocs(query(collection(db, "projects", input.projectId, "assets"), where("currentArea", "==", parsed.area), limit(300)))
+    // Single-field where needs no composite index; no limit so asset 301+ can't slip through.
+    const assets = await getDocs(query(collection(db, "projects", input.projectId, "assets"), where("currentArea", "==", parsed.area)))
     if (assets.docs.some((asset) => (asset.data() as { assetStatus?: string }).assetStatus === "active")) {
       throw new Error("Area masih memiliki APAR aktif")
     }

@@ -33,6 +33,81 @@ test("APAR management protects touch targets, table width, and status writes", a
   assert.match(detailSheet, /AlertDialogAction className="min-h-11"/)
 })
 
+test("APAR lists paginate with load-more and overview fetches full sets", async () => {
+  const [historyTab, findingsTab, overviewTab, assetsData, eventsData, findingsData] = await Promise.all(
+    [
+      "features/apar-management/ui/inspection-history-tab.tsx",
+      "features/apar-management/ui/findings-tab.tsx",
+      "features/apar-management/ui/overview-tab.tsx",
+      "features/apar-management/data/assets-firestore.ts",
+      "features/apar-management/data/events-firestore.ts",
+      "features/apar-management/data/findings-firestore.ts",
+    ].map((file) => readFile(file, "utf8"))
+  )
+
+  assert.match(historyTab, /fetchAllAparEvents\(projectId\)/)
+  assert.match(historyTab, /Muat lagi/)
+  assert.match(findingsTab, /Muat lagi/)
+  assert.match(overviewTab, /fetchAllAparAssets\(projectId\)/)
+  assert.match(assetsData, /fetchAllAparAssets/)
+  assert.match(eventsData, /fetchAllAparEvents/)
+  assert.match(findingsData, /fetchAllAparFindings/)
+})
+
+test("APAR master paginates with full fetch on filter", async () => {
+  const masterTab = await readFile("features/apar-management/ui/master-apar-tab.tsx", "utf8")
+
+  assert.match(masterTab, /fetchAllAparAssets\(projectId\)/)
+  assert.match(masterTab, /Muat lagi/)
+  assert.match(masterTab, /setLimitCount\(\(value\) => value \+ APAR_PAGE_STEP\)/)
+})
+
+test("APAR bulk print opens popup synchronously with loading placeholder", async () => {
+  const [masterTab, qr] = await Promise.all([
+    readFile("features/apar-management/ui/master-apar-tab.tsx", "utf8"),
+    readFile("features/apar-management/data/qr.ts", "utf8"),
+  ])
+
+  assert.match(masterTab, /Menyiapkan label cetak/)
+  assert.match(qr, /Menyiapkan label cetak/)
+})
+
+test("APAR forms keep current area selectable when inactive", async () => {
+  const files = await Promise.all(
+    [
+      "features/apar-management/ui/inspection-form.tsx",
+      "features/apar-management/ui/report-form.tsx",
+      "features/apar-management/ui/relocation-form.tsx",
+      "features/apar-management/ui/event-edit-dialog.tsx",
+      "features/apar-management/ui/finding-edit-dialog.tsx",
+    ].map((file) => readFile(file, "utf8"))
+  )
+
+  for (const content of files) assert.match(content, /includes\((event\.area|asset\.currentArea|finding\.area)\)/)
+})
+
+test("APAR forms reset only on dialog open transition", async () => {
+  const files = await Promise.all(
+    [
+      "features/apar-management/ui/inspection-form.tsx",
+      "features/apar-management/ui/report-form.tsx",
+      "features/apar-management/ui/relocation-form.tsx",
+      "features/apar-management/ui/asset-form-dialog.tsx",
+      "features/apar-management/ui/event-edit-dialog.tsx",
+      "features/apar-management/ui/finding-edit-dialog.tsx",
+    ].map((file) => readFile(file, "utf8"))
+  )
+
+  for (const content of files) assert.match(content, /previousOpen\.current/)
+})
+
+test("APAR asset delete handler enforces admin gate", async () => {
+  const detailSheet = await readFile("features/apar-management/ui/asset-detail-sheet.tsx", "utf8")
+
+  assert.match(detailSheet, /async function handleDelete\(\) \{[^}]*if \(!isAdmin\)/)
+  assert.match(detailSheet, /if \(asset\?\.aparId !== previousAparId\.current\)/)
+})
+
 test("APAR edit dialogs open with safe default values", async () => {
   const [eventDialog, findingDialog] = await Promise.all([
     readFile("features/apar-management/ui/event-edit-dialog.tsx", "utf8"),

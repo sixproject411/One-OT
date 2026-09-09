@@ -52,13 +52,17 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
   const [deleteOpen, setDeleteOpen] = React.useState(false)
   const [deleteConfirm, setDeleteConfirm] = React.useState("")
   const [deleting, setDeleting] = React.useState(false)
+  const previousAparId = React.useRef<string | null>(null)
 
   React.useEffect(() => {
-    if (asset) setStatus(asset.assetStatus)
-    setStatusConfirmOpen(false)
-    setDeleteOpen(false)
-    setDeleteConfirm("")
-  }, [asset])
+    if (asset?.aparId !== previousAparId.current) {
+      previousAparId.current = asset?.aparId ?? null
+      if (asset) setStatus(asset.assetStatus)
+      setStatusConfirmOpen(false)
+      setDeleteOpen(false)
+      setDeleteConfirm("")
+    }
+  }, [asset, asset?.aparId])
 
   async function saveStatus() {
     if (!asset || !actor) {
@@ -70,6 +74,7 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
       setSaving(true)
       await updateAparAssetStatus(projectId, asset.aparId, status, actor)
       toast.success("APAR disimpan")
+      setStatusConfirmOpen(false)
     } catch (error) {
       toast.error(errorMessage(error))
     } finally {
@@ -78,6 +83,10 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
   }
 
   async function handleDelete() {
+    if (!isAdmin) {
+      toast.error("Hanya admin yang dapat menghapus APAR")
+      return
+    }
     if (!asset || !actor) {
       toast.error("Sesi pengguna belum siap")
       return

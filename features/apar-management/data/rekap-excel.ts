@@ -207,8 +207,11 @@ function prepareDataRows(ws: Worksheet, rowCount: number): number {
 
 function populateDataSheet(ws: Worksheet, rows: AparRecapRow[]): void {
   const footerRow = prepareDataRows(ws, rows.length)
-  ws.getCell("S6").value = null
-  ws.getCell("T6").value = { formula: "TODAY()" }
+  const today = new Date()
+  const recapDate = new Date(Date.UTC(today.getFullYear(), today.getMonth(), today.getDate()))
+  ws.getCell("S6").value = recapDate
+  ws.getCell("S6").numFmt = "mm-dd-yy"
+  ws.getCell("T6").value = null
   for (const [index, row] of rows.entries()) {
     const rowNumber = DATA_START_ROW + index
     const columns = mapRecapRowToColumns(row)
@@ -217,7 +220,7 @@ function populateDataSheet(ws: Worksheet, rows: AparRecapRow[]): void {
     if (row.expiryDate) {
       ws.getCell(`R${rowNumber}`).value = { formula: `P${rowNumber}-30` }
       ws.getCell(`R${rowNumber}`).numFmt = "mm-dd-yy"
-      ws.getCell(`S${rowNumber}`).value = { formula: `P${rowNumber}-$T$6` }
+      ws.getCell(`S${rowNumber}`).value = { formula: `P${rowNumber}-$S$6` }
     } else {
       ws.getCell(`R${rowNumber}`).value = ""
       ws.getCell(`S${rowNumber}`).value = ""

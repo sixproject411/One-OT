@@ -164,6 +164,13 @@ test("fills signature block with August signatories", async () => {
 
   const sheet = workbook.getWorksheet("QC")
   assert.ok(sheet)
+  const today = new Date()
+  const s6 = sheet.getCell("S6").value
+  assert.ok(s6 instanceof Date)
+  assert.equal(s6.getFullYear(), today.getFullYear())
+  assert.equal(s6.getMonth(), today.getMonth())
+  assert.equal(s6.getDate(), today.getDate())
+  assert.equal(Number.isInteger(s6.getTime() / 86_400_000), true)
   assert.equal(sheet.getCell("H34").value, "Krisna")
   assert.equal(sheet.getCell("R34").value, "Eko Setiawan")
   assert.equal(sheet.getCell("H36").formula, "R36")
@@ -214,7 +221,7 @@ test("builds template-styled area sheets and nomor apar sheet", async () => {
   assert.equal(produksi.pageSetup.orientation, "portrait")
   assert.equal(produksi.getCell("D3").font.name, "Times New Roman")
   assert.equal(produksi.getCell("D9").value, "01.01.02")
-  assert.equal(produksi.getCell("T6").formula, "TODAY()")
+  assert.equal(produksi.getCell("T6").value, null)
   assert.equal(nomorApar.getCell("A2").value, "01.01.02")
   assert.equal(nomorApar.getCell("B2").value, "Line 2")
 
@@ -243,7 +250,7 @@ test("builds template-styled area sheets and nomor apar sheet", async () => {
   }
    assert.equal(reloadedProduksi.getCell("F9").value, "CO2")
    assert.equal(reloadedProduksi.getCell("P9").value?.toString(), timestamp("2028-01-10").toDate().toString())
-   assert.equal(reloadedProduksi.getCell("S9").formula, "P9-$T$6")
+   assert.equal(reloadedProduksi.getCell("S9").formula, "P9-$S$6")
    assert.equal(reloadedProduksi.getCell("S12").value, "")
   assert.equal(reloadedProduksi.getCell("F9").border.right?.style, "thin")
   assert.equal(reloadedProduksi.getCell("P9").border.right?.style, "thin")

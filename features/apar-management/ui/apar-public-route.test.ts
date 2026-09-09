@@ -152,6 +152,20 @@ test("APAR asset writes reject duplicate serial numbers", async () => {
   assert.match(assets, /assertSerialNumberUnique\(projectId, parsed\.serialNumber/)
 })
 
+test("APAR date filters use shadcn pickers, not native inputs", async () => {
+  const [assetForm, history, overview] = await Promise.all([
+    readFile("features/apar-management/ui/asset-form-dialog.tsx", "utf8"),
+    readFile("features/apar-management/ui/inspection-history-tab.tsx", "utf8"),
+    readFile("features/apar-management/ui/overview-tab.tsx", "utf8"),
+  ])
+
+  assert.match(assetForm, /<AparDatePicker/)
+  assert.match(history, /<AparDatePicker/)
+  assert.match(overview, /<AparMonthPicker/)
+  assert.doesNotMatch(assetForm, /type="date"/)
+  assert.doesNotMatch(history, /type="date"/)
+  assert.doesNotMatch(overview, /type="month"/)
+})
 test("APAR dashboard exposes area config tab", async () => {
   const dashboard = await readFile("features/apar-management/ui/dashboard.tsx", "utf8")
   const areaTab = await readFile("features/apar-management/ui/area-config-tab.tsx", "utf8")

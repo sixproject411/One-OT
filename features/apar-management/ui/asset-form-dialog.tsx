@@ -16,6 +16,7 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
+import { AparDatePicker } from "@/features/apar-management/ui/apar-date-picker"
 
 type AssetFormDialogProps = {
   projectId: string
@@ -37,13 +38,6 @@ const emptyValues: AparAssetFormValues = {
   emptyWeightKg: "" as unknown as number,
   expiryDate: "" as unknown as Date,
   notes: "",
-}
-
-function toInputDate(value: unknown): string {
-  if (!value) return ""
-  const d = value instanceof Date ? value : new Date(value as string)
-  if (Number.isNaN(d.getTime())) return ""
-  return d.toISOString().slice(0, 10)
 }
 
 function toFormValues(asset: AparAsset): AparAssetFormValues {
@@ -197,10 +191,10 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
                 <FormItem>
                   <FormLabel>Tgl Exp</FormLabel>
                   <FormControl>
-                    <Input
-                      type="date"
-                      value={toInputDate(field.value as unknown as Date | string | null)}
-                      onChange={(e) => field.onChange(e.target.value ? new Date(e.target.value) : "")}
+                    <AparDatePicker
+                      ariaLabel="Tanggal expired"
+                      value={field.value instanceof Date ? field.value : undefined}
+                      onChange={(date) => field.onChange(date ?? "")}
                     />
                   </FormControl>
                   <FormMessage />

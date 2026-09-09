@@ -11,6 +11,7 @@
     "migrate:production-flow-monthly": "tsx scripts/migrate-production-flow-monthly.ts",
     "seed:quick-attendance": "tsx scripts/seed-quick-attendance.ts",
     "seed:apar-august": "tsx scripts/seed-apar-august.ts",
+    "migrate:apar-serials": "tsx scripts/migrate-apar-serials.ts",
     "deploy:firebase": "firebase deploy --only firestore,database,storage --project ot-upa-insight",
     "deploy:firebase:rules": "firebase deploy --only firestore:rules,database,storage --project ot-upa-insight",
     "deploy:firebase:dry": "firebase deploy --only firestore,database,storage --project ot-upa-insight --dry-run"

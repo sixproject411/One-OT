@@ -10,6 +10,7 @@ import {
   runTransaction,
   serverTimestamp,
   Timestamp,
+  where,
   type Unsubscribe,
 } from "firebase/firestore"
 import type { z } from "zod"
@@ -36,6 +37,11 @@ function areaConfigRef(projectId: string, area: string) {
 
 function assertActiveAreaConfig(snapshot: { exists(): boolean; data(): unknown }) {
   if (!snapshot.exists() || !(snapshot.data() as { active?: boolean }).active) throw new Error("Area aktif tidak ditemukan")
+}
+
+async function assertSerialNumberUnique(projectId: string, serialNumber: string, exceptAparId?: string): Promise<void> {
+  const snapshot = await getDocs(query(collection(db, "projects", projectId, "assets"), where("serialNumber", "==", serialNumber), limit(2)))
+  if (snapshot.docs.some((item) => item.id !== exceptAparId)) throw new Error("Serial number sudah dipakai")
 }
 
 function mapAparAsset(raw: Record<string, unknown>): AparAsset {
@@ -88,6 +94,7 @@ export async function createAparAsset(
   if ((await getDoc(ref)).exists()) {
     throw new Error("APAR already exists")
   }
+  await assertSerialNumberUnique(projectId, parsed.serialNumber)
 
   await runTransaction(db, async (transaction) => {
     if ((await transaction.get(ref)).exists()) {
@@ -131,6 +138,7 @@ export async function updateAparAsset(
   const { assetStatus: _, ...assetUpdates } = parsed
   if (parsed.aparId !== aparId) throw new Error("APAR ID cannot be changed")
   const ref = assetRef(projectId, aparId)
+  await assertSerialNumberUnique(projectId, parsed.serialNumber, aparId)
 
   await runTransaction(db, async (transaction) => {
     const currentSnapshot = await transaction.get(ref)

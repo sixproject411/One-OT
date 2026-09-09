@@ -144,6 +144,14 @@ test("APAR area creation trims client input", async () => {
   assert.match(areaTab, /area: newArea\.trim\(\)/)
 })
 
+test("APAR asset writes reject duplicate serial numbers", async () => {
+  const assets = await readFile("features/apar-management/data/assets-firestore.ts", "utf8")
+
+  assert.match(assets, /Serial number sudah dipakai/)
+  assert.match(assets, /where\("serialNumber", "==", serialNumber\)/)
+  assert.match(assets, /assertSerialNumberUnique\(projectId, parsed\.serialNumber/)
+})
+
 test("APAR dashboard exposes area config tab", async () => {
   const dashboard = await readFile("features/apar-management/ui/dashboard.tsx", "utf8")
   const areaTab = await readFile("features/apar-management/ui/area-config-tab.tsx", "utf8")

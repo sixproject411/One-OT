@@ -56,6 +56,21 @@ export type AparAugustSeedPlan = {
   assets: AparAugustSeedAsset[]
 }
 
+export const APAR_SERIAL_PREFIX: Record<AparAugustSeedAsset["type"] | "Fireball", string> = {
+  CO2: "WFPDN-CO",
+  Powder: "WFPDN-PW",
+  Fireball: "WFPDN-FB",
+}
+
+export function buildAparSerialNumber(type: keyof typeof APAR_SERIAL_PREFIX, aparId: string): string {
+  const tail = aparId.trim().split(".").pop() ?? ""
+  return `${APAR_SERIAL_PREFIX[type]}-${tail.padStart(3, "0")}`
+}
+
+export function needsSerialMigration(serialNumber: unknown): boolean {
+  return serialNumber === "-" || serialNumber === "" || serialNumber == null
+}
+
 export type AparAugustSeedResult = {
   areaConfigsCreated: number
   areaConfigsSkipped: number
@@ -117,7 +132,7 @@ export async function loadAparAugustSeedPlan(filePath = AUGUST_APAR_WORKBOOK_PAT
         type,
         capacity,
         brand: "General",
-        serialNumber: "-",
+        serialNumber: "",
         currentArea: area,
         currentLocation: cellText(sheet.getCell(row, 5).value),
         emptyWeightKg: emptyWeight,
@@ -126,6 +141,8 @@ export async function loadAparAugustSeedPlan(filePath = AUGUST_APAR_WORKBOOK_PAT
       })
     }
   }
+
+  for (const asset of assets) asset.serialNumber = buildAparSerialNumber(asset.type, asset.aparId)
 
   return { areas: AUGUST_AREAS, assets }
 }

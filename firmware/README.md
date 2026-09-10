@@ -10,20 +10,20 @@ The web dashboard in `features/tray-watcher` and `features/cooler-monitor` reads
 
 | Device | Active Version | Role | Path | Status |
 |--------|---------------|------|------|--------|
-| UPATrayWatcher | V5 | Bridge, Node, Repeater | `UPATrayWatcher/UPATrayWatcherV5/` | active |
-| UPACoolerMonitor | V4 | Bridge, Node, Repeater | `UPACoolerMonitor/UPACoolerMonitorV4/` | active |
-| UPABiscuitCounter | V1-V3 | single | `deprecated/UPABiscuitCounter/` | deprecated |
-| UPAEnergyMonitoring | V0-V1 | single | `deprecated/UPAEnergyMonitoring/` | deprecated |
+| UPATrayWatcher | V5 | Bridge, Node, Repeater | `firmware/UPATrayWatcher/UPATrayWatcherV5/` | active |
+| UPACoolerMonitor | V4 | Bridge, Node, Repeater | `firmware/UPACoolerMonitor/UPACoolerMonitorV4/{Bridge,Node,Repeater}/` | active |
+| UPABiscuitCounter | V1-V3 | single | `firmware/deprecated/UPABiscuitCounter/` and nested `deprecated/` archive | deprecated |
+| UPAEnergyMonitoring | V0-V1 | single | `firmware/deprecated/UPAEnergyMonitoring/` and nested `deprecated/` archive | deprecated |
 
-V5 and V4 are the firmware you flash today. `deprecated/` keeps V0 to V3 history for reference. Do not flash deprecated builds to production without review.
+V5 and V4 are firmware you flash today. Deprecated folders keep older tray, cooler, biscuit-counter, and energy-monitoring versions for reference. Do not flash deprecated builds to production without review.
 
 Per-device docs hold complete details:
 
-- `UPATrayWatcher/UPATrayWatcherV5/README.md`: pins, mesh defaults, RTDB path, portal, slot timers, buzzer, troubleshooting
-- `UPATrayWatcher/UPATrayWatcherV5/IK_OPERATOR.md`: V2 production operator instructions (12 minute flow, warning meanings)
-- `UPACoolerMonitor/docs/01_WIFI_ROBUSTNESS_TEST_SCENARIOS.md` and `02_WIFI_FIREBASE_FLOWCHART.md`: WiFi test scenarios and flowcharts
-- `arduino-rules.md`: Arduino file rules, 743 lines
-- `AGENTS.md`: agent boundaries for this subtree
+- `firmware/UPATrayWatcher/UPATrayWatcherV5/README.md`: pins, mesh defaults, RTDB path, portal, slot timers, buzzer, troubleshooting
+- `firmware/UPATrayWatcher/UPATrayWatcherV5/IK_OPERATOR.md`: V5 production operator instructions (12 minute flow, warning meanings)
+- `firmware/UPACoolerMonitor/docs/01_WIFI_ROBUSTNESS_TEST_SCENARIOS.md` and `02_WIFI_FIREBASE_FLOWCHART.md`: WiFi test scenarios and flowcharts
+- `firmware/arduino-rules.md`: Arduino file rules, 743 lines
+- `firmware/AGENTS.md`: agent boundaries for this subtree
 
 ---
 
@@ -44,7 +44,7 @@ flowchart TB
 - Repeater only joins mesh, it does not read sensors and does not write to Firebase.
 - Multiple Bridges can run together when each has a different `bridgeDevId`. Nodes with the same `deviceId` remain safe because RTDB namespaces by `bridgeDevId`.
 
-Active RTDB path `UPATrayWatcherV5/README.md`:
+Active RTDB path documented in `firmware/UPATrayWatcher/UPATrayWatcherV5/README.md`:
 
 ```
 projects/UPATrayWatcher/
@@ -57,7 +57,7 @@ projects/UPATrayWatcher/
     commands
 ```
 
-Bridge sends status every 5 seconds: `online`, `up`, `rssi`, `ip`, `fw`, `nodes`, `ts`.
+Bridge sends status every 5 seconds: `online`, `up`, `rssi`, `fh`, `mfh`, `ip`, `fw`, `ntp`, `nodes`, `prefix`, `port`, `chan`, `ts`.
 
 ---
 
@@ -88,7 +88,7 @@ Full pin details live in per-device READMEs. Root summary helps you check quickl
 | Config button | GPIO14 |
 | Config LED | GPIO27 |
 
-Bridge uses WiFi station, Node and Repeater do not use WiFi during normal operation.
+Bridge uses WiFi station SSID `S22` with 8-character password `00000000`; Node and Repeater do not use WiFi during normal operation.
 
 ### Default Mesh and WiFi
 
@@ -102,7 +102,7 @@ Bridge uses WiFi station, Node and Repeater do not use WiFi during normal operat
 
 ### UPACoolerMonitor V4
 
-Node and Bridge hardware share the same button and LED pins (14/27). Cooler Node reads cooler LED state and controls power pulse, not tray sensors. Pin details live in `UPACoolerMonitorV4/Node/Config.h` and `Bridge/Config.h`.
+Node and Bridge hardware share the same button and LED pins (14/27). Cooler Node reads cooler LED state and controls power pulse, not tray sensors. Pin details live in `firmware/UPACoolerMonitor/UPACoolerMonitorV4/Node/Config.h` and `firmware/UPACoolerMonitor/UPACoolerMonitorV4/Bridge/Config.h`.
 
 ---
 
@@ -161,7 +161,7 @@ firmware/
     └── USBDrivers/              # CH34x, CP210x
 ```
 
-Common Arduino pitfall: main `.ino` must match its folder name `UPATrayWatcherV5Bridge/UPATrayWatcherV5Bridge.ino`. All other `.ino` files must live in the same folder, not in subfolders. `.h` and `.cpp` files may live in `src/` subfolders.
+Common Arduino pitfall: main `.ino` must match its folder name `firmware/UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Bridge/UPATrayWatcherV5Bridge.ino`. All other `.ino` files must live in the same folder, not in subfolders. `.h` and `.cpp` files may live in `src/` subfolders.
 
 ---
 
@@ -182,16 +182,18 @@ Vendored libraries already exist in the repo, you do not need a manual install f
 
 Open the main file per role in Arduino IDE, then Upload.
 
-- Bridge: `UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Bridge/UPATrayWatcherV5Bridge.ino`
-- Node: `UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Node/UPATrayWatcherV5Node.ino`
-- Repeater: `UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Repeater/UPATrayWatcherV5Repeater.ino`
-- Cooler: `UPACoolerMonitor/UPACoolerMonitorV4/Bridge/Bridge.ino` and so on
+- Bridge: `firmware/UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Bridge/UPATrayWatcherV5Bridge.ino`
+- Node: `firmware/UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Node/UPATrayWatcherV5Node.ino`
+- Repeater: `firmware/UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Repeater/UPATrayWatcherV5Repeater.ino`
+- Cooler Bridge: `firmware/UPACoolerMonitor/UPACoolerMonitorV4/Bridge/Bridge.ino`
+- Cooler Node: `firmware/UPACoolerMonitor/UPACoolerMonitorV4/Node/Node.ino`
+- Cooler Repeater: `firmware/UPACoolerMonitor/UPACoolerMonitorV4/Repeater/Repeater.ino`
 
 CLI alternative:
 
 ```bash
-arduino-cli compile --fqbn esp32:esp32:esp32 UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Node
-arduino-cli upload -p /dev/ttyUSB0 --fqbn esp32:esp32:esp32 UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Node
+arduino-cli compile --fqbn esp32:esp32:esp32 firmware/UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Node
+arduino-cli upload -p /dev/ttyUSB0 --fqbn esp32:esp32:esp32 firmware/UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Node
 ```
 
 ### 4. LittleFS
@@ -199,7 +201,7 @@ arduino-cli upload -p /dev/ttyUSB0 --fqbn esp32:esp32:esp32 UPATrayWatcher/UPATr
 Each role has a `data/` folder for the portal. Build a LittleFS image when you change `data/index.html`:
 
 ```bash
-python3 UPATrayWatcher/UPATrayWatcherV5/generate_littlefs_images.py
+python3 firmware/UPATrayWatcher/UPATrayWatcherV5/generate_littlefs_images.py
 ```
 
 The script creates `.littlefs.bin` per role with `min_spiffs` partition.

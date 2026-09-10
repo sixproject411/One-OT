@@ -1,6 +1,6 @@
 # app/
 
-Next.js 16 App Router for OT-UPA-Insight. Root layout hosts theme and auth, route groups split auth from dashboard, the dashboard group hosts the sidebar plus 21 routes and 16 loading and error boundaries.
+Next.js 16 App Router for OT-UPA-Insight. Root layout hosts theme and auth, route groups split auth from dashboard, and the dashboard group hosts the sidebar. The app has 11 loading, 7 error, and 6 not-found boundaries.
 
 `/` redirects to `/projects`. All authenticated routes live under `/(dashboard)`. API routes live under `/api`.
 
@@ -39,7 +39,7 @@ app/
 │   │   ├── [id]/loading.tsx -> ProjectDashboardSkeleton
 │   │   ├── [id]/error.tsx -> "Project dashboard failed" backHref=/projects
 │   │   ├── [id]/[gatewayId]/page.tsx      # TrayWatcherGatewayDetail, check tray-watcher else notFound()
-│   │   └── [id]/[gatewayId]/[nodeId]/page.tsx # TrayWatcherNodeDetail
+│   │   └── [id]/[gatewayId]/[nodeId]/page.tsx # TrayWatcherNodeDetail, nested node route
 │   ├── admin/
 │   │   ├── layout.tsx                     # Shield Admin badge + AdminRoute
 │   │   ├── loading.tsx -> AdminSectionSkeleton
@@ -106,6 +106,8 @@ flowchart TB
 | `/auth/login` | `app/auth/login/page.tsx:1` | client | redirect if authed, `?from` regex `^/(?!/)` | `LoginForm redirectTo` |
 | `/auth/register` | `app/auth/register/page.tsx:1` | client | redirect if authed | `RegisterForm` |
 | `/auth/forgot-password` | `app/auth/forgot-password/page.tsx:1` | client | redirect if authed | `ForgotPasswordForm` |
+| `/offline` | `app/offline/page.tsx:1` | server | none | PWA offline fallback |
+| `/apar/[serialNumber]` | `app/apar/[serialNumber]/page.tsx:9` | server | `ProtectedRoute` | APAR field route outside dashboard |
 | `/projects` | `app/(dashboard)/projects/page.tsx:1` | client | `ProtectedRoute` | hub, 6 per page, archived adminOnly |
 | `/projects/[id]` | `app/(dashboard)/projects/[id]/page.tsx:1` | server async | `ProtectedRoute` + `ProjectAccessRoute` | 11 branches, `getProjectById` else `notFound()` else throw |
 | `/projects/[id]/[gatewayId]` | `app/(dashboard)/projects/[id]/[gatewayId]/page.tsx:1` | server | `ProtectedRoute` | `TrayWatcherGatewayDetail` |
@@ -123,8 +125,9 @@ flowchart TB
 | `/api/chat` | `app/api/chat/route.ts:1` | POST | provider and model enabled | `streamText` `convertToModelMessages` `maxDuration 60` |
 | `/api/ai/provider-models` | `app/api/ai/provider-models/route.ts:1` | GET `?provider=` | none | `getProviderModelsFromApi` `Cache-Control: public, max-age=600` |
 | `/api/health` | `app/api/health/route.ts:1` | GET | none | `{ok:true}` `Cache-Control: no-store` |
+| `/api/apar/recap-template` | `app/api/apar/recap-template/route.ts:1` | GET | none | APAR recap workbook template |
 
-Dispatcher `app/(dashboard)/projects/[id]/page.tsx:40` branches: `tray-watcher`, `mixer-automation`, `production-daily-report-form`, `production-flow`, `cooler-monitor`, `energy-monitoring`, `yield-management-system`, `technical-warehouse`, `shift-report-builder`, `quick-attendance`, fallback `DashboardPlaceholder`.
+Dispatcher `app/(dashboard)/projects/[id]/page.tsx:41` has 11 feature branches: `tray-watcher`, `mixer-automation`, `production-daily-report-form`, `production-flow`, `cooler-monitor`, `energy-monitoring`, `yield-management-system`, `technical-warehouse`, `shift-report-builder`, `quick-attendance`, `apar-management`, fallback `DashboardPlaceholder`.
 
 ---
 
@@ -161,7 +164,7 @@ Gateway `[gatewayId]` and `[nodeId]` pages do not use `ProjectAccessRoute`, they
 | `app/(dashboard)/profile` | `app/(dashboard)/profile/loading.tsx:1` `ProfilePageSkeleton` | bubbles | bubbles |
 | `app/(dashboard)/activity` | `app/(dashboard)/activity/loading.tsx:1` `ActivityPageSkeleton` | bubbles | bubbles |
 
-16 places follow `context7` `Next.js 16 App Router file conventions` and file docs `meteoraweb` `samioda` and `nextjs.org not-found`. `loading.tsx` scopes to the segment, `error.tsx` must be client and catches the nearest boundary, `notFound()` triggers the nearest `not-found.tsx`, `global-error.tsx` replaces `html` and `body` when `app/layout.tsx:1` crashes.
+11 `loading.tsx`, 7 `error.tsx`, and 6 `not-found.tsx` files follow Next.js 16 App Router conventions. `loading.tsx` scopes to the segment, `error.tsx` catches the nearest boundary, `notFound()` triggers the nearest `not-found.tsx`, and `global-error.tsx` replaces `html` and `body` when `app/layout.tsx:1` crashes.
 
 ---
 
@@ -218,7 +221,7 @@ app/layout.tsx:1 RootLayout
 
 ## Verification
 
-No test runner ships with `app/`. One `plan-vs-actual-cluster-builder.test.ts` sits without a runner, `scripts/analyze/*.ts` act as ad-hoc regression.
+No test runner ships with `app/`. One `features/production-flow/data/pva/plan-vs-actual-cluster-builder.test.ts` sits without a runner, `scripts/analyze/*.ts` act as ad-hoc regression.
 
 After you change TypeScript in `app/`:
 
@@ -244,7 +247,7 @@ Manual browser QA on `pnpm dev` port `3113`.
 
 ## Related Docs
 
-- `features/README.md:1` feature registry and Firebase inventory that `app/(dashboard)/projects/[id]/page.tsx:40` dispatches
+- `features/README.md:1` feature registry and Firebase inventory that `app/(dashboard)/projects/[id]/page.tsx:41` dispatches
 - `AGENTS.md:1` at root for verification order and deploy prohibitions
 - `firebase/README.md:1` Firestore collections and RTDB paths used through `app/`
 - `components/auth/protected-route.tsx:1` `admin-route.tsx:1` `project-access-route.tsx:1` `components/sidebar-layout.tsx:1` `components/dashboard-layout.tsx:1`
@@ -255,4 +258,4 @@ Manual browser QA on `pnpm dev` port `3113`.
 
 ## Contact
 
-Engineering (Project/RnD), PT Ultra Prima Abadi, Pandaan. For route changes, update `app/(dashboard)/projects/[id]/page.tsx:40` dispatcher, then run `pnpm build` to verify the new segment.
+Engineering (Project/RnD), PT Ultra Prima Abadi, Pandaan. For route changes, update `app/(dashboard)/projects/[id]/page.tsx:41` dispatcher, then run `pnpm build` to verify the new segment.

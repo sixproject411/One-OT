@@ -1,4 +1,4 @@
-# UPATrayWatcherV2
+# UPATrayWatcherV4
 
 Firmware ini membaca DHT22 dan dua sensor VL53L0X untuk memantau tray yang bergerak satu arah dari S1 ke S2. Relay buzzer aktif jika tray berada terlalu lama di S1, S2, atau keduanya.
 

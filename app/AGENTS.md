@@ -4,7 +4,7 @@
 
 > **See `../AGENTS.md` at the project root for `pnpm lint` `npx tsc --noEmit` `pnpm build` and `pnpm only` rules.**
 > **See `README.md` in this folder for route tables, guard matrix, loading and error inventory, and `add new route` steps.**
-> **See `../features/README.md:1` for the feature dispatcher that `app/(dashboard)/projects/[id]/page.tsx:40` hosts.**
+> **See `../features/README.md:1` for the feature dispatcher that `app/(dashboard)/projects/[id]/page.tsx:41` hosts.**
 
 ---
 
@@ -17,12 +17,12 @@
 | `auth/login/page.tsx:1` `register` `forgot-password` | Client self-guarded auth pages `?from` regex `^/(?!/)` | auth flows, redirect logic |
 | `(dashboard)/layout.tsx:1` | `SidebarLayout` + `DashboardLayout` -> `ProtectedRoute` + `OfflineBanner` + footer `mailto:iwan.dwp@gmail.com` | sidebar, header, footer, offline banner |
 | `(dashboard)/projects/` | Hub `page.tsx:1` + `loading.tsx:1` | projects grid, favorites, search, pagination 6 per page |
-| `(dashboard)/projects/[id]/page.tsx:40` | Dispatcher 11 branches + `ProjectAccessRoute` `adminOnly if archived` + `getProjectById` `notFound` throw | new feature registration, access checks |
-| `(dashboard)/projects/[id]/[gatewayId]/page.tsx:1` `[nodeId]/page.tsx:1` | Nested tray-watcher routes `TrayWatcherGatewayDetail` `NodeDetail` `check project.id==="tray-watcher"` | gateway and node detail |
+| `(dashboard)/projects/[id]/page.tsx:41` | Dispatcher 11 branches + `ProjectAccessRoute` `adminOnly if archived` + `getProjectById` `notFound` throw | new feature registration, access checks |
+| `(dashboard)/projects/[id]/[gatewayId]/page.tsx:1` and `(dashboard)/projects/[id]/[gatewayId]/[nodeId]/page.tsx:1` | Nested tray-watcher routes `TrayWatcherGatewayDetail` `NodeDetail` `check project.id==="tray-watcher"` | gateway and node detail |
 | `(dashboard)/admin/` | `layout.tsx:1` `Shield` + `AdminRoute` + 3 pages `projects` `users` `ai-settings` + `loading/error/not-found` | admin tables and AI settings |
 | `(dashboard)/help/` | `page.tsx:1` Tabs FAQ Knowledge Support + `[slug]/page.tsx:1` client `kbData.find` + role gate | help KB |
 | `(dashboard)/chat/profile/activity/about/` | Domain pages `chat/loading` `profile/loading` `activity/loading` `about` server | domain entry points |
-| `api/chat/route.ts:1` `api/ai/provider-models/route.ts:1` `api/health/route.ts:1` | POST chat streaming `maxDuration 60` GET provider-models cache 600 GET health no-store | API behavior |
+| `api/chat/route.ts:1` `api/ai/provider-models/route.ts:1` `api/health/route.ts:1` `api/apar/recap-template/route.ts:1` | POST chat streaming `maxDuration 60` GET provider-models cache 600 GET health no-store GET APAR recap template | API behavior |
 | `help/` top-level | Empty placeholders | ignore, keep help under `(dashboard)/help` |
 
 ---
@@ -46,7 +46,7 @@
 | `AdminRoute` | `components/auth/admin-route.tsx:1` | `/admin/*` through `admin/layout.tsx:1` | `useRole isAdmin` `!loading && !isAdmin` sends `toast.error` + `router.push(/projects)`. |
 | `ProjectAccessRoute` | `components/auth/project-access-route.tsx:1` | `/projects/[id]/page.tsx:1` only `adminOnly= status==="archived"` `allowedUserIds` | Order matters: loading, error, `adminOnly && !isAdmin` lock `"Admin Access Required"` with `backHref = from if ^/projects else /projects`, then `allowedUserIds.length && uid not in list` lock `"Access Restricted"`. |
 | Auth self-guard | `app/auth/login/page.tsx:1` `register` `forgot-password` | unauthenticated pages | `!loading && user` pushes `redirectTo \|\| "/"` with `?from` validated by `^/(?!/)`. |
-| Article role | `app/(dashboard)/help/articles/[slug]/page.tsx:52` | `articles/[slug]` | `requiredRole === "user" \|\| role==="admin"` lock screen. |
+| Article role | `app/(dashboard)/help/articles/[slug]/page.tsx:54` | `articles/[slug]` | `requiredRole === "user" \|\| role==="admin"` lock screen. |
 | Project type guard | `[gatewayId]/page.tsx:1` `[nodeId]/page.tsx:1` | tray-watcher nested routes | `project.id==="tray-watcher"` else `notFound()`. |
 
 When you add a new admin segment outside `admin/`, you must wrap it with `AdminRoute` explicitly. When you add a new unauthenticated segment outside `auth/`, you must keep it outside `(dashboard)` or guard it yourself.
@@ -91,7 +91,7 @@ When you add a new admin segment outside `admin/`, you must wrap it with `AdminR
 |------|-----------|
 | New authenticated page | `README.md` in this folder route table + `app/(dashboard)/layout.tsx:1` shell |
 | New admin page | `app/(dashboard)/admin/layout.tsx:1` `components/auth/admin-route.tsx:1` |
-| New project branch | `app/(dashboard)/projects/[id]/page.tsx:40` dispatcher + `features/README.md:1` registry |
+| New project branch | `app/(dashboard)/projects/[id]/page.tsx:41` dispatcher + `features/README.md:1` registry |
 | Gateway or node route | `[gatewayId]/page.tsx:1` `[nodeId]/page.tsx:1` plus `features/tray-watcher/README.md:1` |
 | Help article | `app/(dashboard)/help/articles/[slug]/page.tsx:1` `kbData` + role gate `requiredRole` |
 | Auth flow | `app/auth/login/page.tsx:1` `register` `forgot-password` plus `components/auth/protected-route.tsx:1` |
@@ -115,6 +115,5 @@ When you add a new admin segment outside `admin/`, you must wrap it with `AdminR
 ## Working Agreement
 
 - **Always:** Scope `loading.tsx` and `error.tsx` inside the segment you protect, keep `global-error.tsx:1` minimal with inline styles and `captureException`, keep `(dashboard)` as the single authenticated group.
-- **Ask first:** Change `app/layout.tsx:1` `ThemeProvider` storage key or default theme, change `ProtectedRoute` redirect, add `global-not-found.tsx` outside normal layout, move `app/auth/` into `(dashboard)`, change `app/(dashboard)/projects/[id]/page.tsx:40` dispatcher 11 branches.
+- **Ask first:** Change `app/layout.tsx:1` `ThemeProvider` storage key or default theme, change `ProtectedRoute` redirect, add `global-not-found.tsx` outside normal layout, move `app/auth/` into `(dashboard)`, change `app/(dashboard)/projects/[id]/page.tsx:41` dispatcher 11 branches.
 - **Never:** Edit `firmware/` from `app/`, commit without `pnpm lint` and `npx tsc --noEmit` after TypeScript changes, or create top-level `app/help/` routes that duplicate `(dashboard)/help`.
-

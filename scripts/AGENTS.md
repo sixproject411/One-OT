@@ -1,151 +1,143 @@
-# AGENTS.md: Scripts Subtree Agent Guide
+# Scripts subtree guide
 
-**Scope:** This guide applies to all work inside the `scripts/` subtree. It covers local automation, migrations, analysis, and Python tooling. It does not repeat root guidance.
+This guide covers manual automation under `scripts/`. Scripts run outside the Next.js build. Read root `AGENTS.md` for repository-wide verification and deployment rules.
 
-> **See `../AGENTS.md` at the project root for verification `pnpm lint` `npx tsc --noEmit` `pnpm build` and deploy prohibitions.**
-> **See `README.md` in this folder for entry point map and CLI.**
-> **See `python/AGENTS.md` for detailed Python venv rules.**
+## Directory map
 
----
+| Path | Purpose | Writes |
+| --- | --- | --- |
+| `migrate-projects.ts` | Replace all `projects` documents with four seed projects | Firestore, destructive |
+| `migrate-production-flow-monthly.ts` | Copy `latest` production-flow documents to `monthKey` documents | Firestore |
+| `migrate-daily-report-draft.ts` | Move daily-report draft from `latest` to `monthKey` | Firestore, deletes `latest` |
+| `seed-quick-attendance.ts` | Merge Quick Attendance master data | Firestore, idempotent |
+| `seed-apar-august.ts` | Preview or seed August 2026 APAR areas and assets | Firestore only with `--apply` |
+| `migrate-apar-serials.ts` | Convert dotted APAR asset IDs to serial IDs and rewrite references | Firestore only with `--apply` |
+| `check-pva-cluster.ts` | Compare Plan-vs-Actual cluster output with fixture | Read-only |
+| `delete-item-mappings.ts` | Delete item mappings in batches of 450 | Firestore, destructive |
+| `analyze/` | Fourteen production-flow validators | Read-only |
+| `mpp/` | Attendance, MPP, and difference workbook generators | Local XLSX files |
+| `oee-sync/` | OEE Portal downtime sync, audit, and mapping checks | External portal only in live mode |
+| `python/` | Excel sanitizer, BSBB, BSBK, LHP, and Gmail tools | Local output files or Gmail read-only |
+| `excel-data/`, `gla/`, `hiradc/` | Raw workbook drops | Data only; do not edit |
 
-## Directory Map
+## Boundaries
 
-| Path | Contents | Nature |
-|------|----------|--------|
-| `migrate-projects.ts` `migrate-production-flow-monthly.ts` `migrate-daily-report-draft.ts` `seed-quick-attendance.ts` | Firestore migrations via Client SDK | destructive except `seed-quick-attendance` |
-| `check-pva-cluster.ts` `delete-item-mappings.ts` | Cluster check and mapping deletion | check is safe, delete is destructive |
-| `analyze/` 14 files `analyze-*.ts` | Preset and sanitization validators | safe read-only |
-| `excel-data/` `gla/` `hiradc/` | Raw xlsx drops | data only, do not edit for production |
-| `mpp/` `gen_rekap_*.py` + `01_JANUARI` to `07_JULI` | MPP Python recaps | writes local `Rekap_*.xlsx` |
-| `oee-sync/` `downtime-sync.ts` `audit-sync.ts` `index.ts` `lib/` | Downtime sync to otlink.ot.id | dry-run is safe, live is destructive |
-| `python/` `sanitizer/` `bsbb/` `bsbk/` `lhp/` `gmail-tools/` `venv/` | Sanitizers and consolidators | writes local `output/` |
+- Do not import `scripts/` into `app/`, `features/`, or `lib/`
+- Do not edit `excel-data/`, `gla/`, or `hiradc/` source workbooks
+- Do not edit or commit `python/venv/`, any local `.venv/`, `__pycache__/`, `output/`, or generated sanitizer results
+- Do not commit `.env`, `.env.local`, `credentials.json`, or `token.json`
+- Use relative paths or `process.cwd()` in new TypeScript scripts; existing MPP generators contain fixed local paths
+- Root TypeScript scripts load `.env` and `.env.local`; migrations use Firebase Client SDK configuration from `NEXT_PUBLIC_FIREBASE_*`
 
----
+## Firestore collections
 
-## Directory Boundaries
+`migrate-production-flow-monthly.ts` processes these subcollections under `projects/{projectId}`:
 
-- **Root migrations** `migrate-*.ts` `seed-quick-attendance.ts`: You may edit migration logic. Do not change `.env` loader paths without checking the `readFileSync` in those files. Do not hardcode `projectId`.
-- **Analyze** `analyze/`: Safe to add new validators. Run all with `pnpm tsx scripts/analyze/<name>.ts`, they do not write to Firestore.
-- **Raw drops** `excel-data/` `gla/` `hiradc/`: Do not commit processed output here. Sanitize first via `python/sanitizer`, output goes to `python/*/output/`.
-- **MPP** `mpp/`: Editing `gen_rekap_*.py` is safe. Read `mpp/README.md` for Regu filter and output format before you change logic.
-- **OEE Sync** `oee-sync/`: Editing mappings in `config/category-mapping.ts` and resolvers in `lib/` is safe. Live sync needs `OEE_PORTAL_NIK` and `OEE_PORTAL_PASSWORD` in `.env.local` and Playwright `chromium`.
-- **Python** `python/`: Follow `python/AGENTS.md`. `venv/` `.venv/` `__pycache__/` `output/` are READ-ONLY for agents, do not commit. `sanitizer/` `bsbb/` `bsbk/` `lhp/` allow edits to configs and scripts.
-- **Web boundary**: Do not import `scripts/` into `app/` or `features/` or `lib/`. Scripts run separately from the web build.
+- `productionFlowRpWafer`
+- `productionFlowRpWaferAwal`
+- `productionFlowLhpInputFg`
+- `productionFlowEepePershiftMonthly`
+- `productionFlowEepeManualMonthly`
+- `productionFlowBpRekapBs`
+- `productionFlowRpWaferItems`
+- `productionFlowRpWaferAwalItems`
+- `productionFlowLhpInputFgItems`
 
----
+Item mapping tools use `productionFlowItemMappingsByLine`, `productionFlowRpWaferItems`, `productionFlowRpWaferAwalItems`, and `productionFlowLhpInputFgItems`. Daily-report draft uses `productionFlowDailyReportDraft`.
 
-## Safe vs Destructive
+APAR tools use `projects/apar-management/{areaConfigs,assets,events,findings,serialMaximums}`. APAR apply operations require `APAR_ADMIN_EMAIL` and `APAR_ADMIN_PASSWORD` in `.env.local`.
 
-**Safe (you may run without special approval):**
+## Safety
 
-- `pnpm seed:quick-attendance` merge via `writeBatch` `merge:true`
-- `pnpm tsx scripts/check-pva-cluster.ts`
-- `pnpm tsx scripts/analyze/*.ts`
-- `pnpm tsx scripts/oee-sync/index.ts` `audit-sync.ts` `downtime-sync.ts --dry-run`
-- `scripts/python/venv/bin/python scripts/python/sanitizer/sanitize_excel.py --input ... --outdir ...`
-- `python3 scripts/mpp/gen_rekap_*.py` `scripts/python/bsbb/consolidate_bsbb.py` `scripts/python/bsbk/consolidate_bsbk.py` `scripts/python/lhp/extract_input_fg_minimal.py`
-- `scripts/python/gmail-tools/gmail_tool.py auth/status/search` read-only
+Run a preview before every operation that can delete or overwrite data:
 
-**Destructive (ask first, dry-run first):**
+- `seed-apar-august.ts` is dry-run by default; add `--apply` to write
+- `migrate-apar-serials.ts` is dry-run by default; add `--apply`; add `--force` only after reviewing reported conflicts
+- `migrate-production-flow-monthly.ts` skips existing month documents; `--force` overwrites them
+- `migrate-daily-report-draft.ts` supports `--dry-run`; without it, the `latest` document is deleted
+- `delete-item-mappings.ts` supports `--dry-run` and waits three seconds before deletion
+- `migrate-projects.ts` has no dry-run and deletes all `projects`; confirm target and backup state manually
+- `oee-sync/downtime-sync.ts --dry-run` previews submissions; without it, the script writes to `https://otlink.ot.id`
 
-- `pnpm migrate:projects` deletes all `projects` docs then recreates 4 via `seedProjectsReplace`
-- `pnpm migrate:production-flow-monthly --force` overwrites target docs that already exist
-- `pnpm tsx scripts/migrate-daily-report-draft.ts` without `--dry-run` deletes `latest` doc
-- `pnpm tsx scripts/delete-item-mappings.ts` without `--dry-run` deletes all mappings in batches of 450
-- `pnpm tsx scripts/oee-sync/downtime-sync.ts` without `--dry-run` writes to the real portal `https://otlink.ot.id`
-- Anything that writes to production Firestore or an external portal
+Never run live OEE sync without reviewing a clean dry-run. Ask before production Firestore writes, external portal writes, bulk deletion, or `--force` overwrite.
 
-`delete-item-mappings.ts` waits 3 seconds before execution so you can cancel with Ctrl+C if you targeted the wrong project.
+## Commands
 
----
+Run from repository root.
 
-## Setup and Run
-
-### Migrations
+### Migrations and seeds
 
 ```bash
+pnpm seed:apar-august
+pnpm seed:apar-august --apply
+pnpm migrate:apar-serials
+pnpm migrate:apar-serials --apply
+pnpm migrate:apar-serials --apply --force
+pnpm migrate:apar-identity
 pnpm migrate:projects
 pnpm migrate:production-flow-monthly --project=quick-attendance
 pnpm migrate:production-flow-monthly --force
 pnpm tsx scripts/migrate-daily-report-draft.ts --dry-run
 pnpm tsx scripts/migrate-daily-report-draft.ts --project=biscuit-counter
 pnpm seed:quick-attendance
+pnpm tsx scripts/delete-item-mappings.ts --dry-run --project=biscuit-counter
 ```
 
-All migrations load `.env` and `.env.local` via `readFileSync`, singleton `getApps() ? getApp() : initializeApp()`.
+`migrate:apar-identity` aliases `migrate-apar-serials.ts`. `migrate:production-flow-monthly` has no dry-run flag; omit `--force` for skip-existing behavior.
 
 ### Analyze
 
 ```bash
-pnpm tsx scripts/analyze/analyze-input-files.ts
-pnpm tsx scripts/analyze/analyze-bp-rekap-bs-match.ts
-pnpm tsx scripts/analyze/analyze-item-mappings.ts
+pnpm tsx scripts/analyze/<filename>.ts
 ```
 
-### MPP
+Actual files: `analyze-bp-rekap-bs-match.ts`, `analyze-downtime-match.ts`, `analyze-entry-file.ts`, `analyze-entry-sanitization.ts`, `analyze-entry-sanitization2.ts`, `analyze-entry-sanitization3.ts`, `analyze-input-files.ts`, `analyze-item-mappings.ts`, `analyze-lhp-match.ts`, `analyze-lhp-raw-match.ts`, `analyze-oee-entry-match.ts`, `analyze-oee-report-match.ts`, `analyze-rp-awal-match.ts`, and `analyze-rp-update-match.ts`. These scripts read production-flow inputs and do not write Firestore.
 
-```bash
-python3 scripts/mpp/gen_rekap_monthly.py 03_MARET
-python3 scripts/mpp/gen_rekap_mpp.py
-python3 scripts/mpp/gen_rekap_selisih.py
-```
+### OEE sync
 
-Read `mpp/README.md` for the meaning of `Regu X` `Rg X` `Bulanan` `Makloon` filters.
-
-### OEE Sync
+OEE tools read `features/production-flow/input/5. OEE & EPE Report - UPA - WF - Analysis Format Mei 2026 Pandaan__Entry__sanitized.csv`.
 
 ```bash
 npx playwright install chromium
 pnpm tsx scripts/oee-sync/index.ts
 pnpm tsx scripts/oee-sync/downtime-sync.ts --dry-run --date-from 2026-05-01 --date-to 2026-05-31
-pnpm tsx scripts/oee-sync/audit-sync.ts --date-from 2026-05-01
+pnpm tsx scripts/oee-sync/downtime-sync.ts --dry-run --lines 9,18 --output oee-dry-run.json
+pnpm tsx scripts/oee-sync/audit-sync.ts --date-from 2026-05-01 --date-to 2026-05-31 --lines 9,18 --output oee-audit.json
+pnpm tsx scripts/oee-sync/downtime-sync.ts --date-from 2026-05-01 --date-to 2026-05-31
 ```
 
-### Python Sanitizer
+Supported sync and audit flags: `--date-from`, `--date-to`, `--lines` with comma-separated line numbers, and `--output`. Set `OEE_PORTAL_NIK` and `OEE_PORTAL_PASSWORD` in `.env.local` for live sync and audit.
+
+## MPP
+
+MPP folders exist from `01_JANUARI` through `08_AGUSTUS`. January and June may have incomplete or missing input files. Generators currently use local paths and expect source files in each month folder.
 
 ```bash
-scripts/python/venv/bin/python scripts/python/sanitizer/sanitize_excel.py \
-  --input "scripts/python/sanitizer/input/EEPE PND 21 FEBRUARI 2026.xlsx" \
-  --outdir "scripts/python/sanitizer/output" \
-  --sheets "PERSHIFT,PERIODICALLY" --verbose
-
-scripts/python/venv/bin/python scripts/python/sanitizer/sanitize_excel.py \
-  --input-dir "scripts/python/sanitizer/input" \
-  --outdir "scripts/python/sanitizer/output"
+python scripts/mpp/gen_rekap_monthly.py
+python scripts/mpp/gen_rekap_monthly.py 02_FEBRUARI 03_MARET
+python scripts/mpp/gen_rekap_mpp.py
+python scripts/mpp/gen_rekap_selisih.py
 ```
 
-Do not use system `python` or `python3`, use `scripts/python/venv/bin/python`.
+Read `mpp/README.md` for attendance filters, MPP team mapping, source workbook names, and output details. `gen_rekap_monthly.py` accepts one or more month directory names. MPP and difference generators process their configured month list and write local `Rekap_Harian_*.xlsx`, `Rekap_MPP_*.xlsx`, and `Rekap_Selisih_*.xlsx` files.
 
----
+## Python
 
-## When to Read What
+Read `python/AGENTS.md` and `python/README.md` before running Python tools. The sanitizer uses `scripts/python/venv/bin/python`. `bsbb` and `lhp` use their local `.venv`; `bsbk` and MPP use the documented available repo interpreter. Never assume a global package installation.
 
-| Task | Read first |
-|------|-----------|
-| Projects or monthly migration | `README.md` entry point table and `lib/firebase/seed-projects.ts` |
-| Attendance seed | `lib/firebase/seed-quick-attendance.ts` and `README.md` |
-| New preset validation | No `analyze/README` yet, read `features/production-flow/model/presets/` and sample `analyze-bp-rekap-bs-match.ts` |
-| MPP recap | `mpp/README.md` |
-| Downtime sync | `oee-sync/README.md` `oee-sync/config/category-mapping.ts` |
-| Excel sanitization | `python/sanitizer/README.md` `python/AGENTS.md` |
-| BSBB BSBK LHP consolidation | `python/bsbb/` `bsbk/` `lhp/` local output, check `period-map.json` when present |
+## Verification
 
----
+After TypeScript changes, run:
 
-## Common Pitfalls
+```bash
+pnpm lint
+npx tsc --noEmit
+```
 
-- **DO NOT run destructive migrations without `--dry-run` when the option exists.**
-- **DO NOT write to the live `oee-sync` portal without a clean dry-run.**
-- **DO NOT edit `venv/` `.venv/` `__pycache__/` `output/`.**
-- **DO NOT import `scripts/` into the web app.**
-- **DO NOT commit `.env` `.env.local` or `credentials.json` `token.json` for gmail-tools.**
-- **DO NOT hardcode absolute workspace paths, use `process.cwd()` or relative paths.**
+Python Gmail tests run with the repo interpreter:
 
----
+```bash
+scripts/python/venv/bin/python -m pytest scripts/python/gmail-tools/tests
+```
 
-## Working Agreement
-
-- **Always**: Run `--dry-run` first for migrations and oee-sync. Check `README.md` before you add a new script, add a row to the Entry Point table when you add a file.
-- **Ask first**: Change 4-level category mapping `oee-sync/config/category-mapping.ts`, change Regu filter `mpp/`, add a new dataset in `migrate-production-flow-monthly.ts`, delete mappings in bulk.
-- **Never**: Edit vendored `python/venv`, commit raw output to `excel-data/` `gla/` `hiradc/`, skip Playwright install before sync.
-
+There is no general test runner for MPP, sanitizer, BSBB, BSBK, or LHP. Use their command output and the read-only `analyze/` scripts for validation.

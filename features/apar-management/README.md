@@ -1,6 +1,6 @@
 # APAR Management Feature
 
-Digital APAR master, inspection (weight + cylinder pressure + expiry gating), spontaneous report, relocation, finding closure, admin hard delete, compliance tracking, QR label printing, and in-web QR scanning for `projects/apar-management`. Single project holds the APAR fleet (90 cylinders from the August seed). Every field action requires authenticated OT-UPA-Insight account; no anonymous auth, no Storage photos. Scanning uses `html5-qrcode 2.3.8` with camera and upload fallbacks.
+Digital APAR master, inspection, report, relocation, finding closure, compliance tracking, QR labels, and in-web QR scanning for `projects/apar-management`. Each field action requires an authenticated OT-UPA-Insight account. The feature has no anonymous auth or Storage photos. Scanning uses `html5-qrcode 2.3.8` with camera and upload fallbacks.
 
 `AparManagementDashboard` runs at `/projects/apar-management` via `app/(dashboard)/projects/[id]/page.tsx` (branch `apar-management`). Field action route `/apar/[serialNumber]` lives outside `(dashboard)` at `app/apar/[serialNumber]/page.tsx:9` but is still gated by `ProtectedRoute`: unauthenticated visit redirects to `/auth/login?from=/apar/WFPDN-CO-001` and returns after login. Invalid serial (`!serialNumberSchema`, `model/schema.ts:12`) renders `notFound()`.
 
@@ -152,11 +152,11 @@ Spec scope `docs/superpowers/specs/2026-09-01-apar-management-design.md:10` excl
 
 ---
 
-## Security — Open Development Rules
+## Security — APAR Rules Deployed
 
-Firestore and RTDB currently run open development rules (`firebase/firestore.rules:6` `allow read, write: if true`, `firebase/database.rules.json:2` `.read/.write: true`). Storage stays strict (`firebase/storage.rules:21`). See full inventory and hardening plan in `firebase/README.md` and `firebase/AGENTS.md` plus `docs/superpowers/plans/2026-08-25-rtdb-rules.md`.
+APAR Firestore paths and user profiles use role-aware rules in `firebase/firestore.rules:24`. RTDB, Storage, and non-APAR Firestore paths still use separate development rules. See full inventory in `firebase/README.md` and `firebase/AGENTS.md` plus the RTDB hardening plan in `docs/superpowers/plans/2026-08-25-rtdb-rules.md`.
 
-**MVP relies on open rules and must not ship as production security.** Before production, rules must require `request.auth != null`, limit asset master mutations to approved project users, permit only valid append-only event creation, prevent event delete/update, restrict finding closure fields, and keep `areaConfigs` privileged. Do not edit or deploy `firebase/*.rules` without explicit user approval; deploy verification needs `pnpm deploy:firebase:dry` then approved `pnpm deploy:firebase`.
+**Residual risk:** RTDB and non-APAR Firestore paths remain open. Before production, harden those paths with `request.auth != null` and role checks. Do not edit or deploy `firebase/*.rules` without explicit user approval; deployment verification needs `pnpm deploy:firebase:dry` followed by approved deployment.
 
 ---
 

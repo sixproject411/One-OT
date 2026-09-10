@@ -97,7 +97,7 @@ OT-UPA-Insight runs as a web portal for manufacturing. You open it in a browser 
 
 ## Projects
 
-You create projects from the Admin panel. Each project maps to a dashboard at `/projects/[id]`. The seed script creates four base projects, and the codebase ships 10 feature dashboards.
+You create projects from the Admin panel. Each project maps to a dashboard at `/projects/[id]`. The seed script creates four base projects, and the codebase ships 11 dispatcher branches.
 
 ### Seeded Projects
 
@@ -112,12 +112,13 @@ You create projects from the Admin panel. Each project maps to a dashboard at `/
 
 | Feature | Route | Core use |
 |---------|-------|----------|
-| Tray Watcher | `/projects/tray-watcher` + `/projects/[id]/[gatewayId]/[nodeId]` | Gateway and node mesh tracking, history, crash logs |
+| Tray Watcher | `/projects/tray-watcher` + `/projects/[id]/[gatewayId]` + `/projects/[id]/[gatewayId]/[nodeId]` | Gateway and node mesh tracking, history, crash logs |
 | Cooler Monitor | `/projects/cooler-monitor` | Cooler LED state and remote power pulse |
 | Energy Monitoring | `/projects/energy-monitoring` | PZEM-004T metrics and cost |
 | Mixer Automation | `/projects/mixer-automation` | Mixer start, stop, reset and water dosing |
-| Production Flow | `/projects/production-flow` | OEE, EEPE, BP/BS, downtime, MPP, SIC, weekly reports (278 files, largest domain) |
-| Quick Attendance | `/projects/quick-attendance` | Attendance master data and input |
+| Production Flow | `/projects/production-flow` | OEE, EEPE, BP/BS, downtime, MPP, SIC, weekly reports (278 files, 75 TSX, largest domain) |
+| APAR Management | `/projects/apar-management` + `/apar/[serialNumber]` | APAR master, inspections, findings, relocation, compliance, QR |
+| Quick Attendance | `/projects/quick-attendance` | Attendance master data and input across 10 data surfaces |
 | Production Daily Report | `/projects/production-daily-report-form` | Multi-line daily reports with photos and loss calc |
 | Shift Report Builder | `/projects/shift-report-builder` | HT/HK/HL staffing and WhatsApp formatter |
 | Technical Warehouse | `/projects/technical-warehouse` | Spare parts inventory and transactions |
@@ -149,11 +150,11 @@ You set status per project (`active`, `maintenance`, `inactive`, `archived`). Yo
 | TypeScript | 5 (strict) | Type safety, `as const` unions |
 | Tailwind CSS | v4 | Utility styling |
 | Shadcn UI | new-york style | Radix-based primitives |
-| Lucide React | 0.562 | Icons, resolved via `lib/utils/icon-mapper.ts` |
-| Sonner | 2.0 | Toast feedback |
+| Lucide React | 0.562.0 | Icons, resolved via `lib/utils/icon-mapper.ts` |
+| Sonner | 2.0.7 | Toast feedback |
 | Recharts | 2.15.4 | Charts for production and energy |
-| @xyflow/react | 12.10 | Mesin flow visualization |
-| @tanstack/react-table, react-virtual | 8.21, 3.13 | Tables and virtualization |
+| @xyflow/react | 12.10.1 | Mesin flow visualization |
+| @tanstack/react-table, @tanstack/react-virtual | 8.21.3, 3.13.19 | Tables and virtualization |
 
 ### Backend and Data
 
@@ -222,7 +223,7 @@ OPENROUTER_API_KEY=...
 GROQ_API_KEY=...
 ```
 
-Firebase config lives at `lib/firebase/config.ts:6`. The app reads `NEXT_PUBLIC_FIREBASE_*` vars and calls `initializeApp` once.
+Firebase config lives at `lib/firebase/config.ts:18`. The app reads `NEXT_PUBLIC_FIREBASE_*` vars and calls `initializeApp` once.
 
 ### Run
 
@@ -256,7 +257,7 @@ pnpm deploy:firebase:dry              # dry run
 tsx scripts/analyze/<name>.ts
 ```
 
-No test runner exists. The single `features/production-flow/data/plan-vs-actual-cluster-builder.test.ts` has no runner. Analysis scripts in `scripts/analyze/` act as manual regression.
+No test runner exists. The single `features/production-flow/data/pva/plan-vs-actual-cluster-builder.test.ts` has no runner. Analysis scripts in `scripts/analyze/` act as manual regression.
 
 ---
 
@@ -266,12 +267,15 @@ No test runner exists. The single `features/production-flow/data/plan-vs-actual-
 OT-UPA-Insight/
 ├── app/                          # Next.js App Router
 │   ├── page.tsx                  # / → redirect to /projects
+│   ├── offline/page.tsx          # PWA offline fallback
+│   ├── apar/[serialNumber]/      # authenticated APAR field route
 │   ├── layout.tsx                # root layout, AuthProvider + Theme + Toaster
 │   ├── globals.css
 │   ├── error.tsx / global-error.tsx / not-found.tsx
 │   ├── api/
 │   │   ├── chat/route.ts         # POST streaming chat
 │   │   ├── ai/provider-models/route.ts  # GET model list
+│   │   ├── apar/recap-template/route.ts  # GET APAR recap workbook template
 │   │   └── health/route.ts
 │   ├── auth/                     # outside dashboard group
 │   │   ├── layout.tsx            # theme toggle only
@@ -282,7 +286,7 @@ OT-UPA-Insight/
 │   │   ├── projects/
 │   │   │   ├── page.tsx          # project grid, filters, favorites
 │   │   │   └── [id]/
-│   │   │       ├── page.tsx      # dashboard dispatcher (10 feature branches)
+│   │   │       ├── page.tsx      # dashboard dispatcher (11 feature branches)
 │   │   │       ├── loading.tsx / error.tsx
 │   │   │       └── [gatewayId]/[nodeId]/page.tsx  # tray-watcher node detail
 │   │   ├── admin/                # AdminRoute guard
@@ -306,12 +310,12 @@ OT-UPA-Insight/
 │   ├── sidebar-layout.tsx / dashboard-layout.tsx / theme-provider.tsx
 │   └── dev/react-grab.tsx
 ├── features/                     # domain modules, each owns data + ui (+ model where needed)
-│   ├── production-flow/          # 278 files: OEE, EEPE, LHP, MPP, BP/BS, PVA, RP Wafer, SIC, weekly, daily-report
+│   ├── production-flow/          # 278 files, 75 TSX: OEE, EEPE, LHP, MPP, BP/BS, PVA, RP Wafer, SIC, weekly, daily-report
 │   ├── tray-watcher/             # mesh tracking, gateways, nodes, history, crash-log
 │   ├── cooler-monitor/           # cooler LED state plus remote control
 │   ├── energy-monitoring/        # PZEM-004T V/A/W/kWh plus cost
 │   ├── mixer-automation/         # mixer dosing control
-│   ├── quick-attendance/         # 8 Firestore collections, master + input + rekap
+│   ├── quick-attendance/         # 10 data surfaces, master + input + rekap
 │   ├── production-daily-report-form/  # multi-line daily report with drafts and preview
 │   ├── shift-report-builder/     # HT/HK/HL staffing plus WhatsApp export
 │   ├── technical-warehouse/      # inventory plus transactions
@@ -420,7 +424,7 @@ bugfix/*      # fixes
 
 ### What needs hardening before production
 
-- **Firestore and Realtime Database rules run open**. `firebase/firestore.rules:6` allows `read, write: if true` for all docs, `firebase/database.rules.json` allows `.read` and `.write` true. This suits local dev. You need to tighten rules to `request.auth != null` and role checks before you expose production. See `docs/superpowers/plans/2026-08-25-rtdb-rules.md` and `firebase/storage.rules` (auth plus mime and size checks) as the stricter example.
+- **APAR rules are hardened** in `firebase/firestore.rules:24`; non-APAR Firestore catchalls and RTDB root rules remain open for development. Tighten those non-APAR rules before production.
 
 Never commit:
 

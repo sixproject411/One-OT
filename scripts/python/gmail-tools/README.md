@@ -18,10 +18,10 @@ Run all commands from the repository root with the vendored virtual environment:
 
 ## Installation and Authentication
 
-Install dependencies into the repository virtual environment:
+Use repository virtual environment with Google API dependencies available:
 
 ```bash
-scripts/python/venv/bin/python -m pip install -r requirements.txt
+scripts/python/venv/bin/python -c "import google.auth, googleapiclient"
 ```
 
 Start OAuth in a browser. After you approve, the token saves to `scripts/python/gmail-tools/token.json`.

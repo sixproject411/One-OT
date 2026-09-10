@@ -12,7 +12,7 @@
 | Task | Edit file | Check before you edit |
 |------|-----------|-----------------------|
 | Change collection access | `firestore.rules` | `lib/firebase/*.ts` path + `firestore.indexes.json` if you add a query |
-| Change RTDB gateway path | `database.rules.json` | `UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Bridge/Firebase.ino` + `lib/firebase/rtdb.ts` |
+| Change RTDB gateway path | `database.rules.json` | `../firmware/UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Bridge/Firebase.ino` + `lib/firebase/rtdb.ts` |
 | Change upload limit or mime | `storage.rules` | `features/production-daily-report-form/model/schema.ts` 20 photos, 5 videos limit |
 | Add new query | `firestore.indexes.json` | Error `FAILED_PRECONDITION` link from console, copy index JSON |
 | Change project mapping | `../firebase.json` | CLI reads this, run `pnpm deploy:firebase:dry` after |
@@ -30,16 +30,16 @@
 
 ## Security Model
 
-- **Firestore**: client SDK only, no Admin SDK. Rules eval before any read or write. `allow read, write: if true` open dev `firestore.rules:6`. Prod must use `request.auth != null` plus role check `get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'`.
+- **Firestore**: client SDK only, no Admin SDK. APAR paths and `/users/{userId}` enforce authentication and role/ownership checks (`firestore.rules:24-88`). Remaining non-APAR paths are intentionally open (`firestore.rules:90-118`) and are not production-hardened.
 - **RTDB**: JSON tree `.read` and `.write` per path `database.rules.json:2`. Open dev `true`. Prod must use `"auth != null"` per `projects/UPATrayWatcher`, `UPACoolerMonitor`, etc. `docs/superpowers/plans/2026-08-25-rtdb-rules.md` details.
-- **Storage**: `request.auth != null` + `request.resource.size <= 10*1024*1024` + `contentType.matches()` `storage.rules:21`. Deny `/{allPaths=**}` must stay last `storage.rules:39`.
+- **Storage**: authenticated reads/deletes; authenticated writes to daily-report `photos`, `videos`, and `thumbnails` require `request.resource.size <= 10*1024*1024` plus image/video MIME checks (`storage.rules:21-36`). Deny `/{allPaths=**}` must stay last `storage.rules:39`.
 - **Indexes**: no auth, only performance. Added indexes cost writes. Remove unused indexes only after you confirm no query uses them.
 
 ---
 
 ## Syntax Pitfalls
 
-- **Firestore version**: use `rules_version = '2';` first line when you write `match /{path=**}/posts/{post}` for collection group queries `context7` `firestore/security/rules-query`. Without v2, `{path=**}` behaves differently.
+- **Firestore version**: use `rules_version = '2';` first line when using recursive wildcards such as `match /{path=**}/activity/{activityId}`. Without v2, `{path=**}` behaves differently.
 - **RTDB root deny**: do not grant `".read": true` at root. Grant per `projects/{projectId}` child.
 - **Storage order**: `match /{allPaths=**} { allow ... if false; }` must stay last, else it overrides earlier allows.
 - **JSON validity**: `database.rules.json` and `firestore.indexes.json` must parse as JSON. A trailing comma breaks deploy.

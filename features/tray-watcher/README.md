@@ -15,14 +15,15 @@ features/tray-watcher/
     ├── dashboard.tsx                     # Dashboard project: list semua gateway
     ├── tray-watcher-dashboard-utils.ts   # Helper format waktu, alarm, judul slot
     ├── tray-watcher-gateway-detail.tsx   # Detail 1 gateway: device list + settings bridge
-    ├── tray-watcher-node-detail.tsx      # Detail 1 node: 4 tab (Sensor, Config, History, Crash)
+    ├── tray-watcher-node-detail.tsx      # Detail 1 node: 5 tab (Overview, Alarm, Reset, Crash Log, Settings)
     ├── tray-watcher-config-dialog.tsx    # Dialog kirim config timer/sensor ke node
     ├── tray-watcher-settings-tab.tsx     # Tab settings node: konfigurasi timer, sensor, warning
     ├── tray-watcher-history-tab.tsx      # Tab history: alarm + reset events per node
     ├── tray-watcher-crash-log-tab.tsx    # Tab crash log: backtrace + addr2line command
     ├── tray-watcher-production-table.tsx # Tabel status produksi slot S1/S2
     ├── tray-watcher-detail-sheet.tsx     # Sheet detail untuk satu event history
-    └── tray-watcher-node-selector.tsx    # Dropdown pilih node
+    ├── tray-watcher-node-selector.tsx    # Dropdown pilih node
+    └── tray-watcher-reset-history-tab.tsx # Tab reset history paginated
 ```
 
 ## Komponen
@@ -54,7 +55,7 @@ Komponen-komponen ini tidak diekspor langsung. Komponen utama memanggilnya secar
 
 ## Data Layer
 
-### realtime.ts (650 baris)
+### realtime.ts (608 baris)
 
 File ini menangani semua komunikasi dengan Firebase Realtime Database. Berisi interface TypeScript, fungsi subscribe (real-time), dan fungsi write (command + CRUD).
 
@@ -178,7 +179,7 @@ Semua write ke `control` memakai `sendWithRetry` (3 percobaan, jeda 1 detik). RT
 | `deleteTrayWatcherDevice` | `.../devices/{nodeId}` | Hapus node dari RTDB |
 | `deleteTrayWatcherGateway` | `.../gateways/{gatewayId}` | Hapus gateway dari RTDB |
 
-### history.ts (248 baris)
+### history.ts (179 baris)
 
 File ini menangani alarm history dan reset history di Firestore.
 
@@ -219,7 +220,6 @@ File ini menangani alarm history dan reset history di Firestore.
 | Fungsi | Query mode | Fungsi |
 | --- | --- | --- |
 | `subscribeTrayWatcherAlarmHistory` | Real-time (`onSnapshot`) | Subscribe ke semua alarm satu deviceId. Filter client-side berdasarkan date range. |
-| `getTrayWatcherGatewayAlarmHistory` | One-shot (`getDocs`) | Ambil 50 alarm terbaru satu gatewayId. Query server-side. |
 | `deleteAllTrayWatcherAlarmHistory` | One-shot | Hapus semua alarm satu deviceId. |
 | `deleteTrayWatcherAlarmEvent` | One-shot | Hapus 1 event berdasarkan ID. |
 | `updateTrayWatcherAlarmEvent` | One-shot | Update field `notes`. |
@@ -228,16 +228,14 @@ File ini menangani alarm history dan reset history di Firestore.
 
 | Fungsi | Query mode | Fungsi |
 | --- | --- | --- |
-| `subscribeTrayWatcherResetHistory` | Real-time (`onSnapshot`) | Subscribe ke semua reset satu deviceId. |
-| `getTrayWatcherGatewayResetHistory` | One-shot (`getDocs`) | Ambil 50 reset terbaru satu gatewayId. |
 | `getResetHistoryPage` | One-shot, paginated | Cursor-based pagination. Mengembalikan `events` dan `lastDoc` untuk page berikutnya. |
 | `getResetHistoryPageCount` | One-shot | Hitung total dokumen satu deviceId. |
 | `deleteTrayWatcherResetEvent` | One-shot | Hapus 1 event berdasarkan ID. |
 | `updateTrayWatcherResetEvent` | One-shot | Update field `notes`. |
 
-**Catatan arsitektur:** Alarm di node detail memakai `onSnapshot` (real-time). Alarm di gateway detail memakai `getDocs` (one-shot). Reset di node detail memakai `onSnapshot`. Reset di gateway detail memakai `getDocs`. Crash log selalu pakai `getDocs` dengan paginasi.
+**Catatan arsitektur:** Alarm di node detail memakai `onSnapshot` dan filter tanggal di client. Reset di node detail memakai `getDocs` dengan cursor pagination. Gateway detail memuat reset dan crash melalui `getDocs` satu kali, masing-masing maksimal 50 event. Crash log di node detail juga memakai `getDocs` dengan cursor pagination.
 
-### crash-log.ts (124 baris)
+### crash-log.ts (95 baris)
 
 File ini menangani crash log di Firestore.
 
@@ -345,10 +343,10 @@ Setiap route page memanggil `getProjectById(id)` untuk verifikasi project ada da
 
 **Gateway Detail** (`/projects/[id]/[gatewayId]`):
 1. `subscribeTrayWatcherGateway(gatewayId)` — RTDB real-time listener
-2. `getTrayWatcherGatewayAlarmHistory()` — Firestore one-shot
-3. `getTrayWatcherGatewayResetHistory()` — Firestore one-shot
+2. `getResetHistoryPage(projectId, gatewayId, 50)` — Firestore one-shot
+3. `getCrashLogPage(projectId, gatewayId, 50)` — Firestore one-shot
 4. `subscribeTrayWatcherBridgeCommands(gatewayId)` — RTDB real-time listener
-5. Render daftar node, settings bridge, bridge commands
+5. Render daftar node, settings bridge, bridge commands, reset, dan crash history
 6. User klik node → navigasi ke `/projects/[id]/[gatewayId]/[nodeId]`
 
 **Node Detail** (`/projects/[id]/[gatewayId]/[nodeId]`):
@@ -360,7 +358,7 @@ Setiap route page memanggil `getProjectById(id)` untuk verifikasi project ada da
    - `TrayWatcherSettingsTab` untuk lihat/ubah pengaturan
 4. Tab History:
    - `subscribeTrayWatcherAlarmHistory()` — Firestore real-time listener
-   - `subscribeTrayWatcherResetHistory()` — Firestore real-time listener
+   - `getResetHistoryPage()` — Firestore cursor-paginated one-shot
    - `TrayWatcherDetailSheet` untuk lihat detail event
 5. Tab Crash Log:
    - `getCrashLogPage()` — Firestore paginated one-shot

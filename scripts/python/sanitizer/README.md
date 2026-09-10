@@ -17,37 +17,37 @@ This sanitizer:
 
 Use the repository virtual environment:
 
-`scripts/python/venv/bin/python`
+`scripts/python/venv/bin/python` from repository root
 
 Make sure `openpyxl` is available in the venv.
 
 ## How to Run
 
+Run commands from repository root. Without `--outdir`, the CLI writes to
+`scripts/python/sanitizer/output`.
+
 ### 1) Single file
 
 ```bash
-/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
-  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
-  --input "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input/EEPE PND 21 FEBRUARI 2026.xlsx" \
-  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output"
+scripts/python/venv/bin/python scripts/python/sanitizer/sanitize_excel.py \
+  --input "scripts/python/sanitizer/input/EEPE PND 21 FEBRUARI 2026.xlsx" \
+  --outdir "scripts/python/sanitizer/output"
 ```
 
 ### 2) Batch a folder
 
 ```bash
-/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
-  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
-  --input-dir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input" \
-  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output"
+scripts/python/venv/bin/python scripts/python/sanitizer/sanitize_excel.py \
+  --input-dir "scripts/python/sanitizer/input" \
+  --outdir "scripts/python/sanitizer/output"
 ```
 
 ### 3) Specific sheets only
 
 ```bash
-/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
-  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
-  --input-dir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input" \
-  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output" \
+scripts/python/venv/bin/python scripts/python/sanitizer/sanitize_excel.py \
+  --input-dir "scripts/python/sanitizer/input" \
+  --outdir "scripts/python/sanitizer/output" \
   --sheets "Input FG,PERSHIFT,PERIODICALLY,REKAP_BS"
 ```
 
@@ -58,10 +58,9 @@ Use `--sheets` to run faster and target the sheets you need.
 #### A. LHP Oracle file (focus on `Input FG`)
 
 ```bash
-/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
-  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
-  --input "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input/2. LHP Oracle All - Pandaan Februari 21 Februari 2026.xlsx" \
-  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output" \
+scripts/python/venv/bin/python scripts/python/sanitizer/sanitize_excel.py \
+  --input "scripts/python/sanitizer/input/2. LHP Oracle All - Pandaan Februari 21 Februari 2026.xlsx" \
+  --outdir "scripts/python/sanitizer/output" \
   --sheets "Input FG" \
   --row-empty-streak-stop 500 \
   --row-buffer 50 \
@@ -71,10 +70,9 @@ Use `--sheets` to run faster and target the sheets you need.
 #### B. EEPE file (focus on `PERSHIFT` and `PERIODICALLY`)
 
 ```bash
-/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
-  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
-  --input "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input/EEPE PND 21 FEBRUARI 2026.xlsx" \
-  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output" \
+scripts/python/venv/bin/python scripts/python/sanitizer/sanitize_excel.py \
+  --input "scripts/python/sanitizer/input/EEPE PND 21 FEBRUARI 2026.xlsx" \
+  --outdir "scripts/python/sanitizer/output" \
   --sheets "PERSHIFT,PERIODICALLY" \
   --verbose
 ```
@@ -82,10 +80,9 @@ Use `--sheets` to run faster and target the sheets you need.
 #### C. BP Pandaan file (focus on `REKAP_BS`)
 
 ```bash
-/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
-  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
-  --input "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input/BP Pandaan Februari 2026 21 Februari 2026.xlsx" \
-  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output" \
+scripts/python/venv/bin/python scripts/python/sanitizer/sanitize_excel.py \
+  --input "scripts/python/sanitizer/input/BP Pandaan Februari 2026 21 Februari 2026.xlsx" \
+  --outdir "scripts/python/sanitizer/output" \
   --sheets "REKAP_BS" \
   --verbose
 ```
@@ -107,10 +104,9 @@ Notes:
 ### 4) Verbose and debug progress
 
 ```bash
-/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
-  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
-  --input-dir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input" \
-  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output" \
+scripts/python/venv/bin/python scripts/python/sanitizer/sanitize_excel.py \
+  --input-dir "scripts/python/sanitizer/input" \
+  --outdir "scripts/python/sanitizer/output" \
   --verbose \
   --debug-rows \
   --debug-cells \
@@ -138,10 +134,9 @@ The sanitizer uses an effective row limit to avoid scanning millions of empty ro
 Safe example for very large workbooks:
 
 ```bash
-/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/venv/bin/python \
-  /home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/sanitize_excel.py \
-  --input "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/input/2. LHP Oracle All - Pandaan Februari 21 Februari 2026.xlsx" \
-  --outdir "/home/iwandwp/catkin_ws/otgroup-dev/OT-UPA-Insight/scripts/python/sanitizer/output" \
+scripts/python/venv/bin/python scripts/python/sanitizer/sanitize_excel.py \
+  --input "scripts/python/sanitizer/input/2. LHP Oracle All - Pandaan Februari 21 Februari 2026.xlsx" \
+  --outdir "scripts/python/sanitizer/output" \
   --sheets "Input FG" \
   --row-scan-col 1 \
   --row-empty-streak-stop 500 \

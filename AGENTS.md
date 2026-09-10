@@ -3,9 +3,9 @@
 ## Overview
 
 - **Project**: OT-UPA-Insight — IoT monitoring and production management portal for PT Ultra Prima Abadi (OT Group) Pandaan factory
-- **Stack**: Next.js 16.1.3 App Router, React 19.2.3, TypeScript strict, Tailwind CSS v4, Shadcn UI (new-york), Firebase (Auth + Firestore + RTDB + Storage), Sentry 10.57, Vercel AI SDK 6.0.69
+- **Stack**: Next.js 16.1.3 App Router, React 19.2.3, TypeScript strict, Tailwind CSS v4, Shadcn UI (new-york), Firebase 12.8.0 (Auth + Firestore + RTDB + Storage), Sentry 10.57.0, Vercel AI SDK 6.0.69
 - **Package manager**: `pnpm` only — you use `pnpm install`, `pnpm add`, you do not use npm or yarn
-- **Root redirect**: `/` → `/projects` (server component at `app/page.tsx:5`)
+- **Root redirect**: `/` → `/projects` (server component at `app/page.tsx:4`)
 - **Ports**: `pnpm dev` on :3113, `pnpm start` on :3114
 
 ## Codebase Index Policy
@@ -76,7 +76,7 @@ pnpm deploy:firebase:dry                 # dry run
 
 ## Verification Order (no test suite)
 
-No test runner exists. One `features/production-flow/data/plan-vs-actual-cluster-builder.test.ts` file ships with no runner. Analysis scripts in `scripts/analyze/*.ts` act as ad-hoc regression — you run them with `tsx scripts/analyze/<name>.ts`.
+No test runner exists. One `features/production-flow/data/pva/plan-vs-actual-cluster-builder.test.ts` file ships with no runner. Analysis scripts in `scripts/analyze/*.ts` act as ad-hoc regression — you run them with `tsx scripts/analyze/<name>.ts`.
 
 After you change TypeScript:
 1. `pnpm lint`
@@ -95,36 +95,39 @@ For a single file fast check you run `npx tsc --noEmit --skipLibCheck` scoped to
 | `/` → redirect to `/projects` | Server component redirect at `app/page.tsx` |
 | `/auth/*` | Outside dashboard group, own layout with theme toggle (`app/auth/layout.tsx`) |
 | `/(dashboard)/*` | Route group — `/projects`, `/admin/*`, `/chat`, `/help`, `/profile`, `/activity`, `/about` |
-| `/projects/[id]` | Dynamic project dashboard, dispatcher at `app/(dashboard)/projects/[id]/page.tsx:40` for 10 feature branches |
+| `/projects/[id]` | Dynamic project dashboard, dispatcher at `app/(dashboard)/projects/[id]/page.tsx:41` for 11 feature branches |
+| `/offline` | PWA offline fallback |
+| `/apar/[serialNumber]` | Authenticated APAR field route outside dashboard shell |
 | `/projects/[id]/[gatewayId]/[nodeId]` | Node detail, wired for tray-watcher |
 | `/admin/*` | Wrapped in `AdminRoute` guard (`app/(dashboard)/admin/layout.tsx`) |
 | `/help/articles/[slug]` | Help article detail |
 | `/api/chat` | POST — AI chat streaming |
 | `/api/ai/provider-models` | GET — list models per provider with 10-minute cache |
 | `/api/health` | GET — health check |
+| `/api/apar/recap-template` | GET — APAR recap workbook template |
 
-`loading.tsx` and `error.tsx` exist in 16 places: `app/error.tsx`, `app/global-error.tsx`, `app/auth/*`, `app/(dashboard)/loading.tsx`, `app/(dashboard)/error.tsx`, `app/(dashboard)/projects/loading.tsx`, `app/(dashboard)/projects/[id]/loading.tsx`, `app/(dashboard)/admin/loading.tsx`, etc. These are intentional Next.js App Router conventions.
+The app has 11 `loading.tsx`, 7 `error.tsx`, and 6 `not-found.tsx` boundaries. These are intentional Next.js App Router conventions.
 
 ### Firebase
 
 - **Client SDK only** — no Firebase Admin SDK in the repo
-- Config via `NEXT_PUBLIC_FIREBASE_*` env vars, init at `lib/firebase/config.ts:6` (singleton `getApps() ? getApp() : initializeApp`)
+- Config via `NEXT_PUBLIC_FIREBASE_*` env vars, init at `lib/firebase/config.ts:18` (singleton `getApps() ? getApp() : initializeApp`)
 - **Firestore**: metadata — `users/{uid}`, `projects/{projectId}`, `positions/{id}`, `projects/{id}/activity/{logId}`, all `production-flow` collections per-monthKey, `settings/ai-providers`, `ai-provider-models/{provider}`
 - **Realtime Database**: live IoT — `tray-watcher` gateways, `cooler-monitor`, `energy-monitoring` via `lib/firebase/rtdb.ts`
 - **Storage**: daily-report photos and videos at `projects/{projectId}/daily-report/{monthKey}/{dateKey}/{photos|videos|thumbnails}/{file}`, 10 MB limit plus mime check (`firebase/storage.rules`)
-- **Rules now run open in dev**: `firebase/firestore.rules:6` `allow read, write: if true`, `firebase/database.rules.json` `.read/.write: true`. You tighten to `request.auth != null` plus role checks before production (see `docs/superpowers/plans/2026-08-25-rtdb-rules.md`)
+- **Rules**: APAR Firestore paths use authenticated and role-aware rules in `firebase/firestore.rules:24`; non-APAR catchalls remain open for development. RTDB remains open at `firebase/database.rules.json:3`. Tighten non-APAR rules before production.
 - Auth: email and password, profile persisted to `users/{uid}` with role-based guards (`components/auth/protected-route.tsx`, `admin-route.tsx`, `project-access-route.tsx`)
 
 ### Domains by directory
 
 | Directory | Role | Scale |
 |-----------|------|-------|
-| `features/production-flow/` | OEE, EEPE, LHP, MPP, BP/BS, Plan-vs-Actual, RP Wafer, SIC Board, weekly, daily-report, item mapping, master data | 278 files (253 tsx), largest domain |
+| `features/production-flow/` | OEE, EEPE, LHP, MPP, BP/BS, Plan-vs-Actual, RP Wafer, SIC Board, weekly, daily-report, item mapping, master data | 278 files (75 tsx), largest domain |
 | `features/tray-watcher/` | Mesh tray tracking — gateways, nodes, history, crash logs | Realtime plus history |
 | `features/cooler-monitor/` | Cooler status — LED state, remote power pulse | RTDB realtime |
 | `features/energy-monitoring/` | PZEM-004T energy — V/A/W/kWh/Hz/PF plus cost | RTDB realtime plus history |
-| `features/mixer-automation/` | Mixer dosing — valve and flow control | RTDB realtime |
-| `features/quick-attendance/` | Attendance — 8 Firestore collections, master plus input | Firestore |
+| `features/mixer-automation/` | Mixer dosing — valve and flow control | RTDB realtime, no history |
+| `features/quick-attendance/` | Attendance — 10 data surfaces, master plus input | Firestore |
 | `features/production-daily-report-form/` | Daily report — multi-line form, drafts, preview, attachments | Firestore plus Storage |
 | `features/shift-report-builder/` | Shift report — HT/HK/HL staffing, WhatsApp export | Local plus Firestore draft |
 | `features/technical-warehouse/` | Warehouse — spare parts and tools, transactions | Firestore |
@@ -134,7 +137,7 @@ For a single file fast check you run `npx tsc --noEmit --skipLibCheck` scoped to
 
 - Firmware lives in `firmware/` — you never import it into the web app
 - **Active**: `UPATrayWatcher V5`, `UPACoolerMonitor V4` (Bridge/Node/Repeater)
-- **Deprecated**: `UPABiscuitCounter`, `UPAEnergyMonitoring` under `firmware/deprecated/`
+- **Deprecated**: `UPABiscuitCounter`, `UPAEnergyMonitoring` under `firmware/deprecated/`; active-device archives also exist under `firmware/UPATrayWatcher/deprecated/` and `firmware/UPACoolerMonitor/deprecated/`
 - All ESP32-based, mesh (painlessMesh or custom UPAMesh), Firebase sync via Bridge node
 - You follow `firmware/AGENTS.md` and `firmware/arduino-rules.md` for Arduino file rules: main `.ino` matches folder name, no subfolder `.ino`, library includes in `.ino` or `.h`, `firmware/libraries/` is READ-ONLY
 

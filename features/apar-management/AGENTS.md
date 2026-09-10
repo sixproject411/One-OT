@@ -1,6 +1,6 @@
 # AGENTS.md: APAR Management Subtree
 
-Scope: `features/apar-management/` only. Self-contained Firestore-only feature on `projects/apar-management/{assets,events,findings,areaConfigs,serialMaximums}` with two routes `/projects/apar-management` (dispatcher `app/(dashboard)/projects/[id]/page.tsx:137`) and `/apar/[serialNumber]` (field `app/apar/[serialNumber]/page.tsx:9`). Identity: serial `WFPDN-(CO|PW|FB)-NNN` is the permanent asset doc ID + QR payload; dotted `01.01.01` is mutable `locationId`.
+Scope: `features/apar-management/` only. Self-contained Firestore-only feature on `projects/apar-management/{assets,events,findings,areaConfigs,serialMaximums}` with two routes: `/projects/apar-management` through the dispatcher and `/apar/[serialNumber]` through the field page. Identity: serial `WFPDN-(CO|PW|FB)-NNN` is the permanent asset document ID and QR payload; dotted `01.01.01` is mutable `locationId`.
 
 > Read `../../AGENTS.md:1` for `pnpm lint` `npx tsc --noEmit` `pnpm build` and `pnpm only`.
 > Read `../AGENTS.md:1` for dashboard shell and `../README.md:1` for portal registry.

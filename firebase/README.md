@@ -8,9 +8,9 @@ Firestore, Realtime Database, and Storage for live IoT and daily reports. The we
 
 | File | Purpose | Current Status |
 |------|---------|---------------|
-| `firestore.rules` | Firestore access rules | open dev `allow read, write: if true` `firestore.rules:6` |
+| `firestore.rules` | Firestore access rules | APAR and users hardened; non-APAR paths remain open `firestore.rules:24-118` |
 | `database.rules.json` | RTDB rules | open dev `".read": true, ".write": true` `database.rules.json:2` |
-| `storage.rules` | Storage rules | strict `isAuthenticated()` + 10 MB + `image/.*` `video/.*` `storage.rules:21` |
+| `storage.rules` | Storage rules | strict authenticated access + 10 MB + image/video MIME checks `storage.rules:21-36` |
 | `firestore.indexes.json` | Firestore indexes | 6 composite indexes + `fieldOverrides` `firestore.indexes.json:2` |
 | `firebase.json` | Rules to CLI mapping | `firestore` `database` `storage` `firebase.json:5` |
 
@@ -24,7 +24,7 @@ Firestore, Realtime Database, and Storage for live IoT and daily reports. The we
 flowchart TB
     Web["Web Next.js\nlib/firebase/config.ts:6"] --> FS["Firestore\nusers, projects, production-flow"]
     Web --> RTDB["RTDB\ntray-watcher gateways\ncooler, energy"]
-    Web --> ST["Storage\ndaily-report photos"]
+    Web --> ST["Storage\ndaily-report photos, videos, thumbnails"]
     Bridge["ESP32 Bridge\nFirebaseClient"] --> RTDB
     Bridge --> Hist["Firestore\nhistory subcollections"]
     FS --> IDX["Indexes\nfirestore.indexes.json"]
@@ -50,23 +50,24 @@ The SDK writes directly from the browser. The repo has no Admin SDK.
 | `positions/{id}` | `lib/firebase/positions.ts` | Positions and hierarchy |
 | `position-options/meta` | `lib/firebase/positions.ts` | Single doc `departments, levels, orderMode` |
 | `settings/ai-providers` | `lib/firebase/ai-settings.ts` | Single doc `providers {openai, google, anthropic, openrouter, groq}` |
-| `ai-provider-models/{provider}` | `lib/firebase/ai-provider-models.ts` | Model list cache with 10 minute TTL |
+| `ai-provider-models/{provider}` and `ai-provider-models/{provider}/models/{modelId}` | `lib/firebase/ai-provider-models.ts` | Provider metadata and model cache with 10 minute TTL |
 | `projects/{projectId}/activity/{logId}` | `lib/firebase/activity.ts` | Activity log, query with `collectionGroup(activity)` |
 
 ### Production Flow (per-monthKey)
 
-All production-flow collections use dual write `latest` + `YYYY-MM`. Migrate with `pnpm migrate:production-flow-monthly`.
+Production-flow monthly helpers use `latest` plus `YYYY-MM` documents where applicable. Migrate with `pnpm migrate:production-flow-monthly`.
 
 | Example Collection | Helper |
 |-------------------|--------|
 | `projects/{projectId}/productionFlowItemMappingsByLine/{doc}` | `features/production-flow/data/item-mapping/item-mapping-by-line-firestore.ts` |
 | `projects/{projectId}/productionFlowItemMappingClusters/{doc}` | `features/production-flow/data/item-mapping/item-mapping-cluster-firestore.ts` |
-| `projects/{projectId}/daily-report/{monthKey}/{dateKey}` | `features/production-daily-report-form/data/reports.ts` |
+| `projects/{projectId}/productionDailyReportReports/{dateKey}` | `features/production-daily-report-form/data/reports.ts` |
+| `projects/{projectId}/productionFlowDailyReportReports/{dateKey}` | `features/production-flow/daily-report/data/reports.ts` |
 | `projects/{projectId}/productionFlow*` other | `features/production-flow/data/*` 17 subdirs |
 
-### Quick Attendance (8 collections)
+### Quick Attendance (9 collections)
 
-`features/quick-attendance/data/*` uses collections `allocation-type, attendance-team, shift, status, daily-attendance-header, detail, employee, assignment, production-line`.
+`features/quick-attendance/data/*` uses `quickAttendanceAllocationTypes`, `quickAttendanceTeams`, `quickAttendanceShifts`, `quickAttendanceStatuses`, `quickAttendanceDailyHeaders`, `quickAttendanceDailyDetails`, `quickAttendanceEmployees`, `quickAttendanceEmployeeAssignments`, and `quickAttendanceProductionLines`.
 
 ---
 
@@ -81,24 +82,24 @@ Live IoT uses `lib/firebase/rtdb.ts` `getDatabase(app)`. The ESP32 Bridge writes
 | `projects/UPATrayWatcher/gateways/{bridgeDevId}/devices/{deviceId}/control` | Web + Bridge | Node command, ACK, config |
 | `projects/UPATrayWatcher/gateways/{bridgeDevId}/devices/{deviceId}/info` | Web | Node line and location |
 | `projects/UPATrayWatcher/gateways/{bridgeDevId}/commands` | Web + Bridge | Bridge-level commands |
-| `projects/UPACoolerMonitor/...` | Bridge V4 | Cooler status and power pulse |
-| `projects/UPAEnergyMonitoring/...` | legacy | Energy metrics (deprecated but path remains) |
+| `projects/UPACoolerMonitor/devices/{deviceId}/...` | `firmware/UPACoolerMonitor/UPACoolerMonitorV4/Bridge` | Cooler status, info, and control pulse |
+| `projects/UPAEnergyMonitoring/devices/{deviceId}/...` | web legacy integration | Energy metrics; deprecated firmware is under `firmware/deprecated/UPAEnergyMonitoring/` |
 
-The dashboard subscribes through `subscribeCoolerMonitorDevices`, `subscribeEnergyMonitoringDevices`, `subscribeTrayWatcher` helpers in `features/*/data/realtime.ts`.
+The dashboard uses `subscribeCoolerMonitorDevices`, `subscribeEnergyMonitoringDevices`, and `subscribeTrayWatcherGateways` from feature `data/realtime.ts` modules.
 
-`bridgeDevId` namespaces gateways. Multiple Bridges run together when each has a different ID.
+`bridgeDevId` namespaces tray-watcher gateways. Cooler and energy paths use device IDs directly.
 
 ---
 
 ## Storage Paths
 
-`firebase/storage.rules:21` controls daily report file access.
+`firebase/storage.rules:21-37` controls daily report file access.
 
 | Path | Access | Limit |
 |------|--------|-------|
-| `projects/{projectId}/daily-report/{monthKey}/{dateKey}/photos/{fileName}` | `isAuthenticated()` read, delete, write image | 10 MB `isUnderDailyReportLimit()` `storage.rules:9` |
-| `projects/{projectId}/daily-report/{monthKey}/{dateKey}/videos/{fileName}` | `isAuthenticated()` read, delete, write video | 10 MB `storage.rules:17` |
-| `projects/{projectId}/daily-report/{monthKey}/{dateKey}/thumbnails/{fileName}` | `isAuthenticated()` read, delete, write image | 10 MB `storage.rules:33` |
+| `projects/{projectId}/daily-report/{monthKey}/{dateKey}/photos/{fileName}` | authenticated read/delete/write image | 10 MB `storage.rules:21-25` |
+| `projects/{projectId}/daily-report/{monthKey}/{dateKey}/videos/{fileName}` | authenticated read/delete/write video | 10 MB `storage.rules:27-31` |
+| `projects/{projectId}/daily-report/{monthKey}/{dateKey}/thumbnails/{fileName}` | authenticated read/delete/write image | 10 MB `storage.rules:33-37` |
 | `/{allPaths=**}` | deny read, write, delete | `if false` `storage.rules:39` must be last |
 
 Validation uses `request.auth != null`, `request.resource.size`, `request.resource.contentType.matches()`. 10 MB equals `10 * 1024 * 1024`.
@@ -112,11 +113,11 @@ Validation uses `request.auth != null`, `request.resource.size`, `request.resour
 | # | CollectionGroup | Fields | Used by |
 |---|-----------------|--------|---------|
 | 1 | `activity` COLLECTION_GROUP SPARSE_ALL | `userId ASC, createdAt DESC` | `collectionGroup(db, "activity")` with `where userId` `orderBy createdAt` `lib/firebase/activity.ts` |
-| 2 | `crashLog` COLLECTION | `deviceId ASC, eventAt DESC` | `subscribeCrashLog` `features/tray-watcher/data/crash-log.ts` |
+| 2 | `crashLog` COLLECTION | `deviceId ASC, eventAt DESC` | `getCrashLogPage` `features/tray-watcher/data/crash-log.ts` |
 | 3 | `positions` COLLECTION | `active ASC, order ASC` | `query(collection(db, "positions"), orderBy)` `lib/firebase/positions.ts` |
 | 4 | `productionFlowItemMappingsByLine` | `monthKey ASC, createdAt ASC` | `item-mapping-by-line-firestore.ts` |
 | 5 | `productionFlowMppItemMappings` | `monthKey ASC, createdAt ASC` | `mpp` mapping |
-| 6 | `resetHistory` | `deviceId ASC, eventAt DESC` | `resetHistory` `features/tray-watcher/data/history.ts` |
+| 6 | `resetHistory` | `deviceId ASC, eventAt DESC` | `getResetHistoryPage` `features/tray-watcher/data/history.ts` |
 
 `fieldOverrides` for `activity.createdAt` adds `arrayConfig CONTAINS` + `COLLECTION_GROUP DESC` so `collectionGroup` queries work.
 
@@ -128,17 +129,18 @@ Add a new index when you create a `where` + `orderBy` query. Copy the error link
 
 | Service | File | Current Content | Fit for |
 |---------|------|-----------------|---------|
-| Firestore | `firestore.rules:6` | `match /{document=**} { allow read, write: if true; }` | dev only, open |
+| Firestore | `firestore.rules:24-88` | Authenticated APAR rules plus owner/admin user rules | APAR/users protected |
+| Firestore | `firestore.rules:90-118` | Open `allow read, write: if true` for remaining paths | dev only, not production-safe |
 | RTDB | `database.rules.json:2` | `{ "rules": { ".read": true, ".write": true } }` | dev only, open |
-| Storage | `storage.rules:21` | `isAuthenticated() && size && contentType` | strict, prod ready |
+| Storage | `storage.rules:21-36` | Authenticated daily-report photos/videos/thumbnails with 10 MB and MIME checks | strict for listed paths |
 
-Open rules suit local dev and firmware without claims. Do not use open rules in production. Anyone who knows `projectId` can read and write every doc.
+APAR and user rules require auth; remaining Firestore and all RTDB paths are open. Do not use current non-APAR rules in production. Anyone who knows affected project/path IDs can read and write open data.
 
-Best practice from Firebase (`context7` `firestore/security/get-started`):
+Rules hardening notes:
 
-- Use `rules_version = '2';` on the first line when you use `collectionGroup` or `{path=**}` recursive wildcards.
-- Replace `if true` with `if request.auth != null` at minimum, then add role checks `get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin'` when you need admin-only.
-- RTDB should use `".read": "auth != null"` per path, not root `".read": true`.
+- Keep `rules_version = '2';` on first line; recursive activity wildcard is used at `firestore.rules:108`.
+- Harden remaining open Firestore matches (`firestore.rules:90-118`) with feature-specific auth and role checks before production.
+- RTDB should use `".read": "auth != null"` per path, not root `".read": true`; current root remains open at `database.rules.json:2-5`.
 
 The hardening plan lives in `docs/superpowers/plans/2026-08-25-rtdb-rules.md`: deny root, grant `auth != null` per `projects/UPATrayWatcher`, `UPACoolerMonitor`, `UPAEnergyMonitoring` paths.
 

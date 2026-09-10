@@ -45,13 +45,15 @@ markers: {
 
 ### 3) Upload policy per preset/mode
 
-- `uploadPolicies.auto`
-- `uploadPolicies.none`
-- `uploadPolicies.rp-wafer`
-- `uploadPolicies.lhp-input-fg`
-- `uploadPolicies.eepe`
-- `uploadPolicies.eepe-manual`
-- `uploadPolicies.bp-rekap-bs`
+`DEFAULT_PRODUCTION_FLOW_INPUT_CONFIG.uploadPolicies` defines 18 policies:
+
+- `auto`, `none`
+- `attendance`, `attendance-manual`, `employee-database`
+- `rp-wafer`, `lhp-input-fg`
+- `eepe`, `eepe-per-gramasi`, `eepe-manual`
+- `bp-rekap-bs`, `estimasi-bs`
+- `oee-entry`, `oee-report`, `oee-master-capacity`, `downtime`
+- `mpp`, `mpp-tk`
 
 Field:
 

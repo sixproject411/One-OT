@@ -1,6 +1,6 @@
 # features/
 
-11 feature modules for OT-UPA-Insight. Each feature owns its data, model, and UI. You plug a feature through `features/<name>/index.ts` and route it from `app/(dashboard)/projects/[id]/page.tsx:40`.
+11 feature modules for OT-UPA-Insight. Each feature owns its data, model, and UI. You plug a feature through `features/<name>/index.ts` and route it from `app/(dashboard)/projects/[id]/page.tsx:41`.
 
 The portal groups features by how they touch Firebase. RTDB features read live sensors, Firestore features read monthly collections, client-only features run consolidation in the browser.
 
@@ -12,14 +12,14 @@ The portal groups features by how they touch Firebase. RTDB features read live s
 |---------|-------|--------------|-------|-----|------------------|------|
 | `cooler-monitor` | `/projects/[id]` via dispatcher | `CoolerMonitorDashboard` | 4 | 2,987 | RTDB `UPACoolerMonitor` + Firestore history | none |
 | `energy-monitoring` | `/projects/[id]` | `EnergyMonitoringDashboard` | 4 | 2,387 | RTDB `UPAEnergyMonitoring` + Firestore history | none |
-| `mixer-automation` | `/projects/[id]` | `MixerDashboard` | 3 | 522 | RTDB `mixer-automation` valve and flow | none |
+| `mixer-automation` | `/projects/[id]` | `MixerDashboard` | 3 | 522 | RTDB `UPAMixerAutomation` valve and flow, no history | none |
 | `tray-watcher` | `/projects/[id]` + `[gatewayId]` + `[nodeId]` | `TrayWatcherDashboard` + `GatewayDetail` + `NodeDetail` | 18 | 5,206 | RTDB `UPATrayWatcher/gateways/{bridgeDevId}` + Firestore `alarmHistory` `resetHistory` `crashLog` | `README.md` 22K |
 | `production-flow` | `/projects/[id]` | `ProductionFlowDashboard` | 278 | 108,874 | Firestore `productionFlow*` per-monthKey + `daily-report` | `docs/` 5 md + `input/README.md` |
 | `production-daily-report-form` | `/projects/[id]` | `ProductionDailyReportDashboard` | 11 | 7,506 | Firestore `daily-report` + Storage `daily-report/{monthKey}/{dateKey}/photos` | none |
-| `quick-attendance` | `/projects/[id]` | `QuickAttendanceDashboard` | 24 | 8,508 | Firestore 8 collections `quickAttendance*` | `prd.md` |
+| `quick-attendance` | `/projects/[id]` | `QuickAttendanceDashboard` | 24 | 8,508 | Firestore 10 attendance data surfaces | `prd.md` |
 | `shift-report-builder` | `/projects/[id]` | `ShiftReportBuilderDashboard` | 6 | 1,541 | Firestore `shift-report-builder` draft and config, else local | none |
 | `technical-warehouse` | `/projects/[id]` | `TechnicalWarehouseDashboard` | 6 | 3,155 | Firestore `technical-warehouse` inventory and transactions | none |
-| `apar-management` | `/projects/apar-management` + `/apar/[aparId]` | `AparManagementDashboard` + `AparPublicClient` | 22 | 3,400 | Firestore `projects/apar-management/assets` `events` `findings` `areaConfigs` (no Storage) | `README.md` |
+| `apar-management` | `/projects/apar-management` + `/apar/[serialNumber]` | `AparManagementDashboard` + `AparPublicClient` | 63 | 3,400 | Firestore `projects/apar-management/assets` `events` `findings` `areaConfigs` `serialMaximums` (no Storage) | `README.md` |
 | `yield-management-system` | `/projects/[id]` | `YieldManagementSystemDashboard` | 5 | 3,212 | Client-only consolidate, `period-map-config` in Firestore | none |
 
 359 files, 134 dirs, 140K LOC across `features/`. `production-flow` alone holds 77 percent of feature code (278 files, 108K LOC, 64 dirs).
@@ -50,7 +50,7 @@ features/
 │   ├── data/realtime.ts + history.ts + crash-log.ts + cascade-delete.ts
 │   └── ui/dashboard.tsx + 11 ui/*.tsx     # gateway cards, node detail 4 tabs, crash log
 ├── production-flow/                       # heavyweight, see section below
-│   ├── index.ts -> ui/dashboard.tsx       # 10 feature branches dispatcher
+│   ├── index.ts -> ui/dashboard.tsx       # production-flow branch in 11-way dispatcher
 │   ├── data/ 75 files 18 subdirs
 │   ├── model/ 33 files 27 presets
 │   ├── ui/ 124 files components/hooks/lib
@@ -81,11 +81,11 @@ features/
 │   ├── model/types.ts
 │   └── ui/dashboard.tsx 2061 lines + inventory-table.tsx + stats-overview.tsx
 ├── apar-management/
-│   ├── index.ts -> ui/dashboard.tsx (+ AparPublicClient for /apar/[aparId])
+│   ├── index.ts -> ui/dashboard.tsx (+ AparPublicClient for /apar/[serialNumber])
 │   ├── model/ constants.ts types.ts schema.ts derived-status.ts overview.ts + lib/checklist.ts ids.ts
 │   ├── data/ assets-firestore.ts events-firestore.ts findings-firestore.ts area-config-firestore.ts qr.ts
 │   └── ui/ dashboard.tsx overview-tab.tsx master-apar-tab.tsx inspection-history-tab.tsx findings-tab.tsx asset-form-dialog.tsx asset-detail-sheet.tsx inspection-form.tsx report-form.tsx relocation-form.tsx finding-closure-dialog.tsx qr-label-dialog.tsx apar-public-client.tsx (+ README.md)
-│       app/apar/[aparId]/page.tsx outside dashboard, ProtectedRoute /auth/login?from=
+│       app/apar/[serialNumber]/page.tsx outside dashboard, ProtectedRoute /auth/login?from=
 └── yield-management-system/
     ├── index.ts
     ├── data/period-map-config.ts
@@ -99,7 +99,7 @@ features/
 
 ```mermaid
 flowchart TB
-    Route["app/(dashboard)/projects/[id]/page.tsx:40\ndispatcher 11 branches"] --> Barrel["features/*/index.ts\nsingle export *Dashboard"]
+    Route["app/(dashboard)/projects/[id]/page.tsx:41\ndispatcher 11 branches"] --> Barrel["features/*/index.ts\nsingle export *Dashboard"]
     Barrel --> Dash["features/*/ui/dashboard.tsx\nProjectDashboardHeader + Tabs + Card"]
     Dash --> Data["data/\nrealtime.ts for RTDB\n*-firestore.ts for Firestore\nfirestore-date-utils.ts"]
     Dash --> Model["model/\nschema.ts Zod\ntypes.ts as const"]
@@ -163,24 +163,24 @@ When you change weekly or PVA logic, read those docs before you touch `data/pva/
 |---------|-----------|----------------------|---------|
 | `cooler-monitor` | `projects/UPACoolerMonitor/...` via `data/realtime.ts:1` | `cooler-monitor-history` subcollection | none |
 | `energy-monitoring` | `projects/UPAEnergyMonitoring/...` | `energy-monitoring-history` | none |
-| `mixer-automation` | `projects/mixer-automation/...` `MixerDeviceSnapshot` | none | none |
+| `mixer-automation` | `projects/UPAMixerAutomation/devices/{deviceId}/status|command` | none | none |
 | `tray-watcher` | `projects/UPATrayWatcher/gateways/{bridgeDevId}/devices/{deviceId}/status` 25 fields `data/realtime.ts:20` | `alarmHistory` `resetHistory` `crashLog` per node | none |
 | `production-flow` | none | `projects/{id}/productionFlow*` `productionFlowItemMappingsByLine` `productionFlowItemMappingClusters` `daily-report/{monthKey}` per-monthKey, `config/*` table styles | none |
 | `production-daily-report-form` | none | `production-daily-report-form/data/*` `draft` `reports` `config` | `projects/{id}/daily-report/{monthKey}/{dateKey}/photos|videos|thumbnails` 10 MB `firebase/storage.rules:21` |
-| `quick-attendance` | none | 8 collections `allocation-type` `attendance-team` `shift` `status` `daily-attendance-header+detail` `employee` `assignment` `production-line` | none |
+| `quick-attendance` | none | 10 attendance data surfaces | none |
 | `shift-report-builder` | none | `shiftReportBuilderConfig` `draft` | none |
 | `technical-warehouse` | none | `technicalWarehouseInventory` `transactions` | none |
-| `apar-management` | none | `projects/apar-management/assets/{APAR-001}` `events/{eventId}` `findings/{findingId}` `areaConfigs/{area}` — 10-item checklist (`pressureGauge`..`refillCondition`) derived `OK/N.OK`, transactions `runTransaction` inspection/report/relocation/closure, QR canonical `/apar/APAR-001` (no photo in MVP) | none |
+| `apar-management` | none | `projects/apar-management/assets/{WFPDN-CO-001}` `events/{eventId}` `findings/{findingId}` `areaConfigs/{area}` `serialMaximums/{category}` — 5-item checklist (`cylinder`..`nozzle`) derived `OK/N.OK`, transactions `runTransaction` inspection/report/relocation/closure, QR canonical `/apar/WFPDN-CO-001` (no photo in MVP) | none |
 | `yield-management-system` | none | `yieldPeriodMapConfig` | none |
 
-Rules run open in dev `firebase/firestore.rules:6` `allow read, write: if true` `firebase/database.rules.json:2` `".read": true`. APAR Management relies on these open rules for MVP without hardened `firebase/firestore.rules` (see `features/apar-management/README.md` Security + `firebase/AGENTS.md` + plan `docs/superpowers/plans/2026-08-25-rtdb-rules.md`). Tighten to `request.auth != null` + role/append-only checks before production — requires explicit approval + `pnpm deploy:firebase:dry`. Storage stays strict with `request.auth != null` and mime checks `firebase/storage.rules:21`. APAR adds no Storage paths in MVP and no `firebase/firestore.indexes.json` composites (client-side filtered `orderBy` only; see APAR README Index Findings).
+APAR Firestore paths use authenticated and role-aware rules from `firebase/firestore.rules:24`. Non-APAR Firestore catchalls and RTDB root rules remain open for development. Storage stays strict with `request.auth != null` and mime checks `firebase/storage.rules:21`. APAR adds no Storage paths and no `firebase/firestore.indexes.json` composites.
 
 ---
 
 ## Existing Docs Gap
 
 - **Template:** `tray-watcher/README.md` 400 lines is the only feature README that covers structure, 3 exports, 8 supporting components, and 25 RTDB fields. Copy its depth when you document a new feature.
-- **Full:** `apar-management/README.md` now covers routes, 4 collections, 10 checklist items, 7 transaction flows, QR canonical rule, no-photo constraint, manual QA matrix 10 rows, open-rules security note, and Index Findings (no composites required); see also `docs/superpowers/specs/2026-09-01-apar-management-design.md` Implementation Snapshot.
+- **Full:** `apar-management/README.md` covers routes, 5 collections, 5 checklist items, transaction flows, QR canonical rule, scanner, no-photo constraint, manual QA matrix, and Index Findings (no composites required); see also `docs/superpowers/specs/2026-09-01-apar-management-design.md` Implementation Snapshot.
 - **Partial:** `production-flow/input/README.md` covers markers and pivot, `production-flow/docs/` covers 5 deep topics, `production-flow/excel/OEE-ENTRY-README.md` covers Entry sheet, `quick-attendance/prd.md` covers PRD.
 - **Zero docs:** `cooler-monitor` `energy-monitoring` `mixer-automation` `production-daily-report-form` `shift-report-builder` `technical-warehouse` `yield-management-system` have no README. Use this registry as their index until they get one.
 
@@ -189,17 +189,17 @@ Rules run open in dev `firebase/firestore.rules:6` `allow read, write: if true` 
 ## Add a New Feature
 
 1. Create `features/<name>/index.ts` that exports `Dashboard` from `features/<name>/ui/dashboard.tsx`. Accept `ProjectDashboardHeader` props `projectId` `projectName` `projectDescription` `iconName` `accentColor`.
-2. Add `features/<name>/data/` with `subscribe*` helpers that use `db` from `lib/firebase/config.ts:6` or `rtdb` from `lib/firebase/rtdb.ts:1`. Keep every helper typed and test with `npx tsc --noEmit`.
+2. Add `features/<name>/data/` with `subscribe*` helpers that use `db` from `lib/firebase/config.ts:18` or `rtdb` from `lib/firebase/rtdb.ts:1`. Keep every helper typed and test with `npx tsc --noEmit`.
 3. Add `features/<name>/ui/dashboard.tsx` as `"use client"`. Compose `Card` `Tabs` `Badge` primitives from `components/ui/`. Persist table styles to Firestore when you need saved filters.
 4. Add `features/<name>/model/` when you handle Excel. Reuse `xlsx-sheet-utils` and add a preset to `features/production-flow/model/presets/preset-registry.ts:1` when the workbook overlaps production-flow.
-5. Register in the dispatcher `app/(dashboard)/projects/[id]/page.tsx:40`. Import your dashboard, add a branch that matches `project.id`.
+5. Register in the dispatcher `app/(dashboard)/projects/[id]/page.tsx:41`. Import your dashboard, add a branch that matches `project.id`.
 6. Document with the checklist in `features/AGENTS.md:1`.
 
 ---
 
 ## Verification
 
-No test runner ships in this subtree. One `plan-vs-actual-cluster-builder.test.ts` exists without a runner. Ad-hoc regression scripts live in `scripts/analyze/*.ts` - run with `tsx scripts/analyze/<name>.ts`.
+No test runner ships in this subtree. One `data/pva/plan-vs-actual-cluster-builder.test.ts` exists without a runner. Ad-hoc regression scripts live in `scripts/analyze/*.ts` - run with `tsx scripts/analyze/<name>.ts`.
 
 After you change TypeScript in `features/`:
 
@@ -225,4 +225,4 @@ Manual browser QA runs on `pnpm dev` port `3113`.
 
 ## Contact
 
-Engineering (Project/RnD), PT Ultra Prima Abadi, Pandaan. For Firestore path changes, coordinate `data/` helpers with `firebase/firestore.indexes.json:2` and `firebase/firestore.rules:6`.
+Engineering (Project/RnD), PT Ultra Prima Abadi, Pandaan. For Firestore path changes, coordinate `data/` helpers with `firebase/firestore.indexes.json:2` and `firebase/firestore.rules:24` for APAR paths.

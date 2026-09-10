@@ -4,36 +4,44 @@
 
 ```
 scripts/mpp/
-├── 01_JANUARI/                    ← (no data yet)
-├── 02_FEBRUARI/
-│   ├── HKHT.xlsx              ← Source: Permanent and Contract Daily
-│   ├── HL.xlsx                ← Source: Casual Daily
-│   └── Rekap_Harian_Feb2026.xlsx  ← Attendance recap output
+├── 01_JANUARI/                    ← empty
+├── 02_FEBRUARI/                    ← empty
 ├── 03_MARET/
 │   ├── HKHT.xlsx
 │   ├── HL.xlsx
 │   ├── MPP MARET 2026.xlsx    ← Source: Manpower Planning
 │   ├── Rekap_Harian_Mar2026.xlsx  ← Attendance recap output
-│   └── Rekap_MPP_Mar2026.xlsx     ← MPP recap output
+│   ├── Rekap_MPP_Mar2026.xlsx     ← MPP recap output
+│   └── Rekap_Selisih_Mar2026.xlsx  ← MPP difference output
 ├── 04_APRIL/
 │   ├── HKHT.xlsx
 │   ├── HL.xlsx
 │   ├── MPP APRIL 2026.xlsx    ← Source: Manpower Planning
 │   ├── Rekap_Harian_Apr2026.xlsx  ← Attendance recap output
-│   └── Rekap_MPP_Apr2026.xlsx     ← MPP recap output
+│   ├── Rekap_MPP_Apr2026.xlsx     ← MPP recap output
+│   └── Rekap_Selisih_Apr2026.xlsx  ← MPP difference output
 ├── 05_MEI/
 │   ├── HKHT.xlsx
 │   ├── HL.xlsx
 │   ├── MPP MEI 2026.xlsx
 │   ├── Rekap_Harian_Mei2026.xlsx
-│   └── Rekap_MPP_Mei2026.xlsx
-├── 06_JUNI/                       ← (no data yet)
+│   ├── Rekap_MPP_Mei2026.xlsx
+│   └── Rekap_Selisih_Mei2026.xlsx
+├── 06_JUNI/
 ├── 07_JULI/
 │   ├── HKHT.xlsx
 │   ├── HL.xlsx
 │   ├── MPP JULI 2026.xlsx
 │   ├── Rekap_Harian_Jul2026.xlsx
-│   └── Rekap_MPP_Jul2026.xlsx
+│   ├── Rekap_MPP_Jul2026.xlsx
+│   └── Rekap_Selisih_Jul2026.xlsx
+├── 08_AGUSTUS/
+│   ├── HKHT.xlsx
+│   ├── HL.xlsx
+│   ├── MPP AGUSTUS 2026.xlsx
+│   ├── Rekap_Harian_Agu2026.xlsx
+│   ├── Rekap_MPP_Agu2026.xlsx
+│   └── Rekap_Selisih_Agu2026.xlsx
 ├── gen_rekap_monthly.py       ← Attendance recap generator
 ├── gen_rekap_mpp.py           ← MPP recap generator
 └── README.md
@@ -97,8 +105,9 @@ Include only **3 worker titles** (non-staff):
 | March | done | 10,690 | 5,558 | 1,944 | 1,897 | 1,717 | **5,558** |
 | April | done | 13,398 | 10,725 | 3,490 | 3,836 | 3,399 | **10,725** |
 | May | done | 11,757 | 8,374 | 2,827 | 2,839 | 2,708 | **8,374** |
-| June | no data yet | - | - | - | - | - | - |
+| June | done | not summarized here | not summarized here | - | - | - | - |
 | July | done | 4,091 | 1,583 | 558 | 470 | 555 | **1,583** |
+| August | done | not summarized here | not summarized here | - | - | - | - |
 
 ### Run
 
@@ -111,7 +120,9 @@ python3 scripts/mpp/gen_rekap_monthly.py 02_FEBRUARI
 python3 scripts/mpp/gen_rekap_monthly.py 03_MARET
 python3 scripts/mpp/gen_rekap_monthly.py 04_APRIL
 python3 scripts/mpp/gen_rekap_monthly.py 05_MEI
+python3 scripts/mpp/gen_rekap_monthly.py 06_JUNI
 python3 scripts/mpp/gen_rekap_monthly.py 07_JULI
+python3 scripts/mpp/gen_rekap_monthly.py 08_AGUSTUS
 ```
 
 ---
@@ -167,7 +178,7 @@ All outputs passed verification with 0 difference against MPP source.
 | March | 31 days | All match |
 | April | 30 days | All match |
 | May | 31 days | All match |
-| June | - | no data yet |
+| June | 30 days | Output generated |
 | July | 15 days (partial) | Internally consistent |
 
 ### Run

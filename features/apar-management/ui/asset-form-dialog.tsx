@@ -2,10 +2,10 @@
 
 import * as React from "react"
 import { zodResolver } from "@hookform/resolvers/zod"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { toast } from "sonner"
 
-import { createAparAsset, updateAparAsset, type AparAssetFormValues } from "@/features/apar-management/data/assets-firestore"
+import { createAparAsset, getNextAparSerialNumber, updateAparAsset, type AparAssetFormValues } from "@/features/apar-management/data/assets-firestore"
 import { useRole } from "@/lib/hooks/use-role"
 import { APAR_ASSET_STATUSES } from "@/features/apar-management/model/constants"
 import { assetFormSchema } from "@/features/apar-management/model/schema"
@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { AparDatePicker } from "@/features/apar-management/ui/apar-date-picker"
+import { buildAparSerialNumber, getSerialCategory, parseAparSerialNumber } from "@/features/apar-management/lib/ids"
 
 type AssetFormDialogProps = {
   projectId: string
@@ -28,8 +29,8 @@ type AssetFormDialogProps = {
 }
 
 const emptyValues: AparAssetFormValues = {
-  aparId: "",
-  type: "",
+  locationId: "",
+  type: "CO2",
   capacity: "" as unknown as number,
   brand: "",
   serialNumber: "",
@@ -43,7 +44,7 @@ const emptyValues: AparAssetFormValues = {
 
 function toFormValues(asset: AparAsset): AparAssetFormValues {
   return {
-    aparId: asset.aparId,
+    locationId: asset.locationId,
     type: asset.type,
     capacity: (asset.capacity as unknown as number) ?? ("" as unknown as number),
     brand: asset.brand,
@@ -69,15 +70,46 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
     resolver: zodResolver(assetFormSchema),
     defaultValues: emptyValues,
   })
+  const selectedType = useWatch({ control: form.control, name: "type" })
+  const selectedSerialNumber = useWatch({ control: form.control, name: "serialNumber" })
+  const [minimumSerialNumber, setMinimumSerialNumber] = React.useState<number | null>(null)
 
   const previousOpen = React.useRef("")
   React.useEffect(() => {
-    const resetKey = open ? `${asset?.aparId ?? "new"}:${activeAreas.length}` : "closed"
+    const resetKey = open ? `${asset?.serialNumber ?? "new"}:${activeAreas.length}` : "closed"
     if (resetKey !== previousOpen.current) {
       previousOpen.current = resetKey
       if (open) form.reset(asset ? toFormValues(asset) : { ...emptyValues, currentArea: activeAreas[0] ?? "" })
     }
   }, [activeAreas, activeAreas.length, asset, form, open])
+
+  React.useEffect(() => {
+    if (!open || asset) return
+
+    const category = getSerialCategory(selectedType)
+    if (!category) {
+      setMinimumSerialNumber(null)
+      form.setValue("serialNumber", "", { shouldValidate: true })
+      return
+    }
+
+    let cancelled = false
+    void getNextAparSerialNumber(projectId, selectedType)
+      .then((serialNumber) => {
+        if (cancelled) return
+        const number = parseAparSerialNumber(serialNumber)?.number ?? null
+        setMinimumSerialNumber(number)
+        form.setValue("serialNumber", serialNumber, { shouldValidate: true })
+      })
+      .catch((error) => {
+        if (cancelled) return
+        setMinimumSerialNumber(null)
+        form.setValue("serialNumber", "", { shouldValidate: true })
+        toast.error(errorMessage(error))
+      })
+
+    return () => { cancelled = true }
+  }, [asset, form, open, projectId, selectedType])
 
   async function onSubmit(values: AparAssetFormValues) {
     if (!actor) {
@@ -91,8 +123,8 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
 
     try {
       if (asset) {
-        const { assetStatus: _, ...assetValues } = values
-        await updateAparAsset(projectId, asset.aparId, assetValues, actor)
+        const { assetStatus: _, serialNumber: __, ...assetValues } = values
+        await updateAparAsset(projectId, asset.serialNumber, assetValues, actor)
       } else {
         await createAparAsset(projectId, values, actor)
       }
@@ -115,12 +147,12 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
             {activeAreas.length === 0 && !asset ? <p className="sm:col-span-2 rounded-md border border-amber-200 bg-amber-500/10 p-3 text-sm text-amber-800">Belum ada area aktif. Tambahkan area lewat tab Konfigurasi.</p> : null}
             <FormField
               control={form.control}
-              name="aparId"
+              name="locationId"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>ID APAR</FormLabel>
+                  <FormLabel>ID Lokasi</FormLabel>
                   <FormControl>
-                    <Input placeholder="01.01.01" disabled={Boolean(asset)} {...field} />
+                    <Input placeholder="01.01.01" {...field} />
                   </FormControl>
                   <FormMessage />
                 </FormItem>
@@ -146,7 +178,24 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
                 )}
               />
             ) : null}
-            <FormField control={form.control} name="type" render={({ field }) => <FormItem><FormLabel>Jenis</FormLabel><FormControl><Input placeholder="Dry chemical powder" {...field} /></FormControl><FormMessage /></FormItem>} />
+            <FormField
+              control={form.control}
+              name="type"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Jenis</FormLabel>
+                  <Select value={field.value} onValueChange={field.onChange}>
+                    <FormControl><SelectTrigger><SelectValue /></SelectTrigger></FormControl>
+                    <SelectContent>
+                      <SelectItem value="CO2">CO2</SelectItem>
+                      <SelectItem value="Powder">Powder</SelectItem>
+                      <SelectItem value="Fireball">Fireball</SelectItem>
+                    </SelectContent>
+                  </Select>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
             <FormField
               control={form.control}
               name="capacity"
@@ -161,7 +210,47 @@ export function AssetFormDialog({ projectId, actor, asset, open, onOpenChange }:
               )}
             />
             <FormField control={form.control} name="brand" render={({ field }) => <FormItem><FormLabel>Merek</FormLabel><FormControl><Input placeholder="Merek APAR" {...field} /></FormControl><FormMessage /></FormItem>} />
-            <FormField control={form.control} name="serialNumber" render={({ field }) => <FormItem><FormLabel>Nomor Seri</FormLabel><FormControl><Input placeholder="SN-001" {...field} /></FormControl><FormMessage /></FormItem>} />
+            <FormField
+              control={form.control}
+              name="serialNumber"
+              render={({ field }) => {
+                const category = getSerialCategory(selectedType)
+                const serialNumber = parseAparSerialNumber(selectedSerialNumber)
+                return (
+                  <FormItem>
+                    <FormLabel>Nomor Seri</FormLabel>
+                    {asset ? (
+                      <FormControl><Input disabled {...field} /></FormControl>
+                    ) : (
+                      <div className="grid grid-cols-[1.2fr_0.8fr_0.8fr] gap-2">
+                        <Input aria-label="Prefix nomor seri" disabled value="WFPDN" />
+                        <Input aria-label="Kategori nomor seri" disabled value={category ?? ""} />
+                        <FormControl>
+                          <Input
+                            aria-label="Nomor urut seri"
+                            type="number"
+                            inputMode="numeric"
+                            min={minimumSerialNumber ?? undefined}
+                            max={999}
+                            value={serialNumber?.number ?? ""}
+                            onChange={(event) => {
+                              const number = Number(event.target.value)
+                              if (!category || !Number.isInteger(number) || number < 1 || number > 999) {
+                                field.onChange("")
+                                return
+                              }
+                              field.onChange(buildAparSerialNumber(selectedType, Math.max(minimumSerialNumber ?? 1, number)))
+                            }}
+                          />
+                        </FormControl>
+                      </div>
+                    )}
+                    {!asset ? <p className="text-sm text-muted-foreground">{field.value || "Pilih jenis APAR untuk membuat nomor seri."}</p> : null}
+                    <FormMessage />
+                  </FormItem>
+                )
+              }}
+            />
             <FormField
               control={form.control}
               name="currentArea"

@@ -15,12 +15,12 @@ test("overview derives an error state separately from empty data", () => {
 
 function asset(overrides: Partial<AparAsset>): AparAsset {
   return {
-    aparId: "01.01.01",
+    serialNumber: "WFPDN-CO-001",
+    locationId: "01.01.01",
     assetStatus: "active",
     type: "Dry chemical",
     capacity: 6,
     brand: "Test",
-    serialNumber: "SER-001",
     legacyId: "",
     currentArea: "Produksi",
     currentLocation: "Line 1",
@@ -43,16 +43,17 @@ function asset(overrides: Partial<AparAsset>): AparAsset {
 
 test("derives overview due status from next due time despite stale persisted status", () => {
   const assets = [
-    asset({ aparId: "01.01.01", complianceStatus: "on_time", nextDueAt: timestamp("2026-08-30T00:00:00.000Z"), lastResult: "N.OK" }),
-    asset({ aparId: "01.01.02", complianceStatus: "on_time", nextDueAt: timestamp("2026-08-29T00:00:00.000Z") }),
-    asset({ aparId: "01.01.03", complianceStatus: "overdue", nextDueAt: timestamp("2026-09-04T00:00:00.000Z") }),
-    asset({ aparId: "01.01.04", complianceStatus: "due_soon", nextDueAt: timestamp("2026-09-20T00:00:00.000Z") }),
-    asset({ aparId: "01.01.05", assetStatus: "inactive", complianceStatus: "on_time" }),
+    asset({ serialNumber: "WFPDN-CO-001", locationId: "01.01.01", complianceStatus: "on_time", nextDueAt: timestamp("2026-08-30T00:00:00.000Z"), lastResult: "N.OK" }),
+    asset({ serialNumber: "WFPDN-CO-002", locationId: "01.01.02", complianceStatus: "on_time", nextDueAt: timestamp("2026-08-29T00:00:00.000Z") }),
+    asset({ serialNumber: "WFPDN-CO-003", locationId: "01.01.03", complianceStatus: "overdue", nextDueAt: timestamp("2026-09-04T00:00:00.000Z") }),
+    asset({ serialNumber: "WFPDN-CO-004", locationId: "01.01.04", complianceStatus: "due_soon", nextDueAt: timestamp("2026-09-20T00:00:00.000Z") }),
+    asset({ serialNumber: "WFPDN-CO-005", locationId: "01.01.05", assetStatus: "inactive", complianceStatus: "on_time" }),
   ]
   const findings: AparFinding[] = [{
     id: "finding-1",
     findingNumber: "FND-2026-TEST",
-    aparId: "01.01.01",
+    serialNumber: "WFPDN-CO-001",
+    locationId: "01.01.01",
     sourceEventId: "event-1",
     sourceType: "inspection",
     openedAt: timestamp("2026-09-01T00:00:00.000Z"),
@@ -72,7 +73,8 @@ test("derives overview due status from next due time despite stale persisted sta
   }]
   const events: AparEvent[] = [{
     id: "event-1",
-    aparId: "01.01.01",
+    serialNumber: "WFPDN-CO-001",
+    locationId: "01.01.01",
     type: "inspection",
     actor: { uid: "tester", name: "Tester", email: "test@example.com" },
     area: "Produksi",
@@ -96,14 +98,15 @@ test("derives overview due status from next due time despite stale persisted sta
     openFindings: 1,
     currentNotOk: 1,
   })
-  assert.deepEqual(overview.overdueAssets.map((value) => value.aparId), ["01.01.02", "01.01.01"])
+  assert.deepEqual(overview.overdueAssets.map((value) => value.serialNumber), ["WFPDN-CO-002", "WFPDN-CO-001"])
   assert.deepEqual(overview.recentNotOkEvents, events)
 })
 
 test("sorts recent N.OK events newest first before slicing", () => {
   const event = (id: string, createdAt: string): AparEvent => ({
     id,
-    aparId: "01.01.01",
+    serialNumber: "WFPDN-CO-001",
+    locationId: "01.01.01",
     type: "inspection",
     actor: { uid: "tester", name: "Tester", email: "test@example.com" },
     area: "Produksi",

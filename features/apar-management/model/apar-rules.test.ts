@@ -3,7 +3,6 @@ import { readFile } from "node:fs/promises"
 import test from "node:test"
 
 import { deriveInspectionResult } from "@/features/apar-management/lib/checklist"
-import { isValidAparId } from "@/features/apar-management/lib/ids"
 import { buildQrPrintHtml, buildQrPrintHtmlChunked } from "@/features/apar-management/data/qr"
 import { deriveComplianceStatus } from "@/features/apar-management/model/derived-status"
 import { APAR_TUTORIAL_VIDEO_ID, getAparTutorialEmbedUrl, getAparTutorialThumbnailUrl, getAparTutorialWatchUrl } from "@/features/apar-management/model/constants"
@@ -71,7 +70,7 @@ test("derives overdue within twenty four hours after due date", () => {
   )
 })
 
-import { inspectionFormSchema, reportFormSchema } from "@/features/apar-management/model/schema"
+import { assetFormSchema, inspectionFormSchema, locationIdSchema, reportFormSchema } from "@/features/apar-management/model/schema"
 
 const baseInspection = {
   area: "area luar",
@@ -109,13 +108,30 @@ test("inspection checklist stays five items without Lain-lain", async () => {
   assert.match(reportSource, /APAR_FINDING_CATEGORIES/)
 })
 
-test("validates canonical APAR IDs", () => {
-  assert.equal(isValidAparId("01.01.01"), true)
-  assert.equal(isValidAparId("0001.001.01"), true)
-  assert.equal(isValidAparId("01.01.0.1"), false)
-  assert.equal(isValidAparId("01.01"), false)
-  assert.equal(isValidAparId("APAR-001"), false)
-  assert.equal(isValidAparId(" 01.01.01 "), false)
+test("accepts dotted location IDs and rejects invalid values", () => {
+  assert.equal(locationIdSchema.safeParse("01.01.01").success, true)
+  assert.equal(locationIdSchema.safeParse("0001.001.01").success, true)
+  assert.equal(locationIdSchema.safeParse("01.01.0.1").success, false)
+  assert.equal(locationIdSchema.safeParse(" 01.01.01 ").success, false)
+})
+
+test("asset form uses locationId instead of aparId", () => {
+  const asset = {
+    locationId: "01.01.01",
+    type: "CO2",
+    capacity: 3,
+    brand: "Yamato",
+    serialNumber: "WFPDN-CO-001",
+    currentArea: "Produksi",
+    currentLocation: "Line 1",
+    assetStatus: "active",
+    emptyWeightKg: 1,
+    expiryDate: "2027-01-01",
+    notes: "",
+  }
+
+  assert.equal(assetFormSchema.safeParse(asset).success, true)
+  assert.equal(assetFormSchema.safeParse({ ...asset, locationId: undefined, aparId: "01.01.01" }).success, false)
 })
 
 test("allows an all-OK inspection without description", () => {
@@ -223,18 +239,20 @@ test("rejects invalid PSI values", () => {
 })
 
 test("QR documents print fifteen outlined APAR labels in a 3x5 Letter grid", async () => {
-  const assets = Array.from({ length: 15 }, (_, index) => ({ aparId: `01.01.${String(index + 1).padStart(2, "0")}`, serialNumber: `SN-${index + 1}` }))
+  const assets = Array.from({ length: 15 }, (_, index) => ({ serialNumber: `SN-${index + 1}`, locationId: `01.01.${String(index + 1).padStart(2, "0")}` }))
   const single = buildQrPrintHtml(assets, "https://host")
   const chunked = await buildQrPrintHtmlChunked(assets, "https://host")
   const custom = buildQrPrintHtml(
-    [{ aparId: "01.01.01", serialNumber: "SN-123" }],
+    [{ serialNumber: "SN-123", locationId: "01.01.01" }],
     "https://host",
     { qrSizeMm: 34, aparIdSizePt: 16, serialSizePt: 9, hintSizePt: 8 }
   )
 
   assert.match(chunked, /Scan untuk inspeksi \/ report APAR/)
-  assert.match(single, /No\. Seri: SN-1/)
-  assert.match(chunked, /No\. Seri: SN-15/)
+  assert.match(single, />SN-1</)
+  assert.match(single, /ID Lokasi: 01\.01\.01/)
+  assert.match(chunked, />SN-15</)
+  assert.match(chunked, /ID Lokasi: 01\.01\.15/)
   assert.match(single, /@page\{size:Letter portrait;margin:12mm\}/)
   assert.match(single, /grid-template-columns:repeat\(3,1fr\)/)
   assert.match(single, /grid-auto-rows:51\.08mm/)

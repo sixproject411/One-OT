@@ -3,13 +3,159 @@ import path from "node:path"
 
 import { getApp, getApps, initializeApp } from "firebase/app"
 import { getAuth, signInWithEmailAndPassword } from "firebase/auth"
-import { collection, getDocs, serverTimestamp, writeBatch } from "firebase/firestore"
+import { collection, doc, getDocs, serverTimestamp, writeBatch } from "firebase/firestore"
 import { getFirestore } from "firebase/firestore"
 
-import { APAR_SERIAL_PREFIX, buildAparSerialNumber, needsSerialMigration } from "./seed-apar-august-data"
+import { APAR_SERIAL_PREFIX, buildAparSerialNumber } from "./seed-apar-august-data"
 
 const APAR_PROJECT_ID = "apar-management"
 const MIGRATION_ACTOR_UID = "migrate-apar-serials"
+const BATCH_WRITE_LIMIT = 450
+
+const DOTTED_LOCATION_PATTERN = /^\d{2,4}\.\d{2,4}\.\d{2,4}$/
+const SERIAL_PATTERN = /^WFPDN-(CO|PW|FB)-(?!000$)\d{3}$/
+const SERIAL_CATEGORY_PATTERN = /^WFPDN-(CO|PW|FB)-\d{3}$/
+
+export type AparSerialMigrationDoc = { id: string; data: Record<string, unknown> }
+
+export type AparSerialMigrationInput = {
+  assets: AparSerialMigrationDoc[]
+  events: AparSerialMigrationDoc[]
+  findings: AparSerialMigrationDoc[]
+  existingAssets: AparSerialMigrationDoc[]
+}
+
+export type AparSerialAssetCopy = { fromId: string; toSerial: string; data: Record<string, unknown> }
+export type AparSerialReferenceUpdate = { id: string; serialNumber: string; locationId: string }
+export type AparSerialMaximum = { category: string; maximum: number }
+
+export type AparSerialMigrationPlan = {
+  ok: boolean
+  errors: string[]
+  assetCopies: AparSerialAssetCopy[]
+  serialMaximums: AparSerialMaximum[]
+  eventUpdates: AparSerialReferenceUpdate[]
+  findingUpdates: AparSerialReferenceUpdate[]
+  assetDeletes: string[]
+}
+
+type SerialPrefix = keyof typeof APAR_SERIAL_PREFIX
+
+function isKnownType(type: unknown): type is SerialPrefix {
+  return typeof type === "string" && type in APAR_SERIAL_PREFIX
+}
+
+function categoryOf(serial: string): string | null {
+  const match = /^WFPDN-(CO|PW|FB)-\d{3}$/.exec(serial)
+  return match ? match[1] : null
+}
+
+function numberOf(serial: string): number {
+  return Number(serial.slice(-3))
+}
+
+/** Split writes into batches below the Firestore 500-write limit. */
+export function chunkIntoBatches<T>(writes: T[], limit = BATCH_WRITE_LIMIT): T[][] {
+  const chunks: T[][] = []
+  for (let index = 0; index < writes.length; index += limit) chunks.push(writes.slice(index, index + limit))
+  return chunks
+}
+
+/**
+ * Pure migration plan: dotted-ID asset docs are copied to serial-ID docs,
+ * event/finding foreign keys are rewritten to serial + location snapshot,
+ * then old asset docs are deleted. Produces no Firestore writes.
+ */
+export function planAparSerialMigration(input: AparSerialMigrationInput): AparSerialMigrationPlan {
+  const errors: string[] = []
+  const assetCopies: AparSerialAssetCopy[] = []
+  const eventUpdates: AparSerialReferenceUpdate[] = []
+  const findingUpdates: AparSerialReferenceUpdate[] = []
+  const assetDeletes: string[] = []
+  const serialByLocation = new Map<string, string>()
+  const seenSerial = new Map<string, string>()
+
+  const existingById = new Map(input.existingAssets.map((item) => [item.id, item.data]))
+
+  for (const asset of input.assets) {
+    const type = (asset.data as { type?: unknown }).type
+    if (!DOTTED_LOCATION_PATTERN.test(asset.id)) {
+      errors.push(`${asset.id}: ID sumber bukan kode lokasi (format 01.01.01)`)
+      continue
+    }
+    if (!isKnownType(type)) {
+      errors.push(`${asset.id}: jenis APAR tidak dikenal (${String(type)})`)
+      continue
+    }
+    const serial = buildAparSerialNumber(type, asset.id)
+    if (!SERIAL_PATTERN.test(serial)) {
+      errors.push(`${asset.id}: nomor seri hasil ${serial} tidak valid`)
+      continue
+    }
+    const clash = seenSerial.get(serial)
+    if (clash) {
+      errors.push(`${asset.id} tabrakan ${clash} -> ${serial}`)
+      continue
+    }
+    seenSerial.set(serial, asset.id)
+    serialByLocation.set(asset.id, serial)
+
+    const existing = existingById.get(serial)
+    const alreadyMigrated =
+      existing != null &&
+      (existing as { legacyId?: unknown; locationId?: unknown; serialNumber?: unknown }).legacyId === asset.id
+    if (alreadyMigrated) {
+      assetDeletes.push(asset.id)
+      continue
+    }
+    if (existing != null) {
+      errors.push(`${asset.id} tabrakan dokumen ${serial} milik aset lain`)
+      serialByLocation.delete(asset.id)
+      continue
+    }
+
+    const { aparId: _removed, ...rest } = asset.data
+    assetCopies.push({
+      fromId: asset.id,
+      toSerial: serial,
+      data: { ...rest, serialNumber: serial, locationId: asset.id, legacyId: asset.id },
+    })
+    assetDeletes.push(asset.id)
+  }
+
+  const rewrite = (kind: string, docs: AparSerialMigrationDoc[], updates: AparSerialReferenceUpdate[]): void => {
+    for (const item of docs) {
+      const record = item.data as { aparId?: unknown; serialNumber?: unknown }
+      if (typeof record.serialNumber === "string" && SERIAL_CATEGORY_PATTERN.test(record.serialNumber)) continue
+      if (typeof record.aparId !== "string") {
+        errors.push(`${kind} ${item.id}: tanpa aparId maupun serialNumber`)
+        continue
+      }
+      const serial = serialByLocation.get(record.aparId)
+      if (!serial) {
+        errors.push(`${kind} ${item.id}: aparId ${record.aparId} tanpa aset sumber`)
+        continue
+      }
+      updates.push({ id: item.id, serialNumber: serial, locationId: record.aparId })
+    }
+  }
+  rewrite("event", input.events, eventUpdates)
+  rewrite("finding", input.findings, findingUpdates)
+
+  const maximumByCategory = new Map<string, number>()
+  const observe = (serial: string): void => {
+    const category = categoryOf(serial)
+    if (!category) return
+    maximumByCategory.set(category, Math.max(maximumByCategory.get(category) ?? 0, numberOf(serial)))
+  }
+  for (const copy of assetCopies) observe(copy.toSerial)
+  for (const existing of input.existingAssets) observe(existing.id)
+  const serialMaximums: AparSerialMaximum[] = [...maximumByCategory.entries()]
+    .map(([category, maximum]) => ({ category, maximum }))
+    .sort((a, b) => a.category.localeCompare(b.category))
+
+  return { ok: errors.length === 0, errors, assetCopies, serialMaximums, eventUpdates, findingUpdates, assetDeletes }
+}
 
 function loadEnvFile(fileName: string): void {
   try {
@@ -27,14 +173,13 @@ function loadEnvFile(fileName: string): void {
   }
 }
 
-type SerialPrefix = keyof typeof APAR_SERIAL_PREFIX
-
-function isKnownType(type: unknown): type is SerialPrefix {
-  return typeof type === "string" && type in APAR_SERIAL_PREFIX
+function isSerialDocId(id: string): boolean {
+  return SERIAL_CATEGORY_PATTERN.test(id)
 }
 
 async function main(): Promise<void> {
   const apply = process.argv.includes("--apply")
+  const force = process.argv.includes("--force")
 
   loadEnvFile(".env")
   loadEnvFile(".env.local")
@@ -51,55 +196,42 @@ async function main(): Promise<void> {
       })
     : getApp()
   const db = getFirestore(app)
-  // Baca APAR wajib login setelah rules dikunci.
+  // Tulis APAR wajib admin setelah rules dikunci.
   const adminEmail = process.env.APAR_ADMIN_EMAIL
   const adminPassword = process.env.APAR_ADMIN_PASSWORD
   if (!adminEmail || !adminPassword) throw new Error("Set APAR_ADMIN_EMAIL dan APAR_ADMIN_PASSWORD di .env.local (akun admin).")
   await signInWithEmailAndPassword(getAuth(app), adminEmail, adminPassword)
 
-  const snapshot = await getDocs(collection(db, "projects", APAR_PROJECT_ID, "assets"))
-  const docs = snapshot.docs.map((item) => ({ id: item.id, ref: item.ref, data: item.data() as { type?: unknown; serialNumber?: unknown } }))
+  const [assetSnapshot, eventSnapshot, findingSnapshot] = await Promise.all([
+    getDocs(collection(db, "projects", APAR_PROJECT_ID, "assets")),
+    getDocs(collection(db, "projects", APAR_PROJECT_ID, "events")),
+    getDocs(collection(db, "projects", APAR_PROJECT_ID, "findings")),
+  ])
 
-  const byType = new Map<SerialPrefix, typeof docs>()
-  const unknown: string[] = []
-  for (const item of docs) {
-    if (!isKnownType(item.data.type)) {
-      unknown.push(item.id)
-      continue
-    }
-    const group = byType.get(item.data.type) ?? []
-    group.push(item)
-    byType.set(item.data.type, group)
+  const oldAssets: AparSerialMigrationDoc[] = []
+  const existingAssets: AparSerialMigrationDoc[] = []
+  for (const item of assetSnapshot.docs) {
+    const target = isSerialDocId(item.id) ? existingAssets : oldAssets
+    target.push({ id: item.id, data: item.data() as Record<string, unknown> })
   }
 
-  const planned: Array<{ id: string; serial: string }> = []
-  const skipped: string[] = []
-  const conflicts: string[] = []
-  const seen = new Map<string, string>()
-  for (const [type, group] of byType) {
-    for (const item of group.sort((a, b) => a.id.localeCompare(b.id, "id"))) {
-      const serial = buildAparSerialNumber(type, item.id)
-      const clash = seen.get(`${type}:${serial}`)
-      if (clash) {
-        conflicts.push(`${item.id} tabrakan ${clash} -> ${serial}`)
-        continue
-      }
-      seen.set(`${type}:${serial}`, item.id)
-      if (!needsSerialMigration(item.data.serialNumber)) {
-        if (item.data.serialNumber !== serial) conflicts.push(`${item.id} serial ${item.data.serialNumber} beda harapan ${serial} (manual)`)
-        else skipped.push(item.id)
-        continue
-      }
-      planned.push({ id: item.id, serial })
-    }
-  }
+  const migrationPlan = planAparSerialMigration({
+    assets: oldAssets,
+    events: eventSnapshot.docs.map((item) => ({ id: item.id, data: item.data() as Record<string, unknown> })),
+    findings: findingSnapshot.docs.map((item) => ({ id: item.id, data: item.data() as Record<string, unknown> })),
+    existingAssets,
+  })
 
-  console.log(`Aset dibaca: ${docs.length}, tulis: ${planned.length}, skip: ${skipped.length}, konflik: ${conflicts.length}, tipe tak dikenal: ${unknown.length}`)
-  for (const item of planned) console.log(`  ${item.id} -> ${item.serial}`)
-  for (const line of conflicts) console.log(`  KONFLIK: ${line}`)
-  if (unknown.length > 0) console.log(`  Tipe tak dikenal (dilewati): ${unknown.join(", ")}`)
-  if (conflicts.length > 0 && apply && !process.argv.includes("--force")) {
-    console.error("Ada konflik serial. Periksa manual atau jalankan ulang dengan --force untuk tulis yang tak konflik.")
+  console.log(
+    `Aset lama: ${oldAssets.length}, salin: ${migrationPlan.assetCopies.length}, hapus: ${migrationPlan.assetDeletes.length}, ` +
+      `event: ${migrationPlan.eventUpdates.length}, temuan: ${migrationPlan.findingUpdates.length}, ` +
+      `counter: ${migrationPlan.serialMaximums.length}, galat: ${migrationPlan.errors.length}`
+  )
+  for (const copy of migrationPlan.assetCopies) console.log(`  ${copy.fromId} -> ${copy.toSerial}`)
+  for (const counter of migrationPlan.serialMaximums) console.log(`  counter ${counter.category}: ${counter.maximum}`)
+  for (const line of migrationPlan.errors) console.log(`  GALAT: ${line}`)
+  if (migrationPlan.errors.length > 0 && apply && !force) {
+    console.error("Ada galat migrasi. Periksa manual atau jalankan ulang dengan --force untuk tulis yang tak konflik.")
     process.exit(1)
   }
   if (!apply) {
@@ -107,18 +239,60 @@ async function main(): Promise<void> {
     process.exit(0)
   }
 
-  const batch = writeBatch(db)
-  for (const item of planned) {
-    const target = docs.find((candidate) => candidate.id === item.id)
-    if (!target) continue
-    batch.update(target.ref, { serialNumber: item.serial, updatedAt: serverTimestamp(), updatedBy: MIGRATION_ACTOR_UID })
+  // Urutan: salin aset -> counter -> event/temuan -> hapus aset lama.
+  const copyChunks = chunkIntoBatches(migrationPlan.assetCopies)
+  for (const chunk of copyChunks) {
+    const batch = writeBatch(db)
+    for (const copy of chunk) {
+      batch.set(doc(db, "projects", APAR_PROJECT_ID, "assets", copy.toSerial), {
+        ...copy.data,
+        updatedAt: serverTimestamp(),
+        updatedBy: MIGRATION_ACTOR_UID,
+      })
+    }
+    await batch.commit()
   }
-  await batch.commit()
-  console.log(`Serial diperbarui: ${planned.length}`)
+
+  const counterChunks = chunkIntoBatches(migrationPlan.serialMaximums)
+  for (const chunk of counterChunks) {
+    const batch = writeBatch(db)
+    for (const counter of chunk) {
+      batch.set(doc(db, "projects", APAR_PROJECT_ID, "serialMaximums", counter.category), { maximum: counter.maximum }, { merge: true })
+    }
+    await batch.commit()
+  }
+
+  const referenceChunks = chunkIntoBatches([...migrationPlan.eventUpdates.map((item) => ({ ...item, kind: "events" as const })), ...migrationPlan.findingUpdates.map((item) => ({ ...item, kind: "findings" as const }))])
+  for (const chunk of referenceChunks) {
+    const batch = writeBatch(db)
+    for (const item of chunk) {
+      batch.update(doc(db, "projects", APAR_PROJECT_ID, item.kind, item.id), {
+        serialNumber: item.serialNumber,
+        locationId: item.locationId,
+        updatedAt: serverTimestamp(),
+      })
+    }
+    await batch.commit()
+  }
+
+  const deleteChunks = chunkIntoBatches(migrationPlan.assetDeletes)
+  for (const chunk of deleteChunks) {
+    const batch = writeBatch(db)
+    for (const id of chunk) batch.delete(doc(db, "projects", APAR_PROJECT_ID, "assets", id))
+    await batch.commit()
+  }
+
+  console.log(
+    `Migrasi identitas APAR ditulis: ${migrationPlan.assetCopies.length} aset, ${migrationPlan.eventUpdates.length} event, ` +
+      `${migrationPlan.findingUpdates.length} temuan, ${migrationPlan.assetDeletes.length} aset lama dihapus.`
+  )
   process.exit(0)
 }
 
-main().catch((error) => {
-  console.error("Migrasi serial APAR gagal:", error)
-  process.exit(1)
-})
+const invokedAsCli = process.argv[1] != null && path.basename(process.argv[1]) === "migrate-apar-serials.ts"
+if (invokedAsCli) {
+  main().catch((error) => {
+    console.error("Migrasi identitas APAR gagal:", error)
+    process.exit(1)
+  })
+}

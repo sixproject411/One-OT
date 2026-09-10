@@ -36,7 +36,7 @@ const SEED_NOTES = "Impor Agustus 2026 - lengkapi data"
 export type AparAugustSeedActor = { uid: string; name: string; email: string }
 
 export type AparAugustSeedAsset = {
-  aparId: string
+  locationId: string
   type: "CO2" | "Powder"
   capacity: number
   brand: string
@@ -59,8 +59,8 @@ export const APAR_SERIAL_PREFIX: Record<AparAugustSeedAsset["type"] | "Fireball"
   Fireball: "WFPDN-FB",
 }
 
-export function buildAparSerialNumber(type: keyof typeof APAR_SERIAL_PREFIX, aparId: string): string {
-  const tail = aparId.trim().split(".").pop() ?? ""
+export function buildAparSerialNumber(type: keyof typeof APAR_SERIAL_PREFIX, locationId: string): string {
+  const tail = locationId.trim().split(".").pop() ?? ""
   return `${APAR_SERIAL_PREFIX[type]}-${tail.padStart(3, "0")}`
 }
 
@@ -116,8 +116,8 @@ export async function loadAparAugustSeedPlan(filePath = AUGUST_APAR_WORKBOOK_PAT
     if (!sheet) throw new Error(`Sheet APAR Agustus tidak ditemukan: ${area}`)
 
     for (let row = 9; row <= 27; row += 1) {
-      const aparId = cellText(sheet.getCell(row, 4).value)
-      if (!aparId) continue
+      const locationId = cellText(sheet.getCell(row, 4).value)
+      if (!locationId) continue
 
       const type = normalizeType(cellText(sheet.getCell(row, 6).value))
       const capacity = Number(cellText(sheet.getCell(row, 8).value))
@@ -125,7 +125,7 @@ export async function loadAparAugustSeedPlan(filePath = AUGUST_APAR_WORKBOOK_PAT
 
       const emptyWeight = emptyWeightKg(type, capacity)
       assets.push({
-        aparId,
+        locationId,
         type,
         capacity,
         brand: "General",
@@ -139,14 +139,14 @@ export async function loadAparAugustSeedPlan(filePath = AUGUST_APAR_WORKBOOK_PAT
     }
   }
 
-  for (const asset of assets) asset.serialNumber = buildAparSerialNumber(asset.type, asset.aparId)
+  for (const asset of assets) asset.serialNumber = buildAparSerialNumber(asset.type, asset.locationId)
 
   return { areas: AUGUST_AREAS, assets }
 }
 
 export async function seedAparAugust(db: Firestore, plan: AparAugustSeedPlan, actor: AparAugustSeedActor): Promise<AparAugustSeedResult> {
   const areaRefs = plan.areas.map((area) => doc(db, "projects", APAR_PROJECT_ID, "areaConfigs", area))
-  const assetRefs = plan.assets.map((asset) => doc(db, "projects", APAR_PROJECT_ID, "assets", asset.aparId))
+  const assetRefs = plan.assets.map((asset) => doc(db, "projects", APAR_PROJECT_ID, "assets", asset.serialNumber))
   const [areaSnapshots, assetSnapshots] = await Promise.all([
     Promise.all(areaRefs.map((ref) => getDoc(ref))),
     Promise.all(assetRefs.map((ref) => getDoc(ref))),
@@ -201,11 +201,12 @@ export async function seedAparAugust(db: Firestore, plan: AparAugustSeedPlan, ac
       updatedBy: actor.uid,
     })
     batch.set(doc(collection(db, "projects", APAR_PROJECT_ID, "events")), {
-      aparId: asset.aparId,
+      serialNumber: asset.serialNumber,
       type: "asset_created",
       actor,
       area: asset.currentArea,
       location: asset.currentLocation,
+      locationId: asset.locationId,
       createdAt: serverTimestamp(),
     })
   })

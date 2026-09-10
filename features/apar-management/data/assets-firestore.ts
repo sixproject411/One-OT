@@ -10,7 +10,6 @@ import {
   runTransaction,
   serverTimestamp,
   Timestamp,
-  where,
   type Unsubscribe,
 } from "firebase/firestore"
 import type { z } from "zod"
@@ -18,13 +17,14 @@ import type { z } from "zod"
 import { APAR_PAGE_SIZE } from "@/features/apar-management/model/constants"
 import { assetFormSchema } from "@/features/apar-management/model/schema"
 import type { AparActor, AparAsset, AparAssetStatus } from "@/features/apar-management/model/types"
+import { getSerialCategory, parseAparSerialNumber } from "@/features/apar-management/lib/ids"
 import { db } from "@/lib/firebase/config"
 
 export type AparAssetFormValues = z.infer<typeof assetFormSchema>
-export type AparAssetUpdateValues = Omit<AparAssetFormValues, "assetStatus">
+export type AparAssetUpdateValues = Omit<AparAssetFormValues, "assetStatus" | "serialNumber">
 
-function assetRef(projectId: string, aparId: string) {
-  return doc(db, "projects", projectId, "assets", aparId)
+function assetRef(projectId: string, serialNumber: string) {
+  return doc(db, "projects", projectId, "assets", serialNumber)
 }
 
 function eventRef(projectId: string) {
@@ -35,13 +35,33 @@ function areaConfigRef(projectId: string, area: string) {
   return doc(db, "projects", projectId, "areaConfigs", area)
 }
 
+function serialMaximumRef(projectId: string, category: string) {
+  return doc(db, "projects", projectId, "serialMaximums", category)
+}
+
 function assertActiveAreaConfig(snapshot: { exists(): boolean; data(): unknown }) {
   if (!snapshot.exists() || !(snapshot.data() as { active?: boolean }).active) throw new Error("Area aktif tidak ditemukan")
 }
 
-async function assertSerialNumberUnique(projectId: string, serialNumber: string, exceptAparId?: string): Promise<void> {
-  const snapshot = await getDocs(query(collection(db, "projects", projectId, "assets"), where("serialNumber", "==", serialNumber), limit(2)))
-  if (snapshot.docs.some((item) => item.id !== exceptAparId)) throw new Error("Serial number sudah dipakai")
+function getCategoryMaximum(assetIds: Iterable<string>, category: string): number {
+  return Array.from(assetIds).reduce((maximum, assetId) => {
+    const parsed = parseAparSerialNumber(assetId)
+    return parsed?.category === category ? Math.max(maximum, parsed.number) : maximum
+  }, 0)
+}
+
+export async function getNextAparSerialNumber(projectId: string, type: string): Promise<string> {
+  const category = getSerialCategory(type)
+  if (!category) throw new Error("Jenis APAR tidak memiliki kategori nomor seri")
+  const [assetSnapshot, maximumSnapshot] = await Promise.all([
+    getDocs(collection(db, "projects", projectId, "assets")),
+    getDoc(serialMaximumRef(projectId, category)),
+  ])
+  const assetMaximum = getCategoryMaximum(assetSnapshot.docs.map((asset) => asset.id), category)
+  const counterMaximum = maximumSnapshot.data()?.maximum
+  const next = Math.max(assetMaximum, typeof counterMaximum === "number" ? counterMaximum : 0) + 1
+  if (next > 999) throw new Error("Nomor seri kategori sudah mencapai batas")
+  return `WFPDN-${category}-${String(next).padStart(3, "0")}`
 }
 
 function mapAparAsset(raw: Record<string, unknown>): AparAsset {
@@ -59,23 +79,23 @@ export function subscribeAparAssets(
   limitCount: number = APAR_PAGE_SIZE
 ): Unsubscribe {
   return onSnapshot(
-    query(collection(db, "projects", projectId, "assets"), orderBy("aparId"), limit(limitCount)),
+    query(collection(db, "projects", projectId, "assets"), orderBy("locationId"), limit(limitCount)),
     (snapshot) => onData(snapshot.docs.map((asset) => mapAparAsset(asset.data() as Record<string, unknown>))),
     onError
   )
 }
 
 export async function fetchAllAparAssets(projectId: string): Promise<AparAsset[]> {
-  const snapshot = await getDocs(query(collection(db, "projects", projectId, "assets"), orderBy("aparId")))
+  const snapshot = await getDocs(query(collection(db, "projects", projectId, "assets"), orderBy("locationId")))
   return snapshot.docs.map((asset) => mapAparAsset(asset.data() as Record<string, unknown>))
 }
 
 export async function getAparAsset(
   projectId: string,
-  aparId: string
+  serialNumber: string
 ): Promise<{ data: AparAsset | null; error: Error | null }> {
   try {
-    const snapshot = await getDoc(assetRef(projectId, aparId))
+    const snapshot = await getDoc(assetRef(projectId, serialNumber))
     if (!snapshot.exists()) return { data: null, error: null }
     return { data: mapAparAsset(snapshot.data() as Record<string, unknown>), error: null }
   } catch (error) {
@@ -89,18 +109,29 @@ export async function createAparAsset(
   actor: AparActor
 ): Promise<void> {
   const parsed = assetFormSchema.parse(values)
-  const ref = assetRef(projectId, parsed.aparId)
-
-  if ((await getDoc(ref)).exists()) {
-    throw new Error("APAR already exists")
+  const category = getSerialCategory(parsed.type)
+  const serial = parseAparSerialNumber(parsed.serialNumber)
+  if (!category || serial?.category !== category) {
+    throw new Error("Kategori nomor seri harus sesuai jenis APAR")
   }
-  await assertSerialNumberUnique(projectId, parsed.serialNumber)
+  const ref = assetRef(projectId, parsed.serialNumber)
+  const assetSnapshot = await getDocs(collection(db, "projects", projectId, "assets"))
+  const observedMaximum = getCategoryMaximum(assetSnapshot.docs.map((asset) => asset.id), category)
+  const maximumRef = serialMaximumRef(projectId, category)
 
   await runTransaction(db, async (transaction) => {
-    if ((await transaction.get(ref)).exists()) {
+    const [existingAsset, maximumSnapshot, areaConfigSnapshot] = await Promise.all([
+      transaction.get(ref),
+      transaction.get(maximumRef),
+      transaction.get(areaConfigRef(projectId, parsed.currentArea)),
+    ])
+    if (existingAsset.exists()) {
       throw new Error("APAR already exists")
     }
-    assertActiveAreaConfig(await transaction.get(areaConfigRef(projectId, parsed.currentArea)))
+    const counterMaximum = maximumSnapshot.data()?.maximum
+    const currentMaximum = Math.max(observedMaximum, typeof counterMaximum === "number" ? counterMaximum : 0)
+    if (serial.number <= currentMaximum) throw new Error("Nomor seri harus lebih besar dari nomor terakhir kategori")
+    assertActiveAreaConfig(areaConfigSnapshot)
 
     transaction.set(ref, {
       ...parsed,
@@ -117,12 +148,14 @@ export async function createAparAsset(
       updatedAt: serverTimestamp(),
       updatedBy: actor.uid,
     })
+    transaction.set(maximumRef, { maximum: serial.number })
     transaction.set(eventRef(projectId), {
-      aparId: parsed.aparId,
+      serialNumber: parsed.serialNumber,
       type: "asset_created",
       actor,
       area: parsed.currentArea,
       location: parsed.currentLocation,
+      locationId: parsed.locationId,
       createdAt: serverTimestamp(),
     })
   })
@@ -130,15 +163,17 @@ export async function createAparAsset(
 
 export async function updateAparAsset(
   projectId: string,
-  aparId: string,
+  serialNumber: string,
   values: AparAssetUpdateValues,
   actor: AparActor
 ): Promise<void> {
-  const parsed = assetFormSchema.parse({ ...values, assetStatus: "active" })
-  const { assetStatus: _, ...assetUpdates } = parsed
-  if (parsed.aparId !== aparId) throw new Error("APAR ID cannot be changed")
-  const ref = assetRef(projectId, aparId)
-  await assertSerialNumberUnique(projectId, parsed.serialNumber, aparId)
+  const parsed = assetFormSchema.parse({ ...values, serialNumber, assetStatus: "active" })
+  const category = getSerialCategory(parsed.type)
+  if (!category || parseAparSerialNumber(serialNumber)?.category !== category) {
+    throw new Error("Kategori nomor seri harus sesuai jenis APAR")
+  }
+  const { assetStatus: _, serialNumber: __, ...assetUpdates } = parsed
+  const ref = assetRef(projectId, serialNumber)
 
   await runTransaction(db, async (transaction) => {
     const currentSnapshot = await transaction.get(ref)
@@ -153,11 +188,12 @@ export async function updateAparAsset(
       updatedBy: actor.uid,
     })
     transaction.set(eventRef(projectId), {
-      aparId,
+      serialNumber,
       type: "asset_updated",
       actor,
       area: parsed.currentArea,
       location: parsed.currentLocation,
+      locationId: parsed.locationId,
       createdAt: serverTimestamp(),
     })
   })
@@ -165,11 +201,11 @@ export async function updateAparAsset(
 
 export async function updateAparAssetStatus(
   projectId: string,
-  aparId: string,
+  serialNumber: string,
   assetStatus: AparAssetStatus,
   actor: AparActor
 ): Promise<void> {
-  const ref = assetRef(projectId, aparId)
+  const ref = assetRef(projectId, serialNumber)
 
   await runTransaction(db, async (transaction) => {
     const asset = await transaction.get(ref)
@@ -182,11 +218,12 @@ export async function updateAparAssetStatus(
       updatedBy: actor.uid,
     })
     transaction.set(eventRef(projectId), {
-      aparId,
+      serialNumber,
       type: "asset_status_changed",
       actor,
       area: current.currentArea,
       location: current.currentLocation,
+      locationId: current.locationId,
       description: `Status changed to ${assetStatus}`,
       createdAt: serverTimestamp(),
     })
@@ -195,10 +232,10 @@ export async function updateAparAssetStatus(
 
 export async function deleteAparAsset(
   projectId: string,
-  aparId: string,
+  serialNumber: string,
   actor: AparActor
 ): Promise<void> {
-  const ref = assetRef(projectId, aparId)
+  const ref = assetRef(projectId, serialNumber)
 
   await runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(ref)
@@ -207,12 +244,13 @@ export async function deleteAparAsset(
     if ((asset.openFindingCount ?? 0) > 0) throw new Error("Tutup semua temuan APAR ini dulu sebelum menghapus")
     transaction.delete(ref)
     transaction.set(eventRef(projectId), {
-      aparId,
+      serialNumber,
       type: "asset_deleted",
       actor,
       area: asset.currentArea,
       location: asset.currentLocation,
-      description: `APAR ${aparId} deleted`,
+      locationId: asset.locationId,
+      description: `APAR ${serialNumber} deleted`,
       createdAt: serverTimestamp(),
     })
   })

@@ -58,3 +58,39 @@ test("APAR scripts sign in before writing", async () => {
   assert.match(seed, /signInWithEmailAndPassword/)
   assert.match(migrate, /signInWithEmailAndPassword/)
 })
+
+test("APAR asset document ID binds to serial and update freezes it", async () => {
+  const rules = await readFile("firebase/firestore.rules", "utf8")
+  const assetsBlock = rules.slice(rules.indexOf("assets/{assetId}"), rules.indexOf("areaConfigs/{area}"))
+
+  assert.match(assetsBlock, /request\.resource\.data\.serialNumber == assetId/)
+  assert.match(assetsBlock, /request\.resource\.data\.serialNumber == resource\.data\.serialNumber/)
+  assert.doesNotMatch(assetsBlock, /aparId/)
+})
+
+test("APAR serialMaximums counters are admin-written", async () => {
+  const rules = await readFile("firebase/firestore.rules", "utf8")
+  const countersBlock = rules.slice(rules.indexOf("match /projects/apar-management/serialMaximums"), rules.indexOf("areaConfigs/{area}"))
+
+  assert.match(countersBlock, /match \/projects\/apar-management\/serialMaximums\/\{category\}/)
+  assert.match(countersBlock, /allow read: if isSignedIn\(\);/)
+  assert.match(countersBlock, /allow create, update: if isAdmin\(\)/)
+  assert.match(countersBlock, /maximum is int/)
+})
+
+test("APAR event updates freeze serialNumber and permit location snapshots", async () => {
+  const rules = await readFile("firebase/firestore.rules", "utf8")
+  const eventsBlock = rules.slice(rules.indexOf("events/{eventId}"), rules.indexOf("findings/{findingId}"))
+
+  assert.match(eventsBlock, /unchangedKeys\(\)\.hasAll\(\['serialNumber', 'type', 'actor', 'createdAt'\]\)/)
+  assert.match(eventsBlock, /hasOnly\(\['area', 'location', 'locationId',/)
+  assert.doesNotMatch(eventsBlock, /aparId/)
+})
+
+test("APAR finding updates freeze serialNumber", async () => {
+  const rules = await readFile("firebase/firestore.rules", "utf8")
+  const findingsBlock = rules.slice(rules.indexOf("findings/{findingId}"))
+
+  assert.match(findingsBlock, /request\.resource\.data\.serialNumber == resource\.data\.serialNumber/)
+  assert.doesNotMatch(findingsBlock, /aparId/)
+})

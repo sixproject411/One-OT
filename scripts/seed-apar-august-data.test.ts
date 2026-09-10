@@ -9,7 +9,7 @@ test("flags only placeholder serials for migration", () => {
   assert.equal(needsSerialMigration("WFPDN-CO-001"), false)
   assert.equal(needsSerialMigration("SN-REAL-123"), false)
 })
-test("builds WFPDN serial numbers from APAR ID tail segment", () => {
+test("builds WFPDN serial numbers from location ID tail segment", () => {
   assert.equal(buildAparSerialNumber("CO2", "01.01.01"), "WFPDN-CO-001")
   assert.equal(buildAparSerialNumber("CO2", "02.01.70"), "WFPDN-CO-070")
   assert.equal(buildAparSerialNumber("CO2", "01.01.87"), "WFPDN-CO-087")
@@ -32,9 +32,9 @@ test("loads all August APAR master records with normalized placeholder values", 
   ])
   assert.equal(plan.assets.length, 90)
 
-  const first = plan.assets.find((asset) => asset.aparId === "01.01.01")
+  const first = plan.assets.find((asset) => asset.locationId === "01.01.01")
   assert.deepEqual(first, {
-    aparId: "01.01.01",
+    locationId: "01.01.01",
     type: "CO2",
     capacity: 3.2,
     brand: "General",
@@ -49,8 +49,16 @@ test("loads all August APAR master records with normalized placeholder values", 
   const powder = plan.assets.find((asset) => asset.type === "Powder")
   assert.equal(powder?.emptyWeightKg, 2.3)
 
-  const anomalous = plan.assets.find((asset) => asset.aparId === "01.01.88")
+  const anomalous = plan.assets.find((asset) => asset.locationId === "01.01.88")
   assert.equal(anomalous?.capacity, 4.2)
   assert.equal(anomalous?.emptyWeightKg, null)
   assert.match(anomalous?.notes ?? "", /cek kapasitas/i)
+})
+
+test("rejects duplicate serials derived from distinct location IDs", async () => {
+  const plan = await loadAparAugustSeedPlan(AUGUST_APAR_WORKBOOK_PATH)
+  const dupes = plan.assets.filter(
+    (a, i) => plan.assets.findIndex((b) => b.serialNumber === a.serialNumber) !== i,
+  )
+  assert.deepEqual(dupes, [])
 })

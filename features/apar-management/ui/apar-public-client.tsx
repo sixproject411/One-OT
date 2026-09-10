@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { useAuth } from "@/lib/firebase/auth-context"
 
-type AparPublicClientProps = { projectId: string; aparId: string }
+type AparPublicClientProps = { projectId: string; serialNumber: string }
 
 function formatTimestamp(value: AparAsset["lastInspectionAt"]) {
   return value ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" }).format(value.toDate()) : "Belum ada"
@@ -28,7 +28,7 @@ function complianceLabel(value: AparAsset["complianceStatus"]) {
   return { unknown: "Belum dijadwalkan", on_time: "Tepat waktu", due_soon: "Segera jatuh tempo", overdue: "Terlambat" }[value]
 }
 
-export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
+export function AparPublicClient({ projectId, serialNumber }: AparPublicClientProps) {
   const { user, userProfile } = useAuth()
   const router = useRouter()
   const [scanOpen, setScanOpen] = React.useState(false)
@@ -42,15 +42,15 @@ export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
   React.useEffect(() => {
     let cancelled = false
 
-    void getAparAsset(projectId, aparId).then(({ data, error }) => {
+    void getAparAsset(projectId, serialNumber).then(({ data, error }) => {
       if (cancelled) return
-      setAsset(data?.aparId === aparId ? data : null)
+      setAsset(data?.serialNumber === serialNumber ? data : null)
       setError(error)
       setLoading(false)
     })
 
     return () => { cancelled = true }
-  }, [aparId, projectId, refresh])
+  }, [serialNumber, projectId, refresh])
 
   if (error) throw error
   if (!loading && !asset) notFound()
@@ -72,7 +72,7 @@ export function AparPublicClient({ projectId, aparId }: AparPublicClientProps) {
         <Card className="overflow-hidden">
           <CardHeader className="gap-3 border-b bg-muted/30">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div><p className="font-mono text-3xl font-bold tracking-tight">{asset.aparId}</p><p className="mt-1 text-sm text-muted-foreground">No. Seri: {asset.serialNumber || "—"}</p><CardTitle className="mt-1 text-base font-medium">{asset.type} · {asset.capacity} kg</CardTitle></div>
+              <div><p className="font-mono text-3xl font-bold tracking-tight">{asset.serialNumber}</p><p className="mt-1 text-sm text-muted-foreground">ID Lokasi: {asset.locationId}</p><CardTitle className="mt-1 text-base font-medium">{asset.type} · {asset.capacity} kg</CardTitle></div>
               <Badge variant={asset.assetStatus === "active" ? "default" : "secondary"}>{asset.assetStatus}</Badge>
             </div>
             <Badge variant="outline" className="w-fit">{complianceLabel(asset.complianceStatus)}</Badge>

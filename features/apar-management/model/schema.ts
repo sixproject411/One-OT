@@ -9,7 +9,8 @@ import {
 const requiredText = z.string().trim().min(1)
 export const areaNameSchema = requiredText.max(80).refine((value) => !value.includes("/"), "Nama area tidak boleh berisi /")
 
-export const aparIdSchema = z.string().regex(/^\d{2,4}\.\d{2,4}\.\d{2,4}$/, "Gunakan format 01.01.01")
+export const serialNumberSchema = z.string().regex(/^WFPDN-(CO|PW|FB)-(?!000$)\d{3}$/, "Gunakan format WFPDN-CO-001")
+export const locationIdSchema = z.string().regex(/^\d{2,4}\.\d{2,4}\.\d{2,4}$/, "Gunakan format 01.01.01")
 
 const weightKg = (max: number) =>
   z.coerce
@@ -27,11 +28,11 @@ const pressurePsi = z.coerce
   .optional()
 
 export const assetFormSchema = z.object({
-  aparId: aparIdSchema,
+  locationId: locationIdSchema,
   type: requiredText.max(80),
   capacity: weightKg(100),
   brand: requiredText.max(80),
-  serialNumber: requiredText.max(100),
+  serialNumber: serialNumberSchema,
   currentArea: areaNameSchema,
   currentLocation: requiredText.max(160),
   assetStatus: z.enum(APAR_ASSET_STATUSES),
@@ -77,6 +78,7 @@ export const reportFormSchema = z.object({
 })
 
 export const relocationFormSchema = z.object({
+  locationId: locationIdSchema,
   area: areaNameSchema,
   location: requiredText.max(160),
   reason: requiredText.max(1000),

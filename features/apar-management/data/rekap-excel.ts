@@ -11,7 +11,8 @@ const RECAP_PREPARED_BY = "Krisna"
 const RECAP_CHECKED_BY = "Eko Setiawan"
 
 export type AparRecapRow = {
-  aparId: string
+  serialNumber: string
+  locationId: string
   location: string
   type: string
   capacity: number
@@ -37,8 +38,8 @@ function latestByType(events: AparEvent[], monthKey: string, type: AparEvent["ty
   const latest = new Map<string, AparEvent>()
   for (const event of events) {
     if (event.type !== type || !isInMonth(event, monthKey)) continue
-    const current = latest.get(event.aparId)
-    if (!current || event.createdAt.toMillis() > current.createdAt.toMillis()) latest.set(event.aparId, event)
+    const current = latest.get(event.serialNumber)
+    if (!current || event.createdAt.toMillis() > current.createdAt.toMillis()) latest.set(event.serialNumber, event)
   }
   return latest
 }
@@ -64,7 +65,8 @@ function buildRecapRow(asset: AparAsset, inspection: AparEvent | undefined, repo
   if (inspection?.result === "N.OK" && inspection.description?.trim()) notes.push(inspection.description.trim())
   if (report?.description?.trim()) notes.push(report.description.trim())
   return {
-    aparId: asset.aparId,
+    serialNumber: asset.serialNumber,
+    locationId: asset.locationId,
     location: asset.currentLocation,
     type: asset.type,
     capacity: asset.capacity,
@@ -91,7 +93,7 @@ export function sanitizeWorksheetName(area: string, taken: Set<string>): string 
 
 export function mapRecapRowToColumns(row: AparRecapRow): Record<number, string | number | Date | null> {
   const columns: Record<number, string | number | Date | null> = {
-    4: row.aparId,
+    4: row.locationId,
     5: row.location,
     6: row.type,
     8: row.capacity,
@@ -109,14 +111,14 @@ export function mapRecapRowToColumns(row: AparRecapRow): Record<number, string |
 }
 
 export function buildAparRecapSheets(assets: AparAsset[], events: AparEvent[], monthKey: string, areas: readonly string[]): AparRecapSheet[] {
-  const latestByAparId = latestInspections(events, monthKey)
-  const latestReportByAparId = latestReports(events, monthKey)
+  const latestBySerial = latestInspections(events, monthKey)
+  const latestReportBySerial = latestReports(events, monthKey)
   return areas.map((area) => ({
     area,
     rows: assets
       .filter((asset) => asset.currentArea === area)
-      .sort((a, b) => a.aparId.localeCompare(b.aparId, "id"))
-      .map((asset) => buildRecapRow(asset, latestByAparId.get(asset.aparId), latestReportByAparId.get(asset.aparId))),
+      .sort((a, b) => a.locationId.localeCompare(b.locationId, "id"))
+      .map((asset) => buildRecapRow(asset, latestBySerial.get(asset.serialNumber), latestReportBySerial.get(asset.serialNumber))),
   }))
 }
 
@@ -263,7 +265,7 @@ function populateNumberSheet(ws: Worksheet, sheets: AparRecapSheet[]): void {
     ws.getCell(1, startColumn).value = sheet.area
     sheet.rows.forEach((row, rowIndex) => {
       const rowNumber = rowIndex + 2
-      ws.getCell(rowNumber, startColumn).value = row.aparId
+      ws.getCell(rowNumber, startColumn).value = row.serialNumber
       ws.getCell(rowNumber, startColumn + 1).value = row.location
     })
   })

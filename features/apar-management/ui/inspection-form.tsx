@@ -59,7 +59,7 @@ export function InspectionForm({ projectId, actor, asset, open, onOpenChange }: 
   async function onSubmit(values: AparInspectionFormValues) {
     if (!actor) return toast.error("Sesi pengguna belum siap")
     try {
-      const response = await submitAparInspection({ projectId, aparId: asset.aparId, values, actor })
+      const response = await submitAparInspection({ projectId, serialNumber: asset.serialNumber, values, actor })
       toast.success(response.findingId ? "Inspeksi N.OK dan temuan dibuka" : "Inspeksi tersimpan")
       onOpenChange(false)
     } catch (error) {
@@ -75,7 +75,7 @@ export function InspectionForm({ projectId, actor, asset, open, onOpenChange }: 
         onInteractOutside={(event) => { if (form.formState.isSubmitting) event.preventDefault() }}
         onEscapeKeyDown={(event) => { if (form.formState.isSubmitting) event.preventDefault() }}
       >
-        <DialogHeader><DialogTitle>Inspeksi {asset.aparId}</DialogTitle><DialogDescription>{asset.currentArea} - {asset.currentLocation}</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>Inspeksi {asset.serialNumber}</DialogTitle><DialogDescription>{asset.currentArea} - {asset.currentLocation}</DialogDescription></DialogHeader>
         <Form {...form}>
           <form className="space-y-4" onSubmit={form.handleSubmit(onSubmit)}>
             <div className="rounded-lg border p-4"><div className="flex flex-wrap items-center justify-between gap-2"><p className="text-sm font-medium">Hasil inspeksi</p><Badge variant="outline" className={result === "OK" ? "border-emerald-200 bg-emerald-500/10 text-emerald-700" : "border-rose-200 bg-rose-500/10 text-rose-700"}>Hasil: {result}</Badge></div>{failedCategories.length > 0 ? <p className="mt-2 text-sm text-rose-700">N.OK: {failedCategories.map((key) => APAR_CHECKLIST_LABELS[key]).join(", ")}</p> : <p className="mt-2 text-sm text-emerald-700">Semua pemeriksaan memenuhi kondisi OK.</p>}</div>

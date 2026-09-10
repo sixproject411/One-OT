@@ -27,12 +27,12 @@ function mergedBorderStyles(sheet: Worksheet, range: string): { top?: string; ri
 }
 
 const asset = (overrides: Partial<AparAsset> = {}): AparAsset => ({
-  aparId: "01.01.01",
+  serialNumber: "WFPDN-CO-001",
+  locationId: "01.01.01",
   assetStatus: "active",
   type: "CO2",
   capacity: 3.2,
   brand: "Test",
-  serialNumber: "SN-1",
   legacyId: "",
   currentArea: "Produksi",
   currentLocation: "Line 1",
@@ -54,11 +54,12 @@ const asset = (overrides: Partial<AparAsset> = {}): AparAsset => ({
 
 const inspection = (overrides: Partial<AparEvent> = {}): AparEvent => ({
   id: "inspection-1",
-  aparId: "01.01.01",
+  serialNumber: "WFPDN-CO-001",
   type: "inspection",
   actor: { uid: "tester", name: "Tester", email: "test@example.com" },
   area: "Produksi",
   location: "Line 1",
+  locationId: "01.01.01",
   checklist: { cylinder: "OK", lever: "OK", hose: "OK", safetyLock: "OK", nozzle: "OK" },
   result: "OK",
   categories: [],
@@ -70,11 +71,12 @@ const inspection = (overrides: Partial<AparEvent> = {}): AparEvent => ({
 
 const report = (overrides: Partial<AparEvent> = {}): AparEvent => ({
   id: "report-1",
-  aparId: "01.01.01",
+  serialNumber: "WFPDN-CO-001",
   type: "report",
   actor: { uid: "tester", name: "Tester", email: "test@example.com" },
   area: "Produksi",
   location: "Line 1",
+  locationId: "01.01.01",
   categories: ["cylinder"],
   description: "Tabung penyok",
   temporaryAction: "",
@@ -84,12 +86,12 @@ const report = (overrides: Partial<AparEvent> = {}): AparEvent => ({
 
 test("builds sheets for supplied active areas with latest inspection inside selected month", () => {
   const sheets = buildAparRecapSheets(
-    [asset({ currentArea: "line 09 dan 18" }), asset({ aparId: "02.01.01", currentArea: "QC", type: "Powder" })],
+    [asset({ currentArea: "line 09 dan 18" }), asset({ serialNumber: "WFPDN-PW-002", locationId: "02.01.01", currentArea: "QC", type: "Powder" })],
     [
       inspection({ id: "older", createdAt: timestamp("2026-08-10"), pressurePsi: 100 }),
       inspection({ id: "latest", createdAt: timestamp("2026-08-20"), pressurePsi: 124 }),
       inspection({ id: "outside", createdAt: timestamp("2026-09-01"), pressurePsi: 200 }),
-      inspection({ id: "powder", aparId: "02.01.01", createdAt: timestamp("2026-08-20") }),
+      inspection({ id: "powder", serialNumber: "WFPDN-PW-002", locationId: "02.01.01", createdAt: timestamp("2026-08-20") }),
     ],
     "2026-08",
     ["line 09 dan 18", "QC"]
@@ -148,13 +150,36 @@ test("marks only failed checklist item blank", () => {
 
 test("leaves powder green blank when inspection result is N.OK", () => {
   const sheets = buildAparRecapSheets(
-    [asset({ aparId: "02.01.01", currentArea: "QC", type: "Powder" })],
-    [inspection({ aparId: "02.01.01", result: "N.OK", checklist: { cylinder: "N.OK", lever: "OK", hose: "OK", safetyLock: "OK", nozzle: "OK" } })],
+    [asset({ serialNumber: "WFPDN-PW-002", locationId: "02.01.01", currentArea: "QC", type: "Powder" })],
+    [inspection({ serialNumber: "WFPDN-PW-002", locationId: "02.01.01", result: "N.OK", checklist: { cylinder: "N.OK", lever: "OK", hose: "OK", safetyLock: "OK", nozzle: "OK" } })],
     "2026-08",
     ["QC"]
   )
 
   assert.equal(sheets[0].rows[0].pressureGreen, "")
+})
+
+test("joins inspections by serial and renders locationId in Kode APAR column", () => {
+  const sheets = buildAparRecapSheets(
+    [
+      asset({ serialNumber: "WFPDN-CO-001", locationId: "01.01.01", currentArea: "Produksi", currentLocation: "Line 1" }),
+      asset({ serialNumber: "WFPDN-CO-002", locationId: "01.01.02", currentArea: "Produksi", currentLocation: "Line 2" }),
+    ],
+    [
+      inspection({ id: "relocated", serialNumber: "WFPDN-CO-002", locationId: "01.01.01", pressurePsi: 150, createdAt: timestamp("2026-08-20") }),
+    ],
+    "2026-08",
+    ["Produksi"]
+  )
+
+  assert.equal(sheets[0].rows[0].serialNumber, "WFPDN-CO-001")
+  assert.equal(sheets[0].rows[0].locationId, "01.01.01")
+  assert.equal(sheets[0].rows[0].pressureRed, "")
+  assert.equal(sheets[0].rows[1].serialNumber, "WFPDN-CO-002")
+  assert.equal(sheets[0].rows[1].locationId, "01.01.02")
+  assert.equal(sheets[0].rows[1].pressureRed, 150)
+  const columns = mapRecapRowToColumns(sheets[0].rows[1])
+  assert.equal(columns[4], "01.01.02")
 })
 
 test("maps recap rows to template columns by name", () => {
@@ -176,7 +201,7 @@ test("wraps long HRGA note and grows row height", async () => {
   const longDescription = "Jarum penunjuk tekanan sudah masuk zona merah dan perlu segera diganti tabungnya"
   const workbook = await buildAparRecapWorkbook(
     [asset({ currentArea: "QC" })],
-    [inspection({ aparId: "01.01.01", result: "N.OK", description: longDescription, checklist: { cylinder: "N.OK", lever: "OK", hose: "OK", safetyLock: "OK", nozzle: "OK" } })],
+    [inspection({ result: "N.OK", description: longDescription, checklist: { cylinder: "N.OK", lever: "OK", hose: "OK", safetyLock: "OK", nozzle: "OK" } })],
     "2026-08",
     template,
     ["QC"]
@@ -191,7 +216,7 @@ test("wraps long HRGA note and grows row height", async () => {
 test("leaves refill and remaining formulas blank when expiry is missing", async () => {
   const template = await readFile(fileURLToPath(new URL("../public/apar-recap-template.xlsx", import.meta.url)))
   const workbook = await buildAparRecapWorkbook(
-    [asset({ aparId: "02.01.01", currentArea: "QC", expiryDate: null })],
+    [asset({ serialNumber: "WFPDN-PW-002", locationId: "02.01.01", currentArea: "QC", expiryDate: null })],
     [],
     "2026-08",
     template,
@@ -207,7 +232,7 @@ test("leaves refill and remaining formulas blank when expiry is missing", async 
 test("fills signature block with August signatories", async () => {
   const template = await readFile(fileURLToPath(new URL("../public/apar-recap-template.xlsx", import.meta.url)))
   const workbook = await buildAparRecapWorkbook(
-    [asset({ aparId: "02.01.01", currentArea: "QC" })],
+    [asset({ serialNumber: "WFPDN-PW-002", locationId: "02.01.01", currentArea: "QC" })],
     [],
     "2026-08",
     template,
@@ -234,10 +259,10 @@ test("sanitizes illegal and colliding area names for worksheets", async () => {
   const longArea = "Area Sangat Panjang Sekali Melebihi Tiga Puluh Satu Karakter"
   const workbook = await buildAparRecapWorkbook(
     [
-      asset({ aparId: "01.01.01", currentArea: "A/B:C*D?E[F]G", currentLocation: "L1" }),
-      asset({ aparId: "01.01.02", currentArea: longArea, currentLocation: "L2" }),
-      asset({ aparId: "01.01.03", currentArea: "area luar", currentLocation: "L3" }),
-      asset({ aparId: "01.01.04", currentArea: "Area Luar", currentLocation: "L4" }),
+      asset({ serialNumber: "WFPDN-CO-001", locationId: "01.01.01", currentArea: "A/B:C*D?E[F]G", currentLocation: "L1" }),
+      asset({ serialNumber: "WFPDN-CO-002", locationId: "01.01.02", currentArea: longArea, currentLocation: "L2" }),
+      asset({ serialNumber: "WFPDN-CO-003", locationId: "01.01.03", currentArea: "area luar", currentLocation: "L3" }),
+      asset({ serialNumber: "WFPDN-CO-004", locationId: "01.01.04", currentArea: "Area Luar", currentLocation: "L4" }),
     ],
     [],
     "2026-08",
@@ -256,10 +281,10 @@ test("builds template-styled area sheets and nomor apar sheet", async () => {
   const template = await readFile(fileURLToPath(new URL("../public/apar-recap-template.xlsx", import.meta.url)))
   const workbook = await buildAparRecapWorkbook(
     [
-      asset({ aparId: "01.01.02", currentLocation: "Line 2" }),
-      asset({ aparId: "02.01.01", currentArea: "QC", currentLocation: "Lab QC" }),
+      asset({ serialNumber: "WFPDN-CO-002", locationId: "01.01.02", currentLocation: "Line 2" }),
+      asset({ serialNumber: "WFPDN-PW-003", locationId: "02.01.01", currentArea: "QC", currentLocation: "Lab QC" }),
     ],
-    [inspection({ aparId: "01.01.02" })],
+    [inspection({ serialNumber: "WFPDN-CO-002", locationId: "01.01.02" })],
     "2026-08",
     template,
     ["Produksi", "QC", "Teknik", "PPIC", "Logistik"]
@@ -274,7 +299,7 @@ test("builds template-styled area sheets and nomor apar sheet", async () => {
   assert.equal(produksi.getCell("D3").font.name, "Times New Roman")
   assert.equal(produksi.getCell("D9").value, "01.01.02")
   assert.equal(produksi.getCell("T6").value, null)
-  assert.equal(nomorApar.getCell("A2").value, "01.01.02")
+  assert.equal(nomorApar.getCell("A2").value, "WFPDN-CO-002")
   assert.equal(nomorApar.getCell("B2").value, "Line 2")
 
   const { default: ExcelJS } = await import("exceljs")
@@ -324,7 +349,7 @@ test("builds template-styled area sheets and nomor apar sheet", async () => {
 test("builds area sheets when area names collide with template sheet names", async () => {
   const template = await readFile(fileURLToPath(new URL("../public/apar-recap-template.xlsx", import.meta.url)))
   const workbook = await buildAparRecapWorkbook(
-    [asset({ aparId: "06.01.48", currentArea: "area luar", currentLocation: "tangga masuk kantor" })],
+    [asset({ serialNumber: "WFPDN-CO-048", locationId: "06.01.48", currentArea: "area luar", currentLocation: "tangga masuk kantor" })],
     [],
     "2026-08",
     template,
@@ -340,7 +365,10 @@ test("builds area sheets when area names collide with template sheet names", asy
 
 test("extends nomor apar formatting for areas with more than template rows", async () => {
   const workbook = await buildAparRecapWorkbook(
-    Array.from({ length: 27 }, (_, index) => asset({ aparId: `01.01.${String(index + 1).padStart(2, "0")}` })),
+    Array.from({ length: 27 }, (_, index) => asset({
+      serialNumber: `WFPDN-CO-${String(index + 1).padStart(3, "0")}`,
+      locationId: `01.01.${String(index + 1).padStart(2, "0")}`,
+    })),
     [],
     "2026-08",
     await readFile(fileURLToPath(new URL("../public/apar-recap-template.xlsx", import.meta.url))),
@@ -349,7 +377,7 @@ test("extends nomor apar formatting for areas with more than template rows", asy
 
   const nomorApar = workbook.getWorksheet("nomor apar")
   assert.ok(nomorApar)
-  assert.equal(nomorApar.getCell("A28").value, "01.01.27")
+  assert.equal(nomorApar.getCell("A28").value, "WFPDN-CO-027")
   assert.equal(nomorApar.getCell("A28").font.name, "Times New Roman")
   assert.equal(nomorApar.getCell("B28").font.name, "Times New Roman")
 })

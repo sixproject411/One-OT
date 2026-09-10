@@ -27,12 +27,12 @@ export type AparActor = {
 }
 
 export type AparAsset = {
-  aparId: string
+  serialNumber: string
+  locationId: string
   assetStatus: AparAssetStatus
   type: string
   capacity: number
   brand: string
-  serialNumber: string
   legacyId: string
   currentArea: AparArea
   currentLocation: string
@@ -53,11 +53,12 @@ export type AparAsset = {
 
 export type AparEvent = {
   id: string
-  aparId: string
+  serialNumber: string
   type: AparEventType
   actor: AparActor
   area: AparArea
   location: string
+  locationId: string
   checklist?: AparChecklist
   result?: AparResult
   categories?: AparFindingCategory[]
@@ -98,13 +99,14 @@ export type AparEvent = {
 export type AparFinding = {
   id: string
   findingNumber: string
-  aparId: string
+  serialNumber: string
   sourceEventId: string
   sourceType: "inspection" | "report"
   openedAt: Timestamp
   openedBy: string
   area: AparArea
   location: string
+  locationId: string
   categories: AparFindingCategory[]
   description: string
   temporaryAction: string

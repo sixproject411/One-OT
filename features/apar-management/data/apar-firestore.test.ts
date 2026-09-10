@@ -4,11 +4,13 @@ import test, { after, afterEach, before } from "node:test"
 import {
   collection,
   connectFirestoreEmulator,
+  deleteDoc,
   doc,
   getDoc,
   getDocs,
   getFirestore,
   query,
+  runTransaction,
   setDoc,
   Timestamp,
   terminate,
@@ -21,7 +23,8 @@ process.env.NEXT_PUBLIC_FIREBASE_APP_ID = "test-app-id"
 process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID = "apar-management-test"
 
 const projectId = "apar-management-integration-tests"
-const aparId = "01.01.01"
+const serialNumber = "WFPDN-CO-001"
+const locationId = "01.01.01"
 const actor = { uid: "tester-1", name: "Test Operator", email: "test@example.com" }
 const DAY_MS = 24 * 60 * 60 * 1000
 const allOkChecklist = {
@@ -33,11 +36,12 @@ const allOkChecklist = {
 } as const
 
 let db: ReturnType<typeof getFirestore>
+let assets: typeof import("./assets-firestore")
 let events: typeof import("./events-firestore")
 let findings: typeof import("./findings-firestore")
 
 function assetRef() {
-  return doc(db, "projects", projectId, "assets", aparId)
+  return doc(db, "projects", projectId, "assets", serialNumber)
 }
 
 async function clearEmulatorData() {
@@ -50,12 +54,12 @@ async function clearEmulatorData() {
 
 async function seedAsset(nextDueAt = Timestamp.fromDate(new Date("2026-09-20T00:00:00.000Z"))) {
   await setDoc(assetRef(), {
-    aparId,
+    serialNumber,
+    locationId,
     assetStatus: "active",
     type: "Dry chemical",
     capacity: 6,
     brand: "Test",
-    serialNumber: "SER-001",
     legacyId: "",
     currentArea: "Produksi",
     currentLocation: "Line 1",
@@ -93,10 +97,28 @@ async function seedAsset(nextDueAt = Timestamp.fromDate(new Date("2026-09-20T00:
   })
 }
 
+function assetValues(overrides: Partial<Parameters<typeof assets.createAparAsset>[1]> = {}) {
+  return {
+    locationId: "01.01.01",
+    type: "CO2",
+    capacity: 6,
+    brand: "Test",
+    serialNumber: "WFPDN-CO-001",
+    currentArea: "Produksi",
+    currentLocation: "Line 1",
+    assetStatus: "active" as const,
+    emptyWeightKg: 12.55,
+    expiryDate: new Date("2028-09-12T00:00:00.000Z"),
+    notes: "",
+    ...overrides,
+  }
+}
+
 before(async () => {
   const config = await import("@/lib/firebase/config")
   db = config.db
   connectFirestoreEmulator(db, "127.0.0.1", 8088)
+  assets = await import("./assets-firestore")
   events = await import("./events-firestore")
   findings = await import("./findings-firestore")
   await clearEmulatorData()
@@ -110,12 +132,135 @@ after(async () => {
   await terminate(db)
 })
 
-test("N.OK inspection writes one event and one finding", async () => {
+test("assets sort by mutable location ID", async () => {
+  await setDoc(doc(db, "projects", projectId, "assets", "WFPDN-CO-002"), { locationId: "02.01.01", serialNumber: "WFPDN-CO-002" })
+  await setDoc(doc(db, "projects", projectId, "assets", "WFPDN-CO-001"), { locationId: "01.01.01", serialNumber: "WFPDN-CO-001" })
+
+  const result = await assets.fetchAllAparAssets(projectId)
+
+  assert.deepEqual(result.map((asset) => asset.locationId), ["01.01.01", "02.01.01"])
+})
+
+test("create writes serial number as asset document ID", async () => {
+  await setDoc(doc(db, "projects", projectId, "areaConfigs", "Produksi"), {
+    area: "Produksi",
+    intervalDays: 30,
+    effectiveFrom: Timestamp.now(),
+    active: true,
+    notes: "",
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  })
+
+  await assets.createAparAsset(projectId, assetValues(), actor)
+
+  assert.equal((await getDoc(doc(db, "projects", projectId, "assets", "WFPDN-CO-001"))).exists(), true)
+  assert.equal((await assets.getAparAsset(projectId, "WFPDN-CO-001")).data?.locationId, "01.01.01")
+})
+
+test("asset audit events retain location ID snapshots", async () => {
+  await setDoc(doc(db, "projects", projectId, "areaConfigs", "Produksi"), {
+    area: "Produksi",
+    intervalDays: 30,
+    effectiveFrom: Timestamp.now(),
+    active: true,
+    notes: "",
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  })
+  await assets.createAparAsset(projectId, assetValues(), actor)
+  const { assetStatus: _, serialNumber: __, ...updates } = assetValues({ locationId: "02.01.01" })
+  await assets.updateAparAsset(projectId, serialNumber, updates, actor)
+  await assets.updateAparAssetStatus(projectId, serialNumber, "inactive", actor)
+  await assets.deleteAparAsset(projectId, serialNumber, actor)
+
+  const eventSnapshot = await getDocs(query(
+    collection(db, "projects", projectId, "events"),
+    where("serialNumber", "==", serialNumber)
+  ))
+  const locationIdsByType = Object.fromEntries(eventSnapshot.docs.map((event) => [
+    event.data().type,
+    event.data().locationId,
+  ]))
+
+  assert.deepEqual(locationIdsByType, {
+    asset_created: "01.01.01",
+    asset_updated: "02.01.01",
+    asset_status_changed: "02.01.01",
+    asset_deleted: "02.01.01",
+  })
+})
+
+test("create rejects a serial number not greater than its category maximum", async () => {
+  await setDoc(doc(db, "projects", projectId, "assets", "WFPDN-CO-002"), { locationId: "02.01.01", serialNumber: "WFPDN-CO-002" })
+
+  await assert.rejects(
+    assets.createAparAsset(projectId, assetValues(), actor),
+    /nomor seri harus lebih besar dari nomor terakhir kategori/i
+  )
+})
+
+test("next serial suggestion uses category maximum from asset document IDs", async () => {
+  await setDoc(doc(db, "projects", projectId, "assets", "WFPDN-CO-002"), { locationId: "02.01.01", serialNumber: "WFPDN-CO-002" })
+
+  assert.equal(await assets.getNextAparSerialNumber(projectId, "CO2"), "WFPDN-CO-003")
+})
+
+test("next serial suggestion retains category maximum from its counter after an asset is deleted", async () => {
+  await setDoc(doc(db, "projects", projectId, "areaConfigs", "Produksi"), {
+    area: "Produksi",
+    intervalDays: 30,
+    effectiveFrom: Timestamp.now(),
+    active: true,
+    notes: "",
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  })
+  await assets.createAparAsset(projectId, assetValues({ serialNumber: "WFPDN-CO-002" }), actor)
+  await deleteDoc(doc(db, "projects", projectId, "assets", "WFPDN-CO-002"))
+
+  assert.equal(await assets.getNextAparSerialNumber(projectId, "CO2"), "WFPDN-CO-003")
+})
+
+test("stale lower serial rejects from counter after higher serial commits and asset is deleted", async () => {
+  await setDoc(doc(db, "projects", projectId, "areaConfigs", "Produksi"), {
+    area: "Produksi",
+    intervalDays: 30,
+    effectiveFrom: Timestamp.now(),
+    active: true,
+    notes: "",
+    createdAt: Timestamp.now(),
+    updatedAt: Timestamp.now(),
+  })
+  const staleSerial = "WFPDN-CO-002"
+  await assets.createAparAsset(projectId, assetValues({ serialNumber: "WFPDN-CO-003" }), actor)
+  await deleteDoc(doc(db, "projects", projectId, "assets", "WFPDN-CO-003"))
+
+  await assert.rejects(
+    assets.createAparAsset(projectId, assetValues({ serialNumber: staleSerial }), actor),
+    /nomor seri harus lebih besar dari nomor terakhir kategori/i
+  )
+  assert.equal((await getDoc(doc(db, "projects", projectId, "assets", "WFPDN-CO-003"))).exists(), false)
+  assert.equal((await getDoc(doc(db, "projects", projectId, "assets", "WFPDN-CO-002"))).exists(), false)
+  assert.equal((await getDoc(doc(db, "projects", projectId, "serialMaximums", "CO"))).data()?.maximum, 3)
+})
+
+test("update rejects a type whose category differs from immutable serial number", async () => {
+  await seedAsset()
+  const { assetStatus: _, serialNumber: __, ...updates } = assetValues({ type: "Powder" })
+
+  await assert.rejects(
+    assets.updateAparAsset(projectId, "WFPDN-CO-001", updates, actor),
+    /kategori nomor seri harus sesuai jenis apar/i
+  )
+})
+
+test("N.OK inspection writes serial identity and historical location snapshots", async () => {
   await seedAsset()
 
   const result = await events.submitAparInspection({
     projectId,
-    aparId,
+    serialNumber,
     values: {
       area: "Produksi",
       location: "Line 1",
@@ -131,17 +276,21 @@ test("N.OK inspection writes one event and one finding", async () => {
   const inspectionEvents = await getDocs(
     query(
       collection(db, "projects", projectId, "events"),
-      where("aparId", "==", aparId),
+      where("serialNumber", "==", serialNumber),
       where("type", "==", "inspection")
     )
   )
   const assetFindings = await getDocs(
-    query(collection(db, "projects", projectId, "findings"), where("aparId", "==", aparId))
+    query(collection(db, "projects", projectId, "findings"), where("serialNumber", "==", serialNumber))
   )
   const asset = (await getDoc(assetRef())).data()
 
   assert.equal(inspectionEvents.size, 1)
   assert.equal(assetFindings.size, 1)
+  assert.equal(inspectionEvents.docs[0].data().serialNumber, serialNumber)
+  assert.equal(inspectionEvents.docs[0].data().locationId, locationId)
+  assert.equal(assetFindings.docs[0].data().serialNumber, serialNumber)
+  assert.equal(assetFindings.docs[0].data().locationId, locationId)
   assert.deepEqual(assetFindings.docs[0].data().categories.sort(), ["hose", "lever"])
   assert.equal(asset?.openFindingCount, 1)
 })
@@ -152,7 +301,7 @@ test("inspection uses submitted location and area interval", async () => {
 
   await events.submitAparInspection({
     projectId,
-    aparId,
+    serialNumber,
     values: {
       area: "QC",
       location: "Lab-2",
@@ -167,7 +316,7 @@ test("inspection uses submitted location and area interval", async () => {
   const inspectionEvents = await getDocs(
     query(
       collection(db, "projects", projectId, "events"),
-      where("aparId", "==", aparId),
+      where("serialNumber", "==", serialNumber),
       where("type", "==", "inspection")
     )
   )
@@ -187,7 +336,7 @@ test("report leaves asset inspection due date unchanged", async () => {
 
   await events.submitAparReport({
     projectId,
-    aparId,
+    serialNumber,
     values: {
       area: "Produksi",
       location: "Line 1",
@@ -201,26 +350,29 @@ test("report leaves asset inspection due date unchanged", async () => {
   assert.equal((await getDoc(assetRef())).data()?.nextDueAt.toMillis(), dueAt.toMillis())
 })
 
-test("relocation retains asset APAR ID", async () => {
+test("relocation changes placement and location ID without changing serial identity", async () => {
   await seedAsset()
 
   await events.relocateApar({
     projectId,
-    aparId,
-    values: { area: "QC", location: "Lab 1", reason: "Coverage change" },
+    serialNumber,
+    values: { locationId: "02.01.01", area: "QC", location: "Lab 1", reason: "Coverage change" },
     actor,
   })
 
   const asset = (await getDoc(assetRef())).data()
-  assert.equal(asset?.aparId, aparId)
+  assert.equal(asset?.serialNumber, serialNumber)
+  assert.equal(asset?.locationId, "02.01.01")
   assert.equal(asset?.currentArea, "QC")
   assert.equal(asset?.currentLocation, "Lab 1")
 
   const relocation = (await getDocs(query(
     collection(db, "projects", projectId, "events"),
-    where("aparId", "==", aparId),
+    where("serialNumber", "==", serialNumber),
     where("type", "==", "relocation")
   ))).docs[0]
+  assert.equal(relocation.data().serialNumber, serialNumber)
+  assert.equal(relocation.data().locationId, "02.01.01")
   await assert.rejects(
     events.deleteAparEvent({ projectId, eventId: relocation.id, actor }),
     /only inspection and report/i
@@ -231,7 +383,7 @@ test("repeated finding closure rejects", async () => {
   await seedAsset()
   const inspection = await events.submitAparInspection({
     projectId,
-    aparId,
+    serialNumber,
     values: {
       area: "Produksi",
       location: "Line 1",
@@ -253,18 +405,20 @@ test("repeated finding closure rejects", async () => {
   const closureEvents = await getDocs(
     query(
       collection(db, "projects", projectId, "events"),
-      where("aparId", "==", aparId),
+      where("serialNumber", "==", serialNumber),
       where("type", "==", "finding_closure")
     )
   )
   const closure = closureEvents.docs[0].data()
   assert.equal(closureEvents.size, 1)
+  assert.equal(closure.serialNumber, serialNumber)
+  assert.equal(closure.locationId, locationId)
   assert.deepEqual(closure.assetSnapshot, {
     assetStatus: "active",
     type: "Dry chemical",
     capacity: 6,
     brand: "Test",
-    serialNumber: "SER-001",
+    serialNumber,
     currentArea: "Produksi",
     currentLocation: "Line 1",
     emptyWeightKg: 12.55,
@@ -287,11 +441,71 @@ test("repeated finding closure rejects", async () => {
   )
 })
 
+test("finding summary remains correct after a barrier-forced transaction retry", async () => {
+  await seedAsset()
+  const inspection = await events.submitAparInspection({
+    projectId,
+    serialNumber,
+    values: {
+      area: "Produksi",
+      location: "Line 1",
+      checklist: { ...allOkChecklist, hose: "N.OK" },
+      description: "Inspection finding",
+      temporaryAction: "Tagged",
+      grossWeightKg: 15.77,
+    },
+    actor,
+  })
+
+  let retryAttempts = 0
+  let signalFirstAttempt!: () => void
+  let releaseFirstAttempt!: () => void
+  const firstAttempt = new Promise<void>((resolve) => { signalFirstAttempt = resolve })
+  const release = new Promise<void>((resolve) => { releaseFirstAttempt = resolve })
+  const retriedTransaction = runTransaction(db, async (transaction) => {
+    retryAttempts += 1
+    await transaction.get(assetRef())
+    if (retryAttempts === 1) {
+      signalFirstAttempt()
+      await release
+    }
+    transaction.update(assetRef(), { retryMarker: retryAttempts })
+  })
+
+  await firstAttempt
+  await runTransaction(db, async (transaction) => {
+    await transaction.get(assetRef())
+    transaction.update(assetRef(), { retryMarker: "competing commit" })
+  })
+  releaseFirstAttempt()
+  await retriedTransaction
+  assert.equal(retryAttempts, 2)
+
+  await findings.updateAparFinding({
+    projectId,
+    findingId: inspection.findingId!,
+    values: {
+      area: "QC",
+      location: "Lab 1",
+      categories: ["lever"],
+      description: "Lever damaged",
+      temporaryAction: "Blocked",
+    },
+    actor,
+  })
+
+  const asset = (await getDoc(assetRef())).data()
+  assert.equal(asset?.openFindingCount, 1)
+  assert.equal(asset?.lastResult, "N.OK")
+  assert.equal(asset?.complianceStatus, "on_time")
+  assert.equal(asset?.nextDueAt.toDate().getTime(), asset?.lastInspectionAt.toDate().getTime() + 45 * DAY_MS)
+})
+
 test("event and finding CRUD keep linked records and asset summary synchronized", async () => {
   await seedAsset()
   const inspection = await events.submitAparInspection({
     projectId,
-    aparId,
+    serialNumber,
     values: {
       area: "Produksi",
       location: "Line 1",
@@ -331,7 +545,7 @@ test("event and finding CRUD keep linked records and asset summary synchronized"
 
   const report = await events.submitAparReport({
     projectId,
-    aparId,
+    serialNumber,
     values: {
       area: "Produksi",
       location: "Line 1",
@@ -368,11 +582,11 @@ test("event and finding CRUD keep linked records and asset summary synchronized"
   assert.equal((await getDoc(assetRef())).data()?.openFindingCount, 0)
 })
 
-test("finding delete permits closed findings and recomputes open count", async () => {
+test("finding delete rejects closed findings", async () => {
   await seedAsset()
   const report = await events.submitAparReport({
     projectId,
-    aparId,
+    serialNumber,
     values: {
       area: "Produksi",
       location: "Line 1",
@@ -405,7 +619,10 @@ test("finding delete permits closed findings and recomputes open count", async (
     /only open findings/i
   )
 
-  await findings.deleteAparFinding({ projectId, findingId: report.findingId, actor })
-  assert.equal((await getDoc(doc(db, "projects", projectId, "findings", report.findingId))).exists(), false)
+  await assert.rejects(
+    findings.deleteAparFinding({ projectId, findingId: report.findingId, actor }),
+    /sudah ditutup/i
+  )
+  assert.equal((await getDoc(doc(db, "projects", projectId, "findings", report.findingId))).exists(), true)
   assert.equal((await getDoc(assetRef())).data()?.openFindingCount, 0)
 })

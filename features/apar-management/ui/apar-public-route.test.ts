@@ -10,12 +10,12 @@ test("APAR public client refreshes asset after field forms close", async () => {
 })
 
 test("APAR page delegates asset lookup to protected client subtree", async () => {
-  const page = await readFile("app/apar/[aparId]/page.tsx", "utf8")
+  const page = await readFile("app/apar/[serialNumber]/page.tsx", "utf8")
   const client = await readFile("features/apar-management/ui/apar-public-client.tsx", "utf8")
 
   assert.doesNotMatch(page, /getAparAsset/)
-  assert.match(page, /<ProtectedRoute><AparPublicClient projectId=\{projectId\} aparId=\{aparId\} \/><\/ProtectedRoute>/)
-  assert.match(client, /getAparAsset\(projectId, aparId\)/)
+  assert.match(page, /<ProtectedRoute><AparPublicClient projectId=\{projectId\} serialNumber=\{serialNumber\} \/><\/ProtectedRoute>/)
+  assert.match(client, /getAparAsset\(projectId, serialNumber\)/)
 })
 
 test("APAR management protects touch targets, table width, and status writes", async () => {
@@ -30,7 +30,7 @@ test("APAR management protects touch targets, table width, and status writes", a
   assert.match(masterTab, /activeAssetIds/)
   assert.match(masterTab, /Checkbox className="[^"]*extend-touch-target"/)
   assert.match(masterTab, /name="apar-search" autoComplete="off"/)
-  assert.match(masterTab, /Cari ID, merek, jenis, atau lokasi\.\.\./)
+  assert.match(masterTab, /Cari no\. seri, ID lokasi, merek, jenis, atau lokasi\.\.\./)
   assert.match(detailSheet, /<AlertDialog/)
   assert.match(detailSheet, /AlertDialogAction[^>]*onClick=\{\(\) => void saveStatus\(\)\}/)
   assert.match(detailSheet, /Ya, simpan/)
@@ -112,7 +112,7 @@ test("APAR asset delete handler enforces admin gate", async () => {
   const detailSheet = await readFile("features/apar-management/ui/asset-detail-sheet.tsx", "utf8")
 
   assert.match(detailSheet, /async function handleDelete\(\) \{[^}]*if \(!isAdmin\)/)
-  assert.match(detailSheet, /if \(asset\?\.aparId !== previousAparId\.current\)/)
+  assert.match(detailSheet, /if \(asset\?\.serialNumber !== previousSerial\.current\)/)
 })
 
 test("APAR edit dialogs open with safe default values", async () => {
@@ -147,9 +147,9 @@ test("APAR area creation trims client input", async () => {
 test("APAR asset writes reject duplicate serial numbers", async () => {
   const assets = await readFile("features/apar-management/data/assets-firestore.ts", "utf8")
 
-  assert.match(assets, /Serial number sudah dipakai/)
-  assert.match(assets, /where\("serialNumber", "==", serialNumber\)/)
-  assert.match(assets, /assertSerialNumberUnique\(projectId, parsed\.serialNumber/)
+  assert.match(assets, /APAR already exists/)
+  assert.match(assets, /Nomor seri harus lebih besar dari nomor terakhir kategori/)
+  assert.match(assets, /existingAsset\.exists\(\)/)
 })
 
 test("APAR date filters use shadcn pickers, not native inputs", async () => {
@@ -197,10 +197,12 @@ test("APAR admin-only submits reject non-admin with toast", async () => {
     readFile("features/apar-management/ui/area-config-tab.tsx", "utf8"),
   ])
 
-  for (const source of [assetForm, relocationForm, closureDialog, eventDialog, areaTab]) {
+  for (const source of [assetForm, relocationForm, closureDialog, areaTab]) {
     assert.match(source, /isAdmin/)
     assert.match(source, /Khusus admin/)
   }
+  assert.match(eventDialog, /isAdmin/)
+  assert.match(eventDialog, /Hanya pemilik atau admin/)
 })
 
 test("APAR dashboard exposes area config tab", async () => {
@@ -216,4 +218,52 @@ test("APAR dashboard exposes area config tab", async () => {
   assert.match(areaTab, /Interval hari/)
   assert.match(areaTab, /Switch/)
   assert.match(areaTab, /min-h-11/)
+})
+
+test("APAR serial is identity and locationId is location code", async () => {
+  const [page, client, masterTab, detailSheet, overviewTab, historyTab, findingsTab, qrLabel, qr, scannerDialog] =
+    await Promise.all(
+      [
+        "app/apar/[serialNumber]/page.tsx",
+        "features/apar-management/ui/apar-public-client.tsx",
+        "features/apar-management/ui/master-apar-tab.tsx",
+        "features/apar-management/ui/asset-detail-sheet.tsx",
+        "features/apar-management/ui/overview-tab.tsx",
+        "features/apar-management/ui/inspection-history-tab.tsx",
+        "features/apar-management/ui/findings-tab.tsx",
+        "features/apar-management/ui/qr-label-dialog.tsx",
+        "features/apar-management/data/qr.ts",
+        "features/apar-management/ui/apar-scanner-dialog.tsx",
+      ].map((file) => readFile(file, "utf8"))
+    )
+
+  assert.match(page, /serialNumber/)
+  assert.doesNotMatch(page, /aparId/)
+  assert.match(client, /serialNumber/)
+  assert.match(client, /locationId/)
+  assert.doesNotMatch(client, /asset\.aparId/)
+  assert.match(masterTab, /asset\.serialNumber/)
+  assert.match(masterTab, /asset\.locationId/)
+  assert.match(masterTab, /No\. Seri/)
+  assert.match(masterTab, /ID Lokasi/)
+  assert.doesNotMatch(masterTab, /asset\.aparId/)
+  assert.match(detailSheet, /asset\.serialNumber/)
+  assert.match(detailSheet, /asset\.locationId/)
+  assert.doesNotMatch(detailSheet, /asset\.aparId/)
+  assert.match(overviewTab, /asset\.serialNumber/)
+  assert.match(overviewTab, /event\.serialNumber/)
+  assert.doesNotMatch(overviewTab, /asset\.aparId/)
+  assert.doesNotMatch(overviewTab, /event\.aparId/)
+  assert.match(historyTab, /event\.serialNumber/)
+  assert.doesNotMatch(historyTab, /event\.aparId/)
+  assert.match(findingsTab, /finding\.serialNumber/)
+  assert.match(findingsTab, /finding\.locationId/)
+  assert.doesNotMatch(findingsTab, /finding\.aparId/)
+  assert.match(qrLabel, /serialNumber/)
+  assert.match(qrLabel, /locationId/)
+  assert.doesNotMatch(qrLabel, /aparId: string/)
+  assert.match(qr, /\/apar\/\$\{encodeURIComponent\(normalizeSerial\(serialNumber\)\)\}/)
+  assert.match(qr, /serialNumber/)
+  assert.doesNotMatch(qr, /normalizeAparId/)
+  assert.match(scannerDialog, /parseScannedSerialNumber/)
 })

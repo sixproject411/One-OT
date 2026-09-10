@@ -1,15 +1,25 @@
-import { isValidAparId, normalizeAparId } from "@/features/apar-management/lib/ids"
+import { serialNumberSchema } from "@/features/apar-management/model/schema"
 
-export function parseScannedAparId(text: string): string | null {
-  const t = text.trim()
-  try {
-    const u = new URL(t)
-    const m = u.pathname.match(/\/apar\/(\d{2,4}\.\d{2,4}\.\d{2,4})(?:\/|$)/)
-    if (m) {
-      const n = normalizeAparId(m[1])
-      if (isValidAparId(n)) return n
-    }
-  } catch {}
-  const n = normalizeAparId(t)
-  return isValidAparId(n) ? n : null
+const SERIAL_PATH_PATTERN = /\/apar\/([^/]+)\/?$/
+
+function normalizeSerial(value: string): string {
+  return value.trim().toUpperCase()
 }
+
+function toSerialNumber(value: string): string | null {
+  const normalized = normalizeSerial(value)
+  return serialNumberSchema.safeParse(normalized).success ? normalized : null
+}
+
+export function parseScannedSerialNumber(text: string): string | null {
+  const trimmed = text.trim()
+  try {
+    const url = new URL(trimmed)
+    const match = url.pathname.match(SERIAL_PATH_PATTERN)
+    if (match) return toSerialNumber(decodeURIComponent(match[1]))
+  } catch {}
+  return toSerialNumber(trimmed)
+}
+
+/** @deprecated Use parseScannedSerialNumber. Serial WFPDN-XX-000 is the APAR identity. */
+export const parseScannedAparId = parseScannedSerialNumber

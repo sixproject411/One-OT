@@ -25,8 +25,20 @@ service cloud.firestore {
 
     match /projects/apar-management/assets/{assetId} {
       allow read: if isSignedIn();
-      allow create, delete: if isAdmin();
-      allow update: if isAdmin() || (isSignedIn() && onlySummaryChanged());
+      allow create: if isAdmin() && request.resource.data.serialNumber == assetId;
+      allow update: if (isAdmin() || (isSignedIn() && onlySummaryChanged()))
+        && request.resource.data.serialNumber == resource.data.serialNumber;
+      allow delete: if isAdmin();
+    }
+
+    match /projects/apar-management/serialMaximums/{category} {
+      allow read: if isSignedIn();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasOnly(['maximum'])
+        && request.resource.data.maximum is int
+        && request.resource.data.maximum >= 0
+        && request.resource.data.maximum <= 999;
+      allow delete: if false;
     }
 
     match /projects/apar-management/areaConfigs/{area} {
@@ -44,9 +56,9 @@ service cloud.firestore {
         || (isSignedIn()
           && resource.data.actor.uid == request.auth.uid
           && request.resource.data.actor.uid == request.auth.uid
-          && request.resource.data.diff(resource.data).unchangedKeys().hasAll(['aparId', 'type', 'actor', 'createdAt'])
+          && request.resource.data.diff(resource.data).unchangedKeys().hasAll(['serialNumber', 'type', 'actor', 'createdAt'])
           && request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['area', 'location', 'checklist', 'result', 'categories', 'description', 'temporaryAction', 'netWeightKg', 'grossWeightKg', 'emptyWeightKg', 'pressurePsi', 'findingId']));
+            .hasOnly(['area', 'location', 'locationId', 'checklist', 'result', 'categories', 'description', 'temporaryAction', 'netWeightKg', 'grossWeightKg', 'emptyWeightKg', 'pressurePsi', 'findingId']));
       allow delete: if isAdmin();
     }
 
@@ -58,7 +70,8 @@ service cloud.firestore {
         || (isSignedIn()
           && resource.data.openedBy == request.auth.uid
           && resource.data.status == 'open'
-          && request.resource.data.status == 'open');
+          && request.resource.data.status == 'open'
+          && request.resource.data.serialNumber == resource.data.serialNumber);
       allow delete: if isAdmin();
     }
 

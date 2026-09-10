@@ -1,7 +1,6 @@
 import {
   collection,
   doc,
-  getDoc,
   getDocs,
   limit,
   onSnapshot,
@@ -25,8 +24,8 @@ import { db } from "@/lib/firebase/config"
 export type AparFindingClosureValues = z.infer<typeof findingClosureSchema>
 export type AparFindingUpdateValues = z.infer<typeof reportFormSchema>
 
-function assetRef(projectId: string, aparId: string) {
-  return doc(db, "projects", projectId, "assets", aparId)
+function assetRef(projectId: string, serialNumber: string) {
+  return doc(db, "projects", projectId, "assets", serialNumber)
 }
 
 function eventsRef(projectId: string) {
@@ -39,6 +38,31 @@ function findingsRef(projectId: string) {
 
 function getOpenFindingCount(findings: AparFinding[]) {
   return findings.filter((finding) => finding.status === "open").length
+}
+
+async function getCurrentAssetHistory(
+  transaction: Parameters<Parameters<typeof runTransaction>[1]>[0],
+  projectId: string,
+  serialNumber: string
+): Promise<{ events: AparEvent[]; findings: AparFinding[] }> {
+  // Queries discover refs only. Transaction reads make every retry derive from
+  // document data current at that attempt.
+  const [eventRefs, findingRefs] = await Promise.all([
+    getDocs(query(eventsRef(projectId), where("serialNumber", "==", serialNumber))),
+    getDocs(query(findingsRef(projectId), where("serialNumber", "==", serialNumber))),
+  ])
+  const [eventSnapshots, findingSnapshots] = await Promise.all([
+    Promise.all(eventRefs.docs.map((item) => transaction.get(item.ref))),
+    Promise.all(findingRefs.docs.map((item) => transaction.get(item.ref))),
+  ])
+  return {
+    events: eventSnapshots
+      .filter((item) => item.exists())
+      .map((item) => ({ id: item.id, ...item.data() }) as AparEvent),
+    findings: findingSnapshots
+      .filter((item) => item.exists())
+      .map((item) => ({ id: item.id, ...item.data() }) as AparFinding),
+  }
 }
 
 async function getInspectionSummary(input: {
@@ -85,7 +109,7 @@ export async function closeAparFinding(input: {
     const finding = findingSnapshot.data() as AparFinding
     if (finding.status === "closed") throw new Error("Finding already closed")
 
-    const assetRef = doc(db, "projects", input.projectId, "assets", finding.aparId)
+    const assetRef = doc(db, "projects", input.projectId, "assets", finding.serialNumber)
     const assetSnapshot = await transaction.get(assetRef)
     if (!assetSnapshot.exists()) throw new Error("APAR not found")
     const asset = assetSnapshot.data() as AparAsset
@@ -106,11 +130,12 @@ export async function closeAparFinding(input: {
       updatedBy: input.actor.uid,
     })
     transaction.set(doc(collection(db, "projects", input.projectId, "events")), {
-      aparId: asset.aparId,
+      serialNumber: asset.serialNumber,
       type: "finding_closure",
       actor: input.actor,
       area: asset.currentArea,
       location: asset.currentLocation,
+      locationId: asset.locationId,
       assetSnapshot: {
         assetStatus: asset.assetStatus,
         type: asset.type,
@@ -144,19 +169,6 @@ export async function updateAparFinding(input: {
   const values = reportFormSchema.parse(input.values)
   const findingRef = doc(findingsRef(input.projectId), input.findingId)
 
-  // Pre-read outside the transaction: the Web SDK cannot run queries inside
-  // runTransaction, so the lists below are a best-effort snapshot while the
-  // mutated docs stay transaction-guarded.
-  const findingPreSnapshot = await getDoc(findingRef)
-  if (!findingPreSnapshot.exists()) throw new Error("Finding not found")
-  const findingAparId = (findingPreSnapshot.data() as AparFinding).aparId
-  const [eventsSnapshot, findingsSnapshot] = await Promise.all([
-    getDocs(query(eventsRef(input.projectId), where("aparId", "==", findingAparId))),
-    getDocs(query(findingsRef(input.projectId), where("aparId", "==", findingAparId))),
-  ])
-  const allEvents = eventsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparEvent)
-  const allFindings = findingsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparFinding)
-
   await runTransaction(db, async (transaction) => {
     const findingSnapshot = await transaction.get(findingRef)
     if (!findingSnapshot.exists()) throw new Error("Finding not found")
@@ -169,10 +181,15 @@ export async function updateAparFinding(input: {
     const sourceEvent = { id: sourceEventSnapshot.id, ...sourceEventSnapshot.data() } as AparEvent
     if (sourceEvent.type !== "inspection" && sourceEvent.type !== "report") throw new Error("Only inspection and report findings can be edited")
 
-    const assetSnapshot = await transaction.get(assetRef(input.projectId, finding.aparId))
+    const assetSnapshot = await transaction.get(assetRef(input.projectId, finding.serialNumber))
     if (!assetSnapshot.exists()) throw new Error("APAR not found")
     const asset = assetSnapshot.data() as AparAsset
     if (asset.assetStatus !== "active") throw new Error("APAR is not active")
+    const { events: allEvents, findings: allFindings } = await getCurrentAssetHistory(
+      transaction,
+      input.projectId,
+      finding.serialNumber
+    )
     const configSnapshot = await transaction.get(doc(db, "projects", input.projectId, "areaConfigs", values.area))
     if (!configSnapshot.exists() || (configSnapshot.data() as { active?: boolean }).active !== true) {
       throw new Error("Active area configuration not found")
@@ -243,7 +260,7 @@ export async function updateAparFinding(input: {
       temporaryAction: values.temporaryAction,
       updatedAt: serverTimestamp(),
     })
-    transaction.update(assetRef(input.projectId, finding.aparId), {
+    transaction.update(assetRef(input.projectId, finding.serialNumber), {
       ...summary,
       openFindingCount: getOpenFindingCount(allFindings),
       lastActivityAt: serverTimestamp(),
@@ -260,17 +277,6 @@ export async function deleteAparFinding(input: {
 }): Promise<void> {
   const findingRef = doc(findingsRef(input.projectId), input.findingId)
 
-  // Pre-read outside the transaction (same reason as updateAparFinding above).
-  const findingPreSnapshot = await getDoc(findingRef)
-  if (!findingPreSnapshot.exists()) throw new Error("Finding not found")
-  const findingAparId = (findingPreSnapshot.data() as AparFinding).aparId
-  const [eventsSnapshot, findingsSnapshot] = await Promise.all([
-    getDocs(query(eventsRef(input.projectId), where("aparId", "==", findingAparId))),
-    getDocs(query(findingsRef(input.projectId), where("aparId", "==", findingAparId))),
-  ])
-  const allEvents = eventsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparEvent)
-  const allFindings = findingsSnapshot.docs.map((item) => ({ id: item.id, ...item.data() }) as AparFinding)
-
   await runTransaction(db, async (transaction) => {
     const findingSnapshot = await transaction.get(findingRef)
     if (!findingSnapshot.exists()) throw new Error("Finding not found")
@@ -279,15 +285,20 @@ export async function deleteAparFinding(input: {
     const sourceEventRef = doc(eventsRef(input.projectId), finding.sourceEventId)
     const [sourceEventSnapshot, assetSnapshot] = await Promise.all([
       transaction.get(sourceEventRef),
-      transaction.get(assetRef(input.projectId, finding.aparId)),
+      transaction.get(assetRef(input.projectId, finding.serialNumber)),
     ])
     if (!assetSnapshot.exists()) throw new Error("APAR not found")
     const asset = assetSnapshot.data() as AparAsset
+    const { events: allEvents, findings: allFindings } = await getCurrentAssetHistory(
+      transaction,
+      input.projectId,
+      finding.serialNumber
+    )
     const summary = await getInspectionSummary({ projectId: input.projectId, transaction, asset, events: allEvents })
 
     transaction.delete(findingRef)
     if (sourceEventSnapshot.exists()) transaction.update(sourceEventRef, { findingId: null })
-    transaction.update(assetRef(input.projectId, finding.aparId), {
+    transaction.update(assetRef(input.projectId, finding.serialNumber), {
       ...summary,
       openFindingCount: getOpenFindingCount(allFindings.filter((item) => item.id !== finding.id)),
       lastActivityAt: serverTimestamp(),

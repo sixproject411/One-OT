@@ -7,7 +7,7 @@ import { Camera, Lock } from "lucide-react"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Card } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { parseScannedAparId } from "@/features/apar-management/lib/parse-scanned"
+import { parseScannedSerialNumber } from "@/features/apar-management/lib/parse-scanned"
 import { getCameraPermissionState, retryCameraStart } from "./apar-scanner"
 
 const AparScanner = dynamic(() => import("./apar-scanner").then((m) => m.AparScanner), { ssr: false })
@@ -19,7 +19,7 @@ export function AparScannerDialog({
 }: {
   open: boolean
   onOpenChange: (v: boolean) => void
-  onScanned: (aparId: string) => void
+  onScanned: (serialNumber: string) => void
 }) {
   const [error, setError] = React.useState<string | null>(null)
   const [perm, setPerm] = React.useState<'granted' | 'denied' | 'prompt' | 'unsupported'>('prompt')
@@ -62,7 +62,7 @@ export function AparScannerDialog({
       <DialogContent className="sm:max-w-lg overflow-hidden p-6 max-h-[90vh] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Scan QR APAR</DialogTitle>
-          <DialogDescription className="sr-only">Kamera atau upload gambar QR 01.01.01</DialogDescription>
+          <DialogDescription className="sr-only">Kamera atau upload gambar QR WFPDN-CO-001</DialogDescription>
         </DialogHeader>
         {perm !== 'granted' && !showDenied ? (
           <Card className="p-3 bg-amber-500/5 border-amber-200 flex gap-3">
@@ -102,10 +102,10 @@ export function AparScannerDialog({
         <div className={open ? "block" : "hidden"}>
           <AparScanner
             onScanned={(t) => {
-              const id = parseScannedAparId(t)
-              if (id) {
+              const serialNumber = parseScannedSerialNumber(t)
+              if (serialNumber) {
                 setError(null)
-                onScanned(id)
+                onScanned(serialNumber)
               } else setError("QR tidak valid.")
             }}
             onError={handleError}

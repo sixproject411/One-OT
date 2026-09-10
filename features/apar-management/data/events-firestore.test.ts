@@ -16,11 +16,12 @@ async function loadHelper() {
 
 const event = (overrides: Partial<AparEvent> = {}): AparEvent => ({
   id: "event-1",
-  aparId: "01.01.01",
+  serialNumber: "WFPDN-CO-001",
   type: "inspection",
   actor: { uid: "tester", name: "Tester", email: "test@example.com" },
   area: "area luar",
   location: "pos satpam",
+  locationId: "01.01.01",
   createdAt: { toMillis: () => 1, toDate: () => new Date(1) } as AparEvent["createdAt"],
   ...overrides,
 })
@@ -28,13 +29,14 @@ const event = (overrides: Partial<AparEvent> = {}): AparEvent => ({
 const finding = (overrides: Partial<AparFinding> = {}): AparFinding => ({
   id: "finding-1",
   findingNumber: "FND-2026-1",
-  aparId: "01.01.01",
+  serialNumber: "WFPDN-CO-001",
   sourceEventId: "event-1",
   sourceType: "inspection",
   openedAt: { toMillis: () => 1, toDate: () => new Date(1) } as AparFinding["openedAt"],
   openedBy: "tester",
   area: "area luar",
   location: "pos satpam",
+  locationId: "01.01.01",
   categories: [],
   description: "retak",
   temporaryAction: "tandai",
@@ -85,7 +87,30 @@ test("finding writes keep queries outside transactions", async () => {
   assert.match(source, /active !== true\) \{\s*\n?\s*throw new Error\("Active area configuration not found"\)/)
 })
 
+test("finding summary history is re-read through each transaction attempt", async () => {
+  await loadHelper()
+  const source = await readFile("features/apar-management/data/findings-firestore.ts", "utf8")
+
+  assert.match(source, /async function getCurrentAssetHistory/)
+  assert.match(source, /Promise\.all\(eventRefs\.docs\.map\(\(item\) => transaction\.get\(item\.ref\)\)\)/)
+  assert.match(source, /Promise\.all\(findingRefs\.docs\.map\(\(item\) => transaction\.get\(item\.ref\)\)\)/)
+  assert.doesNotMatch(source, /const allEvents =/)
+  assert.doesNotMatch(source, /const allFindings =/)
+})
+
 test("rejects deleting non-editable event types", async () => {
   const assertEventDeletable = await loadHelper()
   assert.throws(() => assertEventDeletable(event({ type: "relocation" }), undefined), /Only inspection and report/)
+})
+
+test("event and finding persistence use serial identity and location ID snapshots", async () => {
+  await loadHelper()
+  const eventsSource = await readFile("features/apar-management/data/events-firestore.ts", "utf8")
+  const findingsSource = await readFile("features/apar-management/data/findings-firestore.ts", "utf8")
+
+  assert.doesNotMatch(eventsSource, /aparId/)
+  assert.doesNotMatch(findingsSource, /aparId/)
+  assert.match(eventsSource, /serialNumber: input\.serialNumber/)
+  assert.match(eventsSource, /locationId: asset\.locationId/)
+  assert.match(findingsSource, /finding\.serialNumber/)
 })

@@ -1,16 +1,24 @@
-import { normalizeAparId } from "@/features/apar-management/lib/ids"
+import { serialNumberSchema } from "@/features/apar-management/model/schema"
 import { normalizeQrPrintSettings } from "@/features/apar-management/model/qr-print-settings"
 import type { QrPrintSettings } from "@/features/apar-management/model/qr-print-settings"
 
-export function buildAparQrUrl(aparId: string, origin: string): string {
-  return new URL(`/apar/${encodeURIComponent(normalizeAparId(aparId))}`, origin).toString()
+function normalizeSerial(serialNumber: string): string {
+  return serialNumber.trim().toUpperCase()
+}
+
+export function isSerialNumber(value: string): boolean {
+  return serialNumberSchema.safeParse(normalizeSerial(value)).success
+}
+
+export function buildAparQrUrl(serialNumber: string, origin: string): string {
+  return new URL(`/apar/${encodeURIComponent(normalizeSerial(serialNumber))}`, origin).toString()
 }
 
 export const getAparPublicUrl = buildAparQrUrl
 export const getAparQrValue = buildAparQrUrl
 
-export function getAparPublicPath(aparId: string): string {
-  return `/apar/${encodeURIComponent(normalizeAparId(aparId))}`
+export function getAparPublicPath(serialNumber: string): string {
+  return `/apar/${encodeURIComponent(normalizeSerial(serialNumber))}`
 }
 
 function escapeXml(value: string): string {
@@ -599,7 +607,7 @@ export function generateQrSvgString(value: string, title: string, size = 200): s
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${size}" height="${size}" viewBox="0 0 ${numCells} ${numCells}" role="img"><title>${safeTitle}</title><path fill="#FFFFFF" d="M0,0 h${numCells}v${numCells}H0z" shape-rendering="crispEdges"/><path fill="#000000" d="${fgPath}" shape-rendering="crispEdges"/></svg>`
 }
 
-export function downloadQrSvg(svgElement: SVGSVGElement, aparId: string): void {
+export function downloadQrSvg(svgElement: SVGSVGElement, serialNumber: string): void {
   const clone = svgElement.cloneNode(true) as SVGSVGElement
   clone.setAttribute("xmlns", "http://www.w3.org/2000/svg")
   const svgText = new XMLSerializer().serializeToString(clone)
@@ -607,7 +615,7 @@ export function downloadQrSvg(svgElement: SVGSVGElement, aparId: string): void {
   const url = URL.createObjectURL(blob)
   const anchor = document.createElement("a")
   anchor.href = url
-  anchor.download = `${aparId}-qr.svg`
+  anchor.download = `${normalizeSerial(serialNumber)}-qr.svg`
   document.body.appendChild(anchor)
   anchor.click()
   anchor.remove()
@@ -620,13 +628,14 @@ export function chunkArray<T>(items: T[], size: number): T[][] {
   return result
 }
 
-type QrPrintAsset = { aparId: string; serialNumber?: string }
+type QrPrintAsset = { serialNumber: string; locationId?: string }
 
 function renderQrPrintLabel(asset: QrPrintAsset, origin: string): string {
-  const url = buildAparQrUrl(asset.aparId, origin)
-  const svg = generateQrSvgString(url, `QR ${asset.aparId}`, 220)
-  const serialNumber = escapeHtml(asset.serialNumber || "—")
-  return `<div class="label"><div class="qr">${svg}</div><div class="aparId">${escapeHtml(asset.aparId)}</div><div class="serial">No. Seri: ${serialNumber}</div><div class="hint">Scan untuk inspeksi / report APAR</div></div>`
+  const serialNumber = normalizeSerial(asset.serialNumber)
+  const url = buildAparQrUrl(serialNumber, origin)
+  const svg = generateQrSvgString(url, `QR ${serialNumber}`, 220)
+  const locationId = escapeHtml(asset.locationId || "—")
+  return `<div class="label"><div class="qr">${svg}</div><div class="aparId">${escapeHtml(serialNumber)}</div><div class="serial">ID Lokasi: ${locationId}</div><div class="hint">Scan untuk inspeksi / report APAR</div></div>`
 }
 
 function buildQrPrintDocument(labelPages: string[], settings?: Partial<QrPrintSettings>): string {
@@ -662,7 +671,7 @@ export async function buildQrPrintHtmlChunked(assets: QrPrintAsset[], origin: st
   return buildQrPrintDocument(chunkArray(labels, 15).map((page) => page.join("")), settings)
 }
 
-export function openBulkQrPrint(assets: Array<{ aparId: string; assetStatus: string }>, origin: string): void {
+export function openBulkQrPrint(assets: Array<{ serialNumber: string; locationId?: string; assetStatus: string }>, origin: string): void {
   const active = assets.filter((asset) => asset.assetStatus === "active")
   if (active.length === 0) return
   // Open synchronously inside the click gesture so popup blockers allow it.

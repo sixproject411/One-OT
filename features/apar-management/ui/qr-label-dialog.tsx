@@ -13,13 +13,13 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { useLocalStorage } from "@/hooks/use-local-storage"
 
 type QrLabelDialogProps = {
-  aparId: string
-  serialNumber?: string
+  serialNumber: string
+  locationId?: string
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLabelDialogProps) {
+export function QrLabelDialog({ serialNumber, locationId, open, onOpenChange }: QrLabelDialogProps) {
   const svgRef = React.useRef<SVGSVGElement>(null)
   const pngCanvasRef = React.useRef<HTMLCanvasElement>(null)
   const [origin, setOrigin] = React.useState("")
@@ -33,13 +33,13 @@ export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLa
 
   const qrValue = React.useMemo(() => {
     if (!origin) return ""
-    return buildAparQrUrl(aparId, origin)
-  }, [aparId, origin])
+    return buildAparQrUrl(serialNumber, origin)
+  }, [serialNumber, origin])
 
   function handleDownload() {
     const svg = svgRef.current
     if (!svg) return
-    downloadQrSvg(svg, aparId)
+    downloadQrSvg(svg, serialNumber)
     toast.success("QR SVG diunduh")
   }
 
@@ -58,7 +58,7 @@ export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLa
       const url = URL.createObjectURL(blob)
       const anchor = document.createElement("a")
       anchor.href = url
-      anchor.download = `${aparId}-qr.png`
+      anchor.download = `${serialNumber}-qr.png`
       document.body.appendChild(anchor)
       anchor.click()
       anchor.remove()
@@ -74,7 +74,7 @@ export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLa
 
   function handlePrintSingle() {
     if (!origin) return
-    const html = buildQrPrintHtml([{ aparId, serialNumber }], origin, printSettings)
+    const html = buildQrPrintHtml([{ serialNumber, locationId }], origin, printSettings)
     const win = window.open("", "_blank")
     if (!win) {
       toast.error("Popup diblokir. Izinkan popup untuk cetak label.")
@@ -90,7 +90,7 @@ export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLa
       <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-[calc(100vw-1rem)] sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>QR {aparId}</DialogTitle>
+          <DialogTitle>QR {serialNumber}</DialogTitle>
           <DialogDescription>Label siap cetak untuk identifikasi APAR.</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col items-center gap-4 py-2">
@@ -103,7 +103,7 @@ export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLa
                 marginSize={4}
                 bgColor="#FFFFFF"
                 fgColor="#000000"
-                title={`QR ${aparId}`}
+                title={`QR ${serialNumber}`}
                 size={220}
                 className="h-auto w-full max-w-[220px]"
               />
@@ -113,8 +113,8 @@ export function QrLabelDialog({ aparId, serialNumber, open, onOpenChange }: QrLa
           </div>
           {qrValue ? <QRCodeCanvas ref={pngCanvasRef} value={qrValue} level="Q" marginSize={4} bgColor="#FFFFFF" fgColor="#000000" size={2048} className="hidden" aria-hidden /> : null}
           <div className="text-center">
-            <p className="font-mono text-lg font-bold">{aparId}</p>
-            <p className="mt-1 text-sm text-muted-foreground">No. Seri: {serialNumber || "—"}</p>
+            <p className="font-mono text-lg font-bold">{serialNumber}</p>
+            <p className="mt-1 text-sm text-muted-foreground">ID Lokasi: {locationId || "—"}</p>
             <p className="mt-1 text-sm text-muted-foreground">Scan untuk inspeksi / report APAR</p>
           </div>
         </div>

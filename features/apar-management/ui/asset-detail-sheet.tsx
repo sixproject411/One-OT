@@ -53,17 +53,17 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
   const [deleteOpen, setDeleteOpen] = React.useState(false)
   const [deleteConfirm, setDeleteConfirm] = React.useState("")
   const [deleting, setDeleting] = React.useState(false)
-  const previousAparId = React.useRef<string | null>(null)
+  const previousSerial = React.useRef<string | null>(null)
 
   React.useEffect(() => {
-    if (asset?.aparId !== previousAparId.current) {
-      previousAparId.current = asset?.aparId ?? null
+    if (asset?.serialNumber !== previousSerial.current) {
+      previousSerial.current = asset?.serialNumber ?? null
       if (asset) setStatus(asset.assetStatus)
       setStatusConfirmOpen(false)
       setDeleteOpen(false)
       setDeleteConfirm("")
     }
-  }, [asset, asset?.aparId])
+  }, [asset, asset?.serialNumber])
 
   async function saveStatus() {
     if (!asset || !actor) {
@@ -73,7 +73,7 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
 
     try {
       setSaving(true)
-      await updateAparAssetStatus(projectId, asset.aparId, status, actor)
+      await updateAparAssetStatus(projectId, asset.serialNumber, status, actor)
       toast.success("APAR disimpan")
       setStatusConfirmOpen(false)
     } catch (error) {
@@ -92,13 +92,13 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
       toast.error("Sesi pengguna belum siap")
       return
     }
-    if (deleteConfirm !== asset.aparId) {
-      toast.error(`Ketik ${asset.aparId} untuk konfirmasi`)
+    if (deleteConfirm !== asset.serialNumber) {
+      toast.error(`Ketik ${asset.serialNumber} untuk konfirmasi`)
       return
     }
     try {
       setDeleting(true)
-      await deleteAparAsset(projectId, asset.aparId, actor)
+      await deleteAparAsset(projectId, asset.serialNumber, actor)
       toast.success("APAR dihapus")
       setDeleteOpen(false)
       setDeleteConfirm("")
@@ -115,15 +115,16 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
       <SheetContent className="w-full overscroll-contain overflow-y-auto sm:max-w-md">
         {asset ? <>
           <SheetHeader>
-            <div className="flex items-center gap-2 pr-8"><SheetTitle>{asset.aparId}</SheetTitle><Badge variant="outline">{asset.assetStatus}</Badge></div>
-            <SheetDescription>{asset.currentArea} - {asset.currentLocation}</SheetDescription>
+            <div className="flex items-center gap-2 pr-8"><SheetTitle>{asset.serialNumber}</SheetTitle><Badge variant="outline">{asset.assetStatus}</Badge></div>
+            <SheetDescription>{asset.locationId} · {asset.currentArea} - {asset.currentLocation}</SheetDescription>
           </SheetHeader>
           <div className="space-y-6 px-4 pb-6">
             <dl className="grid grid-cols-1 gap-x-4 gap-y-4 text-sm sm:grid-cols-2">
               <div className="min-w-0"><dt className="text-muted-foreground">Jenis</dt><dd className="break-words font-medium">{asset.type}</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Kapasitas</dt><dd className="break-words font-medium">{asset.capacity} kg</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Merek</dt><dd className="break-words font-medium">{asset.brand}</dd></div>
-              <div className="min-w-0"><dt className="text-muted-foreground">Nomor seri</dt><dd className="break-words font-medium">{asset.serialNumber}</dd></div>
+              <div className="min-w-0"><dt className="text-muted-foreground">No. Seri</dt><dd className="break-words font-medium">{asset.serialNumber}</dd></div>
+              <div className="min-w-0"><dt className="text-muted-foreground">ID Lokasi</dt><dd className="break-words font-medium">{asset.locationId}</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Berat Kosong</dt><dd className="break-words font-medium">{asset.emptyWeightKg != null ? `${asset.emptyWeightKg.toFixed(2)} kg` : "—"}</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Tgl Exp</dt><dd className="break-words font-medium">{asset.expiryDate ? new Intl.DateTimeFormat("id-ID", { dateStyle: "medium" }).format(asset.expiryDate.toDate()) : "—"} {asset.expiryDate ? <span className={getExpiryRemaining(asset.expiryDate.toDate()).status === "expired" ? "text-red-700" : getExpiryRemaining(asset.expiryDate.toDate()).status === "expiring_soon" ? "text-amber-700" : "text-muted-foreground"}>({getExpiryRemaining(asset.expiryDate.toDate()).label})</span> : null}</dd></div>
               <div className="min-w-0"><dt className="text-muted-foreground">Temuan terbuka</dt><dd className="break-words font-medium">{asset.openFindingCount}</dd></div>
@@ -153,13 +154,13 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
       <AlertDialog open={deleteOpen} onOpenChange={(open) => { setDeleteOpen(open); if (!open) setDeleteConfirm("") }}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Hapus APAR {asset?.aparId}?</AlertDialogTitle>
-            <AlertDialogDescription>Tindakan ini permanen dan hanya hapus aset (riwayat inspeksi tetap sebagai audit). Ketik ID untuk konfirmasi.</AlertDialogDescription>
+            <AlertDialogTitle>Hapus APAR {asset?.serialNumber}?</AlertDialogTitle>
+            <AlertDialogDescription>Tindakan ini permanen dan hanya hapus aset (riwayat inspeksi tetap sebagai audit). Ketik no. seri untuk konfirmasi.</AlertDialogDescription>
           </AlertDialogHeader>
-          <Input aria-label="Konfirmasi ID APAR" autoComplete="off" placeholder={asset?.aparId ?? "01.01.01"} value={deleteConfirm} onChange={(event) => setDeleteConfirm(event.target.value)} className="min-h-11" disabled={deleting} />
+          <Input aria-label="Konfirmasi no. seri APAR" autoComplete="off" placeholder={asset?.serialNumber ?? "WFPDN-CO-001"} value={deleteConfirm} onChange={(event) => setDeleteConfirm(event.target.value)} className="min-h-11" disabled={deleting} />
           <AlertDialogFooter>
             <AlertDialogCancel className="min-h-11" disabled={deleting} onClick={() => setDeleteConfirm("")}>Batal</AlertDialogCancel>
-            <AlertDialogAction className="min-h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => void handleDelete()} disabled={deleting || !asset || deleteConfirm !== asset.aparId}>{deleting ? "Menghapus..." : "Ya, hapus"}</AlertDialogAction>
+            <AlertDialogAction className="min-h-11 bg-destructive text-destructive-foreground hover:bg-destructive/90" onClick={() => void handleDelete()} disabled={deleting || !asset || deleteConfirm !== asset.serialNumber}>{deleting ? "Menghapus..." : "Ya, hapus"}</AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
@@ -175,7 +176,7 @@ export function AssetDetailSheet({ projectId, actor, asset, open, onOpenChange, 
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      {asset ? <><InspectionForm projectId={projectId} actor={actor} asset={asset} open={inspectionOpen} onOpenChange={setInspectionOpen} /><ReportForm projectId={projectId} actor={actor} asset={asset} open={reportOpen} onOpenChange={setReportOpen} /><RelocationForm projectId={projectId} actor={actor} asset={asset} open={relocationOpen} onOpenChange={setRelocationOpen} /><QrLabelDialog aparId={asset.aparId} serialNumber={asset.serialNumber} open={qrOpen} onOpenChange={setQrOpen} /></> : null}
+      {asset ? <><InspectionForm projectId={projectId} actor={actor} asset={asset} open={inspectionOpen} onOpenChange={setInspectionOpen} /><ReportForm projectId={projectId} actor={actor} asset={asset} open={reportOpen} onOpenChange={setReportOpen} /><RelocationForm projectId={projectId} actor={actor} asset={asset} open={relocationOpen} onOpenChange={setRelocationOpen} /><QrLabelDialog serialNumber={asset.serialNumber} locationId={asset.locationId} open={qrOpen} onOpenChange={setQrOpen} /></> : null}
     </Sheet>
   )
 }

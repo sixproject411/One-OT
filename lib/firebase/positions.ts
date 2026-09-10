@@ -82,7 +82,7 @@ export async function getPositionOptions(): Promise<PositionOptions | null> {
       updatedBy: data.updatedBy,
     }
   } catch (error) {
-    console.error("Get position options error:", error)
+    console.error("Get position options error (position-options/meta):", error)
     return null
   }
 }

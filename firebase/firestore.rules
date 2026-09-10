@@ -87,6 +87,11 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    match /position-options/{optionId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
     // ---- Sisa path: sementara terbuka (TODO: kunci per fitur) ----
     // APAR dikecualikan agar aturan ketat di atas tidak di-OR oleh catch-all.
     match /positions/{docId} {

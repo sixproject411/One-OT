@@ -43,6 +43,17 @@ test("non-APAR paths keep legacy open behavior", async () => {
   assert.match(rules, /match \/ai-provider-models\/\{provider\}\/models\/\{modelId\} \{[^}]*allow read, write: if true;/)
 })
 
+test("position options require authentication for reads and admin for writes", async () => {
+  const rules = await readFile("firebase/firestore.rules", "utf8")
+  const optionsBlock = rules.slice(
+    rules.indexOf("match /position-options/{optionId}"),
+    rules.indexOf("match /{path=**}/activity")
+  )
+
+  assert.match(optionsBlock, /allow read: if isSignedIn\(\);/)
+  assert.match(optionsBlock, /allow write: if isAdmin\(\);/)
+})
+
 test("event update does not compare missing status field", async () => {
   const rules = await readFile("firebase/firestore.rules", "utf8")
   const eventsBlock = rules.slice(rules.indexOf("events/{eventId}"), rules.indexOf("findings/{findingId}"))

@@ -376,7 +376,7 @@ export function MasterAparTab({ projectId, actor }: MasterAparTabProps) {
       </Card>
       <AssetFormDialog projectId={projectId} actor={actor} asset={editingAsset} open={formOpen} onOpenChange={setFormOpen} />
       <AssetDetailSheet projectId={projectId} actor={actor} asset={selectedAsset} open={detailOpen} onOpenChange={setDetailOpen} onEdit={openEdit} />
-      {qrAsset ? <QrLabelDialog serialNumber={qrAsset.serialNumber} locationId={qrAsset.locationId} open={!!qrAsset} onOpenChange={(open) => !open && setQrAsset(null)} /> : null}
+      {qrAsset ? <QrLabelDialog serialNumber={qrAsset.serialNumber} open={!!qrAsset} onOpenChange={(open) => !open && setQrAsset(null)} /> : null}
       <QrPrintSettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={printSettings} onSettingsChange={setPrintSettings} />
       <AparScannerDialog open={scanOpen} onOpenChange={setScanOpen} onScanned={(id) => { setScanOpen(false); router.push(getAparPublicPath(id)) }} />
     </>

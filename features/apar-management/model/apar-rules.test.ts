@@ -239,20 +239,20 @@ test("rejects invalid PSI values", () => {
 })
 
 test("QR documents print fifteen outlined APAR labels in a 3x5 Letter grid", async () => {
-  const assets = Array.from({ length: 15 }, (_, index) => ({ serialNumber: `SN-${index + 1}`, locationId: `01.01.${String(index + 1).padStart(2, "0")}` }))
+  const assets = Array.from({ length: 15 }, (_, index) => ({ serialNumber: `SN-${index + 1}` }))
   const single = buildQrPrintHtml(assets, "https://host")
   const chunked = await buildQrPrintHtmlChunked(assets, "https://host")
   const custom = buildQrPrintHtml(
-    [{ serialNumber: "SN-123", locationId: "01.01.01" }],
+    [{ serialNumber: "SN-123" }],
     "https://host",
     { qrSizeMm: 34, aparIdSizePt: 16, serialSizePt: 9, hintSizePt: 8 }
   )
 
   assert.match(chunked, /Scan untuk inspeksi \/ report APAR/)
   assert.match(single, />SN-1</)
-  assert.match(single, /ID Lokasi: 01\.01\.01/)
+  assert.doesNotMatch(single, /ID Lokasi/)
   assert.match(chunked, />SN-15</)
-  assert.match(chunked, /ID Lokasi: 01\.01\.15/)
+  assert.doesNotMatch(chunked, /ID Lokasi/)
   assert.match(single, /@page\{size:Letter portrait;margin:12mm\}/)
   assert.match(single, /grid-template-columns:repeat\(3,1fr\)/)
   assert.match(single, /grid-auto-rows:51\.08mm/)

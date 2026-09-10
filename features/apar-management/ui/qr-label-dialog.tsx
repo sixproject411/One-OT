@@ -14,12 +14,11 @@ import { useLocalStorage } from "@/hooks/use-local-storage"
 
 type QrLabelDialogProps = {
   serialNumber: string
-  locationId?: string
   open: boolean
   onOpenChange: (open: boolean) => void
 }
 
-export function QrLabelDialog({ serialNumber, locationId, open, onOpenChange }: QrLabelDialogProps) {
+export function QrLabelDialog({ serialNumber, open, onOpenChange }: QrLabelDialogProps) {
   const svgRef = React.useRef<SVGSVGElement>(null)
   const pngCanvasRef = React.useRef<HTMLCanvasElement>(null)
   const [origin, setOrigin] = React.useState("")
@@ -74,7 +73,7 @@ export function QrLabelDialog({ serialNumber, locationId, open, onOpenChange }: 
 
   function handlePrintSingle() {
     if (!origin) return
-    const html = buildQrPrintHtml([{ serialNumber, locationId }], origin, printSettings)
+    const html = buildQrPrintHtml([{ serialNumber }], origin, printSettings)
     const win = window.open("", "_blank")
     if (!win) {
       toast.error("Popup diblokir. Izinkan popup untuk cetak label.")
@@ -114,7 +113,6 @@ export function QrLabelDialog({ serialNumber, locationId, open, onOpenChange }: 
           {qrValue ? <QRCodeCanvas ref={pngCanvasRef} value={qrValue} level="Q" marginSize={4} bgColor="#FFFFFF" fgColor="#000000" size={2048} className="hidden" aria-hidden /> : null}
           <div className="text-center">
             <p className="font-mono text-lg font-bold">{serialNumber}</p>
-            <p className="mt-1 text-sm text-muted-foreground">ID Lokasi: {locationId || "—"}</p>
             <p className="mt-1 text-sm text-muted-foreground">Scan untuk inspeksi / report APAR</p>
           </div>
         </div>

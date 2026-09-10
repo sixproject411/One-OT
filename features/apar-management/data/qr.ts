@@ -628,14 +628,13 @@ export function chunkArray<T>(items: T[], size: number): T[][] {
   return result
 }
 
-type QrPrintAsset = { serialNumber: string; locationId?: string }
+type QrPrintAsset = { serialNumber: string }
 
 function renderQrPrintLabel(asset: QrPrintAsset, origin: string): string {
   const serialNumber = normalizeSerial(asset.serialNumber)
   const url = buildAparQrUrl(serialNumber, origin)
   const svg = generateQrSvgString(url, `QR ${serialNumber}`, 220)
-  const locationId = escapeHtml(asset.locationId || "—")
-  return `<div class="label"><div class="qr">${svg}</div><div class="aparId">${escapeHtml(serialNumber)}</div><div class="serial">ID Lokasi: ${locationId}</div><div class="hint">Scan untuk inspeksi / report APAR</div></div>`
+  return `<div class="label"><div class="qr">${svg}</div><div class="aparId">${escapeHtml(serialNumber)}</div><div class="hint">Scan untuk inspeksi / report APAR</div></div>`
 }
 
 function buildQrPrintDocument(labelPages: string[], settings?: Partial<QrPrintSettings>): string {
@@ -650,8 +649,8 @@ function buildQrPrintDocument(labelPages: string[], settings?: Partial<QrPrintSe
    .qr{width:${qrSizeMm}mm;height:${qrSizeMm}mm;display:flex;align-items:center;justify-content:center}
    .qr svg{width:100%;height:100%}
    .aparId{margin-top:1mm;font-family:ui-monospace,Menlo,monospace;font-weight:700;font-size:${aparIdSizePt}pt;letter-spacing:0.02em}
-   .serial{margin-top:0.5mm;font-size:${serialSizePt}pt;color:#374151}
-   .hint{margin-top:0.75mm;font-size:${hintSizePt}pt;color:#374151}
+    .serial{margin-top:0.5mm;font-size:${serialSizePt}pt;color:#374151}
+    .hint{margin-top:0.75mm;font-size:${hintSizePt}pt;color:#374151}
    @media print{body{margin:0;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
    </style></head><body><main>${labelPages.map((labels) => `<section class="labels">${labels}</section>`).join("")}</main><script>window.onload=function(){setTimeout(function(){window.print()},200)}<\/script></body></html>`
 }
@@ -671,7 +670,7 @@ export async function buildQrPrintHtmlChunked(assets: QrPrintAsset[], origin: st
   return buildQrPrintDocument(chunkArray(labels, 15).map((page) => page.join("")), settings)
 }
 
-export function openBulkQrPrint(assets: Array<{ serialNumber: string; locationId?: string; assetStatus: string }>, origin: string): void {
+export function openBulkQrPrint(assets: Array<{ serialNumber: string; assetStatus: string }>, origin: string): void {
   const active = assets.filter((asset) => asset.assetStatus === "active")
   if (active.length === 0) return
   // Open synchronously inside the click gesture so popup blockers allow it.

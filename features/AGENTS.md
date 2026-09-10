@@ -16,7 +16,7 @@
 | `cooler-monitor/` `energy-monitoring/` | RTDB live monitors `data/realtime.ts` + `data/history.ts` + `ui/dashboard.tsx` | live sensor, history chart, control pulse |
 | `mixer-automation/` | RTDB live monitor `data/realtime.ts` + `ui/dashboard.tsx` | valve and flow control, no history |
 | `tray-watcher/` | Hybrid 3-route feature `data/realtime.ts:608` + `data/history.ts` + `data/crash-log.ts` + 11 `ui/*.tsx` | gateway cards, node 4-tab detail, crash backtrace |
-| `production-flow/` | Heavyweight 278 files, 75 TSX, 64 dirs `data/75` `model/33` `ui/124` `daily-report/20` `input/config.ts` | monthly OEE, PVA, BS, EEPE, LHP, RP Wafer, SIC, downtime, item mapping |
+| `production-flow/` | Heavyweight 278 files, 75 TSX, 63 dirs `data/75` `model/33` `ui/124` `daily-report/20` `input/config.ts` | monthly OEE, PVA, BS, EEPE, LHP, RP Wafer, SIC, downtime, item mapping |
 | `production-daily-report-form/` | Form 11 files `data/config+draft+reports` `model/schema.ts:559` `ui/report-form.tsx:3404` | daily report per line with Storage attachments |
 | `quick-attendance/` | 24 files `data/9` + `lib/2` + `ui/master-data/7` | 10 data surfaces for attendance |
 | `shift-report-builder/` | 6 files `data/2` `model/2` `ui/dashboard.tsx:993` | HT/HK/HL staffing plus WhatsApp formatter |

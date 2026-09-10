@@ -8,11 +8,11 @@ Firestore, Realtime Database, and Storage for live IoT and daily reports. The we
 
 | File | Purpose | Current Status |
 |------|---------|---------------|
-| `firestore.rules` | Firestore access rules | APAR and users hardened; non-APAR paths remain open `firestore.rules:24-118` |
-| `database.rules.json` | RTDB rules | open dev `".read": true, ".write": true` `database.rules.json:2` |
+| `firestore.rules` | Firestore access rules | APAR and users hardened at `firestore.rules:24-88`; non-APAR paths remain open at `firestore.rules:90-118` |
+| `database.rules.json` | RTDB rules | open dev `".read": true, ".write": true` at `database.rules.json:3-4` |
 | `storage.rules` | Storage rules | strict authenticated access + 10 MB + image/video MIME checks `storage.rules:21-36` |
-| `firestore.indexes.json` | Firestore indexes | 6 composite indexes + `fieldOverrides` `firestore.indexes.json:2` |
-| `firebase.json` | Rules to CLI mapping | `firestore` `database` `storage` `firebase.json:5` |
+| `firestore.indexes.json` | Firestore indexes | 6 composite indexes + `fieldOverrides` at `firestore.indexes.json:2-118` |
+| `firebase.json` | Rules to CLI mapping | `firestore` `database` `storage` mappings at `firebase.json:1-12` |
 
 `firebase.json` links `firebase/firestore.rules`, `firebase/database.rules.json`, `firebase/storage.rules`. The `firebase deploy` CLI reads this file.
 
@@ -131,7 +131,7 @@ Add a new index when you create a `where` + `orderBy` query. Copy the error link
 |---------|------|-----------------|---------|
 | Firestore | `firestore.rules:24-88` | Authenticated APAR rules plus owner/admin user rules | APAR/users protected |
 | Firestore | `firestore.rules:90-118` | Open `allow read, write: if true` for remaining paths | dev only, not production-safe |
-| RTDB | `database.rules.json:2` | `{ "rules": { ".read": true, ".write": true } }` | dev only, open |
+| RTDB | `database.rules.json:3-4` | `{ "rules": { ".read": true, ".write": true } }` | dev only, open |
 | Storage | `storage.rules:21-36` | Authenticated daily-report photos/videos/thumbnails with 10 MB and MIME checks | strict for listed paths |
 
 APAR and user rules require auth; remaining Firestore and all RTDB paths are open. Do not use current non-APAR rules in production. Anyone who knows affected project/path IDs can read and write open data.
@@ -140,7 +140,7 @@ Rules hardening notes:
 
 - Keep `rules_version = '2';` on first line; recursive activity wildcard is used at `firestore.rules:108`.
 - Harden remaining open Firestore matches (`firestore.rules:90-118`) with feature-specific auth and role checks before production.
-- RTDB should use `".read": "auth != null"` per path, not root `".read": true`; current root remains open at `database.rules.json:2-5`.
+- RTDB should use `".read": "auth != null"` per path, not root `".read": true`; current root remains open at `database.rules.json:3-4`.
 
 The hardening plan lives in `docs/superpowers/plans/2026-08-25-rtdb-rules.md`: deny root, grant `auth != null` per `projects/UPATrayWatcher`, `UPACoolerMonitor`, `UPAEnergyMonitoring` paths.
 

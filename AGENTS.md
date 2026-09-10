@@ -43,12 +43,16 @@ Use `index_codebase` with `force: true` only after you change embedding provider
 
 ## Subtree Agent Guides
 
-Only two exist — you read them before you touch those areas:
+Eight exist. Read applicable guide before touching its subtree:
 
 | Location | When you read it |
 |----------|-------------|
 | `firmware/AGENTS.md` | You edit any firmware (Arduino/ESP32) code |
 | `scripts/python/AGENTS.md` | You edit Python scripts (sanitizer, BSBB, BSBK, LHP) |
+| `app/AGENTS.md` | You edit routes, layouts, or API handlers |
+| `features/AGENTS.md` | You edit feature modules |
+| `features/apar-management/AGENTS.md` | You edit APAR code or docs |
+| `firebase/AGENTS.md` | You edit Firebase config, rules, or indexes |
 
 ## Setup and Commands
 
@@ -76,7 +80,7 @@ pnpm deploy:firebase:dry                 # dry run
 
 ## Verification Order (no test suite)
 
-No test runner exists. One `features/production-flow/data/pva/plan-vs-actual-cluster-builder.test.ts` file ships with no runner. Analysis scripts in `scripts/analyze/*.ts` act as ad-hoc regression — you run them with `tsx scripts/analyze/<name>.ts`.
+No JavaScript test script is configured. Node tests exist across app/features/scripts and run with `pnpm exec tsx --test`; Gmail tools have pytest tests. Analysis scripts in `scripts/analyze/*.ts` act as ad-hoc regression — run them with `tsx scripts/analyze/<name>.ts`.
 
 After you change TypeScript:
 1. `pnpm lint`
@@ -106,7 +110,7 @@ For a single file fast check you run `npx tsc --noEmit --skipLibCheck` scoped to
 | `/api/health` | GET — health check |
 | `/api/apar/recap-template` | GET — APAR recap workbook template |
 
-The app has 11 `loading.tsx`, 7 `error.tsx`, and 6 `not-found.tsx` boundaries. These are intentional Next.js App Router conventions.
+The app has 11 `loading.tsx`, 6 `error.tsx`, and 5 `not-found.tsx` boundaries. These are intentional Next.js App Router conventions.
 
 ### Firebase
 

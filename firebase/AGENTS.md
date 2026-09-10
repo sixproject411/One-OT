@@ -13,7 +13,7 @@
 |------|-----------|-----------------------|
 | Change collection access | `firestore.rules` | `lib/firebase/*.ts` path + `firestore.indexes.json` if you add a query |
 | Change RTDB gateway path | `database.rules.json` | `../firmware/UPATrayWatcher/UPATrayWatcherV5/UPATrayWatcherV5Bridge/Firebase.ino` + `lib/firebase/rtdb.ts` |
-| Change upload limit or mime | `storage.rules` | `features/production-daily-report-form/model/schema.ts` 20 photos, 5 videos limit |
+| Change upload limit or mime | `storage.rules` | `firebase/storage.rules` path and MIME/size predicates |
 | Add new query | `firestore.indexes.json` | Error `FAILED_PRECONDITION` link from console, copy index JSON |
 | Change project mapping | `../firebase.json` | CLI reads this, run `pnpm deploy:firebase:dry` after |
 
@@ -31,7 +31,7 @@
 ## Security Model
 
 - **Firestore**: client SDK only, no Admin SDK. APAR paths and `/users/{userId}` enforce authentication and role/ownership checks (`firestore.rules:24-88`). Remaining non-APAR paths are intentionally open (`firestore.rules:90-118`) and are not production-hardened.
-- **RTDB**: JSON tree `.read` and `.write` per path `database.rules.json:2`. Open dev `true`. Prod must use `"auth != null"` per `projects/UPATrayWatcher`, `UPACoolerMonitor`, etc. `docs/superpowers/plans/2026-08-25-rtdb-rules.md` details.
+- **RTDB**: JSON tree `.read` and `.write` at `database.rules.json:3-4`. Open dev `true`. Prod must use `"auth != null"` per `projects/UPATrayWatcher`, `UPACoolerMonitor`, etc.
 - **Storage**: authenticated reads/deletes; authenticated writes to daily-report `photos`, `videos`, and `thumbnails` require `request.resource.size <= 10*1024*1024` plus image/video MIME checks (`storage.rules:21-36`). Deny `/{allPaths=**}` must stay last `storage.rules:39`.
 - **Indexes**: no auth, only performance. Added indexes cost writes. Remove unused indexes only after you confirm no query uses them.
 

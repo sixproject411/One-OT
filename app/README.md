@@ -1,6 +1,6 @@
 # app/
 
-Next.js 16 App Router for OT-UPA-Insight. Root layout hosts theme and auth, route groups split auth from dashboard, and the dashboard group hosts the sidebar. The app has 11 loading, 7 error, and 6 not-found boundaries.
+Next.js 16 App Router for OT-UPA-Insight. Root layout hosts theme and auth, route groups split auth from dashboard, and the dashboard group hosts the sidebar. The app has 11 loading, 6 error, and 5 not-found boundaries.
 
 `/` redirects to `/projects`. All authenticated routes live under `/(dashboard)`. API routes live under `/api`.
 
@@ -164,7 +164,7 @@ Gateway `[gatewayId]` and `[nodeId]` pages do not use `ProjectAccessRoute`, they
 | `app/(dashboard)/profile` | `app/(dashboard)/profile/loading.tsx:1` `ProfilePageSkeleton` | bubbles | bubbles |
 | `app/(dashboard)/activity` | `app/(dashboard)/activity/loading.tsx:1` `ActivityPageSkeleton` | bubbles | bubbles |
 
-11 `loading.tsx`, 7 `error.tsx`, and 6 `not-found.tsx` files follow Next.js 16 App Router conventions. `loading.tsx` scopes to the segment, `error.tsx` catches the nearest boundary, `notFound()` triggers the nearest `not-found.tsx`, and `global-error.tsx` replaces `html` and `body` when `app/layout.tsx:1` crashes.
+11 `loading.tsx`, 6 `error.tsx`, and 5 `not-found.tsx` files follow Next.js 16 App Router conventions. `loading.tsx` scopes to the segment, `error.tsx` catches the nearest boundary, `notFound()` triggers the nearest `not-found.tsx`, and `global-error.tsx` replaces `html` and `body` when `app/layout.tsx:1` crashes.
 
 ---
 
@@ -221,7 +221,7 @@ app/layout.tsx:1 RootLayout
 
 ## Verification
 
-No test runner ships with `app/`. One `features/production-flow/data/pva/plan-vs-actual-cluster-builder.test.ts` sits without a runner, `scripts/analyze/*.ts` act as ad-hoc regression.
+No JavaScript test script ships with `app/`. Node tests run with `pnpm exec tsx --test`; `scripts/analyze/*.ts` act as ad-hoc regression.
 
 After you change TypeScript in `app/`:
 

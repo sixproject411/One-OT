@@ -152,11 +152,11 @@ Spec scope `docs/superpowers/specs/2026-09-01-apar-management-design.md:10` excl
 
 ---
 
-## Security — APAR Rules Deployed
+## Security — APAR Rules
 
-APAR Firestore paths and user profiles use role-aware rules in `firebase/firestore.rules:24`. RTDB, Storage, and non-APAR Firestore paths still use separate development rules. See full inventory in `firebase/README.md` and `firebase/AGENTS.md` plus the RTDB hardening plan in `docs/superpowers/plans/2026-08-25-rtdb-rules.md`.
+APAR Firestore paths and user profiles use role-aware rules in `firebase/firestore.rules:24`, and those rules are deployed. RTDB, Storage, and non-APAR Firestore paths still use separate development rules. See full inventory in `firebase/README.md` and `firebase/AGENTS.md`.
 
-**Residual risk:** RTDB and non-APAR Firestore paths remain open. Before production, harden those paths with `request.auth != null` and role checks. Do not edit or deploy `firebase/*.rules` without explicit user approval; deployment verification needs `pnpm deploy:firebase:dry` followed by approved deployment.
+**Residual risk:** RTDB and non-APAR Firestore paths remain open. Harden those paths before exposing those features beyond trusted internal use. Do not edit or deploy `firebase/*.rules` without explicit user approval; run `pnpm deploy:firebase:dry` before approved deployment.
 
 ---
 
@@ -212,7 +212,7 @@ Rows 1–10 map directly to spec `Verification` section `docs/superpowers/specs/
 
 **Explicitly out of MVP (see spec:8):** anonymous users, offline/PWA, NFC, GPS validation, notifications, assignment/SLA, vendor portal, CMMS/SAP integration, photos/videos/Storage + `storage.rules` paths, Excel master migration, bulk import dry-run, printable assignment sheets beyond QR labels. In-web scanner is now included (`html5-qrcode`); do not treat its absence as a gap. Do not treat remaining gaps as bugs.
 
-Deferred prod-hardening (requires explicit approval before deploy): tighten `firebase/firestore.rules` + `firebase/database.rules.json` from open `allow read, write: if true` to `request.auth != null` + role checks, enforce append-only `events` (allow create, deny update/delete), restrict `findings` closure fields, and keep `areaConfigs` privileged; validate via `pnpm deploy:firebase:dry` then approved deploy. See `firebase/AGENTS.md` + hardening plan `docs/superpowers/plans/2026-08-25-rtdb-rules.md`. Index additions stay on-demand via console error links only (see Index Findings).
+Remaining prod-hardening: non-APAR Firestore and RTDB paths still use open development rules. APAR rules already enforce authenticated role-aware access, immutable serial identity, and permitted event/finding fields. Any further rules change requires explicit approval and `pnpm deploy:firebase:dry`. Index additions stay on-demand via console error links only (see Index Findings).
 
 UX gaps tracked as non-blocking: no photo evidence, no assignment/SLA queue, no Excel import, no offline queue/Bulk import helpers, no dedicated mobile header offline banner customization. Bulk print is single doc (async chunked 30 yielding to main thread) — splitting into multiple `window.open` docs (30 per window) was considered but would trigger popup blockers; keep single doc unless reviewer requests split.
 
@@ -277,6 +277,6 @@ features/apar-management/
  next-config.test.ts                        # regression: camera=(self) not camera=()
 ```
 
-Related: `features/README.md` registry + `features/AGENTS.md` boundaries + `AGENTS.md` in this folder (scanner policy, shadcn) + `docs/superpowers/specs/2026-09-01-apar-management-design.md` spec + `firebase/README.md` `firebase/AGENTS.md` `firebase/firestore.rules:6` + `next.config.ts:23` `next-config.test.ts`.
+Related: `features/README.md` registry + `features/AGENTS.md` boundaries + `AGENTS.md` in this folder (scanner policy, shadcn) + `docs/superpowers/specs/2026-09-01-apar-management-design.md` spec + `firebase/README.md` `firebase/AGENTS.md` `firebase/firestore.rules:24` + `next.config.ts:29` `next-config.test.ts`.
 
 Not covered here: `firmware/` never imported; `production-flow/` month-key sharing not reused; `Storage` not touched.

@@ -14,15 +14,15 @@ The portal groups features by how they touch Firebase. RTDB features read live s
 | `energy-monitoring` | `/projects/[id]` | `EnergyMonitoringDashboard` | 4 | 2,387 | RTDB `UPAEnergyMonitoring` + Firestore history | none |
 | `mixer-automation` | `/projects/[id]` | `MixerDashboard` | 3 | 522 | RTDB `UPAMixerAutomation` valve and flow, no history | none |
 | `tray-watcher` | `/projects/[id]` + `[gatewayId]` + `[nodeId]` | `TrayWatcherDashboard` + `GatewayDetail` + `NodeDetail` | 18 | 5,206 | RTDB `UPATrayWatcher/gateways/{bridgeDevId}` + Firestore `alarmHistory` `resetHistory` `crashLog` | `README.md` 22K |
-| `production-flow` | `/projects/[id]` | `ProductionFlowDashboard` | 278 | 108,874 | Firestore `productionFlow*` per-monthKey + `daily-report` | `docs/` 5 md + `input/README.md` |
+| `production-flow` | `/projects/[id]` | `ProductionFlowDashboard` | 278 | 168,140 | Firestore `productionFlow*` per-monthKey + `daily-report` | `docs/` 5 md + `input/README.md` |
 | `production-daily-report-form` | `/projects/[id]` | `ProductionDailyReportDashboard` | 11 | 7,506 | Firestore `daily-report` + Storage `daily-report/{monthKey}/{dateKey}/photos` | none |
 | `quick-attendance` | `/projects/[id]` | `QuickAttendanceDashboard` | 24 | 8,508 | Firestore 10 attendance data surfaces | `prd.md` |
 | `shift-report-builder` | `/projects/[id]` | `ShiftReportBuilderDashboard` | 6 | 1,541 | Firestore `shift-report-builder` draft and config, else local | none |
 | `technical-warehouse` | `/projects/[id]` | `TechnicalWarehouseDashboard` | 6 | 3,155 | Firestore `technical-warehouse` inventory and transactions | none |
-| `apar-management` | `/projects/apar-management` + `/apar/[serialNumber]` | `AparManagementDashboard` + `AparPublicClient` | 63 | 3,400 | Firestore `projects/apar-management/assets` `events` `findings` `areaConfigs` `serialMaximums` (no Storage) | `README.md` |
+| `apar-management` | `/projects/apar-management` + `/apar/[serialNumber]` | `AparManagementDashboard` + `AparPublicClient` | 63 | 10,183 | Firestore `projects/apar-management/assets` `events` `findings` `areaConfigs` `serialMaximums` (no Storage) | `README.md` |
 | `yield-management-system` | `/projects/[id]` | `YieldManagementSystemDashboard` | 5 | 3,212 | Client-only consolidate, `period-map-config` in Firestore | none |
 
-359 files, 134 dirs, 140K LOC across `features/`. `production-flow` alone holds 77 percent of feature code (278 files, 108K LOC, 64 dirs).
+424 files, 104 dirs, 215,492 LOC across `features/`. `production-flow` alone holds 78 percent of feature code (278 files, 168,140 LOC, 63 dirs).
 
 ---
 
@@ -199,7 +199,7 @@ APAR Firestore paths use authenticated and role-aware rules from `firebase/fires
 
 ## Verification
 
-No test runner ships in this subtree. One `data/pva/plan-vs-actual-cluster-builder.test.ts` exists without a runner. Ad-hoc regression scripts live in `scripts/analyze/*.ts` - run with `tsx scripts/analyze/<name>.ts`.
+No JavaScript test script ships in this subtree. Node tests run with `pnpm exec tsx --test`; ad-hoc regression scripts live in `scripts/analyze/*.ts`.
 
 After you change TypeScript in `features/`:
 

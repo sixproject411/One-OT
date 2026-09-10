@@ -257,7 +257,7 @@ pnpm deploy:firebase:dry              # dry run
 tsx scripts/analyze/<name>.ts
 ```
 
-No test runner exists. The single `features/production-flow/data/pva/plan-vs-actual-cluster-builder.test.ts` has no runner. Analysis scripts in `scripts/analyze/` act as manual regression.
+No JavaScript test script is configured. Node tests run with `pnpm exec tsx --test`; Gmail tools have pytest tests. Analysis scripts in `scripts/analyze/` act as manual regression.
 
 ---
 
@@ -295,7 +295,7 @@ OT-UPA-Insight/
 │   │   │   └── loading.tsx / error.tsx
 │   │   ├── chat/  profile/  activity/  about/  help/
 │   │   └── help/articles/[slug]/
-│   └── help/                     # legacy help routes
+│   └── help/                     # empty placeholder; active help is under (dashboard)/help
 ├── components/
 │   ├── auth/                     # login-form, register-form, protected-route, admin-route, project-access-route
 │   ├── admin/                    # 21 dialogs and tables (users, projects, positions, AI settings)
@@ -357,7 +357,7 @@ OT-UPA-Insight/
 flowchart TB
     Browser --> NextApp["Next.js 16 App Router<br/>app/layout.tsx, (dashboard)/layout.tsx"]
     NextApp --> AuthGuard["ProtectedRoute / AdminRoute / ProjectAccessRoute"]
-    AuthGuard --> Dashboards["Feature Dashboards<br/>features/* (10 domains)"]
+    AuthGuard --> Dashboards["Feature Dashboards<br/>features/* (11 domains)"]
     Dashboards --> Firestore["Firestore<br/>users, projects, positions, activity<br/>production-flow per-monthKey docs"]
     Dashboards --> RTDB["Realtime Database<br/>tray-watcher gateways, cooler, energy"]
     Dashboards --> Storage["Storage<br/>daily-report photos and videos"]
@@ -376,7 +376,7 @@ GitHub renders this Mermaid block. You do not need to export a PNG.
 
 2. **Metadata**: You read and write structured data in Firestore. Projects live at `projects/{projectId}`, users at `users/{uid}`, activity at `projects/{projectId}/activity/{id}`. Production Flow uses dual-write `projects/{projectId}/{collection}/{monthKey}` plus `latest` migration via `migrate:production-flow-monthly`.
 
-3. **Live IoT**: ESP32 devices form a mesh and push telemetry through a Bridge node to Realtime Database. The web app subscribes with `subscribeCoolerMonitorDevices`, `subscribeEnergyMonitoringDevices`, `subscribeMixerDevices`, `subscribeTrayWatcher` helpers and renders live KPIs.
+3. **Live IoT**: ESP32 devices form a mesh and push telemetry through a Bridge node to Realtime Database. The web app subscribes with `subscribeCoolerMonitorDevices`, `subscribeEnergyMonitoringDevices`, `subscribeMixerDevices`, and `subscribeTrayWatcherGateways` helpers and renders live KPIs.
 
 4. **AI**: You send messages to `POST /api/chat`. The API builds a system prompt from `lib/ai/system-prompt.ts` plus `project-contexts/*.md`, picks a model via `lib/ai/providers.ts`, checks `settings/ai-providers` allowances, and streams the response. Model lists come from provider APIs via `provider-model-fetcher.ts` with a 10-minute cache and persist to `ai-provider-models/{provider}`.
 

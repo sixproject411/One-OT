@@ -28,7 +28,7 @@ function errorMessage(error: unknown): string { return error instanceof Error ? 
 
 async function saveEvent(projectId: string, actor: AparActor | null, isAdmin: boolean, event: AparEvent, values: AparInspectionFormValues | AparReportFormValues, onOpenChange: (open: boolean) => void) {
   if (!actor || !event.id) return toast.error("Sesi pengguna belum siap")
-  if (!isAdmin) return toast.error("Khusus admin")
+  if (!isAdmin && event.actor.uid !== actor.uid) return toast.error("Hanya pemilik atau admin")
   try {
     await updateAparEvent({ projectId, eventId: event.id, values, actor })
     toast.success("Aktivitas diperbarui")

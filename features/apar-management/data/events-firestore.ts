@@ -400,7 +400,7 @@ export async function updateAparEvent(input: {
       })
 
       transaction.update(eventRef, {
-        actor: input.actor,
+        actor: event.actor,
         area: values.area,
         location: values.location,
         checklist: inspection.checklist,
@@ -462,7 +462,7 @@ export async function updateAparEvent(input: {
       inspections: allEvents,
     })
     transaction.update(eventRef, {
-      actor: input.actor,
+      actor: event.actor,
       area: values.area,
       location: values.location,
       categories: values.categories,

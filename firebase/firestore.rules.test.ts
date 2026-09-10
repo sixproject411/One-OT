@@ -17,12 +17,30 @@ test("firestore rules lock APAR paths by role", async () => {
   assert.match(rules, /openedBy == request\.auth\.uid/)
 })
 
+test("rules block privilege escalation and forgery", async () => {
+  const rules = await readFile("firebase/firestore.rules", "utf8")
+
+  assert.match(rules, /role == 'user'/)
+  assert.match(rules, /'inspection', 'report'/)
+  assert.match(rules, /unchangedKeys/)
+})
+
+test("edit buttons visible to owner or admin", async () => {
+  const [findingsTab, historyTab] = await Promise.all([
+    readFile("features/apar-management/ui/findings-tab.tsx", "utf8"),
+    readFile("features/apar-management/ui/inspection-history-tab.tsx", "utf8"),
+  ])
+
+  assert.match(findingsTab, /openedBy !== actor\?\.uid/)
+  assert.match(historyTab, /actor\?\.uid !== event\.actor\.uid/)
+})
+
 test("non-APAR paths keep legacy open behavior", async () => {
   const rules = await readFile("firebase/firestore.rules", "utf8")
 
-  assert.match(rules, /match \/projects\/\{projectId\} \{[^}]*allow read, write: if true;/s)
-  assert.match(rules, /match \/\{path=\*\*}\/activity\/\{activityId\} \{[^}]*allow read, write: if true;/s)
-  assert.match(rules, /match \/ai-provider-models\/\{provider\}\/models\/\{modelId\} \{[^}]*allow read, write: if true;/s)
+  assert.match(rules, /match \/projects\/\{projectId\} \{[^}]*allow read, write: if true;/)
+  assert.match(rules, /match \/\{path=\*\*}\/activity\/\{activityId\} \{[^}]*allow read, write: if true;/)
+  assert.match(rules, /match \/ai-provider-models\/\{provider\}\/models\/\{modelId\} \{[^}]*allow read, write: if true;/)
 })
 
 test("event update does not compare missing status field", async () => {

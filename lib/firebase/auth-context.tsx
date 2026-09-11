@@ -4,6 +4,7 @@ import { createContext, useContext, useEffect, useRef, useState } from "react"
 import { User, onAuthStateChanged } from "firebase/auth"
 import { auth } from "./config"
 import { getUserProfile } from "./firestore"
+import { retryUserProfileFetch } from "./profile-fetch-retry"
 import { shouldUpdateLastSeen, updateUserLastSeen } from "./users"
 import { captureException } from "@/lib/monitoring"
 import type { UserProfile } from "@/lib/types/user"
@@ -28,6 +29,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [error, setError] = useState<string | null>(null)
   const [retryCount, setRetryCount] = useState(0)
   const lastSeenUpdateRef = useRef<{ uid: string; at: number } | null>(null)
+  const authStateVersionRef = useRef(0)
 
   useEffect(() => {
     let isSubscribed = true
@@ -39,12 +41,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           return
         }
 
+        const authStateVersion = authStateVersionRef.current + 1
+        authStateVersionRef.current = authStateVersion
         setUser(user)
 
         if (user) {
-          const { data, error } = await getUserProfile(user.uid)
+          const { data, error } = await retryUserProfileFetch(() => getUserProfile(user.uid))
 
-          if (!isSubscribed) {
+          if (!isSubscribed || authStateVersion !== authStateVersionRef.current) {
             return
           }
 

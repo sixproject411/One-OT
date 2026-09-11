@@ -1,5 +1,6 @@
 import { doc, setDoc, getDoc, updateDoc, serverTimestamp, arrayUnion, arrayRemove } from "firebase/firestore"
 import { db } from "./config"
+import { USER_PROFILE_NOT_FOUND } from "./profile-fetch-retry"
 import type { ProfileData, UserProfile } from "@/lib/types/user"
 
 /**
@@ -44,7 +45,7 @@ export async function getUserProfile(uid: string) {
     const docSnap = await getDoc(docRef)
 
     if (!docSnap.exists()) {
-      return { data: null, error: "User profile not found" }
+      return { data: null, error: USER_PROFILE_NOT_FOUND }
     }
 
     const data = docSnap.data()

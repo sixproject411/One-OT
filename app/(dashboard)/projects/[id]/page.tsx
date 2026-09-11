@@ -9,6 +9,7 @@ import {
   MixerDashboard,
   ProductionDailyReportDashboard,
   ProductionFlowDashboard,
+  PowerMonitoringDashboard,
   QuickAttendanceDashboard,
   ShiftReportBuilderDashboard,
   TrayWatcherDashboard,
@@ -137,6 +138,16 @@ export default async function ProjectDetailPage({
   } else if (project.id === "apar-management") {
     dashboard = (
       <AparManagementDashboard
+        projectId={project.id}
+        projectName={project.name}
+        projectDescription={project.description}
+        iconName={project.iconName}
+        accentColor={project.accentColor}
+      />
+    )
+  } else if (project.id === "power-monitoring") {
+    dashboard = (
+      <PowerMonitoringDashboard
         projectId={project.id}
         projectName={project.name}
         projectDescription={project.description}

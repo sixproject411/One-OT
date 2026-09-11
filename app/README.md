@@ -112,7 +112,8 @@ flowchart TB
 | `/offline` | `app/offline/page.tsx:1` | server | none | PWA offline fallback |
 | `/apar/[serialNumber]` | `app/apar/[serialNumber]/page.tsx:9` | server | `ProtectedRoute` | APAR field route outside dashboard |
 | `/projects` | `app/(dashboard)/projects/page.tsx:1` | client | `ProtectedRoute` | hub, 6 per page, archived adminOnly |
-| `/projects/[id]` | `app/(dashboard)/projects/[id]/page.tsx:1` | server async | `ProtectedRoute` + `ProjectAccessRoute` | 11 branches, `getProjectById` else `notFound()` else throw |
+| `/projects/[id]` | `app/(dashboard)/projects/[id]/page.tsx:1` | server async | `ProtectedRoute` + `ProjectAccessRoute` | 12 branches, `getProjectById` else `notFound()` else throw |
+| `/projects/power-monitoring/device/[deviceId]` | `app/(dashboard)/projects/[id]/device/[deviceId]/page.tsx:1` | server | `ProtectedRoute` + `ProjectAccessRoute` | Power device capability detail |
 | `/projects/[id]/[gatewayId]` | `app/(dashboard)/projects/[id]/[gatewayId]/page.tsx:1` | server | `ProtectedRoute` | `TrayWatcherGatewayDetail` |
 | `/projects/[id]/[gatewayId]/[nodeId]` | `app/(dashboard)/projects/[id]/[gatewayId]/[nodeId]/page.tsx:1` | server | `ProtectedRoute` | `TrayWatcherNodeDetail` |
 | `/admin` | `app/(dashboard)/admin/layout.tsx:1` | layout | `ProtectedRoute` + `AdminRoute` | header Shield `Admin` badge |
@@ -130,7 +131,7 @@ flowchart TB
 | `/api/health` | `app/api/health/route.ts:1` | GET | none | `{ok:true}` `Cache-Control: no-store` |
 | `/api/apar/recap-template` | `app/api/apar/recap-template/route.ts:1` | GET | none | APAR recap workbook template |
 
-Dispatcher `app/(dashboard)/projects/[id]/page.tsx:41` has 11 feature branches: `tray-watcher`, `mixer-automation`, `production-daily-report-form`, `production-flow`, `cooler-monitor`, `energy-monitoring`, `yield-management-system`, `technical-warehouse`, `shift-report-builder`, `quick-attendance`, `apar-management`, fallback `DashboardPlaceholder`.
+Dispatcher `app/(dashboard)/projects/[id]/page.tsx:41` has 12 feature branches: `tray-watcher`, `mixer-automation`, `production-daily-report-form`, `production-flow`, `cooler-monitor`, `energy-monitoring`, `yield-management-system`, `technical-warehouse`, `shift-report-builder`, `quick-attendance`, `apar-management`, `power-monitoring`, fallback `DashboardPlaceholder`.
 
 ---
 

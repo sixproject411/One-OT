@@ -1,6 +1,6 @@
 # features/
 
-11 feature modules for OT-UPA-Insight. Each feature owns its data, model, and UI. You plug a feature through `features/<name>/index.ts` and route it from `app/(dashboard)/projects/[id]/page.tsx:41`.
+12 feature modules for OT-UPA-Insight. Each feature owns its data, model, and UI. You plug a feature through `features/<name>/index.ts` and route it from `app/(dashboard)/projects/[id]/page.tsx:41`.
 
 The portal groups features by how they touch Firebase. RTDB features read live sensors, Firestore features read monthly collections, client-only features run consolidation in the browser.
 
@@ -12,6 +12,7 @@ The portal groups features by how they touch Firebase. RTDB features read live s
 |---------|-------|--------------|-------|-----|------------------|------|
 | `cooler-monitor` | `/projects/[id]` via dispatcher | `CoolerMonitorDashboard` | 4 | 2,987 | RTDB `UPACoolerMonitor` + Firestore history | none |
 | `energy-monitoring` | `/projects/[id]` | `EnergyMonitoringDashboard` | 4 | 2,387 | RTDB `UPAEnergyMonitoring` + Firestore history | none |
+| `power-monitoring` | `/projects/power-monitoring` + `/projects/power-monitoring/device/[deviceId]` | `PowerMonitoringDashboard` + `PowerDeviceDetail` | 11 | new | RTDB `projects/power-monitoring/devices` + Firestore device config | `docs/superpowers/plans/2026-09-11-power-monitoring-milestone-1.md` |
 | `mixer-automation` | `/projects/[id]` | `MixerDashboard` | 3 | 522 | RTDB `UPAMixerAutomation` valve and flow, no history | none |
 | `tray-watcher` | `/projects/[id]` + `[gatewayId]` + `[nodeId]` | `TrayWatcherDashboard` + `GatewayDetail` + `NodeDetail` | 18 | 5,206 | RTDB `UPATrayWatcher/gateways/{bridgeDevId}` + Firestore `alarmHistory` `resetHistory` `crashLog` | `README.md` 22K |
 | `production-flow` | `/projects/[id]` | `ProductionFlowDashboard` | 278 | 168,140 | Firestore `productionFlow*` per-monthKey + `daily-report` | `docs/` 5 md + `input/README.md` |

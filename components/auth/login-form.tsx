@@ -1,5 +1,7 @@
 "use client"
 
+import { useState } from "react"
+import { LoaderCircle } from "lucide-react"
 import { useRouter } from "next/navigation"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
@@ -7,6 +9,7 @@ import { toast } from "sonner"
 
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
+import { AuthFormAlert } from "@/components/auth/auth-form-alert"
 import {
   Form,
   FormControl,
@@ -18,6 +21,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { PasswordInput } from "@/components/ui/password-input"
 import { loginWithEmail } from "@/lib/firebase/auth"
+import { AUTH_INPUT_ATTRIBUTES } from "@/components/auth/auth-form-contract"
 import { loginSchema, type LoginFormData } from "@/lib/utils/validators"
 
 interface LoginFormProps {
@@ -26,9 +30,11 @@ interface LoginFormProps {
 
 export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
   const router = useRouter()
+  const [serverError, setServerError] = useState<string | null>(null)
 
   const form = useForm<LoginFormData>({
     resolver: zodResolver(loginSchema),
+    shouldFocusError: true,
     defaultValues: {
       email: "",
       password: "",
@@ -37,6 +43,7 @@ export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
   })
 
   async function onSubmit(data: LoginFormData) {
+    setServerError(null)
     const { error } = await loginWithEmail(
       data.email,
       data.password,
@@ -44,7 +51,7 @@ export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
     )
 
     if (error) {
-      toast.error(error)
+      setServerError(error)
       return
     }
 
@@ -55,7 +62,7 @@ export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
-        {/* Email Field */}
+        {serverError ? <AuthFormAlert message={serverError} variant="error" /> : null}
         <FormField
           control={form.control}
           name="email"
@@ -66,6 +73,8 @@ export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
                 <Input
                   type="email"
                   placeholder="name@example.com"
+                  required
+                  {...AUTH_INPUT_ATTRIBUTES.loginEmail}
                   {...field}
                 />
               </FormControl>
@@ -74,7 +83,6 @@ export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
           )}
         />
 
-        {/* Password Field */}
         <FormField
           control={form.control}
           name="password"
@@ -82,14 +90,13 @@ export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
             <FormItem>
               <FormLabel>Password</FormLabel>
               <FormControl>
-                <PasswordInput placeholder="••••••••" {...field} />
+                <PasswordInput required {...AUTH_INPUT_ATTRIBUTES.loginPassword} {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
           )}
         />
 
-        {/* Remember Me Checkbox */}
         <FormField
           control={form.control}
           name="rememberMe"
@@ -112,13 +119,19 @@ export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
           )}
         />
 
-        {/* Submit Button */}
         <Button
           type="submit"
           className="w-full"
           disabled={form.formState.isSubmitting}
         >
-          {form.formState.isSubmitting ? "Signing in..." : "Sign in"}
+          {form.formState.isSubmitting ? (
+            <>
+              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+              Signing in…
+            </>
+          ) : (
+            "Sign in"
+          )}
         </Button>
       </form>
     </Form>

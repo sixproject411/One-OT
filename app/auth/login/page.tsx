@@ -1,20 +1,23 @@
 "use client"
 
-import { useEffect } from "react"
+import { Suspense, useEffect } from "react"
 import { useRouter, useSearchParams } from "next/navigation"
+
+import { AuthFormSkeleton } from "@/components/auth/auth-form-skeleton"
+import { AuthShell } from "@/components/auth/auth-shell"
 import { useAuth } from "@/lib/firebase/auth-context"
-import { LoadingSkeleton } from "@/components/ui/loading-skeleton"
 import Link from "next/link"
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card"
 import { LoginForm } from "@/components/auth/login-form"
 
 export default function LoginPage() {
+  return (
+    <Suspense fallback={<AuthFormSkeleton />}>
+      <LoginContent />
+    </Suspense>
+  )
+}
+
+function LoginContent() {
   const { user, loading } = useAuth()
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -29,42 +32,34 @@ export default function LoginPage() {
 
   // Show skeleton while checking or if already logged in
   if (loading || user) {
-    return <LoadingSkeleton />
+    return <AuthFormSkeleton />
   }
 
-  // Not logged in, show login form
   return (
-    <div className="flex min-h-screen items-center justify-center p-4 sm:p-6 md:p-8">
-      <Card className="w-full max-w-md">
-        <CardHeader className="space-y-1">
-          <CardTitle className="text-2xl font-bold">Sign in</CardTitle>
-          <CardDescription>
-            Enter your email and password to sign in
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <LoginForm redirectTo={redirectTo} />
-
-          {/* Links */}
-          <div className="space-y-2 text-center text-sm">
+    <AuthShell
+      description="Use your work account to open factory operations, production, and monitoring tools."
+      title="Sign in to your workspace"
+    >
+      <div className="space-y-6">
+        <LoginForm redirectTo={redirectTo} />
+        <div className="flex items-center justify-between gap-4 text-sm">
+          <Link
+            href="/auth/forgot-password"
+            className="text-muted-foreground transition-colors duration-150 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          >
+            Forgot password?
+          </Link>
+          <p className="text-right text-muted-foreground">
+            New here?{" "}
             <Link
-              href="/auth/forgot-password"
-              className="text-muted-foreground hover:text-primary"
+              href="/auth/register"
+              className="font-medium text-primary underline-offset-4 transition-colors duration-150 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
-              Forgot password?
+              Create account
             </Link>
-            <div className="text-muted-foreground">
-              Don&apos;t have an account?{" "}
-              <Link
-                href="/auth/register"
-                className="text-primary hover:underline"
-              >
-                Sign up
-              </Link>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+          </p>
+        </div>
+      </div>
+    </AuthShell>
   )
 }

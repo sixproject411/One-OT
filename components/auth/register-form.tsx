@@ -5,8 +5,10 @@ import { zodResolver } from "@hookform/resolvers/zod"
 import { useForm } from "react-hook-form"
 import { toast } from "sonner"
 import { useRouter } from "next/navigation"
-import { Sparkles } from "lucide-react"
+import { LoaderCircle, Sparkles } from "lucide-react"
 
+import { AuthFormAlert } from "@/components/auth/auth-form-alert"
+import { AUTH_INPUT_ATTRIBUTES } from "@/components/auth/auth-form-contract"
 import { Button } from "@/components/ui/button"
 import {
   Form,
@@ -36,9 +38,11 @@ export function RegisterForm() {
   const isDevelopment = process.env.NODE_ENV === "development"
   const [positions, setPositions] = useState<PositionFirestore[]>([])
   const [loadingPositions, setLoadingPositions] = useState(true)
+  const [serverError, setServerError] = useState<string | null>(null)
 
   const form = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
+    shouldFocusError: true,
     defaultValues: {
       fullName: "",
       idNumber: "",
@@ -59,6 +63,7 @@ export function RegisterForm() {
   }, [])
 
   async function onSubmit(data: RegisterFormData) {
+    setServerError(null)
     const { error } = await registerWithEmail(data.email, data.password, {
       email: data.email,
       fullName: data.fullName,
@@ -68,7 +73,7 @@ export function RegisterForm() {
     })
 
     if (error) {
-      toast.error(error)
+      setServerError(error)
       return
     }
 
@@ -94,6 +99,7 @@ export function RegisterForm() {
   return (
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+        {serverError ? <AuthFormAlert message={serverError} variant="error" /> : null}
         <FormField
           control={form.control}
           name="fullName"
@@ -101,7 +107,7 @@ export function RegisterForm() {
             <FormItem>
               <FormLabel>Full Name</FormLabel>
               <FormControl>
-                <Input placeholder="John Doe" {...field} />
+                <Input placeholder="John Doe" required {...AUTH_INPUT_ATTRIBUTES.registerFullName} {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -115,7 +121,7 @@ export function RegisterForm() {
             <FormItem>
               <FormLabel>ID Number</FormLabel>
               <FormControl>
-                <Input placeholder="EMP12345" {...field} />
+                <Input placeholder="EMP12345" required {...AUTH_INPUT_ATTRIBUTES.registerIdNumber} {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -132,6 +138,8 @@ export function RegisterForm() {
                 <Input
                   type="tel"
                   placeholder="+62 812 3456 7890"
+                  required
+                  {...AUTH_INPUT_ATTRIBUTES.registerPhone}
                   {...field}
                 />
               </FormControl>
@@ -147,9 +155,9 @@ export function RegisterForm() {
             <FormItem>
               <FormLabel>Position</FormLabel>
               <Select
-                key={field.value}
                 onValueChange={field.onChange}
                 value={field.value}
+                name={AUTH_INPUT_ATTRIBUTES.registerPosition.name}
                 disabled={loadingPositions || positions.length === 0}
               >
                 <FormControl>
@@ -198,6 +206,8 @@ export function RegisterForm() {
                 <Input
                   type="email"
                   placeholder="name@example.com"
+                  required
+                  {...AUTH_INPUT_ATTRIBUTES.registerEmail}
                   {...field}
                 />
               </FormControl>
@@ -213,7 +223,7 @@ export function RegisterForm() {
             <FormItem>
               <FormLabel>Password</FormLabel>
               <FormControl>
-                <PasswordInput placeholder="••••••••" {...field} />
+                <PasswordInput required {...AUTH_INPUT_ATTRIBUTES.registerPassword} {...field} />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -225,7 +235,14 @@ export function RegisterForm() {
           className="w-full"
           disabled={form.formState.isSubmitting}
         >
-          {form.formState.isSubmitting ? "Creating account..." : "Create account"}
+          {form.formState.isSubmitting ? (
+            <>
+              <LoaderCircle aria-hidden="true" className="size-4 animate-spin" />
+              Creating account…
+            </>
+          ) : (
+            "Create account"
+          )}
         </Button>
 
         {isDevelopment && (

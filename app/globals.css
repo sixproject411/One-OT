@@ -205,6 +205,32 @@
   }
 }
 
+@layer components {
+  .auth-surface {
+    opacity: 1;
+    transform: translateY(0);
+    transition: opacity 200ms cubic-bezier(0.23, 1, 0.32, 1),
+      transform 200ms cubic-bezier(0.23, 1, 0.32, 1);
+
+    @starting-style {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .auth-surface {
+      transform: none;
+      transition: opacity 150ms ease-out;
+
+      @starting-style {
+        opacity: 0;
+        transform: none;
+      }
+    }
+  }
+}
+
 .react-flow.custom-cursor .react-flow__pane {
   cursor: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M12 4V20M4 12H20' stroke='white' stroke-width='3'/%3E%3Cpath d='M12 4V20M4 12H20' stroke='black' stroke-width='1.5'/%3E%3C/g%3E%3C/svg%3E") 12 12,
     crosshair !important;

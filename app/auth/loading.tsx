@@ -1,5 +1,5 @@
-import { LoadingSkeleton } from "@/components/ui/loading-skeleton"
+import { AuthFormSkeleton } from "@/components/auth/auth-form-skeleton"
 
 export default function Loading() {
-  return <LoadingSkeleton />
+  return <AuthFormSkeleton />
 }

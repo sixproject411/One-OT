@@ -1211,7 +1211,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       const file = slotState.files[0]
       const workbookForRun = await readWorkbookFile(file)
       const detected = detectPreset(workbookForRun)
-      if (detected !== "rp-wafer") {
+      if (!isSlotPresetWorkbook(workbookForRun, "rp-wafer")) {
         throw new Error(`Preset terdeteksi ${detected}, bukan RP Wafer`)
       }
       const sanitized = sanitizeWorkbookForPreview(workbookForRun, options)
@@ -1232,6 +1232,10 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
       if (!preview) {
         throw new Error("Preview RP Wafer tidak ditemukan")
       }
+      const ignoredSheetNames = workbookForRun.SheetNames.filter((name) => name !== sheetName)
+      const ignoredSheetsNote = ignoredSheetNames.length > 0
+        ? ` Sheet diabaikan: ${ignoredSheetNames.join(", ")}.`
+        : ""
       const aoa = buildRoundedAoAWithDateSum(preview).aoa
       if (!hasMonthlyDataRows("rp-wafer", aoa)) {
         throw new Error("Tidak ada data RP untuk bulan terdeteksi")
@@ -1282,7 +1286,7 @@ export function RencanaProduksiTab({ projectId, activeLineNumbers, activeLineLab
         rowCount: aoa.length,
         colCount: aoa[0]?.length ?? 0,
         savedCount: 1,
-        message: `${slotConfig.label} tersimpan ke ${slotConfig.saveTargetLabel}`,
+        message: `${slotConfig.label} tersimpan ke ${slotConfig.saveTargetLabel}${ignoredSheetsNote}`,
       }
     }
 

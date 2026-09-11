@@ -261,7 +261,15 @@ export function detectPreset(workbook: XLSX.WorkBook): MonthlyPlanPresetId {
 
 export function isSlotPresetWorkbook(
   workbook: XLSX.WorkBook,
-  preset: "lhp-input-fg" | "oee-entry",
+  preset: "lhp-input-fg" | "oee-entry" | "rp-wafer",
 ): boolean {
-  return preset === "lhp-input-fg" ? isLhpInputFgWorkbook(workbook) : isOeeEntryWorkbook(workbook)
+  if (preset === "lhp-input-fg") {
+    return isLhpInputFgWorkbook(workbook)
+  }
+
+  if (preset === "oee-entry") {
+    return isOeeEntryWorkbook(workbook)
+  }
+
+  return isRpWaferWorkbook(workbook)
 }

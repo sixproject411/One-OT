@@ -1,6 +1,4 @@
-import { AISettings } from "@/components/profile/ai-settings"
 import { ChangePasswordForm } from "@/components/profile/change-password-form"
-import { FontSizeSettings } from "@/components/profile/font-size-settings"
 import { ProfileEditForm } from "@/components/profile/profile-edit-form"
 import { ProfileView } from "@/components/profile/profile-view"
 
@@ -15,8 +13,7 @@ export default function ProfilePage() {
           Profile Settings
         </h1>
         <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
-          Review your account information, update contact details, and manage your
-          password.
+          Review your account information, update contact details, and manage your password.
         </p>
       </div>
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.1fr_0.9fr]">
@@ -25,8 +22,6 @@ export default function ProfilePage() {
         </div>
         <div className="w-full space-y-6">
           <ProfileEditForm />
-          <FontSizeSettings />
-          <AISettings />
           <ChangePasswordForm />
         </div>
       </div>

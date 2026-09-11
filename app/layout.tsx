@@ -20,7 +20,7 @@ const fontSizeInitScript = `
   try {
     const storedValue = window.localStorage.getItem("ot-upa-font-size")
     if (!storedValue) {
-      document.documentElement.style.setProperty("--font-size-scale", "87.5%")
+      document.documentElement.style.setProperty("--font-size-scale", "81.25%")
     } else {
       const parsedValue = JSON.parse(storedValue)
       if (typeof parsedValue === "string") {
@@ -28,7 +28,7 @@ const fontSizeInitScript = `
       }
     }
   } catch {
-    document.documentElement.style.setProperty("--font-size-scale", "87.5%")
+    document.documentElement.style.setProperty("--font-size-scale", "81.25%")
   }
 `
 

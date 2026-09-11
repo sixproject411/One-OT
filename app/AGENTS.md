@@ -30,7 +30,7 @@
 ## Route Groups and Layouts
 
 - `(dashboard)` is a route group, it disappears from URLs. Keep all authenticated pages inside it so a single nesting gives you one guarded shell. Do not create a parallel `(private)` group that duplicates the same path.
-- `app/layout.tsx:1` is the only root layout. It owns `html lang=id` `Geist_Mono` `--font-size-scale 87.5%` default `ThemeProvider storageKey=ot-upa-theme default light` `ConnectionStatusProvider` `AuthProvider` `Toaster`. Do not add sidebar or protected UI here, that belongs to `(dashboard)/layout.tsx:1`.
+- `app/layout.tsx:1` is the only root layout. It owns `html lang=id` `Geist_Mono` `--font-size-scale 81.25%` default `ThemeProvider storageKey=ot-upa-theme default light` `ConnectionStatusProvider` `AuthProvider` `Toaster`. Do not add sidebar or protected UI here, that belongs to `(dashboard)/layout.tsx:1`.
 - `app/(dashboard)/layout.tsx:1` composes `SidebarLayout` `SidebarProvider` `AppSidebar` `header h-14 sm:h-16` plus `OfflineBanner` plus `DashboardLayout` that wraps children with `ProtectedRoute`. Keep header height stable and keep the footer `mailto:iwan.dwp@gmail.com`.
 - `app/auth/layout.tsx:1` stays minimal with `ModeToggle` absolute. Do not add `ProtectedRoute` here, auth pages guard themselves with `useAuth` redirect.
 - `app/(dashboard)/admin/layout.tsx:1` adds `AdminRoute` on top of the protected shell. Do not add `ProtectedRoute` a second time inside admin pages, the layout already provides it.

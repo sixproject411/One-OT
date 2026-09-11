@@ -15,6 +15,7 @@ import {
   MessageCircle,
   Moon,
   Shield,
+  Settings,
   Sun,
   User,
   Users,
@@ -65,6 +66,11 @@ const navItems = [
     label: "Profile",
     href: "/profile",
     icon: User,
+  },
+  {
+    label: "Settings",
+    href: "/settings",
+    icon: Settings,
   },
   {
     label: "Activity",

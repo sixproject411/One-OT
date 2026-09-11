@@ -177,7 +177,7 @@ export function ProfilePageSkeleton() {
           </CardContent>
         </Card>
         <div className="space-y-6">
-          {Array.from({ length: 4 }).map((_, index) => (
+          {Array.from({ length: 2 }).map((_, index) => (
             <Card key={index} className="border-border/60">
               <CardContent className="space-y-4 p-6">
                 <Skeleton className="h-6 w-40" />
@@ -188,6 +188,30 @@ export function ProfilePageSkeleton() {
             </Card>
           ))}
         </div>
+      </div>
+    </div>
+  )
+}
+
+export function SettingsPageSkeleton() {
+  return (
+    <div className="mx-auto w-full max-w-7xl px-4 pb-10 pt-6 sm:px-6 lg:px-10">
+      <div className="mb-6 space-y-2">
+        <Skeleton className="h-4 w-24" />
+        <Skeleton className="h-10 w-48" />
+        <Skeleton className="h-5 w-[30rem] max-w-full" />
+      </div>
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+        {Array.from({ length: 2 }).map((_, index) => (
+          <Card key={index} className="border-border/60">
+            <CardContent className="space-y-4 p-6">
+              <Skeleton className="h-8 w-48" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-full" />
+              <Skeleton className="h-10 w-32" />
+            </CardContent>
+          </Card>
+        ))}
       </div>
     </div>
   )

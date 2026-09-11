@@ -53,8 +53,11 @@ app/
 │   │   ├── page.tsx                       # ChatInterface initialPreference= userProfile.aiPreference ?? DEFAULT
 │   │   └── loading.tsx -> ChatPageSkeleton
 │   ├── profile/
-│   │   ├── page.tsx                       # Grid 1.1fr/0.9fr ProfileView + Edit + FontSize + AI + ChangePassword
+│   │   ├── page.tsx                       # Grid 1.1fr/0.9fr ProfileView + Edit + ChangePassword
 │   │   └── loading.tsx -> ProfilePageSkeleton
+│   ├── settings/
+│   │   ├── page.tsx                       # FontSizeSettings + AISettings
+│   │   └── loading.tsx -> SettingsPageSkeleton
 │   ├── activity/
 │   │   ├── page.tsx                       # subscribeActivityLog limit 200, scoped, search, pagination 10, export XLSX admin
 │   │   └── loading.tsx -> ActivityPageSkeleton
@@ -173,7 +176,7 @@ Gateway `[gatewayId]` and `[nodeId]` pages do not use `ProjectAccessRoute`, they
 ```
 app/layout.tsx:1 RootLayout
   html lang=id
-  Geist_Mono + --font-size-scale 87.5% default from ot-upa-font-size
+  Geist_Mono + --font-size-scale 81.25% default from ot-upa-font-size
   NextTopLoader + ThemeProvider(storageKey=ot-upa-theme default light)
   + ConnectionStatusProvider + AuthProvider + Toaster + OfflineBanner in (dashboard)
   -> app/auth/layout.tsx:1 AuthLayout (ModeToggle absolute)

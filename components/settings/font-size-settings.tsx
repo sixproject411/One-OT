@@ -2,7 +2,7 @@
 
 import { Type } from "lucide-react"
 
-import { useFontSize } from "@/hooks/use-font-size"
+import { DEFAULT_FONT_SIZE, useFontSize } from "@/hooks/use-font-size"
 import {
   Card,
   CardContent,
@@ -14,7 +14,8 @@ import {
 export function FontSizeSettings() {
   const { fontSize, setFontSize, options } = useFontSize()
   const selectedIndex = options.findIndex((option) => option.value === fontSize)
-  const selectedOption = options[selectedIndex] ?? options[2]
+  const selectedOption =
+    options[selectedIndex] ?? options.find((option) => option.value === DEFAULT_FONT_SIZE) ?? options[0]
 
   return (
     <Card>

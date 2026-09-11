@@ -16,7 +16,7 @@ export const FONT_SIZE_OPTIONS = [
 
 export type FontSizeValue = (typeof FONT_SIZE_OPTIONS)[number]["value"]
 
-export const DEFAULT_FONT_SIZE = FONT_SIZE_OPTIONS[2].value
+export const DEFAULT_FONT_SIZE = FONT_SIZE_OPTIONS[1].value
 
 function isFontSizeValue(value: unknown): value is FontSizeValue {
   return FONT_SIZE_OPTIONS.some((option) => option.value === value)

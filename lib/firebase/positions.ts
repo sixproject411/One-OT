@@ -15,6 +15,7 @@ import {
   type Unsubscribe,
 } from "firebase/firestore"
 import { db } from "./config"
+import { isExpectedPositionOptionsAccessError } from "./positions-access"
 import type {
   PositionFirestore,
   PositionFormData,
@@ -82,6 +83,12 @@ export async function getPositionOptions(): Promise<PositionOptions | null> {
       updatedBy: data.updatedBy,
     }
   } catch (error) {
+    // Registration is public while position options are admin-only.
+    // Callers use the default sort order until the user is authenticated.
+    if (isExpectedPositionOptionsAccessError(error)) {
+      return null
+    }
+
     console.error("Get position options error (position-options/meta):", error)
     return null
   }

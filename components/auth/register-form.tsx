@@ -55,9 +55,12 @@ export function RegisterForm() {
 
   useEffect(() => {
     async function fetchPositions() {
-      const data = await getActivePositions()
-      setPositions(data)
-      setLoadingPositions(false)
+      try {
+        const data = await getActivePositions()
+        setPositions(data)
+      } finally {
+        setLoadingPositions(false)
+      }
     }
     fetchPositions()
   }, [])

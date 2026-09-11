@@ -20,8 +20,9 @@ import {
 } from "@/components/ui/form"
 import { Input } from "@/components/ui/input"
 import { PasswordInput } from "@/components/ui/password-input"
-import { loginWithEmail } from "@/lib/firebase/auth"
+import { linkPendingGoogleCredential, loginWithEmail } from "@/lib/firebase/auth"
 import { AUTH_INPUT_ATTRIBUTES } from "@/components/auth/auth-form-contract"
+import { GoogleSignInButton } from "@/components/auth/google-sign-in-button"
 import { loginSchema, type LoginFormData } from "@/lib/utils/validators"
 
 interface LoginFormProps {
@@ -55,7 +56,12 @@ export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
       return
     }
 
-    toast.success("Login successful!")
+    const googleLinkError = await linkPendingGoogleCredential()
+    if (googleLinkError) {
+      toast.error(googleLinkError)
+    } else {
+      toast.success("Login successful!")
+    }
     router.push(redirectTo)
   }
 
@@ -63,6 +69,12 @@ export function LoginForm({ redirectTo = "/" }: LoginFormProps) {
     <Form {...form}>
       <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
         {serverError ? <AuthFormAlert message={serverError} variant="error" /> : null}
+        <GoogleSignInButton label="Continue with Google" onError={setServerError} />
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <div className="h-px flex-1 bg-border" />
+          <span>or continue with email</span>
+          <div className="h-px flex-1 bg-border" />
+        </div>
         <FormField
           control={form.control}
           name="email"

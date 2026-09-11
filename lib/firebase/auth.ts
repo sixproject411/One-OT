@@ -6,11 +6,31 @@ import {
   setPersistence,
   browserLocalPersistence,
   browserSessionPersistence,
+  getAdditionalUserInfo,
+  GoogleAuthProvider,
+  linkWithCredential,
+  signInWithPopup,
   type AuthError,
+  type User,
 } from "firebase/auth"
 import { auth } from "./config"
-import { createUserProfile } from "./firestore"
+import { createUserProfile, getUserProfile } from "./firestore"
+import {
+  getGoogleAuthErrorMessage,
+  getGoogleProfileData,
+  shouldSilentlyHandleGoogleAuthError,
+} from "./google-auth-contract"
+import {
+  clearPendingGoogleCredential,
+  getPendingGoogleCredential,
+  setPendingGoogleCredential,
+} from "./google-pending-credential"
 import type { ProfileData } from "@/lib/types/user"
+
+interface GoogleLoginResult {
+  user: User | null
+  error: string | null
+}
 
 // Type-safe error handling
 export function getAuthErrorMessage(error: unknown): string {
@@ -59,6 +79,81 @@ export async function loginWithEmail(
     return { user: userCredential.user, error: null }
   } catch (error) {
     return { user: null, error: getAuthErrorMessage(error) }
+  }
+}
+
+export async function loginWithGoogle(): Promise<GoogleLoginResult> {
+  try {
+    await setPersistence(auth, browserLocalPersistence)
+
+    const provider = new GoogleAuthProvider()
+    provider.setCustomParameters({ prompt: "select_account" })
+    const result = await signInWithPopup(auth, provider)
+    const { user } = result
+    const profile = await getUserProfile(user.uid)
+
+    if (profile.error && profile.error !== "User profile not found") {
+      await signOut(auth)
+      return { user: null, error: "Unable to load your profile. Please try again." }
+    }
+
+    if (!profile.data) {
+      const { error: profileError } = await createUserProfile(
+        user.uid,
+        getGoogleProfileData(user)
+      )
+
+      if (profileError) {
+        if (getAdditionalUserInfo(result)?.isNewUser) {
+          await user.delete()
+        } else {
+          await signOut(auth)
+        }
+
+        return { user: null, error: "Unable to create your profile. Please try again." }
+      }
+    }
+
+    return { user, error: null }
+  } catch (error) {
+    const authError = error as AuthError
+    const code = authError.code
+
+    if (code === "auth/account-exists-with-different-credential") {
+      const credential = GoogleAuthProvider.credentialFromError(authError)
+      if (credential) {
+        setPendingGoogleCredential(credential)
+      }
+    }
+
+    if (shouldSilentlyHandleGoogleAuthError(code)) {
+      return { user: null, error: null }
+    }
+
+    return { user: null, error: getGoogleAuthErrorMessage(code) }
+  }
+}
+
+export async function linkPendingGoogleCredential(): Promise<string | null> {
+  const credential = getPendingGoogleCredential()
+
+  if (!credential || !auth.currentUser) {
+    return null
+  }
+
+  try {
+    await linkWithCredential(auth.currentUser, credential)
+    clearPendingGoogleCredential()
+    return null
+  } catch (error) {
+    const code = (error as AuthError).code
+
+    if (code === "auth/provider-already-linked") {
+      clearPendingGoogleCredential()
+      return null
+    }
+
+    return "Signed in, but Google could not be connected. Try again from your profile later."
   }
 }
 

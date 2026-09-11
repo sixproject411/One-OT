@@ -1,17 +1,20 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { useRouter } from "next/navigation"
 import Link from "next/link"
 
 import { AuthFormSkeleton } from "@/components/auth/auth-form-skeleton"
+import { AuthFormAlert } from "@/components/auth/auth-form-alert"
 import { AuthShell } from "@/components/auth/auth-shell"
+import { GoogleSignInButton } from "@/components/auth/google-sign-in-button"
 import { RegisterForm } from "@/components/auth/register-form"
 import { useAuth } from "@/lib/firebase/auth-context"
 
 export default function RegisterPage() {
   const { user, loading } = useAuth()
   const router = useRouter()
+  const [googleError, setGoogleError] = useState("")
 
   useEffect(() => {
     if (!loading && user) {
@@ -30,6 +33,13 @@ export default function RegisterPage() {
       title="Create your account"
     >
       <div className="space-y-6">
+        {googleError ? <AuthFormAlert message={googleError} variant="error" /> : null}
+        <GoogleSignInButton label="Sign up with Google" onError={setGoogleError} />
+        <div className="flex items-center gap-3 text-xs text-muted-foreground">
+          <div className="h-px flex-1 bg-border" />
+          <span>or create with email</span>
+          <div className="h-px flex-1 bg-border" />
+        </div>
         <RegisterForm />
         <p className="text-center text-sm text-muted-foreground">
           Already have an account?{" "}

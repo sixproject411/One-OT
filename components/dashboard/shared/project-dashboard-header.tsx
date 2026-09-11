@@ -14,6 +14,8 @@ interface ProjectDashboardHeaderProps {
   iconContainerClassName?: string
   eyebrow: string
   rightContent?: ReactNode
+  backHref?: string
+  backLabel?: string
 }
 
 export function ProjectDashboardHeader({
@@ -23,10 +25,12 @@ export function ProjectDashboardHeader({
   iconContainerClassName,
   eyebrow,
   rightContent,
+  backHref,
+  backLabel,
 }: ProjectDashboardHeaderProps) {
   const searchParams = useSearchParams()
   const from = searchParams.get("from")
-  const backHref = from && /^\/projects(?:\?|$)/.test(from) ? from : "/projects"
+  const resolvedBackHref = backHref ?? (from && /^\/projects(?:\?|$)/.test(from) ? from : "/projects")
 
   return (
     <>
@@ -35,9 +39,9 @@ export function ProjectDashboardHeader({
         asChild
         className="mb-6 w-full justify-start self-start sm:w-fit"
       >
-        <Link href={backHref} scroll={false}>
+        <Link href={resolvedBackHref} scroll={false}>
           <ArrowLeft className="mr-2 h-4 w-4" />
-          Back to Projects
+          {backLabel ?? "Back to Projects"}
         </Link>
       </Button>
 

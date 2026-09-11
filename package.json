@@ -10,6 +10,7 @@
     "migrate:projects": "tsx scripts/migrate-projects.ts",
     "migrate:production-flow-monthly": "tsx scripts/migrate-production-flow-monthly.ts",
     "seed:quick-attendance": "tsx scripts/seed-quick-attendance.ts",
+    "simulate:power": "tsx scripts/simulate-power-device.ts",
     "seed:apar-august": "tsx scripts/seed-apar-august.ts",
     "migrate:apar-serials": "tsx scripts/migrate-apar-serials.ts",
     "migrate:apar-identity": "tsx scripts/migrate-apar-serials.ts",

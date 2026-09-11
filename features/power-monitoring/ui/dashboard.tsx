@@ -1,15 +1,21 @@
 "use client"
 
-import { createElement, useState } from "react"
-import { Activity, Gauge } from "lucide-react"
+import { createElement, useEffect, useState, type ReactNode } from "react"
+import { Activity, Gauge, Pencil } from "lucide-react"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { subscribePowerMonitoringSettings, type PowerMonitoringSettings } from "@/features/power-monitoring/data/settings-firestore"
 import { usePowerDevices } from "@/features/power-monitoring/hooks/use-power-devices"
+import { averagePowerFactor } from "@/features/power-monitoring/lib/metrics"
+import { describeFreshness } from "@/features/power-monitoring/lib/freshness"
+import { DEFAULT_TARIFF_RP_PER_KWH } from "@/features/power-monitoring/model/constants"
 import type { PowerDevice } from "@/features/power-monitoring/model/types"
 import { DeviceCard } from "@/features/power-monitoring/ui/device-card"
 import { DeviceConfigDialog } from "@/features/power-monitoring/ui/device-config-dialog"
+import { TariffDialog } from "@/features/power-monitoring/ui/tariff-dialog"
 import { getAccentClasses, type AccentColor } from "@/lib/constants/project-config"
 import { useRole } from "@/lib/hooks/use-role"
 import { getIconComponent } from "@/lib/utils/icon-mapper"
@@ -22,24 +28,44 @@ type PowerMonitoringDashboardProps = {
   accentColor: AccentColor
 }
 
-function KpiCard({ label, value, description }: { label: string; value: string; description: string }) {
-  return <Card className="border-border/60"><CardContent className="p-5"><p className="text-sm text-muted-foreground">{label}</p><p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p><p className="mt-1 text-xs text-muted-foreground">{description}</p></CardContent></Card>
+const numberFormat = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+
+function KpiCard({ label, value, description, action }: { label: string; value: string; description: string; action?: ReactNode }) {
+  return <Card className="border-border/60"><CardContent className="p-5"><p className="text-balance text-sm text-muted-foreground">{label}</p><p className="mt-2 text-2xl font-semibold tabular-nums">{value}</p><p className="mt-1 text-xs text-muted-foreground">{description}</p>{action}</CardContent></Card>
 }
 
 export function PowerMonitoringDashboard({ projectId: _projectId, projectName, projectDescription, iconName, accentColor }: PowerMonitoringDashboardProps) {
   const { devices, loading, error } = usePowerDevices()
   const { isAdmin } = useRole()
   const [selectedDevice, setSelectedDevice] = useState<PowerDevice | null>(null)
+  const [settings, setSettings] = useState<PowerMonitoringSettings>({ tariffRpPerKwh: null, updatedBy: null })
+  const [tariffOpen, setTariffOpen] = useState(false)
+  const [now, setNow] = useState(() => Date.now())
   const accent = getAccentClasses(accentColor)
   const onlineCount = devices.filter((device) => device.status === "online").length
-  const configuredCount = devices.filter((device) => device.config).length
   const totalPower = devices.reduce((total, device) => total + (device.config?.enabled !== false ? device.latest?.power ?? 0 : 0), 0)
+  const averagePf = averagePowerFactor(devices.filter((device) => device.status === "online"))
+  const tariff = settings.tariffRpPerKwh ?? DEFAULT_TARIFF_RP_PER_KWH
+  const tariffTemporary = settings.tariffRpPerKwh === null
+  const newestTimestamp = devices.reduce<number | undefined>((newest, device) => {
+    const timestamp = device.latest?.timestamp
+    return timestamp && (!newest || timestamp > newest) ? timestamp : newest
+  }, undefined)
 
-  return <main className="px-4 pb-10 pt-6 sm:px-6 lg:px-10"><ProjectDashboardHeader projectName={projectName} projectDescription={projectDescription} eyebrow="Live electricity" iconElement={createElement(getIconComponent(iconName), { className: "h-6 w-6" })} iconContainerClassName={`${accent.bg} ${accent.text}`} rightContent={<div className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite"><Activity className="h-4 w-4 text-sky-500" />{loading ? "Menghubungkan perangkat..." : `${onlineCount} perangkat online`}</div>} />
+  useEffect(() => {
+    const unsubscribe = subscribePowerMonitoringSettings(setSettings, (settingsError) => console.error("Gagal memuat tarif listrik:", settingsError))
+    const ticker = window.setInterval(() => setNow(Date.now()), 5_000)
+    return () => {
+      unsubscribe()
+      window.clearInterval(ticker)
+    }
+  }, [])
+
+  return <main className="px-4 pb-10 pt-6 sm:px-6 lg:px-10"><ProjectDashboardHeader projectName={projectName} projectDescription={projectDescription} eyebrow="Live electricity" iconElement={createElement(getIconComponent(iconName), { className: "h-6 w-6" })} iconContainerClassName={`${accent.bg} ${accent.text}`} rightContent={<div className="flex items-center gap-2 text-sm text-muted-foreground" aria-live="polite"><Activity className="h-4 w-4 text-sky-500" />{loading ? "Menghubungkan perangkat…" : `${onlineCount} perangkat online · ${describeFreshness(newestTimestamp, now)}`}</div>} />
     <Tabs defaultValue="overview" className="mt-8"><TabsList className="w-full sm:w-fit"><TabsTrigger value="overview">Ringkasan</TabsTrigger><TabsTrigger value="devices">Perangkat</TabsTrigger></TabsList>
-      <TabsContent value="overview" className="mt-6 space-y-6"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"><KpiCard label="Daya aktif" value={`${(totalPower / 1000).toFixed(2)} kW`} description="Total perangkat aktif" /><KpiCard label="Perangkat online" value={`${onlineCount}/${devices.length}`} description="Terlihat dalam 60 detik terakhir" /><KpiCard label="Terkonfigurasi" value={`${configuredCount}`} description="Punya nama dan kapabilitas" /><KpiCard label="Energi hari ini" value="-" description="Menunggu riwayat 15 menit" /><KpiCard label="Biaya hari ini" value="-" description="Menunggu riwayat 15 menit" /><KpiCard label="Tarif sementara" value="Rp1.114,74" description="I-3/TM, belum dapat diubah" /></div>
-        <div className="grid gap-6 xl:grid-cols-2"><Card className="border-border/60"><CardHeader><CardTitle>Tren daya</CardTitle><CardDescription>Riwayat 15 menit belum diaktifkan.</CardDescription></CardHeader><CardContent><div className="flex h-48 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">Chart tersedia setelah pencatatan riwayat aktif.</div></CardContent></Card><Card className="border-border/60"><CardHeader><CardTitle>Energi dan biaya</CardTitle><CardDescription>Perhitungan memakai delta energi dari riwayat.</CardDescription></CardHeader><CardContent><div className="flex h-48 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">Belum ada data historis.</div></CardContent></Card></div>
+      <TabsContent value="overview" className="mt-6 space-y-6"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3"><KpiCard label="Total daya aktif" value={`${numberFormat.format(totalPower / 1000)} kW`} description="Total perangkat aktif" /><KpiCard label="Energi hari ini" value="-" description="Menunggu riwayat 15 menit" /><KpiCard label="Energi bulan ini" value="-" description="Menunggu riwayat 15 menit" /><KpiCard label="Estimasi biaya bulan ini" value="-" description={`Tarif Rp${numberFormat.format(tariff)}${tariffTemporary ? " (sementara)" : ""}`} action={isAdmin ? <Button type="button" variant="ghost" size="sm" className="mt-2 min-h-11" onClick={() => setTariffOpen(true)}><Pencil className="h-4 w-4" />Ubah tarif</Button> : undefined} /><KpiCard label="Rata-rata power factor" value={averagePf === null ? "-" : averagePf.toFixed(2)} description="Perangkat online" /><KpiCard label="Perangkat online" value={`${onlineCount}/${devices.length}`} description="Terlihat dalam 60 detik terakhir" /></div>
+        <div className="grid gap-6 xl:grid-cols-2"><Card className="border-border/60"><CardHeader><CardTitle className="text-balance">Tren daya</CardTitle><CardDescription>Riwayat 15 menit belum diaktifkan.</CardDescription></CardHeader><CardContent><div className="flex h-48 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">Chart tersedia setelah pencatatan riwayat aktif.</div></CardContent></Card><Card className="border-border/60"><CardHeader><CardTitle className="text-balance">Konsumsi per perangkat</CardTitle><CardDescription>Perhitungan memakai delta energi dari riwayat.</CardDescription></CardHeader><CardContent><div className="flex h-48 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">Belum ada data historis.</div></CardContent></Card></div>
       </TabsContent>
-      <TabsContent value="devices" className="mt-6"><Card className="border-border/60"><CardHeader><CardTitle>Perangkat daya</CardTitle><CardDescription>Perangkat muncul otomatis saat node menulis data ke RTDB.</CardDescription></CardHeader><CardContent>{error ? <p className="rounded-md border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">Gagal memuat perangkat. Periksa koneksi Firebase lalu muat ulang.</p> : devices.length === 0 && !loading ? <div className="flex min-h-48 flex-col items-center justify-center text-center"><Gauge className="mb-3 h-8 w-8 text-muted-foreground" /><p className="font-medium">Belum ada perangkat</p><p className="mt-1 text-sm text-muted-foreground">Node akan muncul otomatis setelah mengirim telemetry.</p></div> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{devices.map((device) => <DeviceCard key={device.deviceId} device={device} canConfigure={isAdmin} onConfigure={setSelectedDevice} />)}</div>}</CardContent></Card></TabsContent>
-    </Tabs><DeviceConfigDialog device={selectedDevice} open={selectedDevice !== null} onOpenChange={(open) => { if (!open) setSelectedDevice(null) }} /></main>
+      <TabsContent value="devices" className="mt-6"><Card className="border-border/60"><CardHeader><CardTitle className="text-balance">Perangkat daya</CardTitle><CardDescription>Perangkat muncul otomatis saat node menulis data ke RTDB.</CardDescription></CardHeader><CardContent>{error ? <p className="rounded-md border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive">Gagal memuat perangkat. Periksa koneksi Firebase lalu muat ulang.</p> : devices.length === 0 && !loading ? <div className="flex min-h-48 flex-col items-center justify-center text-center"><Gauge className="mb-3 h-8 w-8 text-muted-foreground" /><p className="font-medium">Belum ada perangkat</p><p className="mt-1 text-sm text-muted-foreground">Node akan muncul otomatis setelah mengirim telemetry.</p></div> : <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">{devices.map((device) => <DeviceCard key={device.deviceId} device={device} canConfigure={isAdmin} onConfigure={setSelectedDevice} />)}</div>}</CardContent></Card></TabsContent>
+    </Tabs><DeviceConfigDialog device={selectedDevice} open={selectedDevice !== null} onOpenChange={(open) => { if (!open) setSelectedDevice(null) }} /><TariffDialog currentTariff={settings.tariffRpPerKwh} open={tariffOpen} onOpenChange={setTariffOpen} /></main>
 }

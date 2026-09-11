@@ -1,4 +1,4 @@
-export const POWER_METER_FAMILIES = ["pzem-004t", "pzem-016", "sdm120", "custom"] as const
+export const POWER_METER_FAMILIES = ["UNKNOWN", "PM51XX", "PM53XX", "PM55XX"] as const
 
 export const POWER_CAPABILITIES = [
   "voltage",

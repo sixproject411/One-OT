@@ -6,6 +6,7 @@ import { buildTelemetry, isSimulatorReported, parseSimulatorOptions } from "./si
 test("parses simulator defaults and supported flags", () => {
   assert.deepEqual(parseSimulatorOptions([]), {
     deviceId: "UPA-PWR-001",
+    meterFamily: "PM53XX",
     powerWatts: 1500,
     intervalMs: 10_000,
     once: false,
@@ -14,12 +15,15 @@ test("parses simulator defaults and supported flags", () => {
   })
   assert.deepEqual(parseSimulatorOptions(["--device=UPA-PWR-009", "--power=900", "--interval=5", "--once", "--dry-run"]), {
     deviceId: "UPA-PWR-009",
+    meterFamily: "PM53XX",
     powerWatts: 900,
     intervalMs: 5_000,
     once: true,
     remove: false,
     dryRun: true,
   })
+  assert.equal(parseSimulatorOptions(["--family=PM51XX"]).meterFamily, "PM51XX")
+  assert.throws(() => parseSimulatorOptions(["--family=PZEM"]), /family/i)
 })
 
 test("rejects invalid power and interval flags", () => {

@@ -33,10 +33,14 @@ export type PowerDeviceConfig = {
   displayName: string
   location: string
   meterFamily: PowerMeterFamily
+  meterModel: string
+  description: string
   capabilities: PowerCapability[]
   enabled: boolean
   createdAt?: Timestamp | null
+  createdBy?: string | null
   updatedAt?: Timestamp | null
+  updatedBy?: string | null
 }
 
 export type PowerDevice = PowerRealtimeDevice & {

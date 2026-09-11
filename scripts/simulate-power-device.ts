@@ -4,6 +4,7 @@ import { config as loadEnv } from "dotenv"
 
 type SimulatorOptions = {
   deviceId: string
+  meterFamily: string
   powerWatts: number
   intervalMs: number
   once: boolean
@@ -21,8 +22,11 @@ type PowerTelemetry = {
   timestamp: number
 }
 
+const METER_FAMILIES = ["UNKNOWN", "PM51XX", "PM53XX", "PM55XX"] as const
+
 const DEFAULT_OPTIONS: SimulatorOptions = {
   deviceId: "UPA-PWR-001",
+  meterFamily: "PM53XX",
   powerWatts: 1500,
   intervalMs: 10_000,
   once: false,
@@ -44,6 +48,11 @@ export function parseSimulatorOptions(args: string[]): SimulatorOptions {
     else if (arg === "--remove") options.remove = true
     else if (arg === "--dry-run") options.dryRun = true
     else if (arg.startsWith("--device=")) options.deviceId = arg.slice("--device=".length).trim()
+    else if (arg.startsWith("--family=")) {
+      const family = arg.slice("--family=".length).trim().toUpperCase()
+      if (!(METER_FAMILIES as readonly string[]).includes(family)) throw new Error(`Family harus salah satu: ${METER_FAMILIES.join(", ")}`)
+      options.meterFamily = family
+    }
     else if (arg.startsWith("--power=")) options.powerWatts = parsePositiveNumber(arg.slice("--power=".length), "Power")
     else if (arg.startsWith("--interval=")) options.intervalMs = parsePositiveNumber(arg.slice("--interval=".length), "Interval") * 1000
     else throw new Error(`Argumen tidak dikenal: ${arg}`)
@@ -121,7 +130,7 @@ async function run(options: SimulatorOptions) {
   }
 
   await set(ref(database, `${devicePath}/reported`), {
-    meterFamily: "pzem-004t",
+    meterFamily: options.meterFamily,
     capabilities: ["voltage", "current", "power", "energy", "frequency", "powerFactor"],
     firmware: "sim-1.0",
   })

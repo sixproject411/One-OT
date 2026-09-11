@@ -1,16 +1,25 @@
 "use client"
 
-import { Gauge } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { useState } from "react"
+import { Gauge, Pencil, Trash2 } from "lucide-react"
 
 import { ProjectDashboardHeader } from "@/components/dashboard"
+import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { usePowerDevices } from "@/features/power-monitoring/hooks/use-power-devices"
 import type { PowerCapability } from "@/features/power-monitoring/model/types"
+import { DeviceConfigDialog } from "@/features/power-monitoring/ui/device-config-dialog"
+import { DeviceDeleteDialog } from "@/features/power-monitoring/ui/device-delete-dialog"
 import { getAccentClasses, type AccentColor } from "@/lib/constants/project-config"
+import { useRole } from "@/lib/hooks/use-role"
 
 type DeviceDetailProps = { projectId: string; deviceId: string; projectName: string; projectDescription: string; accentColor: AccentColor }
 type Metric = [PowerCapability, string, number | undefined, string]
+
+const dateTimeFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" })
+const statusCopy = { online: "Online", offline: "Offline", unknown: "Belum ada data" } as const
 
 function MetricList({ title, entries, capabilities }: { title: string; entries: Metric[]; capabilities: PowerCapability[] }) {
   const visible = capabilities.length ? entries.filter(([capability]) => capabilities.includes(capability)) : entries
@@ -18,13 +27,18 @@ function MetricList({ title, entries, capabilities }: { title: string; entries: 
 }
 
 export function PowerDeviceDetail({ projectId: _projectId, deviceId, projectName, projectDescription, accentColor }: DeviceDetailProps) {
+  const router = useRouter()
   const { devices, loading } = usePowerDevices()
+  const { isAdmin } = useRole()
+  const [configOpen, setConfigOpen] = useState(false)
+  const [deleteOpen, setDeleteOpen] = useState(false)
   const device = devices.find((item) => item.deviceId === deviceId)
   const capabilities = device?.config?.capabilities ?? device?.reported?.capabilities ?? []
   const hasQuality = capabilities.some((item) => item === "frequency" || item === "powerFactor")
   const accent = getAccentClasses(accentColor)
+  const lastSeen = device?.latest?.timestamp
   const header = <ProjectDashboardHeader projectName={device?.config?.displayName ?? deviceId} projectDescription={device?.config?.location || projectDescription} eyebrow={projectName} iconElement={<Gauge className="h-6 w-6" />} iconContainerClassName={`${accent.bg} ${accent.text}`} backHref="/projects/power-monitoring" backLabel="Back to Power Monitoring" />
   if (loading) return <main className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">{header}<p className="mt-8 text-sm text-muted-foreground">Memuat perangkat…</p></main>
   if (!device) return <main className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">{header}<Card className="mt-8 border-border/60"><CardContent className="p-6 text-sm text-muted-foreground">Perangkat tidak ditemukan pada data live atau konfigurasi.</CardContent></Card></main>
-  return <main className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">{header}<Tabs defaultValue="overview" className="mt-8"><TabsList className="h-auto w-full flex-wrap sm:w-fit"><TabsTrigger value="overview">Ringkasan</TabsTrigger><TabsTrigger value="live">Live data</TabsTrigger><TabsTrigger value="electrical">Kelistrikan</TabsTrigger>{hasQuality ? <TabsTrigger value="quality">Kualitas daya</TabsTrigger> : null}<TabsTrigger value="config">Konfigurasi</TabsTrigger></TabsList><TabsContent value="overview" className="mt-6"><MetricList title="Status live" capabilities={capabilities} entries={[["power", "Daya aktif", device.latest?.power, "W"], ["energy", "Energi", device.latest?.energy, "kWh"]]} /></TabsContent><TabsContent value="live" className="mt-6"><MetricList title="Telemetry terbaru" capabilities={capabilities} entries={[["voltage", "Tegangan", device.latest?.voltage, "V"], ["current", "Arus", device.latest?.current, "A"], ["power", "Daya", device.latest?.power, "W"], ["energy", "Energi", device.latest?.energy, "kWh"]]} /></TabsContent><TabsContent value="electrical" className="mt-6"><MetricList title="Parameter kelistrikan" capabilities={capabilities} entries={[["voltage", "Tegangan", device.latest?.voltage, "V"], ["current", "Arus", device.latest?.current, "A"], ["power", "Daya", device.latest?.power, "W"]]} /></TabsContent>{hasQuality ? <TabsContent value="quality" className="mt-6"><MetricList title="Kualitas daya" capabilities={capabilities} entries={[["frequency", "Frekuensi", device.latest?.frequency, "Hz"], ["powerFactor", "Power factor", device.latest?.powerFactor, ""]]} /></TabsContent> : null}<TabsContent value="config" className="mt-6"><Card className="border-border/60"><CardHeader><CardTitle>Konfigurasi perangkat</CardTitle><CardDescription>Ubah konfigurasi dari kartu perangkat pada halaman proyek.</CardDescription></CardHeader><CardContent className="space-y-2 text-sm"><p><span className="text-muted-foreground">Keluarga meter:</span> {device.config?.meterFamily ?? device.reported?.meterFamily ?? "-"}</p><p><span className="text-muted-foreground">Kapabilitas:</span> {capabilities.join(", ") || "-"}</p></CardContent></Card></TabsContent></Tabs></main>
+  return <main className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">{header}<Tabs defaultValue="overview" className="mt-8"><TabsList className="h-auto w-full flex-wrap sm:w-fit"><TabsTrigger value="overview">Overview</TabsTrigger><TabsTrigger value="electrical">Electrical</TabsTrigger><TabsTrigger value="energy">Energy</TabsTrigger>{hasQuality ? <TabsTrigger value="quality">Power Quality</TabsTrigger> : null}<TabsTrigger value="device">Device</TabsTrigger></TabsList><TabsContent value="overview" className="mt-6"><MetricList title="Status live" capabilities={capabilities} entries={[["power", "Daya aktif", device.latest?.power, "W"], ["energy", "Energi", device.latest?.energy, "kWh"]]} /></TabsContent><TabsContent value="electrical" className="mt-6"><MetricList title="Parameter kelistrikan" capabilities={capabilities} entries={[["voltage", "Tegangan", device.latest?.voltage, "V"], ["current", "Arus", device.latest?.current, "A"], ["power", "Daya", device.latest?.power, "W"]]} /></TabsContent><TabsContent value="energy" className="mt-6"><Card className="border-border/60"><CardHeader><CardTitle className="text-balance">Energi</CardTitle><CardDescription>Perhitungan memakai delta energi dari riwayat.</CardDescription></CardHeader><CardContent><div className="flex h-48 items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">Riwayat 15 menit belum diaktifkan.</div></CardContent></Card></TabsContent>{hasQuality ? <TabsContent value="quality" className="mt-6"><MetricList title="Power Quality" capabilities={capabilities} entries={[["frequency", "Frekuensi", device.latest?.frequency, "Hz"], ["powerFactor", "Power factor", device.latest?.powerFactor, ""]]} /></TabsContent> : null}<TabsContent value="device" className="mt-6"><Card className="border-border/60"><CardHeader><CardTitle className="text-balance">Perangkat</CardTitle><CardDescription>Identitas teknis dan metadata konfigurasi.</CardDescription></CardHeader><CardContent className="space-y-2 text-sm"><p><span className="text-muted-foreground">Device ID:</span> <span className="font-mono" translate="no">{device.deviceId}</span></p><p><span className="text-muted-foreground">Display name:</span> {device.config?.displayName ?? "-"}</p><p><span className="text-muted-foreground">Location:</span> {device.config?.location || "-"}</p><p><span className="text-muted-foreground">Meter family:</span> {device.config?.meterFamily ?? device.reported?.meterFamily ?? "-"}</p><p><span className="text-muted-foreground">Meter model:</span> {device.config?.meterModel || "-"}</p><p><span className="text-muted-foreground">Description:</span> {device.config?.description || "-"}</p><p><span className="text-muted-foreground">Status:</span> {statusCopy[device.status]}</p><p><span className="text-muted-foreground">Last seen:</span> {typeof lastSeen === "number" ? dateTimeFormat.format(new Date(lastSeen)) : "-"}</p><p><span className="text-muted-foreground">Reported firmware:</span> {device.reported?.firmware ?? "-"}</p>{isAdmin ? <div className="flex flex-wrap gap-2 pt-2"><Button type="button" variant="outline" className="min-h-11 active:scale-[.97]" onClick={() => setConfigOpen(true)}><Pencil className="h-4 w-4" />Edit</Button><Button type="button" variant="destructive" className="min-h-11 active:scale-[.97]" onClick={() => setDeleteOpen(true)}><Trash2 className="h-4 w-4" />Delete</Button></div> : null}</CardContent></Card></TabsContent></Tabs><DeviceConfigDialog device={device} open={configOpen} onOpenChange={setConfigOpen} /><DeviceDeleteDialog device={device} open={deleteOpen} onOpenChange={setDeleteOpen} onDeleted={() => router.push("/projects/power-monitoring")} /></main>
 }

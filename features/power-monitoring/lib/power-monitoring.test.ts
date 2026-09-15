@@ -4,6 +4,7 @@ import test from "node:test"
 import { getPowerDeviceStatus } from "@/features/power-monitoring/lib/device-status"
 import { mergePowerDevices } from "@/features/power-monitoring/lib/merge-devices"
 import { averagePowerFactor } from "@/features/power-monitoring/lib/metrics"
+import { isPowerDevicesLoading } from "@/features/power-monitoring/hooks/use-power-devices"
 import { normalizePowerReading } from "@/features/power-monitoring/lib/reading-normalizer"
 import { powerDeviceConfigSchema, powerTariffSchema } from "@/features/power-monitoring/model/schema"
 
@@ -95,6 +96,13 @@ test("averages live power factor and ignores missing values", () => {
     0.95
   )
   assert.equal(averagePowerFactor([]), null)
+})
+
+test("keeps power devices loading until both realtime sources are ready", () => {
+  assert.equal(isPowerDevicesLoading(false, false), true)
+  assert.equal(isPowerDevicesLoading(true, false), true)
+  assert.equal(isPowerDevicesLoading(false, true), true)
+  assert.equal(isPowerDevicesLoading(true, true), false)
 })
 
 test("accepts positive tariff and rejects zero", () => {

@@ -5,6 +5,7 @@ import { useEffect, useState, startTransition } from "react"
 import { subscribePowerDeviceConfigs } from "@/features/power-monitoring/data/devices-firestore"
 import { subscribePowerDevices } from "@/features/power-monitoring/data/realtime"
 import { mergePowerDevices } from "@/features/power-monitoring/lib/merge-devices"
+import { isPowerDevicesLoading } from "@/features/power-monitoring/lib/device-loading"
 import type { PowerDeviceConfig, PowerRealtimeDevice } from "@/features/power-monitoring/model/types"
 
 export function usePowerDevices() {
@@ -14,6 +15,7 @@ export function usePowerDevices() {
   const [configsReady, setConfigsReady] = useState(false)
   const [error, setError] = useState<Error | null>(null)
   const [now, setNow] = useState(() => Date.now())
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
     const realtimeUnsubscribe = subscribePowerDevices(
@@ -47,11 +49,17 @@ export function usePowerDevices() {
       configUnsubscribe()
       window.clearInterval(statusInterval)
     }
-  }, [])
+  }, [reloadKey])
 
   return {
     devices: mergePowerDevices(realtimeDevices, configs, now),
-    loading: !realtimeReady || !configsReady,
+    loading: isPowerDevicesLoading(realtimeReady, configsReady),
     error,
+    reload: () => {
+      setError(null)
+      setRealtimeReady(false)
+      setConfigsReady(false)
+      setReloadKey((value) => value + 1)
+    },
   }
 }

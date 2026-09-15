@@ -10,8 +10,14 @@ type CompletedRequest = {
   reloadKey: number
 }
 
+export type OverviewDeviceHistory = {
+  deviceId: string
+  readings: PowerHistoryReading[]
+}
+
 export function useOverviewHistory(deviceIdsKey: string, range: PowerHistoryRange) {
   const [readings, setReadings] = useState<PowerHistoryReading[]>([])
+  const [deviceHistories, setDeviceHistories] = useState<OverviewDeviceHistory[]>([])
   const [error, setError] = useState<Error | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const [completedRequest, setCompletedRequest] = useState<CompletedRequest>({ deviceKey: "", reloadKey: -1 })
@@ -33,7 +39,9 @@ export function useOverviewHistory(deviceIdsKey: string, range: PowerHistoryRang
     })))
       .then((deviceReadings) => {
         if (cancelled) return
-        setReadings(deviceReadings.flat())
+        const nextDeviceHistories = deviceIds.map((deviceId, index) => ({ deviceId, readings: deviceReadings[index] }))
+        setDeviceHistories(nextDeviceHistories)
+        setReadings(nextDeviceHistories.flatMap(({ readings: nextReadings }) => nextReadings))
         setError(null)
         setCompletedRequest({ deviceKey, reloadKey })
       })
@@ -50,6 +58,7 @@ export function useOverviewHistory(deviceIdsKey: string, range: PowerHistoryRang
 
   return {
     readings: deviceCount ? readings : [],
+    deviceHistories: deviceCount ? deviceHistories : [],
     loading,
     error,
     reload: () => setReloadKey((value) => value + 1),

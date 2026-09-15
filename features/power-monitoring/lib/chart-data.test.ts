@@ -3,7 +3,13 @@ import test from "node:test"
 
 import { Timestamp } from "firebase/firestore"
 
-import { buildDevicePowerChartData, buildPowerTrendData } from "@/features/power-monitoring/lib/chart-data"
+import {
+  buildConsumptionByDeviceData,
+  buildDevicePowerChartData,
+  buildHistoryChartData,
+  buildPowerTrendData,
+  type DeviceHistorySeries,
+} from "@/features/power-monitoring/lib/chart-data"
 import type { PowerDevice } from "@/features/power-monitoring/model/types"
 
 test("aggregates history power by timestamp in kW", () => {
@@ -29,4 +35,43 @@ test("includes only online enabled devices with numeric power", () => {
   ] as PowerDevice[]
 
   assert.deepEqual(buildDevicePowerChartData(devices), [{ deviceId: "online", name: "Boiler", powerKw: 1.5 }])
+})
+
+test("calculates consumption by device from cumulative energy deltas", () => {
+  const series: DeviceHistorySeries[] = [
+    {
+      deviceId: "boiler",
+      name: "Boiler",
+      readings: [
+        { id: "a", timestamp: Timestamp.fromMillis(1_000), activePowerKw: 1, energyKwhDelivered: 10, voltageAvg: 0, currentAvg: 0, powerFactor: 0, frequencyHz: 0 },
+        { id: "b", timestamp: Timestamp.fromMillis(2_000), activePowerKw: 1, energyKwhDelivered: 12.5, voltageAvg: 0, currentAvg: 0, powerFactor: 0, frequencyHz: 0 },
+      ],
+    },
+    {
+      deviceId: "mixer",
+      name: "Mixer",
+      readings: [
+        { id: "c", timestamp: Timestamp.fromMillis(1_000), activePowerKw: 1, energyKwhDelivered: 30, voltageAvg: 0, currentAvg: 0, powerFactor: 0, frequencyHz: 0 },
+        { id: "d", timestamp: Timestamp.fromMillis(2_000), activePowerKw: 1, energyKwhDelivered: 29, voltageAvg: 0, currentAvg: 0, powerFactor: 0, frequencyHz: 0 },
+      ],
+    },
+  ]
+
+  assert.deepEqual(buildConsumptionByDeviceData(series), [{ deviceId: "boiler", name: "Boiler", energyKwh: 2.5 }])
+})
+
+test("builds history chart points for selected metric in timestamp order", () => {
+  const readings = [
+    { id: "b", timestamp: Timestamp.fromMillis(2_000), activePowerKw: 2, energyKwhDelivered: 11, voltageAvg: 0, currentAvg: 0, powerFactor: 0, frequencyHz: 0 },
+    { id: "a", timestamp: Timestamp.fromMillis(1_000), activePowerKw: 1, energyKwhDelivered: 10, voltageAvg: 0, currentAvg: 0, powerFactor: 0, frequencyHz: 0 },
+  ]
+
+  assert.deepEqual(buildHistoryChartData(readings, "activePowerKw"), [
+    { timestamp: 1_000, value: 1 },
+    { timestamp: 2_000, value: 2 },
+  ])
+  assert.deepEqual(buildHistoryChartData(readings, "energyKwhDelivered"), [
+    { timestamp: 1_000, value: 10 },
+    { timestamp: 2_000, value: 11 },
+  ])
 })

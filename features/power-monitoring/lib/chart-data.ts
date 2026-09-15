@@ -12,6 +12,25 @@ export type DevicePowerPoint = {
   powerKw: number
 }
 
+export type DeviceHistorySeries = {
+  deviceId: string
+  name: string
+  readings: PowerHistoryReading[]
+}
+
+export type ConsumptionByDevicePoint = {
+  deviceId: string
+  name: string
+  energyKwh: number
+}
+
+export type HistoryChartMetric = "activePowerKw" | "energyKwhDelivered"
+
+export type HistoryChartPoint = {
+  timestamp: number
+  value: number
+}
+
 export function buildPowerTrendData(readings: PowerHistoryReading[]): PowerTrendPoint[] {
   const totals = new Map<number, number>()
 
@@ -39,4 +58,27 @@ export function buildDevicePowerChartData(devices: PowerDevice[]): DevicePowerPo
       }]
     })
     .sort((left, right) => right.powerKw - left.powerKw)
+}
+
+export function buildConsumptionByDeviceData(series: DeviceHistorySeries[]): ConsumptionByDevicePoint[] {
+  return series
+    .flatMap(({ deviceId, name, readings }) => {
+      const sorted = [...readings].sort((left, right) => left.timestamp.toMillis() - right.timestamp.toMillis())
+      if (sorted.length < 2) return []
+
+      const energyKwh = sorted.at(-1)!.energyKwhDelivered - sorted[0].energyKwhDelivered
+      if (energyKwh < 0) return []
+
+      return [{ deviceId, name, energyKwh }]
+    })
+    .sort((left, right) => right.energyKwh - left.energyKwh || left.name.localeCompare(right.name))
+}
+
+export function buildHistoryChartData(
+  readings: PowerHistoryReading[],
+  metric: HistoryChartMetric,
+): HistoryChartPoint[] {
+  return [...readings]
+    .sort((left, right) => left.timestamp.toMillis() - right.timestamp.toMillis())
+    .map((reading) => ({ timestamp: reading.timestamp.toMillis(), value: reading[metric] }))
 }

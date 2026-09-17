@@ -9,7 +9,7 @@ constexpr uint8_t MODBUS_SLAVE_ID = 1;
 constexpr uint32_t MODBUS_BAUD = 19200;
 constexpr int RS485_TX_PIN = 17;
 constexpr int RS485_RX_PIN = 18;
-constexpr int RS485_DE_RE_PIN = -1; // Set to transceiver DE/RE GPIO when needed.
+constexpr int RS485_DE_RE_PIN = -1;  // Set to transceiver DE/RE GPIO when needed.
 
 constexpr uint32_t POLL_INTERVAL_MS = 10000UL;
 constexpr uint32_t SERIAL_BAUD = 115200;
@@ -32,11 +32,11 @@ enum class EnergyRegisterMode : uint8_t {
 constexpr EnergyRegisterMode ENERGY_REGISTER_MODE = EnergyRegisterMode::Disabled;
 constexpr uint16_t ENERGY_REGISTER_DOC_ADDRESS = 2700;
 
-constexpr uint16_t VOLTAGE_DOC_ADDRESS = 3028;      // Voltage L-L average
-constexpr uint16_t CURRENT_DOC_ADDRESS = 3010;      // Current average
-constexpr uint16_t POWER_DOC_ADDRESS = 3060;        // Active power total
-constexpr uint16_t POWER_FACTOR_DOC_ADDRESS = 3084; // Total power factor
-constexpr uint16_t FREQUENCY_DOC_ADDRESS = 3110;    // Frequency
+constexpr uint16_t VOLTAGE_DOC_ADDRESS = 3028;       // Voltage L-L average
+constexpr uint16_t CURRENT_DOC_ADDRESS = 3010;       // Current average
+constexpr uint16_t POWER_DOC_ADDRESS = 3060;         // Active power total
+constexpr uint16_t POWER_FACTOR_DOC_ADDRESS = 3084;  // Total power factor
+constexpr uint16_t FREQUENCY_DOC_ADDRESS = 3110;     // Frequency
 
 constexpr uint16_t docToWireAddress(uint16_t documentationAddress) {
   return documentationAddress - 1;

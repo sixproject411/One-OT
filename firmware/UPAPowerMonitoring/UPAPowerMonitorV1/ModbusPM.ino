@@ -13,7 +13,7 @@ static bool readFloat32(uint16_t documentationAddress, float &value, uint8_t &st
     return false;
   }
 
-  uint16_t registers[2] = {modbus.getResponseBuffer(0), modbus.getResponseBuffer(1)};
+  uint16_t registers[2] = { modbus.getResponseBuffer(0), modbus.getResponseBuffer(1) };
   value = decodeFloat32(registers);
   if (!isUsable(value)) {
     value = NAN;

@@ -47,8 +47,12 @@ void setup() {
   if (RS485_DE_RE_PIN >= 0) {
     pinMode(RS485_DE_RE_PIN, OUTPUT);
     digitalWrite(RS485_DE_RE_PIN, LOW);
-    modbus.preTransmission([]() { digitalWrite(RS485_DE_RE_PIN, HIGH); });
-    modbus.postTransmission([]() { digitalWrite(RS485_DE_RE_PIN, LOW); });
+    modbus.preTransmission([]() {
+      digitalWrite(RS485_DE_RE_PIN, HIGH);
+    });
+    modbus.postTransmission([]() {
+      digitalWrite(RS485_DE_RE_PIN, LOW);
+    });
   }
   modbus.begin(MODBUS_SLAVE_ID, modbusSerial);
 

@@ -41,18 +41,22 @@ Check `index_status` or run `index_codebase` after:
 
 Use `index_codebase` with `force: true` only after you change embedding provider or model or when search results look stale.
 
-## Subtree Agent Guides
+## Primary Documentation Pairs
 
-Eight exist. Read applicable guide before touching its subtree:
+Six top-level areas define project boundaries. Read both files before changing that area:
 
-| Location | When you read it |
-|----------|-------------|
-| `firmware/AGENTS.md` | You edit any firmware (Arduino/ESP32) code |
-| `scripts/python/AGENTS.md` | You edit Python scripts (sanitizer, BSBB, BSBK, LHP) |
-| `app/AGENTS.md` | You edit routes, layouts, or API handlers |
-| `features/AGENTS.md` | You edit feature modules |
-| `features/apar-management/AGENTS.md` | You edit APAR code or docs |
-| `firebase/AGENTS.md` | You edit Firebase config, rules, or indexes |
+| Location | Human overview | Agent guide |
+|----------|----------------|-------------|
+| `/` | `README.md` | `AGENTS.md` |
+| `app/` | `app/README.md` | `app/AGENTS.md` |
+| `features/` | `features/README.md` | `features/AGENTS.md` |
+| `firebase/` | `firebase/README.md` | `firebase/AGENTS.md` |
+| `firmware/` | `firmware/README.md` | `firmware/AGENTS.md` |
+| `scripts/` | `scripts/README.md` | `scripts/AGENTS.md` |
+
+Supporting guides: `features/apar-management/{README.md,AGENTS.md}` and `scripts/python/{README.md,AGENTS.md}` apply only within those subtrees.
+
+Nested `AGENTS.md` files add rules for their subtree. When rules conflict, use the nearest applicable guide; explicit user instructions take precedence.
 
 ## Setup and Commands
 

@@ -7,9 +7,11 @@
 // below are documentation addresses minus one.
 constexpr uint8_t MODBUS_SLAVE_ID = 1;
 constexpr uint32_t MODBUS_BAUD = 19200;
-constexpr int RS485_TX_PIN = 17;
-constexpr int RS485_RX_PIN = 18;
-constexpr int RS485_DE_RE_PIN = -1;  // Set to transceiver DE/RE GPIO when needed.
+// TEST ONLY: ESP32 Dev Module klasik + MAX485 eksternal.
+// Production S3: TX=17, RX=18, DE/RE=-1.
+constexpr int RS485_TX_PIN = 25;
+constexpr int RS485_RX_PIN = 32;
+constexpr int RS485_DE_RE_PIN = 33;
 
 constexpr uint32_t POLL_INTERVAL_MS = 10000UL;
 constexpr uint32_t SERIAL_BAUD = 115200;

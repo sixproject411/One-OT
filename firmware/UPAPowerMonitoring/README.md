@@ -1,0 +1,105 @@
+# UPA Power Monitoring Firmware
+
+Firmware Modbus RTU untuk PM5330 melalui RS485.
+
+## UPAPowerMonitorV1
+
+Path sketch:
+
+```text
+firmware/UPAPowerMonitoring/UPAPowerMonitorV1/
+```
+
+V1 saat ini local-only:
+
+- Modbus RTU ke PM5330
+- Serial output untuk diagnostics
+- WiFi AP lokal
+- Dashboard LittleFS
+- JSON endpoint `/api/reading`
+- Belum memakai Firebase, WiFi STA, atau database
+
+## Bench Test
+
+Bench test memakai ESP32 Dev Module klasik, bukan Waveshare ESP32-S3-ETH.
+
+Mapping MAX485 eksternal:
+
+```text
+ESP GPIO25 -> MAX485 DI
+ESP GPIO32 <- MAX485 RO
+ESP GPIO33 -> MAX485 DE + RE
+ESP GND    -> MAX485 GND
+MAX485 A/B -> PM5330 A/B
+```
+
+DE dan RE disatukan:
+
+- HIGH: transmit
+- LOW: receive
+
+Serial Modbus:
+
+- Slave ID: `1`
+- Baud: `19200`
+- Format: `8E1`
+- Poll interval: `10 seconds`
+
+### MAX485 Logic Safety
+
+ESP32 GPIO tidak 5V-tolerant. MAX485 module 5V dapat mengeluarkan level 5V pada
+pin `RO`, sehingga jangan hubungkan langsung ke ESP32 tanpa memastikan levelnya
+aman.
+
+Pilihan aman:
+
+- Pakai transceiver 3.3V seperti MAX3485.
+- Pakai MAX485 pada 5V dengan level shifter atau voltage divider pada jalur
+  `RO -> GPIO32`.
+- Pastikan `DI` menerima level 3.3V dari ESP32.
+
+Hubungkan common GND antara ESP32 dan MAX485. Jangan memakai shield sebagai
+pengganti signal ground.
+
+Untuk bench pendek, gunakan twisted pair untuk A/B. Pasang terminasi 120 ohm
+hanya pada dua ujung fisik bus jika diperlukan oleh topologi test.
+
+### Bench Bring-up
+
+1. Pilih board `ESP32 Dev Module` di Arduino IDE.
+2. Pastikan wiring dan level `RO` aman sebelum menyalakan ESP32.
+3. Upload sketch `UPAPowerMonitorV1.ino`.
+4. Upload filesystem LittleFS dari folder `data/`.
+5. Buka Serial Monitor pada `115200`.
+6. Pastikan AP `UPA-PowerMonitor` aktif pada `192.168.4.1`.
+7. Jalankan command `SHOW`, lalu `POLL`.
+8. Buka dashboard lokal dan endpoint `/api/reading`.
+9. Bandingkan voltage, current, power, power factor, dan frequency dengan
+   display PM5330.
+
+Jika tidak ada response, periksa berurutan:
+
+- A/B tertukar.
+- Slave ID, baud, parity, dan stop bit.
+- DE/RE kembali LOW setelah transmit.
+- Common GND.
+- Level tegangan `RO`.
+- Terminasi dan panjang kabel.
+
+Energy tetap disabled sampai register map dan firmware PM5330 terkonfirmasi.
+
+## Production Board: Waveshare ESP32-S3-ETH
+
+Mapping production berbeda dari bench ESP32 klasik:
+
+- TX: GPIO17
+- RX: GPIO18
+- DE/RE: auto-direction onboard, tidak memakai GPIO eksternal
+
+Jangan memakai mapping GPIO25/32/33 pada ESP32-S3:
+
+- GPIO25 tidak tersedia pada ESP32-S3.
+- GPIO32/33 dapat dipakai internal untuk flash/PSRAM pada varian board tertentu.
+
+Setelah bench test selesai, mapping `Config.h` harus dikembalikan ke mapping
+ESP32-S3 production. Jangan membawa konfigurasi bench ke firmware production.

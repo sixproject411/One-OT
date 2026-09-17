@@ -18,10 +18,11 @@ Next.js 16 + React 19 + Firebase + Tailwind CSS v4. You manage factory equipment
 8. [Getting Started](#getting-started)
 9. [Available Commands](#available-commands)
 10. [Project Structure](#project-structure)
-11. [Architecture](#architecture)
-12. [Development Guidelines](#development-guidelines)
-13. [Security](#security)
-14. [License](#license)
+11. [Primary Documentation](#primary-documentation)
+12. [Architecture](#architecture)
+13. [Development Guidelines](#development-guidelines)
+14. [Security](#security)
+15. [License](#license)
 
 ---
 
@@ -346,6 +347,25 @@ OT-UPA-Insight/
 ├── eslint.config.mjs / next.config.ts / tsconfig.json / components.json
 └── AGENTS.md                     # agent working guide
 ```
+
+---
+
+## Primary Documentation
+
+These six top-level directories define project documentation boundaries. `README.md` serves people; `AGENTS.md` gives coding agents rules and navigation pointers.
+
+| Area | Human overview | Agent guide | Read before changing |
+|------|----------------|-------------|----------------------|
+| `/` | [`README.md`](README.md) | [`AGENTS.md`](AGENTS.md) | Project-wide changes |
+| `app/` | [`app/README.md`](app/README.md) | [`app/AGENTS.md`](app/AGENTS.md) | Routes, layouts, or API handlers |
+| `features/` | [`features/README.md`](features/README.md) | [`features/AGENTS.md`](features/AGENTS.md) | Feature modules or dashboard behavior |
+| `firebase/` | [`firebase/README.md`](firebase/README.md) | [`firebase/AGENTS.md`](firebase/AGENTS.md) | Firebase rules, indexes, or deployment mapping |
+| `firmware/` | [`firmware/README.md`](firmware/README.md) | [`firmware/AGENTS.md`](firmware/AGENTS.md) | Arduino or ESP32 code |
+| `scripts/` | [`scripts/README.md`](scripts/README.md) | [`scripts/AGENTS.md`](scripts/AGENTS.md) | Migrations, seeds, analyzers, or automation |
+
+Supporting pairs: [`features/apar-management/`](features/apar-management/) and [`scripts/python/`](scripts/python/). Read them when working inside those subtrees.
+
+Start with the root pair, then read the pair nearest to files you will change. Nested agent guides add scoped rules; explicit user instructions take precedence.
 
 ---
 

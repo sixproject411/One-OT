@@ -88,6 +88,14 @@ Jika tidak ada response, periksa berurutan:
 
 Energy tetap disabled sampai register map dan firmware PM5330 terkonfirmasi.
 
+### Energy Validation
+
+1. Pastikan firmware PM5330 dan register map exact sudah terkonfirmasi.
+2. Jika didukung, uji candidate energy register documentation `2700` (wire `2699`)
+   sebagai Float32 saja.
+3. Bandingkan hasil dengan HMI, lalu catat firmware/version PM5330 dan hasil uji.
+4. Jangan aktifkan energy di `Config.h`; `ENERGY_REGISTER_MODE` tetap `Disabled`.
+
 ## Production Board: Waveshare ESP32-S3-ETH
 
 Mapping production berbeda dari bench ESP32 klasik:

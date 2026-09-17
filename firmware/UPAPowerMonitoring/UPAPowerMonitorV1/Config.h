@@ -34,7 +34,7 @@ enum class EnergyRegisterMode : uint8_t {
 constexpr EnergyRegisterMode ENERGY_REGISTER_MODE = EnergyRegisterMode::Disabled;
 constexpr uint16_t ENERGY_REGISTER_DOC_ADDRESS = 2700;
 
-constexpr uint16_t VOLTAGE_DOC_ADDRESS = 3028;       // Voltage L-L average
+constexpr uint16_t VOLTAGE_DOC_ADDRESS = 3026;       // Voltage L-L average
 constexpr uint16_t CURRENT_DOC_ADDRESS = 3010;       // Current average
 constexpr uint16_t POWER_DOC_ADDRESS = 3060;         // Active power total
 constexpr uint16_t POWER_FACTOR_DOC_ADDRESS = 3084;  // Total power factor

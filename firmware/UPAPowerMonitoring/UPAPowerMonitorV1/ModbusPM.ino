@@ -67,7 +67,7 @@ void pollPowerMeter() {
     reading.energy = NAN;
   }
 
-  reading.hasGoodReading = lastReading.hasGoodReading || allInstantaneousGood;
+  reading.hasGoodReading = allInstantaneousGood;
   reading.quality = allInstantaneousGood ? (reading.error.isEmpty() ? "good" : "degraded") : "error";
   if (!allInstantaneousGood) {
     reading.error = String("Instantaneous read failed, Modbus status 0x") + String(firstInstantaneousError, HEX);

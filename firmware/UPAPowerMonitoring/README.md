@@ -53,8 +53,8 @@ flowchart LR
     ESP33["GPIO33"] -->|DE + /RE\nHIGH=TX, LOW=RX| MAX
     ESPGND["ESP GND"] ---|common reference| MAXGND["MAX485 GND"]
     MAXGND ---|signal common| PMC["C"]
-    MAXB["B / D+"] -->|data positive| PMPLUS["D1 (+)"]
-    MAXA["A / D-"] -->|data negative| PMMINUS["D0 (-)"]
+    MAXA["A"] -->|non-inverting| PMPLUS["D1 (+)"]
+    MAXB["B"] -->|inverting| PMMINUS["D0 (-)"]
     MAX --- MAXB
     MAX --- MAXA
 ```
@@ -69,16 +69,35 @@ GPIO32  <--------------------- RO
 GPIO33  ---------------------> DE + /RE
 GND     ----------------------- GND ----------------------> C
 
-                                B / D+ -------------------> D1 (+)
-                                A / D- -------------------> D0 (-)
+                                A -------------------------> D1 (+)
+                                B -------------------------> D0 (-)
 
 Cable shield ------------------------------------------------> ground at one end only
 ```
 
 Use a twisted pair for `D1 (+)` and `D0 (-)`, plus a dedicated insulated
-conductor for `C`. Follow the `+/-` function instead of blindly trusting `A/B`
-labels because MAX485 module vendors may label polarity differently. If the
-meter does not respond, power down before swapping only the two data wires.
+conductor for `C`.
+
+### RS485 Polarity Naming Note
+
+RS485 nomenclature is not consistent between vendors:
+
+- MAX485 datasheet: `A` = non-inverting, `B` = inverting.
+- PM5330: `+` / `D1` = non-inverting, `-` / `D0` = inverting.
+- Some industrial documentation uses `A = D-` and `B = D+`.
+
+Do not rely on `A/B` letters alone. Follow electrical function: non-inverting
+to non-inverting, inverting to inverting. For the MAX485 module used in this
+bench test:
+
+```text
+MAX485 A    -> PM5330 D1 (+)
+MAX485 B    -> PM5330 D0 (-)
+MAX485 GND  -> PM5330 C
+```
+
+Reversed polarity usually does not damage the transceiver, but Modbus will not
+receive a valid response. Power down before swapping only the two data wires.
 
 For a 5V MAX485 module, do not connect its `RO` output directly to ESP32
 `GPIO32`; ESP32 GPIO is not 5V-tolerant. Use a 3.3V transceiver such as MAX3485,

@@ -17,7 +17,7 @@ constexpr uint32_t POLL_INTERVAL_MS = 10000UL;
 constexpr uint32_t SERIAL_BAUD = 115200;
 
 constexpr char AP_SSID[] = "UPA-PowerMonitor";
-constexpr char AP_PASSWORD[] = "upa-power-local";
+constexpr char AP_PASSWORD[] = "";
 const IPAddress AP_IP(192, 168, 4, 1);
 const IPAddress AP_GATEWAY(192, 168, 4, 1);
 const IPAddress AP_SUBNET(255, 255, 255, 0);

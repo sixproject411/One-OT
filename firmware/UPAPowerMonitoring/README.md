@@ -33,6 +33,63 @@ ESP GND    -> MAX485 GND
 MAX485 A/B -> PM5330 A/B
 ```
 
+### RS485 Wiring Schematic
+
+PM5330 labels its RS485 terminals by function:
+
+- `D1 (+)` = data positive
+- `D0 (-)` = data negative
+- `C` = Modbus common/reference
+- Shield = cable shield, grounded at one end only
+
+```mermaid
+flowchart LR
+    ESP["ESP32 Dev Module"]
+    MAX["MAX485 external module"]
+    PM["PM5330 RS485"]
+
+    ESP25["GPIO25 TX"] -->|DI| MAX
+    MAX -->|RO| ESP32["GPIO32 RX"]
+    ESP33["GPIO33"] -->|DE + /RE\nHIGH=TX, LOW=RX| MAX
+    ESPGND["ESP GND"] ---|common reference| MAXGND["MAX485 GND"]
+    MAXGND ---|signal common| PMC["C"]
+    MAXB["B / D+"] -->|data positive| PMPLUS["D1 (+)"]
+    MAXA["A / D-"] -->|data negative| PMMINUS["D0 (-)"]
+    MAX --- MAXB
+    MAX --- MAXA
+```
+
+Physical wiring:
+
+```text
+ESP32 Dev Module              MAX485 module                 PM5330
+----------------              -------------                 ------
+GPIO25  --------------------> DI
+GPIO32  <--------------------- RO
+GPIO33  ---------------------> DE + /RE
+GND     ----------------------- GND ----------------------> C
+
+                                B / D+ -------------------> D1 (+)
+                                A / D- -------------------> D0 (-)
+
+Cable shield ------------------------------------------------> ground at one end only
+```
+
+Use a twisted pair for `D1 (+)` and `D0 (-)`, plus a dedicated insulated
+conductor for `C`. Follow the `+/-` function instead of blindly trusting `A/B`
+labels because MAX485 module vendors may label polarity differently. If the
+meter does not respond, power down before swapping only the two data wires.
+
+For a 5V MAX485 module, do not connect its `RO` output directly to ESP32
+`GPIO32`; ESP32 GPIO is not 5V-tolerant. Use a 3.3V transceiver such as MAX3485,
+or add a level shifter/voltage divider on `RO -> GPIO32`. The 3.3V ESP32 output
+to `DI` is normally acceptable for a 5V MAX485 input.
+
+Install 120 ohm termination only at the two physical ends of the RS485 bus. If
+the MAX485 module has an onboard termination resistor, enable it only when the
+module is physically at a bus end. Do not connect `C` to `A`, `B`, or the
+PM5330 voltage input terminals.
+
 DE dan RE disatukan:
 
 - HIGH: transmit

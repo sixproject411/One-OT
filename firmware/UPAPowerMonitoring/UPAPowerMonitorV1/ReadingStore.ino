@@ -4,6 +4,7 @@ bool isUsable(float value) {
 
 void setPollResult(const PowerReading &reading) {
   lastReading = reading;
+  latestRevision++;
 }
 
 void buildReadingJson(JsonDocument &doc) {

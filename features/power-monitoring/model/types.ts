@@ -14,6 +14,8 @@ export type PowerReading = Partial<{
   frequency: number
   powerFactor: number
   timestamp: number
+  quality: string
+  error: string
 }>
 
 export type PowerDeviceReported = {

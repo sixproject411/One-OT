@@ -4,6 +4,7 @@
 namespace PowerMeterProfile {
 
 static constexpr char NAME[] = "PowerLogic PM5330";
+static constexpr char METER_FAMILY[] = "PM53XX";
 constexpr uint8_t SLAVE_ID = 1;
 constexpr uint32_t BAUD = 19200;
 constexpr uint32_t SERIAL_CONFIG = SERIAL_8E1;

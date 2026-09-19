@@ -36,9 +36,24 @@ constexpr int RS485_DE_RE_PIN = 33;
 
 constexpr uint32_t POLL_INTERVAL_MS = 10000UL;
 constexpr uint32_t SERIAL_BAUD = 115200;
+constexpr uint32_t WIFI_RECONNECT_INTERVAL_MS = 30000UL;
+constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000UL;
+constexpr uint32_t NTP_RETRY_INTERVAL_MS = 30000UL;
+constexpr uint32_t FIREBASE_RTDB_QUEUE_THRESHOLD = 4;
+constexpr uint32_t FIREBASE_AUTH_EXPIRE_PERIOD = 3000UL;
 
-constexpr char AP_SSID[] = "UPA-PowerMonitor";
-constexpr char AP_PASSWORD[] = "";
+constexpr char CONFIG_NAMESPACE[] = "power-cfg";
+constexpr char DEFAULT_STATION_SSID[] = "";
+constexpr char DEFAULT_STATION_PASSWORD[] = "";
+constexpr char DEFAULT_DEVICE_ID[] = "power-monitor-1";
+constexpr char DEFAULT_FIREBASE_EMAIL[] = "";
+constexpr char DEFAULT_FIREBASE_PASSWORD[] = "";
+constexpr char FIREBASE_API_KEY[] = "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0";
+constexpr char FIREBASE_DATABASE_URL[] = "https://ot-upa-insight-default-rtdb.firebaseio.com/";
+constexpr char CONFIG_PORTAL_SSID[] = "UPA-PowerMonitor-Config";
+
+constexpr char AP_SSID[] = "UPA-PowerMonitor-Config";
+constexpr char AP_PASSWORD[] = "upa-power";
 const IPAddress AP_IP(192, 168, 4, 1);
 const IPAddress AP_GATEWAY(192, 168, 4, 1);
 const IPAddress AP_SUBNET(255, 255, 255, 0);

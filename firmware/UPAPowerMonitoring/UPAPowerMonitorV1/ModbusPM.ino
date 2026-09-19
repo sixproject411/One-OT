@@ -34,7 +34,7 @@ static bool readPowerFactor(float &value, uint8_t &status) {
 
 void pollPowerMeter() {
   PowerReading reading = lastReading;
-  reading.timestamp = millis();
+  reading.timestamp = epochMillis();
   reading.energyAvailable = false;
   reading.error = "";
   uint8_t status = ModbusMaster::ku8MBSuccess;

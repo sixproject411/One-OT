@@ -28,9 +28,9 @@ test("aggregates history power by timestamp in kW", () => {
 
 test("includes only online enabled devices with numeric power", () => {
   const devices = [
-    { deviceId: "online", status: "online", latest: { power: 1_500 }, config: { displayName: "Boiler", enabled: true } },
-    { deviceId: "offline", status: "offline", latest: { power: 2_000 }, config: { displayName: "Offline", enabled: true } },
-    { deviceId: "disabled", status: "online", latest: { power: 3_000 }, config: { displayName: "Disabled", enabled: false } },
+    { deviceId: "online", status: "online", latest: { power: 1.5 }, config: { displayName: "Boiler", enabled: true } },
+    { deviceId: "offline", status: "offline", latest: { power: 2 }, config: { displayName: "Offline", enabled: true } },
+    { deviceId: "disabled", status: "online", latest: { power: 3 }, config: { displayName: "Disabled", enabled: false } },
     { deviceId: "missing", status: "online", latest: {}, config: null },
   ] as PowerDevice[]
 

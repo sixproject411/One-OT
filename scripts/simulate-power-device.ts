@@ -5,7 +5,7 @@ import { config as loadEnv } from "dotenv"
 type SimulatorOptions = {
   deviceId: string
   meterFamily: string
-  powerWatts: number
+  powerKw: number
   intervalMs: number
   once: boolean
   remove: boolean
@@ -20,6 +20,8 @@ type PowerTelemetry = {
   frequency: number
   powerFactor: number
   timestamp: number
+  quality: "good"
+  error: ""
 }
 
 const METER_FAMILIES = ["UNKNOWN", "PM51XX", "PM53XX", "PM55XX"] as const
@@ -27,7 +29,7 @@ const METER_FAMILIES = ["UNKNOWN", "PM51XX", "PM53XX", "PM55XX"] as const
 const DEFAULT_OPTIONS: SimulatorOptions = {
   deviceId: "UPA-PWR-001",
   meterFamily: "PM53XX",
-  powerWatts: 1500,
+  powerKw: 1.5,
   intervalMs: 10_000,
   once: false,
   remove: false,
@@ -53,7 +55,7 @@ export function parseSimulatorOptions(args: string[]): SimulatorOptions {
       if (!(METER_FAMILIES as readonly string[]).includes(family)) throw new Error(`Family harus salah satu: ${METER_FAMILIES.join(", ")}`)
       options.meterFamily = family
     }
-    else if (arg.startsWith("--power=")) options.powerWatts = parsePositiveNumber(arg.slice("--power=".length), "Power")
+    else if (arg.startsWith("--power=")) options.powerKw = parsePositiveNumber(arg.slice("--power=".length), "Power")
     else if (arg.startsWith("--interval=")) options.intervalMs = parsePositiveNumber(arg.slice("--interval=".length), "Interval") * 1000
     else throw new Error(`Argumen tidak dikenal: ${arg}`)
   }
@@ -64,22 +66,24 @@ export function parseSimulatorOptions(args: string[]): SimulatorOptions {
 
 export function buildTelemetry(
   previousEnergy: number,
-  powerWatts: number,
+  powerKw: number,
   intervalMs: number,
   timestamp: number,
   random: () => number = Math.random
 ): PowerTelemetry {
-  const power = Number((powerWatts * (0.9 + random() * 0.2)).toFixed(2))
+  const power = Number((powerKw * (0.9 + random() * 0.2)).toFixed(2))
   const voltage = Number((220 + (random() - 0.5) * 6).toFixed(2))
 
   return {
     voltage,
-    current: Number((power / voltage).toFixed(3)),
+    current: Number(((power * 1000) / voltage).toFixed(3)),
     power,
-    energy: previousEnergy + (power / 1000) * (intervalMs / 3_600_000),
+    energy: previousEnergy + power * (intervalMs / 3_600_000),
     frequency: Number((50 + (random() - 0.5) * 0.1).toFixed(2)),
     powerFactor: Number((0.92 + random() * 0.06).toFixed(3)),
     timestamp,
+    quality: "good",
+    error: "",
   }
 }
 
@@ -137,19 +141,23 @@ async function run(options: SimulatorOptions) {
 
   let energy = 0
   const writeLatest = async () => {
-    const telemetry = buildTelemetry(energy, options.powerWatts, options.intervalMs, Date.now())
+    const telemetry = buildTelemetry(energy, options.powerKw, options.intervalMs, Date.now())
     energy = telemetry.energy
     await update(deviceRef, { latest: telemetry })
-    console.log(`${options.deviceId} ${telemetry.power} W ${telemetry.energy.toFixed(4)} kWh`)
+    console.log(`${options.deviceId} ${telemetry.power} kW ${telemetry.energy.toFixed(4)} kWh`)
   }
 
   await writeLatest()
   if (options.once) return
 
   console.log(`Simulator aktif. Hentikan dengan Ctrl+C; dashboard Offline setelah 60 detik.`)
-  const interval = setInterval(() => void writeLatest().catch(fail), options.intervalMs)
+  let interval: NodeJS.Timeout
+  const scheduleNextWrite = () => {
+    interval = setTimeout(() => void writeLatest().then(scheduleNextWrite).catch(fail), options.intervalMs)
+  }
+  scheduleNextWrite()
   const stop = () => {
-    clearInterval(interval)
+    clearTimeout(interval)
     console.log("Simulator berhenti. Tidak ada data RTDB yang dihapus.")
     process.exit(0)
   }

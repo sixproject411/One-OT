@@ -54,7 +54,7 @@ export function buildDevicePowerChartData(devices: PowerDevice[]): DevicePowerPo
       return [{
         deviceId: device.deviceId,
         name: device.config?.displayName || device.deviceId,
-        powerKw: power / 1000,
+        powerKw: power,
       }]
     })
     .sort((left, right) => right.powerKw - left.powerKw)

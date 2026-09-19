@@ -13,20 +13,34 @@ test("normalizes valid optional telemetry and drops invalid values", () => {
     current: "not-a-number",
     power: 1250,
     powerFactor: Number.NaN,
+    quality: "good",
+    error: "",
     timestamp: 1_700_000_000_000,
   })
 
   assert.deepEqual(reading, {
     voltage: 230.4,
     power: 1250,
+    quality: "good",
+    error: "",
     timestamp: 1_700_000_000_000,
   })
+})
+
+test("normalizes live quality and error strings without requiring them", () => {
+  assert.deepEqual(normalizePowerReading({ power: 1.25, quality: "degraded", error: "meter timeout" }), {
+    power: 1.25,
+    quality: "degraded",
+    error: "meter timeout",
+  })
+  assert.deepEqual(normalizePowerReading({ power: 1.25, quality: 42, error: null }), { power: 1.25 })
 })
 
 test("marks device online at sixty-second last-seen boundary", () => {
   assert.equal(getPowerDeviceStatus(40_000, 100_000), "online")
   assert.equal(getPowerDeviceStatus(39_999, 100_000), "offline")
   assert.equal(getPowerDeviceStatus(null, 100_000), "unknown")
+  assert.equal(getPowerDeviceStatus(400_001, 100_000), "unknown")
 })
 
 test("merges live and configured devices by immutable device ID", () => {

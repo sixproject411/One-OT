@@ -10,14 +10,27 @@ Path sketch:
 firmware/UPAPowerMonitoring/UPAPowerMonitorV1/
 ```
 
-V1 saat ini local-only:
+V1 berjalan lokal dan dapat mengirim telemetry realtime ke Firebase:
 
 - Modbus RTU ke PowerLogic PM5330 atau PM5500
 - Serial output untuk diagnostics
 - WiFi AP lokal
+- WiFi STA dengan konfigurasi NVS
 - Dashboard LittleFS
 - JSON endpoint `/api/reading`
-- Belum memakai Firebase, WiFi STA, atau database
+- Firebase RTDB `latest` telemetry dan `reported` metadata setelah NTP sync
+- Config portal lokal (`/config`, `/save`) dan OTA (`/update`)
+
+Firebase memakai payload flat yang sama dengan endpoint lokal:
+
+- `power` dalam kW
+- `energy` cumulative kWh
+- `timestamp` Unix epoch milliseconds
+- `quality` dan `error` status pembacaan
+
+Pilot setup memakai satu akun Firebase bersama. Ini bukan isolasi device-level dan
+tidak boleh dianggap production security. TLS certificate validation juga belum
+diaktifkan pada pilot.
 
 ## Meter Profile
 

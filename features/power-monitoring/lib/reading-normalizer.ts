@@ -8,6 +8,8 @@ const READING_KEYS = [
   "frequency",
   "powerFactor",
   "timestamp",
+  "quality",
+  "error",
 ] as const
 
 export function normalizePowerReading(raw: unknown): PowerReading | null {
@@ -18,7 +20,8 @@ export function normalizePowerReading(raw: unknown): PowerReading | null {
 
   for (const key of READING_KEYS) {
     const value = source[key]
-    if (typeof value === "number" && Number.isFinite(value)) reading[key] = value
+    if ((key === "quality" || key === "error") && typeof value === "string") reading[key] = value
+    else if (key !== "quality" && key !== "error" && typeof value === "number" && Number.isFinite(value)) reading[key] = value
   }
 
   return Object.keys(reading).length > 0 ? reading : null

@@ -16,7 +16,7 @@ constexpr uint16_t POWER_FACTOR_DOC_ADDRESS = 3084;
 constexpr uint16_t FREQUENCY_DOC_ADDRESS = 3110;
 constexpr uint16_t ENERGY_DOC_ADDRESS = 2700;
 
-constexpr EnergyRegisterMode ENERGY_MODE = EnergyRegisterMode::Disabled;
+constexpr EnergyRegisterMode ENERGY_MODE = EnergyRegisterMode::Float32;
 
 }  // namespace PowerMeterProfile
 

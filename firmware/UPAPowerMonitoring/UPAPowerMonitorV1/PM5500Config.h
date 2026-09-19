@@ -17,7 +17,7 @@ constexpr uint16_t POWER_FACTOR_DOC_ADDRESS = 3084; // 4Q_FP_PF
 constexpr uint16_t FREQUENCY_DOC_ADDRESS = 3110;
 constexpr uint16_t ENERGY_DOC_ADDRESS = 2700;       // E Del, Float32 kWh
 
-constexpr EnergyRegisterMode ENERGY_MODE = EnergyRegisterMode::Disabled;
+constexpr EnergyRegisterMode ENERGY_MODE = EnergyRegisterMode::Float32;
 
 }  // namespace PowerMeterProfile
 

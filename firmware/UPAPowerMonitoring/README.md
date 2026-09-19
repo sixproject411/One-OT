@@ -33,7 +33,7 @@ Parameter mengikuti Summary screen meter:
 - `Ptot`: register `3060`, Active Power Total, kW
 - `PF`: register `3084`, Schneider `4Q_FP_PF`
 - `Frequency`: register `3110`, Hz
-- `EDel`: register `2700`, Float32 kWh, disabled default sampai divalidasi
+- `EDel`: register `2700`, Float32 kWh, enabled
 
 Kedua profile memakai `Vavg` L-N Average pada register `3036`, agar nilai
 firmware mengikuti nilai Vavg yang tampil pada layar meter. Jangan mengganti

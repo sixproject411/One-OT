@@ -15,7 +15,7 @@ static_assert(PowerMeterProfile::POWER_DOC_ADDRESS == 3060);
 static_assert(PowerMeterProfile::POWER_FACTOR_DOC_ADDRESS == 3084);
 static_assert(PowerMeterProfile::FREQUENCY_DOC_ADDRESS == 3110);
 static_assert(PowerMeterProfile::ENERGY_DOC_ADDRESS == 2700);
-static_assert(PowerMeterProfile::ENERGY_MODE == EnergyRegisterMode::Disabled);
+static_assert(PowerMeterProfile::ENERGY_MODE == EnergyRegisterMode::Float32);
 
 int main() {
   assert(PowerMeterProfile::SLAVE_ID == 1);

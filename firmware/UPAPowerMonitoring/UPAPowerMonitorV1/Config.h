@@ -10,14 +10,17 @@ enum class EnergyRegisterMode : uint8_t {
   Float32,
 };
 
+#define UPA_PM_PROFILE_PM5330 5330
 #define UPA_PM_PROFILE_PM5500 5500
 
 #ifndef UPA_PM_PROFILE
 #define UPA_PM_PROFILE UPA_PM_PROFILE_PM5500
 #endif
 
-#if UPA_PM_PROFILE == UPA_PM_PROFILE_PM5500
-#include "profiles/PM5500.h"
+#if UPA_PM_PROFILE == UPA_PM_PROFILE_PM5330
+#include "PM5330Config.h"
+#elif UPA_PM_PROFILE == UPA_PM_PROFILE_PM5500
+#include "PM5500Config.h"
 #else
 #error "Unsupported UPA_PM_PROFILE"
 #endif

@@ -1,6 +1,6 @@
 # UPA Power Monitoring Firmware
 
-Firmware Modbus RTU untuk PowerLogic PM5500 melalui RS485.
+Firmware Modbus RTU untuk PowerLogic PM5330 dan PM5500 melalui RS485.
 
 ## UPAPowerMonitorV1
 
@@ -12,7 +12,7 @@ firmware/UPAPowerMonitoring/UPAPowerMonitorV1/
 
 V1 saat ini local-only:
 
-- Modbus RTU ke PowerLogic PM5500
+- Modbus RTU ke PowerLogic PM5330 atau PM5500
 - Serial output untuk diagnostics
 - WiFi AP lokal
 - Dashboard LittleFS
@@ -21,8 +21,10 @@ V1 saat ini local-only:
 
 ## Meter Profile
 
-V1 memakai compile-time profile `profiles/PM5500.h` melalui selector
-`UPA_PM_PROFILE_PM5500`.
+V1 memakai compile-time profile:
+
+- `PM5330Config.h` melalui selector `UPA_PM_PROFILE_PM5330`
+- `PM5500Config.h` melalui selector `UPA_PM_PROFILE_PM5500`
 
 Parameter mengikuti Summary screen meter:
 
@@ -32,6 +34,10 @@ Parameter mengikuti Summary screen meter:
 - `PF`: register `3084`, Schneider `4Q_FP_PF`
 - `Frequency`: register `3110`, Hz
 - `EDel`: register `2700`, Float32 kWh, disabled default sampai divalidasi
+
+Kedua profile memakai `Vavg` L-N Average pada register `3036`, agar nilai
+firmware mengikuti nilai Vavg yang tampil pada layar meter. Jangan mengganti
+ke register L-L `3026` untuk profile ini.
 
 Register dokumentasi Schneider satu-based. Modbus wire address adalah register
 dokumentasi dikurangi satu.

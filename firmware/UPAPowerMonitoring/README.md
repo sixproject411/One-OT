@@ -26,6 +26,9 @@ V1 memakai compile-time profile:
 - `PM5330Config.h` melalui selector `UPA_PM_PROFILE_PM5330`
 - `PM5500Config.h` melalui selector `UPA_PM_PROFILE_PM5500`
 
+Default `Config.h` adalah profile PM5500. Untuk bench PM5330, ubah selector ke
+`UPA_PM_PROFILE_PM5330` sebelum compile/upload.
+
 Parameter mengikuti Summary screen meter:
 
 - `Vavg`: register `3036`, Voltage L-N Average, V
@@ -53,7 +56,7 @@ ESP GPIO25 -> MAX485 DI
 ESP GPIO32 <- MAX485 RO
 ESP GPIO33 -> MAX485 DE + RE
 ESP GND    -> MAX485 GND
-MAX485 A/B -> meter RS485 A/B
+MAX485 non-inverting/inverting -> meter D1(+)/D0(-)
 ```
 
 ### RS485 Wiring Schematic
@@ -69,7 +72,7 @@ Meter RS485 terminals use vendor-specific labels. Follow electrical function:
 flowchart LR
     ESP["ESP32 Dev Module"]
     MAX["MAX485 external module"]
-    PM["PowerLogic PM5500 RS485"]
+    PM["Selected PowerLogic meter RS485"]
 
     ESP25["GPIO25 TX"] -->|DI| MAX
     MAX -->|RO| ESP32["GPIO32 RX"]
@@ -85,7 +88,7 @@ flowchart LR
 Physical wiring:
 
 ```text
-ESP32 Dev Module              MAX485 module                 PowerLogic PM5500
+ESP32 Dev Module              MAX485 module                 Selected PowerLogic meter
 ----------------              -------------                 ------
 GPIO25  --------------------> DI
 GPIO32  <--------------------- RO
@@ -174,8 +177,8 @@ hanya pada dua ujung fisik bus jika diperlukan oleh topologi test.
 6. Pastikan AP `UPA-PowerMonitor` aktif pada `192.168.4.1`.
 7. Jalankan command `SHOW`, lalu `POLL`.
 8. Buka dashboard lokal dan endpoint `/api/reading`.
-9. Bandingkan Vavg, Iavg, Ptot, power factor, dan frequency dengan display
-   PM5500.
+9. Bandingkan Vavg, Iavg, Ptot, power factor, frequency, dan EDel dengan
+   display meter sesuai profile aktif.
 
 Jika tidak ada response, periksa berurutan:
 
@@ -186,17 +189,17 @@ Jika tidak ada response, periksa berurutan:
 - Level tegangan `RO`.
 - Terminasi dan panjang kabel.
 
-Energy tetap disabled sampai register map, firmware, dan nilai EDel PM5500
-terkonfirmasi.
-
 ### Energy Validation
 
-1. Pastikan model/firmware PowerLogic PM5500 dan register map sudah terkonfirmasi.
-2. Jika didukung, uji register documentation `2700` (wire `2699`) sebagai
-   Float32 kWh.
+1. Pastikan profile sesuai model meter: PM5330 atau PM5500/PM556x.
+2. Firmware aktif membaca register documentation `2700` (wire `2699`)
+   sebagai Float32 kWh.
 3. Bandingkan hasil dengan EDel pada HMI; HMI dapat menampilkan MWh melalui
    auto-ranging.
-4. Jangan aktifkan energy di `Config.h`; `ENERGY_REGISTER_MODE` tetap `Disabled`.
+4. Workbook Schneider juga menyediakan representasi alternatif `3204` sebagai
+   INT64 Wh. Firmware V1 belum memakai format alternatif tersebut.
+5. Jika energy gagal dibaca, interpretasikan status berdasarkan pesan Serial:
+   `0xE2` timeout, `0x02` illegal data address, dan `0xE3` CRC error.
 
 ## Production Board: Waveshare ESP32-S3-ETH
 

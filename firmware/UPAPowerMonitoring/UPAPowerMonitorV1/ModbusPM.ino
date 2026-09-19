@@ -68,7 +68,15 @@ void pollPowerMeter() {
     reading.energyAvailable = readFloat32(ENERGY_REGISTER_DOC_ADDRESS, reading.energy, energyStatus);
     if (!reading.energyAvailable) {
       reading.energy = NAN;
-      reading.error = "Energy register unsupported or unreadable";
+      if (energyStatus == ModbusMaster::ku8MBResponseTimedOut) {
+        reading.error = "Energy read timeout (0xE2); check RS485 connection";
+      } else if (energyStatus == ModbusMaster::ku8MBIllegalDataAddress) {
+        reading.error = "Energy register rejected (0x02); check meter map";
+      } else if (energyStatus == ModbusMaster::ku8MBInvalidCRC) {
+        reading.error = "Energy read CRC error (0xE3); check RS485 signal";
+      } else {
+        reading.error = String("Energy read failed, Modbus status 0x") + String(energyStatus, HEX);
+      }
       Serial.printf("PM energy unavailable: doc %u wire %u status 0x%02X\n",
                     ENERGY_REGISTER_DOC_ADDRESS, docToWireAddress(ENERGY_REGISTER_DOC_ADDRESS), energyStatus);
     }

@@ -1,6 +1,6 @@
 # UPA Power Monitoring Firmware
 
-Firmware Modbus RTU untuk PM5330 melalui RS485.
+Firmware Modbus RTU untuk PowerLogic PM5500 melalui RS485.
 
 ## UPAPowerMonitorV1
 
@@ -12,12 +12,29 @@ firmware/UPAPowerMonitoring/UPAPowerMonitorV1/
 
 V1 saat ini local-only:
 
-- Modbus RTU ke PM5330
+- Modbus RTU ke PowerLogic PM5500
 - Serial output untuk diagnostics
 - WiFi AP lokal
 - Dashboard LittleFS
 - JSON endpoint `/api/reading`
 - Belum memakai Firebase, WiFi STA, atau database
+
+## Meter Profile
+
+V1 memakai compile-time profile `profiles/PM5500.h` melalui selector
+`UPA_PM_PROFILE_PM5500`.
+
+Parameter mengikuti Summary screen meter:
+
+- `Vavg`: register `3036`, Voltage L-N Average, V
+- `Iavg`: register `3010`, Current Average, A
+- `Ptot`: register `3060`, Active Power Total, kW
+- `PF`: register `3084`, Schneider `4Q_FP_PF`
+- `Frequency`: register `3110`, Hz
+- `EDel`: register `2700`, Float32 kWh, disabled default sampai divalidasi
+
+Register dokumentasi Schneider satu-based. Modbus wire address adalah register
+dokumentasi dikurangi satu.
 
 ## Bench Test
 
@@ -30,12 +47,12 @@ ESP GPIO25 -> MAX485 DI
 ESP GPIO32 <- MAX485 RO
 ESP GPIO33 -> MAX485 DE + RE
 ESP GND    -> MAX485 GND
-MAX485 A/B -> PM5330 A/B
+MAX485 A/B -> meter RS485 A/B
 ```
 
 ### RS485 Wiring Schematic
 
-PM5330 labels its RS485 terminals by function:
+Meter RS485 terminals use vendor-specific labels. Follow electrical function:
 
 - `D1 (+)` = data positive
 - `D0 (-)` = data negative
@@ -46,7 +63,7 @@ PM5330 labels its RS485 terminals by function:
 flowchart LR
     ESP["ESP32 Dev Module"]
     MAX["MAX485 external module"]
-    PM["PM5330 RS485"]
+    PM["PowerLogic PM5500 RS485"]
 
     ESP25["GPIO25 TX"] -->|DI| MAX
     MAX -->|RO| ESP32["GPIO32 RX"]
@@ -62,7 +79,7 @@ flowchart LR
 Physical wiring:
 
 ```text
-ESP32 Dev Module              MAX485 module                 PM5330
+ESP32 Dev Module              MAX485 module                 PowerLogic PM5500
 ----------------              -------------                 ------
 GPIO25  --------------------> DI
 GPIO32  <--------------------- RO
@@ -83,7 +100,8 @@ conductor for `C`.
 RS485 nomenclature is not consistent between vendors:
 
 - MAX485 datasheet: `A` = non-inverting, `B` = inverting.
-- PM5330: `+` / `D1` = non-inverting, `-` / `D0` = inverting.
+- Schneider meter positive/non-inverting terminal = transceiver non-inverting output.
+- Schneider meter negative/inverting terminal = transceiver inverting output.
 - Some industrial documentation uses `A = D-` and `B = D+`.
 
 Do not rely on `A/B` letters alone. Follow electrical function: non-inverting
@@ -91,9 +109,9 @@ to non-inverting, inverting to inverting. For the MAX485 module used in this
 bench test:
 
 ```text
-MAX485 A    -> PM5330 D1 (+)
-MAX485 B    -> PM5330 D0 (-)
-MAX485 GND  -> PM5330 C
+MAX485 A    -> meter RS485 positive/non-inverting terminal
+MAX485 B    -> meter RS485 negative/inverting terminal
+MAX485 GND  -> meter RS485 common
 ```
 
 Reversed polarity usually does not damage the transceiver, but Modbus will not
@@ -107,7 +125,7 @@ to `DI` is normally acceptable for a 5V MAX485 input.
 Install 120 ohm termination only at the two physical ends of the RS485 bus. If
 the MAX485 module has an onboard termination resistor, enable it only when the
 module is physically at a bus end. Do not connect `C` to `A`, `B`, or the
-PM5330 voltage input terminals.
+meter voltage input terminals.
 
 DE dan RE disatukan:
 
@@ -150,8 +168,8 @@ hanya pada dua ujung fisik bus jika diperlukan oleh topologi test.
 6. Pastikan AP `UPA-PowerMonitor` aktif pada `192.168.4.1`.
 7. Jalankan command `SHOW`, lalu `POLL`.
 8. Buka dashboard lokal dan endpoint `/api/reading`.
-9. Bandingkan voltage, current, power, power factor, dan frequency dengan
-   display PM5330.
+9. Bandingkan Vavg, Iavg, Ptot, power factor, dan frequency dengan display
+   PM5500.
 
 Jika tidak ada response, periksa berurutan:
 
@@ -162,14 +180,16 @@ Jika tidak ada response, periksa berurutan:
 - Level tegangan `RO`.
 - Terminasi dan panjang kabel.
 
-Energy tetap disabled sampai register map dan firmware PM5330 terkonfirmasi.
+Energy tetap disabled sampai register map, firmware, dan nilai EDel PM5500
+terkonfirmasi.
 
 ### Energy Validation
 
-1. Pastikan firmware PM5330 dan register map exact sudah terkonfirmasi.
-2. Jika didukung, uji candidate energy register documentation `2700` (wire `2699`)
-   sebagai Float32 saja.
-3. Bandingkan hasil dengan HMI, lalu catat firmware/version PM5330 dan hasil uji.
+1. Pastikan model/firmware PowerLogic PM5500 dan register map sudah terkonfirmasi.
+2. Jika didukung, uji register documentation `2700` (wire `2699`) sebagai
+   Float32 kWh.
+3. Bandingkan hasil dengan EDel pada HMI; HMI dapat menampilkan MWh melalui
+   auto-ranging.
 4. Jangan aktifkan energy di `Config.h`; `ENERGY_REGISTER_MODE` tetap `Disabled`.
 
 ## Production Board: Waveshare ESP32-S3-ETH

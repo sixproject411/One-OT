@@ -9,6 +9,7 @@
 #include <ModbusMaster.h>
 
 #include "Config.h"
+#include "PowerMeterDecoders.h"
 
 struct PowerReading {
   float voltage = NAN;
@@ -41,9 +42,9 @@ bool isUsable(float value);
 void setup() {
   Serial.begin(SERIAL_BAUD);
   delay(100);
-  Serial.println("UPA Power Monitor V1 | PM5330 | local-only");
+  Serial.printf("UPA Power Monitor V1 | %s | local-only\n", PowerMeterProfile::NAME);
 
-  modbusSerial.begin(MODBUS_BAUD, SERIAL_8E1, RS485_RX_PIN, RS485_TX_PIN);
+  modbusSerial.begin(MODBUS_BAUD, MODBUS_SERIAL_CONFIG, RS485_RX_PIN, RS485_TX_PIN);
   if (RS485_DE_RE_PIN >= 0) {
     pinMode(RS485_DE_RE_PIN, OUTPUT);
     digitalWrite(RS485_DE_RE_PIN, LOW);

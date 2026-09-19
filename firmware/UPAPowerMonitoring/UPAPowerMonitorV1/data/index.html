@@ -29,7 +29,7 @@
   </main>
   <p id="error"></p>
   <script>
-    const fields = { voltage: 'V', current: 'A', power: 'kW', energy: 'Wh', powerFactor: '', frequency: 'Hz' };
+    const fields = { voltage: 'V', current: 'A', power: 'kW', energy: 'kWh', powerFactor: '', frequency: 'Hz' };
     function render(data) {
       for (const [key, unit] of Object.entries(fields)) {
         const value = data[key];

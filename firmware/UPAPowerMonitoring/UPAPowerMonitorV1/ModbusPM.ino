@@ -1,10 +1,3 @@
-static float decodeFloat32(const uint16_t *registers) {
-  const uint32_t bits = (static_cast<uint32_t>(registers[0]) << 16) | registers[1];
-  float value;
-  memcpy(&value, &bits, sizeof(value));
-  return value;
-}
-
 static bool readFloat32(uint16_t documentationAddress, float &value, uint8_t &status) {
   const uint8_t result = modbus.readHoldingRegisters(docToWireAddress(documentationAddress), 2);
   status = result;
@@ -14,9 +7,25 @@ static bool readFloat32(uint16_t documentationAddress, float &value, uint8_t &st
   }
 
   uint16_t registers[2] = { modbus.getResponseBuffer(0), modbus.getResponseBuffer(1) };
-  value = decodeFloat32(registers);
+  value = decodeFloat32Registers(registers);
   if (!isUsable(value)) {
     value = NAN;
+    status = 0xFE;
+    return false;
+  }
+  return true;
+}
+
+static bool readPowerFactor(float &value, uint8_t &status) {
+  const uint8_t result = modbus.readHoldingRegisters(docToWireAddress(POWER_FACTOR_DOC_ADDRESS), 2);
+  status = result;
+  if (result != ModbusMaster::ku8MBSuccess) {
+    value = NAN;
+    return false;
+  }
+
+  uint16_t registers[2] = { modbus.getResponseBuffer(0), modbus.getResponseBuffer(1) };
+  if (!decodeFourQuadrantPowerFactor(registers, value)) {
     status = 0xFE;
     return false;
   }
@@ -45,7 +54,7 @@ void pollPowerMeter() {
   if (!fieldGood && allInstantaneousGood) firstInstantaneousError = status;
   allInstantaneousGood &= fieldGood;
   reading.power = fieldGood ? value : NAN;
-  fieldGood = readFloat32(POWER_FACTOR_DOC_ADDRESS, value, status);
+  fieldGood = readPowerFactor(value, status);
   if (!fieldGood && allInstantaneousGood) firstInstantaneousError = status;
   allInstantaneousGood &= fieldGood;
   reading.powerFactor = fieldGood ? value : NAN;
@@ -54,7 +63,7 @@ void pollPowerMeter() {
   allInstantaneousGood &= fieldGood;
   reading.frequency = fieldGood ? value : NAN;
 
-  if (ENERGY_REGISTER_MODE == EnergyRegisterMode::PM53Float32) {
+  if (ENERGY_REGISTER_MODE == EnergyRegisterMode::Float32) {
     uint8_t energyStatus = ModbusMaster::ku8MBSuccess;
     reading.energyAvailable = readFloat32(ENERGY_REGISTER_DOC_ADDRESS, reading.energy, energyStatus);
     if (!reading.energyAvailable) {

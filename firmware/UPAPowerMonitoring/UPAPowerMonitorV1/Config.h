@@ -26,7 +26,7 @@ enum class EnergyRegisterMode : uint8_t {
 #endif
 
 #ifndef UPA_PM_PROFILE
-#define UPA_PM_PROFILE UPA_PM_PROFILE_PM5500
+#define UPA_PM_PROFILE UPA_PM_PROFILE_PM5330
 #endif
 
 #include "PM5330Config.h"

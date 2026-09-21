@@ -28,6 +28,10 @@ const eslintConfig = defineConfig([
     "next-env.d.ts",
     ".opencode/**",
     ".venv/**",
+    "scripts/**",
+    "firmware/**",
+    "firebase/**",
+    "docs/**",
     "firmware/**/Libraries/**",
   ]),
 ]);

@@ -17,55 +17,106 @@ enum class EnergyRegisterMode : uint8_t {
 #define UPA_PM_PROFILE UPA_PM_PROFILE_PM5500
 #endif
 
-#if UPA_PM_PROFILE == UPA_PM_PROFILE_PM5330
 #include "PM5330Config.h"
-#elif UPA_PM_PROFILE == UPA_PM_PROFILE_PM5500
 #include "PM5500Config.h"
+
+struct MeterRegisterProfile {
+  const char *meterModel;
+  const char *meterFamily;
+  uint16_t voltageDocAddress;
+  uint16_t currentDocAddress;
+  uint16_t powerDocAddress;
+  uint16_t powerFactorDocAddress;
+  uint16_t frequencyDocAddress;
+  EnergyRegisterMode energyMode;
+  uint16_t energyDocAddress;
+};
+
+constexpr MeterRegisterProfile PM5330_METER_PROFILE = {
+  "PM5330", PM5330Profile::METER_FAMILY, PM5330Profile::VOLTAGE_DOC_ADDRESS,
+  PM5330Profile::CURRENT_DOC_ADDRESS, PM5330Profile::POWER_DOC_ADDRESS,
+  PM5330Profile::POWER_FACTOR_DOC_ADDRESS, PM5330Profile::FREQUENCY_DOC_ADDRESS,
+  PM5330Profile::ENERGY_MODE, PM5330Profile::ENERGY_DOC_ADDRESS,
+};
+constexpr MeterRegisterProfile PM5500_METER_PROFILE = {
+  "PM5500", PM5500Profile::METER_FAMILY, PM5500Profile::VOLTAGE_DOC_ADDRESS,
+  PM5500Profile::CURRENT_DOC_ADDRESS, PM5500Profile::POWER_DOC_ADDRESS,
+  PM5500Profile::POWER_FACTOR_DOC_ADDRESS, PM5500Profile::FREQUENCY_DOC_ADDRESS,
+  PM5500Profile::ENERGY_MODE, PM5500Profile::ENERGY_DOC_ADDRESS,
+};
+
+inline const MeterRegisterProfile &meterRegisterProfile(const String &meterProfile) {
+  return meterProfile == "PM5330" ? PM5330_METER_PROFILE : PM5500_METER_PROFILE;
+}
+
+#if UPA_PM_PROFILE == UPA_PM_PROFILE_PM5330
+constexpr uint8_t MODBUS_SLAVE_ID = PM5330Profile::SLAVE_ID;
+constexpr uint32_t MODBUS_BAUD = PM5330Profile::BAUD;
+constexpr uint32_t MODBUS_SERIAL_CONFIG = PM5330Profile::SERIAL_CONFIG;
+#elif UPA_PM_PROFILE == UPA_PM_PROFILE_PM5500
+constexpr uint8_t MODBUS_SLAVE_ID = PM5500Profile::SLAVE_ID;
+constexpr uint32_t MODBUS_BAUD = PM5500Profile::BAUD;
+constexpr uint32_t MODBUS_SERIAL_CONFIG = PM5500Profile::SERIAL_CONFIG;
 #else
 #error "Unsupported UPA_PM_PROFILE"
 #endif
+constexpr uint32_t DEFAULT_POLL_INTERVAL_MS = 10000UL;
+constexpr uint32_t CONTROL_POLL_INTERVAL_MS = 5000UL;
+constexpr char FIRMWARE_VERSION[] = "1.0.0";
+constexpr char FIRMWARE_SCHEMA_VERSION[] = "1";
+constexpr char FIRMWARE_OTA_PREFIX[] = "firmware/power-monitoring/UPAPowerMonitorV1/";
 
-constexpr uint8_t MODBUS_SLAVE_ID = PowerMeterProfile::SLAVE_ID;
-constexpr uint32_t MODBUS_BAUD = PowerMeterProfile::BAUD;
-constexpr uint32_t MODBUS_SERIAL_CONFIG = PowerMeterProfile::SERIAL_CONFIG;
+struct RuntimePowerConfig {
+  String meterProfile;
+  uint8_t modbusSlaveId;
+  uint32_t baudRate;
+  uint32_t serialConfig;
+  uint32_t pollIntervalMs;
+};
+
+inline uint32_t serialConfigFromName(const String &name) {
+  if (name == "8N1") return SERIAL_8N1;
+  if (name == "8E1") return SERIAL_8E1;
+  return 0;
+}
+
+inline const char *serialConfigName(uint32_t config) {
+  return config == SERIAL_8N1 ? "8N1" : "8E1";
+}
 // TEST ONLY: ESP32 Dev Module klasik + MAX485 eksternal.
 // Production S3: TX=17, RX=18, DE/RE=-1.
 constexpr int RS485_TX_PIN = 25;
 constexpr int RS485_RX_PIN = 32;
 constexpr int RS485_DE_RE_PIN = 33;
 
-constexpr uint32_t POLL_INTERVAL_MS = 10000UL;
 constexpr uint32_t SERIAL_BAUD = 115200;
 constexpr uint32_t WIFI_RECONNECT_INTERVAL_MS = 30000UL;
 constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000UL;
 constexpr uint32_t NTP_RETRY_INTERVAL_MS = 30000UL;
 constexpr uint32_t FIREBASE_RTDB_QUEUE_THRESHOLD = 4;
 constexpr uint32_t FIREBASE_AUTH_EXPIRE_PERIOD = 3000UL;
+constexpr uint32_t CONFIG_PORTAL_TIMEOUT_MS = 5UL * 60UL * 1000UL;
+constexpr uint32_t CONFIG_BUTTON_PORTAL_HOLD_MS = 5000UL;
+constexpr uint32_t CONFIG_BUTTON_ERASE_HOLD_MS = 10000UL;
 
 constexpr char CONFIG_NAMESPACE[] = "power-cfg";
 constexpr char DEFAULT_STATION_SSID[] = "";
 constexpr char DEFAULT_STATION_PASSWORD[] = "";
-constexpr char DEFAULT_DEVICE_ID[] = "power-monitor-1";
-constexpr char DEFAULT_FIREBASE_EMAIL[] = "";
-constexpr char DEFAULT_FIREBASE_PASSWORD[] = "";
+constexpr char DEVICE_ID[] = "UPA-PWR-001";
+// Set pilot credentials at build time. Do not store credentials in NVS.
+constexpr char FIREBASE_PILOT_EMAIL[] = "";
+constexpr char FIREBASE_PILOT_PASSWORD[] = "";
 constexpr char FIREBASE_API_KEY[] = "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0";
 constexpr char FIREBASE_DATABASE_URL[] = "https://ot-upa-insight-default-rtdb.firebaseio.com/";
+constexpr char FIREBASE_STORAGE_BUCKET[] = "ot-upa-insight.firebasestorage.app";
 constexpr char CONFIG_PORTAL_SSID[] = "UPA-PowerMonitor-Config";
 
-constexpr char AP_SSID[] = "UPA-PowerMonitor-Config";
+constexpr int CONFIG_BUTTON_PIN = 4;
+constexpr int CONFIG_LED_PIN = 27;
 constexpr char AP_PASSWORD[] = "upa-power";
 const IPAddress AP_IP(192, 168, 4, 1);
 const IPAddress AP_GATEWAY(192, 168, 4, 1);
 const IPAddress AP_SUBNET(255, 255, 255, 0);
-
-constexpr EnergyRegisterMode ENERGY_REGISTER_MODE = PowerMeterProfile::ENERGY_MODE;
-constexpr uint16_t ENERGY_REGISTER_DOC_ADDRESS = PowerMeterProfile::ENERGY_DOC_ADDRESS;
-
-constexpr uint16_t VOLTAGE_DOC_ADDRESS = PowerMeterProfile::VOLTAGE_DOC_ADDRESS;
-constexpr uint16_t CURRENT_DOC_ADDRESS = PowerMeterProfile::CURRENT_DOC_ADDRESS;
-constexpr uint16_t POWER_DOC_ADDRESS = PowerMeterProfile::POWER_DOC_ADDRESS;
-constexpr uint16_t POWER_FACTOR_DOC_ADDRESS = PowerMeterProfile::POWER_FACTOR_DOC_ADDRESS;
-constexpr uint16_t FREQUENCY_DOC_ADDRESS = PowerMeterProfile::FREQUENCY_DOC_ADDRESS;
 
 constexpr uint16_t docToWireAddress(uint16_t documentationAddress) {
   return documentationAddress - 1;

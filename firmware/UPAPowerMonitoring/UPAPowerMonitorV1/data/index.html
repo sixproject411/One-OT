@@ -15,6 +15,7 @@
     .label { color: #8fa5bd; font-size: .85rem; }
     .value { display: block; font-size: 1.65rem; font-variant-numeric: tabular-nums; margin-top: 8px; }
     #error { min-height: 1.4em; color: #ff9d9d; margin-top: 20px; }
+    .config-link { display: inline-block; margin-top: 20px; color: #9ecbff; }
   </style>
 </head>
 <body>
@@ -28,6 +29,7 @@
     <div class="card"><span class="label">Frequency</span><strong class="value" id="frequency">N/A</strong></div>
   </main>
   <p id="error"></p>
+  <a class="config-link" href="/config">Configure WiFi</a>
   <script>
     const fields = { voltage: 'V', current: 'A', power: 'kW', energy: 'kWh', powerFactor: '', frequency: 'Hz' };
     function render(data) {

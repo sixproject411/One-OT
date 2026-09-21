@@ -3,7 +3,7 @@ static bool hasStationConfig() {
 }
 
 static bool hasFirebaseConfig() {
-  return firebaseEmail.length() > 0 && firebasePassword.length() > 0;
+  return strlen(FIREBASE_PILOT_EMAIL) > 0 && strlen(FIREBASE_PILOT_PASSWORD) > 0;
 }
 
 static void shutdownFirebaseSession() {
@@ -13,6 +13,10 @@ static void shutdownFirebaseSession() {
   reportedForConnection = false;
   reportedInFlight = false;
   latestInFlight = false;
+  controlRequestInFlight = false;
+  controlStatusInFlight = false;
+  otaInProgress = false;
+  otaStatusInFlight = false;
   latestInFlightRevision = 0;
   latestPublishedRevision = 0;
   if (firebaseAuth != nullptr) {
@@ -27,33 +31,27 @@ void timeavailable(struct timeval *timeValue) {
   Serial.println("NTP synchronized");
 }
 
-bool isValidDeviceId(const String &value) {
-  if (value.length() == 0 || value.length() > 64) return false;
-  for (size_t i = 0; i < value.length(); i++) {
-    const char c = value.charAt(i);
-    if (c == '.' || c == '#' || c == '$' || c == '[' || c == ']' || c == '/' || isspace(c)) return false;
-  }
-  return true;
-}
-
 void initNetworkConfig() {
   powerPrefs.begin(CONFIG_NAMESPACE, false);
   stationSsid = powerPrefs.getString("ssid", DEFAULT_STATION_SSID);
   stationPassword = powerPrefs.getString("pass", DEFAULT_STATION_PASSWORD);
-  deviceId = powerPrefs.getString("deviceId", DEFAULT_DEVICE_ID);
-  firebaseEmail = powerPrefs.getString("fbEmail", DEFAULT_FIREBASE_EMAIL);
-  firebasePassword = powerPrefs.getString("fbPass", DEFAULT_FIREBASE_PASSWORD);
+  const bool portalRequested = powerPrefs.getBool("portal", false);
+  // Remove credentials and identity persisted by pre-pilot firmware.
+  powerPrefs.remove("deviceId");
+  powerPrefs.remove("fbEmail");
+  powerPrefs.remove("fbPass");
   powerPrefs.end();
 
   WiFi.setAutoReconnect(false);
   WiFi.persistent(false);
-  if (hasStationConfig()) {
+  if (portalRequested || !hasStationConfig()) {
+    startConfigPortal();
+  } else {
+    WiFi.mode(WIFI_STA);
     WiFi.begin(stationSsid.c_str(), stationPassword.c_str());
     nextWifiAttemptAt = millis() + WIFI_RECONNECT_INTERVAL_MS;
     wifiAttemptActive = true;
     Serial.printf("WiFi STA starting: %s\n", stationSsid.c_str());
-  } else {
-    Serial.println("WiFi STA disabled: configure SSID through local portal");
   }
 }
 
@@ -96,6 +94,7 @@ static void serviceWiFi() {
 }
 
 void serviceNetwork() {
+  if (portalMode) return;
   serviceWiFi();
 }
 
@@ -143,11 +142,12 @@ static void firebaseResult(AsyncResult &result) {
 }
 
 static String latestPath(const char *leaf) {
-  return String("/projects/power-monitoring/devices/") + deviceId + "/" + leaf;
+  return String("/projects/power-monitoring/devices/") + DEVICE_ID + "/" + leaf;
 }
 
 static String buildFirebasePayload() {
   JsonDocument doc;
+  doc["deviceId"] = DEVICE_ID;
   buildReadingJson(doc);
   String payload;
   serializeJson(doc, payload);
@@ -156,7 +156,12 @@ static String buildFirebasePayload() {
 
 static String buildReportedPayload() {
   JsonDocument doc;
-  doc["meterFamily"] = PowerMeterProfile::METER_FAMILY;
+  const MeterRegisterProfile &profile = meterRegisterProfile(runtimePowerConfig.meterProfile);
+  doc["meterFamily"] = profile.meterFamily;
+  doc["meterModel"] = profile.meterModel;
+  doc["firmwareVersion"] = FIRMWARE_VERSION;
+  doc["schemaVersion"] = FIRMWARE_SCHEMA_VERSION;
+  doc["deviceId"] = DEVICE_ID;
   doc["firmware"] = "UPAPowerMonitorV1";
   JsonArray capabilities = doc["capabilities"].to<JsonArray>();
   capabilities.add("voltage");
@@ -165,6 +170,9 @@ static String buildReportedPayload() {
   capabilities.add("energy");
   capabilities.add("frequency");
   capabilities.add("powerFactor");
+  const bool otaReady = hasOtaCapablePartition();
+  doc["otaReady"] = otaReady;
+  if (otaReady) capabilities.add("ota");
   String payload;
   serializeJson(doc, payload);
   return payload;
@@ -176,15 +184,18 @@ static void initFirebase() {
   // Pilot transport only: production must replace this with CA validation.
   sslClient.setInsecure();
   firebaseSessionGeneration++;
-  firebaseAuth = new UserAuth(FIREBASE_API_KEY, firebaseEmail, firebasePassword, FIREBASE_AUTH_EXPIRE_PERIOD);
+  firebaseAuth = new UserAuth(FIREBASE_API_KEY, FIREBASE_PILOT_EMAIL, FIREBASE_PILOT_PASSWORD, FIREBASE_AUTH_EXPIRE_PERIOD);
   initializeApp(firebaseClient, firebaseApp, *firebaseAuth, authHandler, String("powerAuth-") + firebaseSessionGeneration);
   firebaseApp.getApp<RealtimeDatabase>(Database);
+  firebaseApp.getApp<Storage>(FirmwareStorage);
   Database.url(FIREBASE_DATABASE_URL);
   fbInitialized = true;
   Serial.println("Firebase initialized");
 }
 
 void handleFirebaseTasks() {
+  if (portalMode) return;
+
   if (WiFi.status() != WL_CONNECTED) {
     if (fbInitialized) firebaseClient.stopAsync(true);
     return;
@@ -193,7 +204,10 @@ void handleFirebaseTasks() {
   initFirebase();
   if (!fbInitialized) return;
   firebaseApp.loop();
-  if (!firebaseApp.ready() || !timeReady || lastReading.timestamp == 0 || !canEnqueueRtdb()) return;
+  if (!firebaseApp.ready() || !timeReady) return;
+  serviceRemoteControl();
+  serviceOtaStatus();
+  if (lastReading.timestamp == 0 || !canEnqueueRtdb()) return;
 
   if (!reportedForConnection && !reportedInFlight) {
     reportedInFlight = true;
@@ -207,27 +221,62 @@ void handleFirebaseTasks() {
   }
 }
 
-void savePowerConfig(const String &ssid, const String &pass, const String &id, const String &email, const String &fbPass) {
-  shutdownFirebaseSession();
+void savePowerConfig(const String &ssid, const String &pass) {
   powerPrefs.begin(CONFIG_NAMESPACE, false);
   powerPrefs.putString("ssid", ssid);
   powerPrefs.putString("pass", pass);
-  powerPrefs.putString("deviceId", id);
-  powerPrefs.putString("fbEmail", email);
-  powerPrefs.putString("fbPass", fbPass);
+  powerPrefs.remove("portal");
   powerPrefs.end();
   stationSsid = ssid;
   stationPassword = pass;
-  deviceId = id;
-  firebaseEmail = email;
-  firebasePassword = fbPass;
-  WiFi.disconnect(false, false);
-  wifiWasConnected = false;
-  timeReady = false;
-  nextWifiAttemptAt = 0;
-  Serial.println("Network config saved; reconnect scheduled");
+  Serial.println("WiFi config saved; reboot scheduled");
 }
 
-void setPortalRequestFlag() {
+void clearStationConfig() {
+  powerPrefs.begin(CONFIG_NAMESPACE, false);
+  powerPrefs.remove("ssid");
+  powerPrefs.remove("pass");
+  powerPrefs.putBool("portal", true);
+  powerPrefs.end();
+  stationSsid = "";
+  stationPassword = "";
+}
+
+void scheduleRestart(unsigned long delayMs) {
+  restartPending = true;
+  restartAt = millis() + delayMs;
+}
+
+void startConfigPortal() {
+  portalMode = true;
+  portalStartedAt = millis();
+  WiFi.mode(WIFI_AP);
+  WiFi.softAPConfig(AP_IP, AP_GATEWAY, AP_SUBNET);
+  WiFi.softAP(CONFIG_PORTAL_SSID, AP_PASSWORD);
+  digitalWrite(CONFIG_LED_PIN, HIGH);
   Serial.printf("Config portal: %s at %s\n", CONFIG_PORTAL_SSID, WiFi.softAPIP().toString().c_str());
+}
+
+void serviceConfigButton() {
+  const bool pressed = digitalRead(CONFIG_BUTTON_PIN) == LOW;
+  if (pressed && !configButtonPressed) {
+    configButtonPressed = true;
+    configButtonPressedAt = millis();
+    return;
+  }
+  if (pressed || !configButtonPressed) return;
+
+  const unsigned long heldMs = millis() - configButtonPressedAt;
+  configButtonPressed = false;
+  if (heldMs >= CONFIG_BUTTON_ERASE_HOLD_MS) {
+    clearStationConfig();
+    Serial.println("WiFi credentials cleared; starting config portal");
+    scheduleRestart(0);
+  } else if (heldMs >= CONFIG_BUTTON_PORTAL_HOLD_MS) {
+    powerPrefs.begin(CONFIG_NAMESPACE, false);
+    powerPrefs.putBool("portal", true);
+    powerPrefs.end();
+    Serial.println("Config portal requested");
+    scheduleRestart(0);
+  }
 }

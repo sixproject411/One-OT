@@ -1,7 +1,7 @@
 #ifndef UPA_POWER_MONITOR_PM5330_CONFIG_H
 #define UPA_POWER_MONITOR_PM5330_CONFIG_H
 
-namespace PowerMeterProfile {
+namespace PM5330Profile {
 
 static constexpr char NAME[] = "PowerLogic PM5330";
 static constexpr char METER_FAMILY[] = "PM53XX";
@@ -19,6 +19,6 @@ constexpr uint16_t ENERGY_DOC_ADDRESS = 2700;
 
 constexpr EnergyRegisterMode ENERGY_MODE = EnergyRegisterMode::Float32;
 
-}  // namespace PowerMeterProfile
+}  // namespace PM5330Profile
 
 #endif

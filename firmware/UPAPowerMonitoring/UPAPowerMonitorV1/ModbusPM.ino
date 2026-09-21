@@ -16,8 +16,8 @@ static bool readFloat32(uint16_t documentationAddress, float &value, uint8_t &st
   return true;
 }
 
-static bool readPowerFactor(float &value, uint8_t &status) {
-  const uint8_t result = modbus.readHoldingRegisters(docToWireAddress(POWER_FACTOR_DOC_ADDRESS), 2);
+static bool readPowerFactor(const MeterRegisterProfile &profile, float &value, uint8_t &status) {
+  const uint8_t result = modbus.readHoldingRegisters(docToWireAddress(profile.powerFactorDocAddress), 2);
   status = result;
   if (result != ModbusMaster::ku8MBSuccess) {
     value = NAN;
@@ -33,6 +33,7 @@ static bool readPowerFactor(float &value, uint8_t &status) {
 }
 
 void pollPowerMeter() {
+  const MeterRegisterProfile &profile = meterRegisterProfile(runtimePowerConfig.meterProfile);
   PowerReading reading = lastReading;
   reading.timestamp = epochMillis();
   reading.energyAvailable = false;
@@ -42,30 +43,30 @@ void pollPowerMeter() {
   bool allInstantaneousGood = true;
   float value = NAN;
 
-  bool fieldGood = readFloat32(VOLTAGE_DOC_ADDRESS, value, status);
+  bool fieldGood = readFloat32(profile.voltageDocAddress, value, status);
   if (!fieldGood) firstInstantaneousError = status;
   allInstantaneousGood &= fieldGood;
   reading.voltage = fieldGood ? value : NAN;
-  fieldGood = readFloat32(CURRENT_DOC_ADDRESS, value, status);
+  fieldGood = readFloat32(profile.currentDocAddress, value, status);
   if (!fieldGood && allInstantaneousGood) firstInstantaneousError = status;
   allInstantaneousGood &= fieldGood;
   reading.current = fieldGood ? value : NAN;
-  fieldGood = readFloat32(POWER_DOC_ADDRESS, value, status);
+  fieldGood = readFloat32(profile.powerDocAddress, value, status);
   if (!fieldGood && allInstantaneousGood) firstInstantaneousError = status;
   allInstantaneousGood &= fieldGood;
   reading.power = fieldGood ? value : NAN;
-  fieldGood = readPowerFactor(value, status);
+  fieldGood = readPowerFactor(profile, value, status);
   if (!fieldGood && allInstantaneousGood) firstInstantaneousError = status;
   allInstantaneousGood &= fieldGood;
   reading.powerFactor = fieldGood ? value : NAN;
-  fieldGood = readFloat32(FREQUENCY_DOC_ADDRESS, value, status);
+  fieldGood = readFloat32(profile.frequencyDocAddress, value, status);
   if (!fieldGood && allInstantaneousGood) firstInstantaneousError = status;
   allInstantaneousGood &= fieldGood;
   reading.frequency = fieldGood ? value : NAN;
 
-  if (ENERGY_REGISTER_MODE == EnergyRegisterMode::Float32) {
+  if (profile.energyMode == EnergyRegisterMode::Float32) {
     uint8_t energyStatus = ModbusMaster::ku8MBSuccess;
-    reading.energyAvailable = readFloat32(ENERGY_REGISTER_DOC_ADDRESS, reading.energy, energyStatus);
+    reading.energyAvailable = readFloat32(profile.energyDocAddress, reading.energy, energyStatus);
     if (!reading.energyAvailable) {
       reading.energy = NAN;
       if (energyStatus == ModbusMaster::ku8MBResponseTimedOut) {
@@ -78,7 +79,7 @@ void pollPowerMeter() {
         reading.error = String("Energy read failed, Modbus status 0x") + String(energyStatus, HEX);
       }
       Serial.printf("PM energy unavailable: doc %u wire %u status 0x%02X\n",
-                    ENERGY_REGISTER_DOC_ADDRESS, docToWireAddress(ENERGY_REGISTER_DOC_ADDRESS), energyStatus);
+                    profile.energyDocAddress, docToWireAddress(profile.energyDocAddress), energyStatus);
     }
   } else {
     reading.energy = NAN;

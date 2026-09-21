@@ -5,6 +5,9 @@ import { getPowerDeviceStatus } from "@/features/power-monitoring/lib/device-sta
 import { mergePowerDevices } from "@/features/power-monitoring/lib/merge-devices"
 import { averagePowerFactor } from "@/features/power-monitoring/lib/metrics"
 import { normalizePowerReading } from "@/features/power-monitoring/lib/reading-normalizer"
+import { normalizePowerDeviceControl, normalizePowerDeviceControlStatus, normalizeReported } from "@/features/power-monitoring/lib/realtime-normalizers"
+import { getControlStatusForRequest } from "@/features/power-monitoring/lib/control-status"
+import { buildPowerFirmwarePath, buildPowerFirmwareReleaseUpdates, validatePowerFirmwareRelease } from "@/features/power-monitoring/lib/firmware-ota"
 import { powerDeviceConfigSchema, powerTariffSchema } from "@/features/power-monitoring/model/schema"
 
 test("normalizes valid optional telemetry and drops invalid values", () => {
@@ -34,6 +37,74 @@ test("normalizes live quality and error strings without requiring them", () => {
     error: "meter timeout",
   })
   assert.deepEqual(normalizePowerReading({ power: 1.25, quality: 42, error: null }), { power: 1.25 })
+})
+
+test("normalizes reported metadata and drops unsupported capabilities", () => {
+  assert.deepEqual(normalizeReported({ meterFamily: "PM53XX", firmware: "v1", capabilities: ["power", "invalid"] }), {
+    meterFamily: "PM53XX",
+    firmware: "v1",
+    capabilities: ["power"],
+  })
+  assert.equal(normalizeReported({ meterFamily: "invalid" }), null)
+})
+
+test("normalizes explicit OTA readiness without inferring it from capability", () => {
+  assert.deepEqual(normalizeReported({ deviceId: "UPA-PWR-001", capabilities: ["ota"], otaReady: false }), {
+    meterFamily: undefined,
+    firmware: undefined,
+    capabilities: ["ota"],
+    deviceId: "UPA-PWR-001",
+    otaReady: false,
+  })
+})
+
+test("normalizes runtime meter model metadata", () => {
+  assert.deepEqual(normalizeReported({ meterModel: "PM5330" }), { meterFamily: undefined, meterModel: "PM5330", firmware: undefined, capabilities: [] })
+})
+
+test("accepts only constrained runtime control fields", () => {
+  const valid = { requestId: "request-1", requestedAt: 1_700_000_000_000, meterProfile: "PM5500", modbusSlaveId: 247, baudRate: 19200, serialConfig: "8E1", pollIntervalMs: 5000 }
+  assert.deepEqual(normalizePowerDeviceControl(valid), valid)
+  assert.equal(normalizePowerDeviceControl({ ...valid, modbusSlaveId: 248 }), null)
+  assert.equal(normalizePowerDeviceControl({ ...valid, baudRate: 115200 }), null)
+  assert.equal(normalizePowerDeviceControl({ ...valid, pollIntervalMs: 4999 }), null)
+})
+
+test("accepts OTA command only at exact family version path", () => {
+  const valid = { requestId: "ota-1", requestedAt: 1_700_000_000_000, meterProfile: "PM5500", modbusSlaveId: 1, baudRate: 19200, serialConfig: "8E1", pollIntervalMs: 10000, otaRequestId: "ota-1", otaVersion: "1.2.3", otaPath: "firmware/power-monitoring/UPAPowerMonitorV1/1.2.3.bin" }
+  assert.deepEqual(normalizePowerDeviceControl(valid), valid)
+  assert.equal(normalizePowerDeviceControl({ ...valid, otaPath: "firmware/power-monitoring/other/1.2.3.bin" }), null)
+  assert.equal(normalizePowerDeviceControl({ ...valid, otaVersion: "v1.2.3" }), null)
+  assert.equal(normalizePowerDeviceControl({ ...valid, otaVersion: "01.2.3", otaPath: "firmware/power-monitoring/UPAPowerMonitorV1/01.2.3.bin" }), null)
+})
+
+test("validates firmware release version, binary type, size, and fixed path", () => {
+  assert.equal(buildPowerFirmwarePath("1.2.3"), "firmware/power-monitoring/UPAPowerMonitorV1/1.2.3.bin")
+  assert.equal(validatePowerFirmwareRelease({ name: "release.bin", size: 5 * 1024 * 1024 }, "1.2.3"), null)
+  assert.match(validatePowerFirmwareRelease({ name: "release.hex", size: 1 }, "1.2.3") ?? "", /\.bin/)
+  assert.match(validatePowerFirmwareRelease({ name: "release.bin", size: 5 * 1024 * 1024 + 1 }, "1.2.3") ?? "", /5 MB/)
+  assert.match(validatePowerFirmwareRelease({ name: "release.bin", size: 1 }, "1.2") ?? "", /semantic/)
+  assert.match(validatePowerFirmwareRelease({ name: "release.bin", size: 1 }, "01.2.3") ?? "", /semantic/)
+})
+
+test("builds retry-safe atomic latest and history release updates", () => {
+  const release = { version: "1.2.3", path: buildPowerFirmwarePath("1.2.3"), size: 10, uploadedAt: 1 }
+  assert.deepEqual(buildPowerFirmwareReleaseUpdates(release), {
+    "/projects/power-monitoring/firmware/latest": release,
+    "/projects/power-monitoring/firmware/history/1.2.3": release,
+  })
+})
+
+test("normalizes applied and error runtime control acknowledgements", () => {
+  assert.deepEqual(normalizePowerDeviceControlStatus({ requestId: "request-1", state: "applied", appliedAt: 1, error: null }), { requestId: "request-1", state: "applied", appliedAt: 1, error: null })
+  assert.deepEqual(normalizePowerDeviceControlStatus({ requestId: "request-2", state: "error", appliedAt: 2, error: "Invalid baud" }), { requestId: "request-2", state: "error", appliedAt: 2, error: "Invalid baud" })
+  assert.equal(normalizePowerDeviceControlStatus({ requestId: "request-3", state: "pending", appliedAt: 3, error: null }), null)
+})
+
+test("shows a runtime control acknowledgement only for submitted request", () => {
+  const status = { requestId: "request-2", state: "applied" as const, appliedAt: 2, error: null }
+  assert.equal(getControlStatusForRequest(status, "request-1"), null)
+  assert.deepEqual(getControlStatusForRequest(status, "request-2"), status)
 })
 
 test("marks device online at sixty-second last-seen boundary", () => {

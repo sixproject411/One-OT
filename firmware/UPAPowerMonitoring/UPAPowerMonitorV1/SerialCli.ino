@@ -18,14 +18,18 @@ void serviceSerialCli() {
     delay(50);
     ESP.restart();
   } else if (commandUpper == "PORTAL") {
-    setPortalRequestFlag();
+    powerPrefs.begin(CONFIG_NAMESPACE, false);
+    powerPrefs.putBool("portal", true);
+    powerPrefs.end();
+    Serial.println("Config portal requested; rebooting");
+    scheduleRestart(0);
   } else if (commandUpper == "SHOW CONFIG") {
-    Serial.printf("Config: ssid=%s deviceId=%s firebaseEmail=%s portal=%s\n", stationSsid.c_str(), deviceId.c_str(), firebaseEmail.c_str(), CONFIG_PORTAL_SSID);
+    Serial.printf("Config: ssid=%s deviceId=%s portal=%s\n", stationSsid.c_str(), DEVICE_ID, portalMode ? "active" : "inactive");
   } else if (commandUpper.startsWith("SET CONFIG ")) {
     String rest = command.substring(11);
     const int separator = rest.indexOf(' ');
     if (separator <= 0) {
-      Serial.println("Usage: SET CONFIG <ssid|password|deviceId|firebaseEmail|firebasePassword> <value>");
+      Serial.println("Usage: SET CONFIG <ssid|password> <value>");
       return;
     }
     String key = rest.substring(0, separator);
@@ -33,25 +37,16 @@ void serviceSerialCli() {
     const String value = rest.substring(separator + 1);
     String ssid = stationSsid;
     String password = stationPassword;
-    String id = deviceId;
-    String email = firebaseEmail;
-    String fbPassword = firebasePassword;
     if (key == "SSID") ssid = value;
     else if (key == "PASSWORD") password = value;
-    else if (key == "DEVICEID") id = value;
-    else if (key == "FIREBASEEMAIL") email = value;
-    else if (key == "FIREBASEPASSWORD") fbPassword = value;
     else {
       Serial.println("Unknown config key");
       return;
     }
-    if (!isValidDeviceId(id)) {
-      Serial.println("Invalid deviceId");
-      return;
-    }
-    savePowerConfig(ssid, password, id, email, fbPassword);
-    Serial.println("Config saved");
+    savePowerConfig(ssid, password);
+    Serial.println("WiFi config saved; rebooting");
+    scheduleRestart(0);
   } else {
-    Serial.println("Commands: SHOW, POLL, SHOW CONFIG, SET CONFIG <key> <value>, PORTAL, REBOOT");
+    Serial.println("Commands: SHOW, POLL, SHOW CONFIG, SET CONFIG <ssid|password> <value>, PORTAL, REBOOT");
   }
 }

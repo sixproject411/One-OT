@@ -9,15 +9,15 @@ enum class EnergyRegisterMode : uint8_t {
 #define SERIAL_8E1 0x0006
 #include "../UPAPowerMonitorV1/PM5330Config.h"
 
-static_assert(PowerMeterProfile::VOLTAGE_DOC_ADDRESS == 3036);
-static_assert(PowerMeterProfile::CURRENT_DOC_ADDRESS == 3010);
-static_assert(PowerMeterProfile::POWER_DOC_ADDRESS == 3060);
-static_assert(PowerMeterProfile::POWER_FACTOR_DOC_ADDRESS == 3084);
-static_assert(PowerMeterProfile::FREQUENCY_DOC_ADDRESS == 3110);
-static_assert(PowerMeterProfile::ENERGY_DOC_ADDRESS == 2700);
-static_assert(PowerMeterProfile::ENERGY_MODE == EnergyRegisterMode::Float32);
+static_assert(PM5330Profile::VOLTAGE_DOC_ADDRESS == 3036);
+static_assert(PM5330Profile::CURRENT_DOC_ADDRESS == 3010);
+static_assert(PM5330Profile::POWER_DOC_ADDRESS == 3060);
+static_assert(PM5330Profile::POWER_FACTOR_DOC_ADDRESS == 3084);
+static_assert(PM5330Profile::FREQUENCY_DOC_ADDRESS == 3110);
+static_assert(PM5330Profile::ENERGY_DOC_ADDRESS == 2700);
+static_assert(PM5330Profile::ENERGY_MODE == EnergyRegisterMode::Float32);
 
 int main() {
-  assert(PowerMeterProfile::SLAVE_ID == 1);
-  assert(PowerMeterProfile::BAUD == 19200);
+  assert(PM5330Profile::SLAVE_ID == 1);
+  assert(PM5330Profile::BAUD == 19200);
 }

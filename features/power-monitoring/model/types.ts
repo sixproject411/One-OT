@@ -20,14 +20,54 @@ export type PowerReading = Partial<{
 
 export type PowerDeviceReported = {
   meterFamily?: PowerMeterFamily
+  meterModel?: PowerMeterProfile
   firmware?: string
+  firmwareVersion?: string
+  schemaVersion?: string
+  deviceId?: string
   capabilities?: PowerCapability[]
+  otaReady?: boolean
+}
+
+export type PowerMeterProfile = "PM5330" | "PM5500"
+export type PowerSerialConfig = "8N1" | "8E1"
+
+export type PowerDeviceControl = {
+  requestId: string
+  requestedAt: number
+  meterProfile: PowerMeterProfile
+  modbusSlaveId: number
+  baudRate: 9600 | 19200 | 38400
+  serialConfig: PowerSerialConfig
+  pollIntervalMs: number
+  otaRequestId?: string
+  otaVersion?: string
+  otaPath?: string
+}
+
+export type PowerDeviceControlStatus = {
+  requestId: string
+  state: "applied" | "queued" | "downloading" | "success" | "error"
+  appliedAt: number
+  error: string | null
+  otaState?: "queued" | "downloading" | "success" | "error"
+  otaProgress?: number
+  otaError?: string | null
+}
+
+export type PowerFirmwareRelease = {
+  version: string
+  path: string
+  size: number
+  uploadedAt: number
 }
 
 export type PowerRealtimeDevice = {
   deviceId: string
   latest: PowerReading | null
   reported: PowerDeviceReported | null
+  control?: PowerDeviceControl | null
+  controlStatus?: PowerDeviceControlStatus | null
 }
 
 export type PowerDeviceConfig = {

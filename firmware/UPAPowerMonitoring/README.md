@@ -14,12 +14,36 @@ V1 berjalan lokal dan dapat mengirim telemetry realtime ke Firebase:
 
 - Modbus RTU ke PowerLogic PM5330 atau PM5500
 - Serial output untuk diagnostics
-- WiFi AP lokal
-- WiFi STA dengan konfigurasi NVS
+- WiFi STA untuk mode normal
+- Temporary WiFi AP lokal untuk provisioning dan recovery OTA
 - Dashboard LittleFS
 - JSON endpoint `/api/reading`
 - Firebase RTDB `latest` telemetry dan `reported` metadata setelah NTP sync
 - Config portal lokal (`/config`, `/save`) dan OTA (`/update`)
+
+Identity perangkat adalah `UPA-PWR-001` dan dikompilasi ke firmware. Identity
+serta kredensial Firebase pilot tidak dapat diubah lewat NVS, portal, atau
+Serial CLI. Isi konstanta Firebase pilot saat build tanpa memasukkan kredensial
+nyata ke source control.
+
+### WiFi Provisioning
+
+Normal mode hanya memakai WiFi STA. Jika SSID belum tersimpan atau flag portal
+terset, perangkat membuat AP `UPA-PowerMonitor-Config` di `192.168.4.1` selama
+lima menit. Hubungkan ke AP, buka `http://192.168.4.1/config`, masukkan SSID dan
+password, lalu perangkat reboot ke mode STA. Endpoint `/api/reading` tetap
+tersedia. Endpoint recovery `/update` hanya aktif untuk client AP saat portal
+berjalan.
+
+| Function | Pin | Logic |
+|----------|-----|-------|
+| Config button | GPIO4 | active-low, `INPUT_PULLUP` |
+| Config LED | GPIO27 | active-high |
+
+- Lepaskan button setelah tahan 5-<10 detik: set flag portal, lalu reboot.
+- Lepaskan button setelah tahan 10 detik atau lebih: hapus hanya SSID/password,
+  set flag portal, lalu reboot.
+- LED menyala selama portal aktif. Portal timeout lima menit lalu reboot normal.
 
 Firebase memakai payload flat yang sama dengan endpoint lokal:
 
@@ -187,7 +211,8 @@ hanya pada dua ujung fisik bus jika diperlukan oleh topologi test.
 3. Upload sketch `UPAPowerMonitorV1.ino`.
 4. Upload filesystem LittleFS dari folder `data/`.
 5. Buka Serial Monitor pada `115200`.
-6. Pastikan AP `UPA-PowerMonitor` aktif pada `192.168.4.1`.
+6. Jika SSID belum dikonfigurasi, hubungkan ke AP `UPA-PowerMonitor-Config` pada
+   `192.168.4.1`, lalu buka `/config` untuk menyimpan WiFi STA.
 7. Jalankan command `SHOW`, lalu `POLL`.
 8. Buka dashboard lokal dan endpoint `/api/reading`.
 9. Bandingkan Vavg, Iavg, Ptot, power factor, frequency, dan EDel dengan

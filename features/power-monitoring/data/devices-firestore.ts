@@ -79,7 +79,7 @@ export async function deleteFirestoreCollectionInChunks(
 }
 
 export async function deletePowerDevice(deviceId: string): Promise<{ deletedHistoryDocs: number }> {
-  const deletedHistoryDocs = await deleteFirestoreCollectionInChunks(["projects", PROJECT_ID, "history", deviceId, "points"])
+  const deletedHistoryDocs = await deleteFirestoreCollectionInChunks(["projects", PROJECT_ID, DEVICES_COLLECTION, deviceId, "history"])
   await deleteDoc(doc(devicesCollection(), deviceId))
   await rtdbRemove(rtdbRef(rtdb, `/projects/power-monitoring/devices/${deviceId}`))
   return { deletedHistoryDocs }

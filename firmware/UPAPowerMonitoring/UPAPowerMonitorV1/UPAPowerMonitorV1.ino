@@ -11,11 +11,14 @@
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
 #include <Update.h>
+#include <esp_ota_ops.h>
 #include <ArduinoJson.h>
 #include <ModbusMaster.h>
 
 #define ENABLE_USER_AUTH
 #define ENABLE_DATABASE
+#define ENABLE_STORAGE
+#define ENABLE_OTA
 #include "../../UPATrayWatcher/libraries/ESP_SSLClient/src/ESP_SSLClient.h"
 #include "../../UPATrayWatcher/libraries/FirebaseClient/src/FirebaseClient.h"
 
@@ -42,13 +45,28 @@ AsyncWebServer webServer(80);
 PowerReading lastReading;
 uint32_t nextPollAt = 0;
 bool pollRequested = true;
+RuntimePowerConfig runtimePowerConfig;
+String lastControlRequestId;
+String pendingControlAckRequestId;
+String pendingControlAckState;
+String pendingControlAckError;
+unsigned long nextControlPollAt = 0;
+bool controlRequestInFlight = false;
+bool controlStatusInFlight = false;
+bool otaInProgress = false;
+bool otaStatusInFlight = false;
+String otaRequestId;
+int otaLastProgress = -1;
+String otaPendingState;
+int otaPendingProgress = -1;
+String otaPendingError;
+String otaStatusSentState;
+int otaStatusSentProgress = -1;
+String otaStatusSentError;
 
 Preferences powerPrefs;
 String stationSsid;
 String stationPassword;
-String deviceId;
-String firebaseEmail;
-String firebasePassword;
 unsigned long nextWifiAttemptAt = 0;
 unsigned long nextNtpAttemptAt = 0;
 bool wifiWasConnected = false;
@@ -63,15 +81,20 @@ uint32_t latestInFlightRevision = 0;
 uint32_t latestPublishedRevision = 0;
 bool latestInFlight = false;
 uint32_t firebaseSessionGeneration = 0;
-bool otaRestartPending = false;
+bool restartPending = false;
 bool otaUploadRejected = false;
-unsigned long otaRestartAt = 0;
+unsigned long restartAt = 0;
+bool portalMode = false;
+unsigned long portalStartedAt = 0;
+bool configButtonPressed = false;
+unsigned long configButtonPressedAt = 0;
 
 using FirebaseAsyncClient = AsyncClientClass;
 WiFiClientSecure sslClient;
 FirebaseAsyncClient firebaseClient(sslClient);
 FirebaseApp firebaseApp;
 RealtimeDatabase Database;
+Storage FirmwareStorage;
 UserAuth *firebaseAuth = nullptr;
 
 void beginLocalWeb();
@@ -83,18 +106,27 @@ bool isUsable(float value);
 void initNetworkConfig();
 void serviceNetwork();
 void handleFirebaseTasks();
-void setPortalRequestFlag();
+void startConfigPortal();
+void serviceConfigButton();
+void scheduleRestart(unsigned long delayMs);
+void clearStationConfig();
 uint64_t epochMillis();
-bool isValidDeviceId(const String &value);
 bool isPortalClient(AsyncWebServerRequest *request);
 void timeavailable(struct timeval *timeValue);
+void loadRuntimePowerConfig();
+void configureModbus();
+void serviceRemoteControl();
+void processOtaCommand(const String &requestId, const String &version, const String &path);
+void serviceOtaStatus();
+static bool hasOtaCapablePartition();
 
 void setup() {
   Serial.begin(SERIAL_BAUD);
   delay(100);
-  Serial.printf("UPA Power Monitor V1 | %s | AP + STA\n", PowerMeterProfile::NAME);
+  loadRuntimePowerConfig();
+  Serial.printf("UPA Power Monitor V1 | %s | %s\n", runtimePowerConfig.meterProfile.c_str(), DEVICE_ID);
 
-  modbusSerial.begin(MODBUS_BAUD, MODBUS_SERIAL_CONFIG, RS485_RX_PIN, RS485_TX_PIN);
+  configureModbus();
   if (RS485_DE_RE_PIN >= 0) {
     pinMode(RS485_DE_RE_PIN, OUTPUT);
     digitalWrite(RS485_DE_RE_PIN, LOW);
@@ -105,31 +137,36 @@ void setup() {
       digitalWrite(RS485_DE_RE_PIN, LOW);
     });
   }
-  modbus.begin(MODBUS_SLAVE_ID, modbusSerial);
-
-  WiFi.mode(WIFI_AP_STA);
+  pinMode(CONFIG_BUTTON_PIN, INPUT_PULLUP);
+  pinMode(CONFIG_LED_PIN, OUTPUT);
+  digitalWrite(CONFIG_LED_PIN, LOW);
   initNetworkConfig();
-  WiFi.softAPConfig(AP_IP, AP_GATEWAY, AP_SUBNET);
-  WiFi.softAP(AP_SSID, AP_PASSWORD);
-  Serial.printf("AP ready: %s at %s\n", AP_SSID, WiFi.softAPIP().toString().c_str());
-
   beginLocalWeb();
   nextPollAt = millis();
 }
 
 void loop() {
   serviceSerialCli();
+  serviceConfigButton();
   serviceNetwork();
   handleFirebaseTasks();
 
-  if (otaRestartPending && static_cast<long>(millis() - otaRestartAt) >= 0) {
+  if (portalMode && millis() - portalStartedAt >= CONFIG_PORTAL_TIMEOUT_MS) {
+    powerPrefs.begin(CONFIG_NAMESPACE, false);
+    powerPrefs.remove("portal");
+    powerPrefs.end();
+    Serial.println("Config portal timed out; rebooting normal mode");
+    scheduleRestart(0);
+  }
+
+  if (restartPending && static_cast<long>(millis() - restartAt) >= 0) {
     ESP.restart();
   }
 
   const uint32_t now = millis();
   if (pollRequested || static_cast<int32_t>(now - nextPollAt) >= 0) {
     pollRequested = false;
-    nextPollAt = now + POLL_INTERVAL_MS;
+    nextPollAt = now + runtimePowerConfig.pollIntervalMs;
     pollPowerMeter();
   }
 }

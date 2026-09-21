@@ -7,6 +7,7 @@ export const POWER_CAPABILITIES = [
   "energy",
   "frequency",
   "powerFactor",
+  "ota",
 ] as const
 
 export const ONLINE_THRESHOLD_MS = 60_000

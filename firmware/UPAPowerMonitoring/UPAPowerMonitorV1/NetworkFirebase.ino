@@ -12,9 +12,11 @@ static void shutdownFirebaseSession() {
   firebaseClient.stopAsync(true);
   deinitializeApp(firebaseApp);
   fbInitialized = false;
+  firebaseReadyLogged = false;
   reportedForConnection = false;
   reportedInFlight = false;
   latestInFlight = false;
+  latestDeliveryHealthy = false;
   controlRequestInFlight = false;
   controlStatusInFlight = false;
   otaInProgress = false;
@@ -112,6 +114,7 @@ static void authHandler(AsyncResult &result) {
   const String uid = result.uid();
   const String authPrefix = String("powerAuth-");
   if (!uid.startsWith(authPrefix) || uid.substring(authPrefix.length()).toInt() != static_cast<int>(firebaseSessionGeneration)) return;
+  if (!result.isResult()) return;
   if (result.isError()) {
     Serial.printf("Firebase auth error: %s\n", result.error().message().c_str());
     shutdownFirebaseSession();
@@ -123,20 +126,40 @@ static bool canEnqueueRtdb() {
 }
 
 static void firebaseResult(AsyncResult &result) {
+  if (!result.isResult()) return;
+
   const String uid = result.uid();
   const String sessionPrefix = String("powerReported-");
   const String latestPrefix = String("powerLatest-");
   if (uid.startsWith(sessionPrefix)) {
     if (uid.substring(sessionPrefix.length()).toInt() != static_cast<int>(firebaseSessionGeneration)) return;
+    if (result.isError()) {
+      reportedInFlight = false;
+      Serial.printf("Firebase reported error: %s\n", result.error().message().c_str());
+      return;
+    }
+    if (!result.available()) return;
     reportedInFlight = false;
-    if (!result.isError()) reportedForConnection = true;
+    reportedForConnection = true;
+    Serial.println("Firebase reported sent");
+    return;
   }
   if (uid.startsWith(latestPrefix)) {
     if (uid.substring(latestPrefix.length()).toInt() != static_cast<int>(firebaseSessionGeneration)) return;
-    latestInFlight = false;
-    if (!result.isError() && latestRevision == latestInFlightRevision) {
-      latestPublishedRevision = latestInFlightRevision;
+    if (result.isError()) {
+      latestInFlight = false;
+      latestDeliveryHealthy = false;
+      Serial.printf("Firebase latest error: %s\n", result.error().message().c_str());
+      return;
     }
+    if (!result.available()) return;
+    latestInFlight = false;
+    if (latestRevision == latestInFlightRevision) latestPublishedRevision = latestInFlightRevision;
+    if (!latestDeliveryHealthy) {
+      Serial.printf("Firebase latest sent: revision=%lu\n", static_cast<unsigned long>(latestInFlightRevision));
+      latestDeliveryHealthy = true;
+    }
+    return;
   }
   if (result.isError()) {
     Serial.printf("Firebase RTDB error: %s\n", result.error().message().c_str());
@@ -209,6 +232,10 @@ void handleFirebaseTasks() {
   if (!fbInitialized) return;
   firebaseApp.loop();
   if (!firebaseApp.ready() || !timeReady) return;
+  if (!firebaseReadyLogged) {
+    Serial.println("Firebase ready");
+    firebaseReadyLogged = true;
+  }
   servicePowerHistory();
   serviceOtaRetry();
   serviceRemoteControl();

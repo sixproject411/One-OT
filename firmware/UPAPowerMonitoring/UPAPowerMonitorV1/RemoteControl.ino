@@ -117,13 +117,16 @@ static void servicePendingControlAck() {
 }
 
 static void processControlResult(AsyncResult &result) {
-  controlRequestInFlight = false;
   const String expectedPrefix = String("powerControl-");
   if (!result.uid().startsWith(expectedPrefix) || result.uid().substring(expectedPrefix.length()).toInt() != static_cast<int>(firebaseSessionGeneration)) return;
+  if (!result.isResult()) return;
   if (result.isError()) {
+    controlRequestInFlight = false;
     Serial.printf("Firebase control read error: %s\n", result.error().message().c_str());
     return;
   }
+  if (!result.available()) return;
+  controlRequestInFlight = false;
 
   JsonDocument doc;
   if (deserializeJson(doc, result.payload())) {

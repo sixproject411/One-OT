@@ -66,12 +66,26 @@ export function buildConsumptionByDeviceData(series: DeviceHistorySeries[]): Con
       const sorted = [...readings].sort((left, right) => left.timestamp.toMillis() - right.timestamp.toMillis())
       if (sorted.length < 2) return []
 
-      const energyKwh = sorted.at(-1)!.energyKwhDelivered - sorted[0].energyKwhDelivered
-      if (energyKwh < 0) return []
+      const energyKwh = sumCumulativeEnergyConsumption(sorted)
+      if (energyKwh <= 0) return []
 
       return [{ deviceId, name, energyKwh }]
     })
     .sort((left, right) => right.energyKwh - left.energyKwh || left.name.localeCompare(right.name))
+}
+
+export function sumCumulativeEnergyConsumption(readings: PowerHistoryReading[]): number {
+  const sorted = [...readings].sort((left, right) => left.timestamp.toMillis() - right.timestamp.toMillis())
+  let total = 0
+  let previous: number | null = null
+
+  for (const reading of sorted) {
+    const current = reading.energyKwhDelivered
+    if (previous !== null && current > previous) total += current - previous
+    previous = current
+  }
+
+  return Math.max(0, total)
 }
 
 export function buildHistoryChartData(

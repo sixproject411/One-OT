@@ -3,46 +3,50 @@
 import { useEffect, useState } from "react"
 
 import { getPowerDeviceHistory } from "@/features/power-monitoring/data/history-firestore"
+import { filterHistoryToRange } from "@/features/power-monitoring/lib/history"
 import type { PowerHistoryRange, PowerHistoryReading } from "@/features/power-monitoring/model/history-types"
 
 export function useDeviceHistory(deviceId: string, range: PowerHistoryRange) {
   const [readings, setReadings] = useState<PowerHistoryReading[]>([])
-  const [loading, setLoading] = useState(Boolean(deviceId))
-  const [error, setError] = useState<Error | null>(null)
+  const [completedRequest, setCompletedRequest] = useState<string | null>(null)
+  const [requestError, setRequestError] = useState<{ key: string; error: Error | null } | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const fromMillis = range.from.getTime()
   const toMillis = range.to.getTime()
+  const validRequest = Boolean(deviceId.trim()) && Number.isFinite(fromMillis) && Number.isFinite(toMillis) && fromMillis < toMillis
+  const requestKey = `${deviceId}:${fromMillis}:${toMillis}:${reloadKey}`
+  const loading = validRequest && completedRequest !== requestKey
+  const error = requestError?.key === requestKey ? requestError.error : null
 
   useEffect(() => {
-    if (!deviceId.trim() || !Number.isFinite(fromMillis) || !Number.isFinite(toMillis) || fromMillis >= toMillis) {
-      return
-    }
+    if (!validRequest) return
 
     let cancelled = false
 
     getPowerDeviceHistory(deviceId, { from: new Date(fromMillis), to: new Date(toMillis) })
       .then((nextReadings) => {
         if (!cancelled) {
-          setReadings(nextReadings)
-          setError(null)
+          setReadings(filterHistoryToRange(nextReadings, { from: new Date(fromMillis), to: new Date(toMillis) }))
+          setRequestError({ key: requestKey, error: null })
+          setCompletedRequest(requestKey)
         }
       })
       .catch((nextError: unknown) => {
-        if (!cancelled) setError(nextError instanceof Error ? nextError : new Error("History query failed"))
-      })
-      .finally(() => {
-        if (!cancelled) setLoading(false)
+        if (!cancelled) {
+          setRequestError({ key: requestKey, error: nextError instanceof Error ? nextError : new Error("History query failed") })
+          setCompletedRequest(requestKey)
+        }
       })
 
     return () => {
       cancelled = true
     }
-  }, [deviceId, fromMillis, reloadKey, toMillis])
+  }, [deviceId, fromMillis, reloadKey, requestKey, toMillis, validRequest])
 
   return {
-    readings,
+    readings: validRequest ? readings : [],
     loading,
-    error,
+    error: validRequest ? error : null,
     reload: () => setReloadKey((value) => value + 1),
   }
 }

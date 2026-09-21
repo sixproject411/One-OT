@@ -21,6 +21,23 @@ V1 berjalan lokal dan dapat mengirim telemetry realtime ke Firebase:
 - Firebase RTDB `latest` telemetry dan `reported` metadata setelah NTP sync
 - Config portal lokal (`/config`, `/save`) dan OTA (`/update`)
 
+### Cloud OTA Release Contract
+
+`Config.h` defaults to firmware version `1.0.0` for current bench builds. Release
+version must be an exact `X.Y.Z` semantic version with no leading zeroes. Build
+the binary with same version passed through `UPA_PM_FIRMWARE_VERSION`, then
+upload it from Power Monitoring using that version. Example for release `1.2.3`:
+
+```bash
+arduino-cli compile --fqbn esp32:esp32:esp32 \
+  --build-property 'compiler.cpp.extra_flags=-DUPA_PM_RELEASE_BUILD -DUPA_PM_FIRMWARE_VERSION=\"1.2.3\"' \
+  firmware/UPAPowerMonitoring/UPAPowerMonitorV1
+```
+
+Upload resulting `.bin` as version `1.2.3`. Firmware reports `firmwareVersion`
+from this compile flag, and cloud OTA accepts only matching path
+`firmware/power-monitoring/UPAPowerMonitorV1/1.2.3.bin`.
+
 Identity perangkat adalah `UPA-PWR-001` dan dikompilasi ke firmware. Identity
 serta kredensial Firebase pilot tidak dapat diubah lewat NVS, portal, atau
 Serial CLI. Isi konstanta Firebase pilot saat build tanpa memasukkan kredensial

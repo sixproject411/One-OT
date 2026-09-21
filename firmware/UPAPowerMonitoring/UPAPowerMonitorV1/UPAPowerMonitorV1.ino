@@ -17,6 +17,7 @@
 
 #define ENABLE_USER_AUTH
 #define ENABLE_DATABASE
+#define ENABLE_FIRESTORE
 #define ENABLE_STORAGE
 #define ENABLE_OTA
 #include "../../UPATrayWatcher/libraries/ESP_SSLClient/src/ESP_SSLClient.h"
@@ -56,6 +57,11 @@ bool controlStatusInFlight = false;
 bool otaInProgress = false;
 bool otaStatusInFlight = false;
 String otaRequestId;
+String otaVersion;
+String otaPath;
+bool otaRetryPending = false;
+uint8_t otaRecoveryRetryCount = 0;
+unsigned long otaRetryNotBefore = 0;
 int otaLastProgress = -1;
 String otaPendingState;
 int otaPendingProgress = -1;
@@ -94,6 +100,7 @@ WiFiClientSecure sslClient;
 FirebaseAsyncClient firebaseClient(sslClient);
 FirebaseApp firebaseApp;
 RealtimeDatabase Database;
+Firestore::Documents FirestoreDocs;
 Storage FirmwareStorage;
 UserAuth *firebaseAuth = nullptr;
 
@@ -106,6 +113,8 @@ bool isUsable(float value);
 void initNetworkConfig();
 void serviceNetwork();
 void handleFirebaseTasks();
+void servicePowerHistory();
+void powerHistoryOnFirebaseSessionShutdown();
 void startConfigPortal();
 void serviceConfigButton();
 void scheduleRestart(unsigned long delayMs);
@@ -118,6 +127,8 @@ void configureModbus();
 void serviceRemoteControl();
 void processOtaCommand(const String &requestId, const String &version, const String &path);
 void serviceOtaStatus();
+void otaOnFirebaseSessionShutdown();
+static bool isSemanticVersion(const String &version);
 static bool hasOtaCapablePartition();
 
 void setup() {
@@ -125,6 +136,13 @@ void setup() {
   delay(100);
   loadRuntimePowerConfig();
   Serial.printf("UPA Power Monitor V1 | %s | %s\n", runtimePowerConfig.meterProfile.c_str(), DEVICE_ID);
+  if (!isSemanticVersion(String(FIRMWARE_VERSION))) {
+    Serial.printf("Invalid firmware version contract: %s\n", FIRMWARE_VERSION);
+#if defined(UPA_PM_RELEASE_BUILD)
+    Serial.println("Release build halted: UPA_PM_FIRMWARE_VERSION must be exact semver X.Y.Z");
+    while (true) delay(1000);
+#endif
+  }
 
   configureModbus();
   if (RS485_DE_RE_PIN >= 0) {

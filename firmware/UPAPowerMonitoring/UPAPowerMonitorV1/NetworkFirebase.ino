@@ -7,8 +7,10 @@ static bool hasFirebaseConfig() {
 }
 
 static void shutdownFirebaseSession() {
-  deinitializeApp(firebaseApp);
+  otaOnFirebaseSessionShutdown();
+  firebaseSessionGeneration++;
   firebaseClient.stopAsync(true);
+  deinitializeApp(firebaseApp);
   fbInitialized = false;
   reportedForConnection = false;
   reportedInFlight = false;
@@ -19,6 +21,7 @@ static void shutdownFirebaseSession() {
   otaStatusInFlight = false;
   latestInFlightRevision = 0;
   latestPublishedRevision = 0;
+  powerHistoryOnFirebaseSessionShutdown();
   if (firebaseAuth != nullptr) {
     delete firebaseAuth;
     firebaseAuth = nullptr;
@@ -187,6 +190,7 @@ static void initFirebase() {
   firebaseAuth = new UserAuth(FIREBASE_API_KEY, FIREBASE_PILOT_EMAIL, FIREBASE_PILOT_PASSWORD, FIREBASE_AUTH_EXPIRE_PERIOD);
   initializeApp(firebaseClient, firebaseApp, *firebaseAuth, authHandler, String("powerAuth-") + firebaseSessionGeneration);
   firebaseApp.getApp<RealtimeDatabase>(Database);
+  firebaseApp.getApp<Firestore::Documents>(FirestoreDocs);
   firebaseApp.getApp<Storage>(FirmwareStorage);
   Database.url(FIREBASE_DATABASE_URL);
   fbInitialized = true;
@@ -205,6 +209,8 @@ void handleFirebaseTasks() {
   if (!fbInitialized) return;
   firebaseApp.loop();
   if (!firebaseApp.ready() || !timeReady) return;
+  servicePowerHistory();
+  serviceOtaRetry();
   serviceRemoteControl();
   serviceOtaStatus();
   if (lastReading.timestamp == 0 || !canEnqueueRtdb()) return;

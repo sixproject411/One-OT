@@ -3,7 +3,7 @@ import test from "node:test"
 
 import { getPowerDeviceStatus } from "@/features/power-monitoring/lib/device-status"
 import { mergePowerDevices } from "@/features/power-monitoring/lib/merge-devices"
-import { averagePowerFactor } from "@/features/power-monitoring/lib/metrics"
+import { averagePowerFactor, sumLivePower } from "@/features/power-monitoring/lib/metrics"
 import { normalizePowerReading } from "@/features/power-monitoring/lib/reading-normalizer"
 import { normalizePowerDeviceControl, normalizePowerDeviceControlStatus, normalizeReported } from "@/features/power-monitoring/lib/realtime-normalizers"
 import { getControlStatusForRequest } from "@/features/power-monitoring/lib/control-status"
@@ -180,6 +180,14 @@ test("averages live power factor and ignores missing values", () => {
     0.95
   )
   assert.equal(averagePowerFactor([]), null)
+})
+
+test("sums only finite enabled online live power values", () => {
+  assert.equal(sumLivePower([
+    { deviceId: "finite", latest: { power: 1.25 }, reported: null, config: { enabled: true } as never, status: "online" },
+    { deviceId: "nan", latest: { power: Number.NaN }, reported: null, config: { enabled: true } as never, status: "online" },
+    { deviceId: "infinite", latest: { power: Number.POSITIVE_INFINITY }, reported: null, config: { enabled: true } as never, status: "online" },
+  ]), 1.25)
 })
 
 

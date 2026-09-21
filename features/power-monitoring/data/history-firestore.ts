@@ -1,6 +1,7 @@
 import {
   collection,
   getDocs,
+  limit,
   orderBy,
   query,
   Timestamp,
@@ -36,9 +37,16 @@ export async function getPowerDeviceHistory(
     where("timestamp", "<", Timestamp.fromDate(range.to)),
     orderBy("timestamp", "asc")
   )
-  const snapshot = await getDocs(historyQuery)
+  const baselineQuery = query(
+    getPowerHistoryCollection(deviceId),
+    where("timestamp", "<", Timestamp.fromDate(range.from)),
+    orderBy("timestamp", "desc"),
+    limit(1)
+  )
+  const [baselineSnapshot, snapshot] = await Promise.all([getDocs(baselineQuery), getDocs(historyQuery)])
 
-  return snapshot.docs
+  return [...baselineSnapshot.docs, ...snapshot.docs]
     .map((item) => mapPowerHistoryDocument(item.id, item.data()))
     .filter((reading): reading is PowerHistoryReading => reading !== null)
+    .sort((left, right) => left.timestamp.toMillis() - right.timestamp.toMillis())
 }

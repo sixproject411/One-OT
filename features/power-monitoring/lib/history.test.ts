@@ -4,7 +4,11 @@ import { Timestamp } from "firebase/firestore"
 
 import {
   getHistoryIntervalKey,
+  getFactoryDayRange,
+  getFactoryMonthRange,
   getUtcDayRange,
+  filterHistoryToRange,
+  getHistoryKpiValue,
   mapPowerHistoryDocument,
   normalizePowerHistory,
 } from "@/features/power-monitoring/lib/history"
@@ -52,6 +56,31 @@ test("returns UTC day range with exclusive next-day boundary", () => {
   const range = getUtcDayRange(new Date("2026-09-15T18:30:00.000Z"))
   assert.equal(range.from.toISOString(), "2026-09-15T00:00:00.000Z")
   assert.equal(range.to.toISOString(), "2026-09-16T00:00:00.000Z")
+})
+
+test("returns Asia/Jakarta day range while keeping UTC timestamps", () => {
+  const range = getFactoryDayRange(new Date("2026-09-15T18:30:00.000Z"))
+  assert.equal(range.from.toISOString(), "2026-09-15T17:00:00.000Z")
+  assert.equal(range.to.toISOString(), "2026-09-16T17:00:00.000Z")
+})
+
+test("returns Asia/Jakarta month range while keeping UTC timestamps", () => {
+  const range = getFactoryMonthRange(new Date("2026-09-15T18:30:00.000Z"))
+  assert.equal(range.from.toISOString(), "2026-08-31T17:00:00.000Z")
+  assert.equal(range.to.toISOString(), "2026-09-30T17:00:00.000Z")
+})
+
+test("excludes baseline readings from displayed range", () => {
+  const baseline = { id: "baseline", timestamp: Timestamp.fromMillis(1_000) }
+  const displayed = { id: "displayed", timestamp: Timestamp.fromMillis(2_000) }
+  const range = { from: new Date(2_000), to: new Date(3_000) }
+  assert.deepEqual(filterHistoryToRange([baseline, displayed] as never, range), [displayed])
+})
+
+test("shows unavailable history KPI value after request failure", () => {
+  assert.equal(getHistoryKpiValue(true, null, "1.00 kWh"), "-")
+  assert.equal(getHistoryKpiValue(false, new Error("offline"), "1.00 kWh"), "Tidak tersedia")
+  assert.equal(getHistoryKpiValue(false, null, "1.00 kWh"), "1.00 kWh")
 })
 
 test("maps Firestore history document and skips invalid data", () => {

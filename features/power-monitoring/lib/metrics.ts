@@ -8,3 +8,11 @@ export function averagePowerFactor(devices: PowerDevice[]): number | null {
   if (values.length === 0) return null
   return values.reduce((total, value) => total + value, 0) / values.length
 }
+
+export function sumLivePower(devices: PowerDevice[]): number {
+  return devices.reduce((total, device) => {
+    const power = device.latest?.power
+    if (device.status !== "online" || device.config?.enabled === false || typeof power !== "number" || !Number.isFinite(power)) return total
+    return total + power
+  }, 0)
+}

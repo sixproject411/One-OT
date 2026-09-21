@@ -8,6 +8,7 @@ import {
   buildDevicePowerChartData,
   buildHistoryChartData,
   buildPowerTrendData,
+  sumCumulativeEnergyConsumption,
   type DeviceHistorySeries,
 } from "@/features/power-monitoring/lib/chart-data"
 import type { PowerDevice } from "@/features/power-monitoring/model/types"
@@ -58,6 +59,22 @@ test("calculates consumption by device from cumulative energy deltas", () => {
   ]
 
   assert.deepEqual(buildConsumptionByDeviceData(series), [{ deviceId: "boiler", name: "Boiler", energyKwh: 2.5 }])
+})
+
+test("sums positive cumulative deltas and starts a new segment after reset", () => {
+  assert.equal(sumCumulativeEnergyConsumption([
+    { id: "a", timestamp: Timestamp.fromMillis(1_000), activePowerKw: 1, energyKwhDelivered: 10, voltageAvg: 0, currentAvg: 0, powerFactor: 0, frequencyHz: 0 },
+    { id: "b", timestamp: Timestamp.fromMillis(2_000), activePowerKw: 1, energyKwhDelivered: 12.5, voltageAvg: 0, currentAvg: 0, powerFactor: 0, frequencyHz: 0 },
+    { id: "c", timestamp: Timestamp.fromMillis(3_000), activePowerKw: 1, energyKwhDelivered: 2, voltageAvg: 0, currentAvg: 0, powerFactor: 0, frequencyHz: 0 },
+    { id: "d", timestamp: Timestamp.fromMillis(4_000), activePowerKw: 1, energyKwhDelivered: 3.25, voltageAvg: 0, currentAvg: 0, powerFactor: 0, frequencyHz: 0 },
+  ]), 3.75)
+})
+
+test("never returns negative cumulative consumption", () => {
+  assert.equal(sumCumulativeEnergyConsumption([
+    { id: "a", timestamp: Timestamp.fromMillis(1_000), activePowerKw: 1, energyKwhDelivered: 10, voltageAvg: 0, currentAvg: 0, powerFactor: 0, frequencyHz: 0 },
+    { id: "b", timestamp: Timestamp.fromMillis(2_000), activePowerKw: 1, energyKwhDelivered: 2, voltageAvg: 0, currentAvg: 0, powerFactor: 0, frequencyHz: 0 },
+  ]), 0)
 })
 
 test("builds history chart points for selected metric in timestamp order", () => {

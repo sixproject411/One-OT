@@ -11,4 +11,3 @@ export const POWER_CAPABILITIES = [
 ] as const
 
 export const ONLINE_THRESHOLD_MS = 60_000
-export const DEFAULT_TARIFF_RP_PER_KWH = 1114.74

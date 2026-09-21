@@ -34,10 +34,40 @@ static bool hasOtaCapablePartition() {
       && partition->size > 0;
 }
 
-static bool persistOtaRequestId(const String &requestId) {
+static bool persistOtaCommandState(bool retryPending) {
   powerPrefs.begin(CONFIG_NAMESPACE, false);
-  const bool saved = powerPrefs.putString("otaReq", requestId) > 0;
+  bool saved = powerPrefs.putBool("otaCmdValid", false) > 0;
+  if (saved) {
+    saved = powerPrefs.putString("otaReq", otaRequestId) > 0
+        && powerPrefs.putString("otaVer", otaVersion) > 0
+        && powerPrefs.putString("otaPath", otaPath) > 0
+        && powerPrefs.putBool("otaRetry", retryPending) > 0
+        && powerPrefs.putUChar("otaRetryCount", otaRecoveryRetryCount) > 0
+        && powerPrefs.putBool("otaCmdValid", true) > 0;
+  }
+  if (!saved) powerPrefs.putBool("otaCmdValid", false);
   powerPrefs.end();
+  return saved;
+}
+
+static bool clearOtaRecoveryState() {
+  powerPrefs.begin(CONFIG_NAMESPACE, false);
+  bool saved = powerPrefs.putBool("otaCmdValid", false) > 0;
+  if (saved) {
+    saved = (!powerPrefs.isKey("otaVer") || powerPrefs.remove("otaVer"))
+        && (!powerPrefs.isKey("otaPath") || powerPrefs.remove("otaPath"))
+        && (!powerPrefs.isKey("otaRetry") || powerPrefs.remove("otaRetry"))
+        && (!powerPrefs.isKey("otaRetryCount") || powerPrefs.remove("otaRetryCount"))
+        && powerPrefs.putBool("otaCmdValid", true) > 0;
+  }
+  powerPrefs.end();
+  if (saved) {
+    otaRetryPending = false;
+    otaRecoveryRetryCount = 0;
+    otaVersion = "";
+    otaPath = "";
+    otaRetryNotBefore = 0;
+  }
   return saved;
 }
 
@@ -110,11 +140,38 @@ static void writeOtaStatus(const char *state, int progress, const String &error)
   serviceOtaStatus();
 }
 
+void otaOnFirebaseSessionShutdown() {
+  if (!otaInProgress) return;
+  otaInProgress = false;
+  otaRetryNotBefore = 0;
+  const uint8_t nextRetryCount = otaRecoveryRetryCount + 1;
+  const bool shouldRetry = nextRetryCount <= 1;
+  const uint8_t previousRetryCount = otaRecoveryRetryCount;
+  otaRetryPending = shouldRetry;
+  otaRecoveryRetryCount = nextRetryCount;
+  if (!persistOtaCommandState(shouldRetry)) {
+    otaRetryPending = false;
+    otaRecoveryRetryCount = previousRetryCount;
+    Serial.printf("Could not persist OTA recovery state; automatic recovery disabled: %s\n", otaRequestId.c_str());
+    writeOtaStatus("error", otaLastProgress < 0 ? 0 : otaLastProgress,
+                   "Network interruption; recovery state could not be persisted");
+    return;
+  }
+  if (!shouldRetry) {
+    if (!clearOtaRecoveryState()) Serial.println("Could not clear OTA recovery state after recovery retry exhaustion");
+    writeOtaStatus("error", otaLastProgress < 0 ? 0 : otaLastProgress,
+                   "Network interruption during cloud OTA; recovery retry exhausted");
+    return;
+  }
+  writeOtaStatus("error", otaLastProgress < 0 ? 0 : otaLastProgress, "Network interruption during cloud OTA");
+}
+
 static void otaResult(AsyncResult &result) {
   const String prefix = String("powerOta-");
   if (!result.uid().startsWith(prefix) || result.uid().substring(prefix.length()).toInt() != static_cast<int>(firebaseSessionGeneration)) return;
   if (result.isError()) {
     otaInProgress = false;
+    if (!clearOtaRecoveryState()) Serial.println("Could not clear OTA recovery state after OTA failure");
     writeOtaStatus("error", otaLastProgress < 0 ? 0 : otaLastProgress, result.error().message().c_str());
     return;
   }
@@ -127,8 +184,64 @@ static void otaResult(AsyncResult &result) {
   if (result.downloadInfo().total == result.downloadInfo().downloaded) {
     otaInProgress = false;
     otaLastProgress = 100;
+    if (!clearOtaRecoveryState()) Serial.println("Could not clear OTA recovery state after OTA success");
     writeOtaStatus("success", 100, "");
   }
+}
+
+static bool startCloudOta() {
+  if (otaRequestId.isEmpty() || otaVersion.isEmpty() || otaPath.isEmpty() || !canEnqueueRtdb()) return false;
+  if (!isSemanticVersion(otaVersion) || otaPath != String(FIRMWARE_OTA_PREFIX) + otaVersion + ".bin") {
+    clearOtaRecoveryState();
+    writeOtaStatus("error", 0, "Invalid OTA version or firmware path");
+    return false;
+  }
+  if (!hasOtaCapablePartition()) {
+    clearOtaRecoveryState();
+    writeOtaStatus("error", 0, "No OTA-capable update partition; verify partition table before rollout");
+    return false;
+  }
+  otaRetryNotBefore = 0;
+  otaRetryPending = true;
+  if (!persistOtaCommandState(true)) {
+    Serial.printf("Could not persist OTA retry state: %s\n", otaRequestId.c_str());
+    otaRetryPending = false;
+    writeOtaStatus("error", 0, "OTA state could not be persisted");
+    return false;
+  }
+  otaLastProgress = 0;
+  otaInProgress = true;
+  writeOtaStatus("queued", 0, "");
+  const size_t taskCountBefore = firebaseClient.taskCount();
+  FirmwareStorage.ota(firebaseClient, FirebaseStorage::Parent(FIREBASE_STORAGE_BUCKET, otaPath), otaResult,
+                     String("powerOta-") + firebaseSessionGeneration, U_FLASH);
+  if (firebaseClient.taskCount() == taskCountBefore && otaInProgress) {
+    otaInProgress = false;
+    otaRetryNotBefore = millis() + 15000UL;
+    const uint8_t nextRetryCount = otaRecoveryRetryCount + 1;
+    const bool shouldRetry = nextRetryCount <= 1;
+    otaRetryPending = shouldRetry;
+    otaRecoveryRetryCount = nextRetryCount;
+    if (!persistOtaCommandState(shouldRetry)) {
+      otaRetryPending = false;
+      otaRecoveryRetryCount = nextRetryCount - 1;
+      Serial.printf("Could not persist OTA enqueue recovery state; automatic recovery disabled: %s\n", otaRequestId.c_str());
+      clearOtaRecoveryState();
+      writeOtaStatus("error", otaLastProgress, "OTA enqueue failed; recovery state could not be persisted");
+    } else if (!shouldRetry) {
+      clearOtaRecoveryState();
+      writeOtaStatus("error", otaLastProgress,
+                     "OTA network recovery retry exhausted; submit a new request ID");
+    }
+  }
+  return true;
+}
+
+static void serviceOtaRetry() {
+  if (!otaRetryPending || otaInProgress ||
+      (otaRetryNotBefore != 0 && static_cast<long>(millis() - otaRetryNotBefore) < 0) ||
+      !canEnqueueRtdb()) return;
+  startCloudOta();
 }
 
 void processOtaCommand(const String &requestId, const String &version, const String &path) {
@@ -138,27 +251,67 @@ void processOtaCommand(const String &requestId, const String &version, const Str
     return;
   }
   const String expectedPath = String(FIRMWARE_OTA_PREFIX) + version + ".bin";
+  const String previousRequestId = otaRequestId;
+  const String previousVersion = otaVersion;
+  const String previousPath = otaPath;
+  const bool previousRetryPending = otaRetryPending;
+  const uint8_t previousRetryCount = otaRecoveryRetryCount;
+  otaRequestId = requestId;
+  otaVersion = version;
+  otaPath = path;
+  otaRetryPending = false;
+  otaRecoveryRetryCount = 0;
   if (!isSemanticVersion(version) || path != expectedPath) {
-    if (!persistOtaRequestId(requestId)) return;
-    otaRequestId = requestId;
+    if (!persistOtaCommandState(false)) {
+      otaRequestId = previousRequestId;
+      otaVersion = previousVersion;
+      otaPath = previousPath;
+      otaRetryPending = previousRetryPending;
+      otaRecoveryRetryCount = previousRetryCount;
+      return;
+    }
+    if (!clearOtaRecoveryState()) Serial.println("Could not clear invalid OTA recovery state");
     writeOtaStatus("error", 0, "Invalid OTA version or firmware path");
     return;
   }
   if (!hasOtaCapablePartition()) {
-    if (!persistOtaRequestId(requestId)) return;
-    otaRequestId = requestId;
+    if (!persistOtaCommandState(false)) {
+      otaRequestId = previousRequestId;
+      otaVersion = previousVersion;
+      otaPath = previousPath;
+      otaRetryPending = previousRetryPending;
+      otaRecoveryRetryCount = previousRetryCount;
+      return;
+    }
+    if (!clearOtaRecoveryState()) Serial.println("Could not clear unsupported OTA recovery state");
     writeOtaStatus("error", 0, "No OTA-capable update partition; verify partition table before rollout");
     return;
   }
-  if (!canEnqueueRtdb()) return;
-  if (!persistOtaRequestId(requestId)) {
-    Serial.printf("Could not persist OTA request: %s\n", requestId.c_str());
+  if (canEnqueueRtdb()) {
+    if (!persistOtaCommandState(false)) {
+      otaRequestId = previousRequestId;
+      otaVersion = previousVersion;
+      otaPath = previousPath;
+      otaRetryPending = previousRetryPending;
+      otaRecoveryRetryCount = previousRetryCount;
+      Serial.printf("Could not persist OTA request: %s\n", requestId.c_str());
+      writeControlStatus(requestId, "error", "OTA request could not be persisted");
+      return;
+    }
+    startCloudOta();
     return;
   }
-  otaRequestId = requestId;
-  otaLastProgress = 0;
-  otaInProgress = true;
+  otaRetryPending = true;
+  otaRetryNotBefore = 0;
+  if (!persistOtaCommandState(true)) {
+    otaRequestId = previousRequestId;
+    otaVersion = previousVersion;
+    otaPath = previousPath;
+    otaRetryPending = previousRetryPending;
+    otaRecoveryRetryCount = previousRetryCount;
+    Serial.printf("Could not persist OTA queued state: %s\n", requestId.c_str());
+    writeControlStatus(requestId, "error", "OTA queued state could not be persisted");
+    return;
+  }
   writeOtaStatus("queued", 0, "");
-  FirmwareStorage.ota(firebaseClient, FirebaseStorage::Parent(FIREBASE_STORAGE_BUCKET, path), otaResult,
-                      String("powerOta-") + firebaseSessionGeneration, U_FLASH);
 }

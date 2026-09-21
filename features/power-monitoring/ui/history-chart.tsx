@@ -16,7 +16,7 @@ type HistoryChartProps = {
   onRefresh: () => void
 }
 
-const timeFormat = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit" })
+const timeFormat = new Intl.DateTimeFormat("id-ID", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Jakarta" })
 const numberFormat = new Intl.NumberFormat("id-ID", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const metricCopy: Record<HistoryChartMetric, { label: string; unit: string; color: string }> = {
   activePowerKw: { label: "Daya aktif", unit: "kW", color: "var(--chart-1)" },

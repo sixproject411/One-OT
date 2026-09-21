@@ -26,7 +26,13 @@ void loadRuntimePowerConfig() {
   pendingControlAckRequestId = powerPrefs.getString("controlAck", "");
   pendingControlAckState = powerPrefs.getString("controlAckState", "applied");
   pendingControlAckError = powerPrefs.getString("controlAckError", "");
-  otaRequestId = powerPrefs.getString("otaReq", "");
+  const bool otaCommandStateValid = !powerPrefs.isKey("otaCmdValid")
+      || powerPrefs.getBool("otaCmdValid", false);
+  otaRequestId = otaCommandStateValid ? powerPrefs.getString("otaReq", "") : "";
+  otaVersion = otaCommandStateValid ? powerPrefs.getString("otaVer", "") : "";
+  otaPath = otaCommandStateValid ? powerPrefs.getString("otaPath", "") : "";
+  otaRetryPending = otaCommandStateValid && powerPrefs.getBool("otaRetry", false);
+  otaRecoveryRetryCount = otaCommandStateValid ? powerPrefs.getUChar("otaRetryCount", 0) : 0;
   otaPendingState = powerPrefs.getString("otaState", "");
   otaPendingProgress = powerPrefs.getInt("otaProgress", -1);
   otaPendingError = powerPrefs.getString("otaError", "");
@@ -140,8 +146,24 @@ static void processControlResult(AsyncResult &result) {
   if (hasOta) {
     if (!source["otaRequestId"].is<const char *>() || !source["otaVersion"].is<const char *>() || !source["otaPath"].is<const char *>() ||
         String(source["otaRequestId"] | "") != requestId) {
-      if (!persistOtaRequestId(requestId)) return;
+      const String previousRequestId = otaRequestId;
+      const String previousVersion = otaVersion;
+      const String previousPath = otaPath;
+      const bool previousRetryPending = otaRetryPending;
+      const uint8_t previousRetryCount = otaRecoveryRetryCount;
       otaRequestId = requestId;
+      otaVersion = "";
+      otaPath = "";
+      otaRetryPending = false;
+      otaRecoveryRetryCount = 0;
+      if (!persistOtaCommandState(false)) {
+        otaRequestId = previousRequestId;
+        otaVersion = previousVersion;
+        otaPath = previousPath;
+        otaRetryPending = previousRetryPending;
+        otaRecoveryRetryCount = previousRetryCount;
+        return;
+      }
       writeControlStatus(requestId, "error", "Invalid OTA control fields");
       return;
     }

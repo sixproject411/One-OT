@@ -62,7 +62,15 @@ constexpr uint32_t MODBUS_SERIAL_CONFIG = PM5500Profile::SERIAL_CONFIG;
 #endif
 constexpr uint32_t DEFAULT_POLL_INTERVAL_MS = 10000UL;
 constexpr uint32_t CONTROL_POLL_INTERVAL_MS = 5000UL;
-constexpr char FIRMWARE_VERSION[] = "1.0.0";
+#if defined(UPA_PM_RELEASE_BUILD) && !defined(UPA_PM_FIRMWARE_VERSION)
+#error "Release build requires -DUPA_PM_FIRMWARE_VERSION=\"X.Y.Z\""
+#endif
+#ifndef UPA_PM_FIRMWARE_VERSION
+// Bench default is allowed. Preprocessor cannot validate string contents, so
+// release builds halt during setup when override is not exact X.Y.Z semver.
+#define UPA_PM_FIRMWARE_VERSION "1.0.0"
+#endif
+constexpr char FIRMWARE_VERSION[] = UPA_PM_FIRMWARE_VERSION;
 constexpr char FIRMWARE_SCHEMA_VERSION[] = "1";
 constexpr char FIRMWARE_OTA_PREFIX[] = "firmware/power-monitoring/UPAPowerMonitorV1/";
 
@@ -94,6 +102,7 @@ constexpr uint32_t WIFI_RECONNECT_INTERVAL_MS = 30000UL;
 constexpr uint32_t WIFI_CONNECT_TIMEOUT_MS = 15000UL;
 constexpr uint32_t NTP_RETRY_INTERVAL_MS = 30000UL;
 constexpr uint32_t FIREBASE_RTDB_QUEUE_THRESHOLD = 4;
+constexpr uint32_t FIREBASE_FIRESTORE_QUEUE_THRESHOLD = 2;
 constexpr uint32_t FIREBASE_AUTH_EXPIRE_PERIOD = 3000UL;
 constexpr uint32_t CONFIG_PORTAL_TIMEOUT_MS = 5UL * 60UL * 1000UL;
 constexpr uint32_t CONFIG_BUTTON_PORTAL_HOLD_MS = 5000UL;
@@ -103,6 +112,7 @@ constexpr char CONFIG_NAMESPACE[] = "power-cfg";
 constexpr char DEFAULT_STATION_SSID[] = "";
 constexpr char DEFAULT_STATION_PASSWORD[] = "";
 constexpr char DEVICE_ID[] = "UPA-PWR-001";
+constexpr char FIREBASE_PROJECT_ID[] = "ot-upa-insight";
 // Set pilot credentials at build time. Do not store credentials in NVS.
 constexpr char FIREBASE_PILOT_EMAIL[] = "";
 constexpr char FIREBASE_PILOT_PASSWORD[] = "";

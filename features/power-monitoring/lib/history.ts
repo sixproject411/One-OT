@@ -62,6 +62,44 @@ export function getUtcDayRange(date: Date): PowerHistoryRange {
   return { from, to }
 }
 
+function getFactoryDateParts(date: Date): { year: number; month: number; day: number } {
+  const parts = new Intl.DateTimeFormat("en-US", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date)
+  const values = Object.fromEntries(parts.map(({ type, value }) => [type, value]))
+  return { year: Number(values.year), month: Number(values.month), day: Number(values.day) }
+}
+
+const FACTORY_OFFSET_MS = 7 * 60 * 60 * 1000
+
+export function getFactoryDayRange(date: Date): PowerHistoryRange {
+  const { year, month, day } = getFactoryDateParts(date)
+  const from = new Date(Date.UTC(year, month - 1, day) - FACTORY_OFFSET_MS)
+  return { from, to: new Date(from.getTime() + 24 * 60 * 60 * 1000) }
+}
+
+export function getFactoryMonthRange(date: Date): PowerHistoryRange {
+  const { year, month } = getFactoryDateParts(date)
+  const from = new Date(Date.UTC(year, month - 1, 1) - FACTORY_OFFSET_MS)
+  return { from, to: new Date(Date.UTC(year, month, 1) - FACTORY_OFFSET_MS) }
+}
+
+export function filterHistoryToRange(readings: PowerHistoryReading[], range: PowerHistoryRange): PowerHistoryReading[] {
+  return readings.filter((reading) => {
+    const timestamp = reading.timestamp.toMillis()
+    return timestamp >= range.from.getTime() && timestamp < range.to.getTime()
+  })
+}
+
+export function getHistoryKpiValue(loading: boolean, error: Error | null, value: string): string {
+  if (loading) return "-"
+  if (error) return "Tidak tersedia"
+  return value
+}
+
 export function mapPowerHistoryDocument(id: string, raw: unknown): PowerHistoryReading | null {
   const reading = normalizePowerHistory(raw)
   return reading ? { id, ...reading } : null

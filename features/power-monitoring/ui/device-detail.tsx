@@ -10,7 +10,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useDeviceHistory } from "@/features/power-monitoring/hooks/use-device-history"
 import { usePowerDevices } from "@/features/power-monitoring/hooks/use-power-devices"
-import { getUtcDayRange } from "@/features/power-monitoring/lib/history"
+import { getFactoryDayRange } from "@/features/power-monitoring/lib/history"
 import type { PowerCapability, PowerDeviceStatus } from "@/features/power-monitoring/model/types"
 import { DeviceConfigDialog } from "@/features/power-monitoring/ui/device-config-dialog"
 import { DeviceDeleteDialog } from "@/features/power-monitoring/ui/device-delete-dialog"
@@ -26,7 +26,7 @@ type DeviceDetailProps = { projectId: string; deviceId: string; projectName: str
 type Metric = [PowerCapability, string, number | undefined, string]
 type LiveHealth = { label: string; detail: string; icon: LucideIcon; className: string }
 
-const dateTimeFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short" })
+const dateTimeFormat = new Intl.DateTimeFormat("id-ID", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Jakarta" })
 const statusCopy = { online: "Online", offline: "Offline", unknown: "Belum ada data" } as const
 
 function getLiveHealth(status: PowerDeviceStatus | undefined, reading: { quality?: string; error?: string } | null): LiveHealth {
@@ -52,7 +52,7 @@ export function PowerDeviceDetail({ projectId: _projectId, deviceId, projectName
   const [runtimeOpen, setRuntimeOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const device = devices.find((item) => item.deviceId === deviceId)
-  const history = useDeviceHistory(deviceId, getUtcDayRange(new Date()))
+  const history = useDeviceHistory(deviceId, getFactoryDayRange(new Date()))
   const capabilities = device?.config?.capabilities ?? device?.reported?.capabilities ?? []
   const hasQuality = capabilities.some((item) => item === "frequency" || item === "powerFactor")
   const accent = getAccentClasses(accentColor)

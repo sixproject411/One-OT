@@ -2,13 +2,13 @@ import { onValue, ref, update } from "firebase/database"
 import { deleteObject, ref as storageRef, uploadBytesResumable } from "firebase/storage"
 
 import type { PowerFirmwareRelease } from "@/features/power-monitoring/model/types"
-import { buildPowerFirmwarePath, buildPowerFirmwareReleaseUpdates, validatePowerFirmwareRelease } from "@/features/power-monitoring/lib/firmware-ota"
+import { buildPowerFirmwarePath, buildPowerFirmwareReleaseUpdates, isPowerFirmwareVersion, validatePowerFirmwareRelease } from "@/features/power-monitoring/lib/firmware-ota"
 import { rtdb } from "@/lib/firebase/rtdb"
 import { storage } from "@/lib/firebase/config"
 
 const FIRMWARE_RELEASES_PATH = "/projects/power-monitoring/firmware"
 
-export { buildPowerFirmwarePath, validatePowerFirmwareRelease }
+export { buildPowerFirmwarePath, isPowerFirmwareVersion, validatePowerFirmwareRelease }
 
 export function subscribeLatestPowerFirmwareRelease(onData: (release: PowerFirmwareRelease | null) => void, onError?: (error: Error) => void) {
   return onValue(ref(rtdb, `${FIRMWARE_RELEASES_PATH}/latest`), (snapshot) => {

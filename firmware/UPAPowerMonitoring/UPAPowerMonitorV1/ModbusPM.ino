@@ -1,3 +1,37 @@
+#if UPA_PM_READING_MODE == UPA_PM_READING_MODE_DUMMY
+
+static uint32_t dummyLastSampleAt = 0;
+static float dummyEnergyKwh = 1234.5f;
+
+void pollPowerMeter() {
+  const uint32_t now = millis();
+  const uint32_t elapsedMs = dummyLastSampleAt == 0 ? 0 : now - dummyLastSampleAt;
+  dummyLastSampleAt = now;
+
+  constexpr float dummyPowerKw = 1.75f;
+  dummyEnergyKwh += dummyPowerKw * static_cast<float>(elapsedMs) / 3600000.0f;
+
+  PowerReading reading;
+  reading.voltage = 220.0f;
+  reading.current = 8.0f;
+  reading.power = dummyPowerKw;
+  reading.energy = dummyEnergyKwh;
+  reading.powerFactor = 0.98f;
+  reading.frequency = 50.0f;
+  reading.hasGoodReading = true;
+  reading.energyAvailable = true;
+  reading.quality = "good";
+  reading.error = "";
+  reading.timestamp = epochMillis();
+  setPollResult(reading);
+
+  Serial.printf("PM poll: source=dummy quality=%s V=%.2f A=%.2f kW=%.2f PF=%.3f Hz=%.2f energy=available\n",
+                reading.quality.c_str(), reading.voltage, reading.current, reading.power,
+                reading.powerFactor, reading.frequency);
+}
+
+#else
+
 static bool readFloat32(uint16_t documentationAddress, float &value, uint8_t &status) {
   const uint8_t result = modbus.readHoldingRegisters(docToWireAddress(documentationAddress), 2);
   status = result;
@@ -96,3 +130,5 @@ void pollPowerMeter() {
                 reading.quality.c_str(), reading.voltage, reading.current, reading.power,
                 reading.powerFactor, reading.frequency, reading.energyAvailable ? "available" : "N/A");
 }
+
+#endif

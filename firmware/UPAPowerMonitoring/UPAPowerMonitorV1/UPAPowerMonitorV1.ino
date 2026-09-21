@@ -144,6 +144,7 @@ void setup() {
 #endif
   }
 
+#if UPA_PM_READING_MODE == UPA_PM_READING_MODE_REAL
   configureModbus();
   if (RS485_DE_RE_PIN >= 0) {
     pinMode(RS485_DE_RE_PIN, OUTPUT);
@@ -155,6 +156,9 @@ void setup() {
       digitalWrite(RS485_DE_RE_PIN, LOW);
     });
   }
+#else
+  Serial.println("PM reading source: dummy");
+#endif
   pinMode(CONFIG_BUTTON_PIN, INPUT_PULLUP);
   pinMode(CONFIG_LED_PIN, OUTPUT);
   digitalWrite(CONFIG_LED_PIN, LOW);

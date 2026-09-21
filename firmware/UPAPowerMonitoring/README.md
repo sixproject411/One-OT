@@ -21,6 +21,20 @@ V1 berjalan lokal dan dapat mengirim telemetry realtime ke Firebase:
 - Firebase RTDB `latest` telemetry dan `reported` metadata setelah NTP sync
 - Config portal lokal (`/config`, `/save`) dan OTA (`/update`)
 
+### Power Reading Source
+
+Default firmware membaca data real dari power meter melalui Modbus. Untuk bench
+test tanpa meter, ubah mode di `UPAPowerMonitorV1/Config.h`:
+
+```cpp
+#define UPA_PM_READING_MODE UPA_PM_READING_MODE_DUMMY
+```
+
+Kembalikan ke `UPA_PM_READING_MODE_REAL` sebelum build real atau release. Mode
+dummy melewati inisialisasi RS485 dan mengisi voltage, current, power, energy,
+power factor, serta frequency dengan data uji. Nilai energy bertambah selama
+firmware berjalan. Release build menolak mode dummy saat compile.
+
 ### Cloud OTA Release Contract
 
 `Config.h` defaults to firmware version `1.0.0` for current bench builds. Release

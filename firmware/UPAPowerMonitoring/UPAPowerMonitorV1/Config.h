@@ -13,6 +13,18 @@ enum class EnergyRegisterMode : uint8_t {
 #define UPA_PM_PROFILE_PM5330 5330
 #define UPA_PM_PROFILE_PM5500 5500
 
+#define UPA_PM_READING_MODE_REAL 1
+#define UPA_PM_READING_MODE_DUMMY 2
+
+#ifndef UPA_PM_READING_MODE
+#define UPA_PM_READING_MODE UPA_PM_READING_MODE_REAL
+#endif
+
+#if (UPA_PM_READING_MODE != UPA_PM_READING_MODE_REAL) \
+    && (UPA_PM_READING_MODE != UPA_PM_READING_MODE_DUMMY)
+#error "Unsupported UPA_PM_READING_MODE"
+#endif
+
 #ifndef UPA_PM_PROFILE
 #define UPA_PM_PROFILE UPA_PM_PROFILE_PM5500
 #endif
@@ -74,6 +86,9 @@ constexpr uint32_t DEFAULT_POLL_INTERVAL_MS = 10000UL;
 constexpr uint32_t CONTROL_POLL_INTERVAL_MS = 5000UL;
 #if defined(UPA_PM_RELEASE_BUILD) && !defined(UPA_PM_FIRMWARE_VERSION)
 #error "Release build requires -DUPA_PM_FIRMWARE_VERSION=\"X.Y.Z\""
+#endif
+#if defined(UPA_PM_RELEASE_BUILD) && UPA_PM_READING_MODE == UPA_PM_READING_MODE_DUMMY
+#error "Release build cannot use dummy PM readings"
 #endif
 #ifndef UPA_PM_FIRMWARE_VERSION
 // Bench default is allowed. Preprocessor cannot validate string contents, so

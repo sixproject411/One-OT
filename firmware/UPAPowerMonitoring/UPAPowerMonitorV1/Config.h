@@ -134,8 +134,10 @@ constexpr uint32_t CONFIG_BUTTON_PORTAL_HOLD_MS = 5000UL;
 constexpr uint32_t CONFIG_BUTTON_ERASE_HOLD_MS = 10000UL;
 
 constexpr char CONFIG_NAMESPACE[] = "power-cfg";
-constexpr char DEFAULT_STATION_SSID[] = "TEKNIK RND";
-constexpr char DEFAULT_STATION_PASSWORD[] = "11223344";
+// constexpr char DEFAULT_STATION_SSID[] = "TEKNIK RND";
+// constexpr char DEFAULT_STATION_PASSWORD[] = "11223344";
+constexpr char DEFAULT_STATION_SSID[] = "TEKNIK_SHIFT_1";
+constexpr char DEFAULT_STATION_PASSWORD[] = "teknikshift1";
 constexpr char DEVICE_ID[] = "UPA-PWR-001";
 constexpr char FIREBASE_PROJECT_ID[] = "ot-upa-insight";
 // Set pilot credentials at build time. Do not store credentials in NVS.

@@ -139,8 +139,8 @@ constexpr char DEFAULT_STATION_PASSWORD[] = "11223344";
 constexpr char DEVICE_ID[] = "UPA-PWR-001";
 constexpr char FIREBASE_PROJECT_ID[] = "ot-upa-insight";
 // Set pilot credentials at build time. Do not store credentials in NVS.
-constexpr char FIREBASE_PILOT_EMAIL[] = "";
-constexpr char FIREBASE_PILOT_PASSWORD[] = "";
+constexpr char FIREBASE_PILOT_EMAIL[] = "admin@gmail.com";
+constexpr char FIREBASE_PILOT_PASSWORD[] = "admin123";
 constexpr char FIREBASE_API_KEY[] = "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0";
 constexpr char FIREBASE_DATABASE_URL[] = "https://ot-upa-insight-default-rtdb.firebaseio.com/";
 constexpr char FIREBASE_STORAGE_BUCKET[] = "ot-upa-insight.firebasestorage.app";

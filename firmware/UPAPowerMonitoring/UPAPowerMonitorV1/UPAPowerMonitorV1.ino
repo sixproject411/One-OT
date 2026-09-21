@@ -20,8 +20,8 @@
 #define ENABLE_FIRESTORE
 #define ENABLE_STORAGE
 #define ENABLE_OTA
-#include "../../UPATrayWatcher/libraries/ESP_SSLClient/src/ESP_SSLClient.h"
-#include "../../UPATrayWatcher/libraries/FirebaseClient/src/FirebaseClient.h"
+#include <ESP_SSLClient.h>
+#include <FirebaseClient.h>
 
 #include "Config.h"
 #include "PowerMeterDecoders.h"

@@ -117,7 +117,11 @@ static void servicePendingControlAck() {
   status["requestId"] = pendingControlAckRequestId;
   status["state"] = pendingControlAckState;
   status["appliedAt"] = epochMillis();
-  status["error"] = pendingControlAckError.isEmpty() ? nullptr : pendingControlAckError;
+  if (pendingControlAckError.isEmpty()) {
+    status["error"] = nullptr;
+  } else {
+    status["error"] = pendingControlAckError;
+  }
   String payload;
   serializeJson(status, payload);
   controlStatusInFlight = true;

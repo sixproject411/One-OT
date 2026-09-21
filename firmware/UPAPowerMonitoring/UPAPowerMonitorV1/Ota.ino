@@ -117,10 +117,15 @@ void serviceOtaStatus() {
   status["requestId"] = otaRequestId;
   status["state"] = otaPendingState;
   status["appliedAt"] = epochMillis();
-  status["error"] = otaPendingError.isEmpty() ? nullptr : otaPendingError;
   status["otaState"] = otaPendingState;
   status["otaProgress"] = otaPendingProgress;
-  status["otaError"] = otaPendingError.isEmpty() ? nullptr : otaPendingError;
+  if (otaPendingError.isEmpty()) {
+    status["error"] = nullptr;
+    status["otaError"] = nullptr;
+  } else {
+    status["error"] = otaPendingError;
+    status["otaError"] = otaPendingError;
+  }
   String payload;
   serializeJson(status, payload);
   otaStatusSentState = otaPendingState;

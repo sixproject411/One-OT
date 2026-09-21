@@ -188,7 +188,8 @@ static void initFirebase() {
   sslClient.setInsecure();
   firebaseSessionGeneration++;
   firebaseAuth = new UserAuth(FIREBASE_API_KEY, FIREBASE_PILOT_EMAIL, FIREBASE_PILOT_PASSWORD, FIREBASE_AUTH_EXPIRE_PERIOD);
-  initializeApp(firebaseClient, firebaseApp, *firebaseAuth, authHandler, String("powerAuth-") + firebaseSessionGeneration);
+  const String authUid = String("powerAuth-") + String(firebaseSessionGeneration);
+  initializeApp(firebaseClient, firebaseApp, getAuth(*firebaseAuth), authHandler, authUid);
   firebaseApp.getApp<RealtimeDatabase>(Database);
   firebaseApp.getApp<Firestore::Documents>(FirestoreDocs);
   firebaseApp.getApp<Storage>(FirmwareStorage);

@@ -16,10 +16,7 @@ static void deferPowerHistoryRetry() {
 }
 
 static bool isPowerHistoryReadingValid(const PowerReading &reading) {
-  return reading.timestamp != 0 && isUsable(reading.energy) &&
-         isUsable(reading.power) && isUsable(reading.voltage) &&
-         isUsable(reading.current) && isUsable(reading.powerFactor) &&
-         isUsable(reading.frequency);
+  return reading.timestamp != 0 && isUsable(reading.energy) && isUsable(reading.power) && isUsable(reading.voltage) && isUsable(reading.current) && isUsable(reading.powerFactor) && isUsable(reading.frequency);
 }
 
 static String powerHistoryIntervalKey(uint64_t timestampMs) {
@@ -72,8 +69,7 @@ static void powerHistoryResult(AsyncResult &result) {
 
   const String suffix = uid.substring(prefix.length());
   const int separator = suffix.indexOf('-');
-  if (separator < 0 || suffix.substring(0, separator).toInt() !=
-                           static_cast<int>(firebaseSessionGeneration)) {
+  if (separator < 0 || suffix.substring(0, separator).toInt() != static_cast<int>(firebaseSessionGeneration)) {
     return;
   }
 
@@ -95,8 +91,7 @@ static void powerHistoryResult(AsyncResult &result) {
 }
 
 static bool canEnqueuePowerHistory() {
-  return fbInitialized && firebaseApp.ready() && WiFi.status() == WL_CONNECTED &&
-         firebaseClient.taskCount() < FIREBASE_FIRESTORE_QUEUE_THRESHOLD;
+  return fbInitialized && firebaseApp.ready() && WiFi.status() == WL_CONNECTED && firebaseClient.taskCount() < FIREBASE_FIRESTORE_QUEUE_THRESHOLD;
 }
 
 static void setPendingPowerHistory(const String &intervalKey) {
@@ -108,9 +103,7 @@ static void setPendingPowerHistory(const String &intervalKey) {
 }
 
 static void enqueuePowerHistory() {
-  if (!canEnqueuePowerHistory() || pendingPowerHistory.inFlight ||
-      (pendingPowerHistory.retryNotBefore != 0 &&
-       static_cast<long>(millis() - pendingPowerHistory.retryNotBefore) < 0)) {
+  if (!canEnqueuePowerHistory() || pendingPowerHistory.inFlight || (pendingPowerHistory.retryNotBefore != 0 && static_cast<long>(millis() - pendingPowerHistory.retryNotBefore) < 0)) {
     return;
   }
 
@@ -120,10 +113,8 @@ static void enqueuePowerHistory() {
     return;
   }
 
-  const String uid = String("powerHistory-") + firebaseSessionGeneration + "-" +
-                     pendingPowerHistory.intervalKey;
-  const String documentPath = String("projects/power-monitoring/devices/") +
-                              DEVICE_ID + "/history/" + pendingPowerHistory.intervalKey;
+  const String uid = String("powerHistory-") + firebaseSessionGeneration + "-" + pendingPowerHistory.intervalKey;
+  const String documentPath = String("projects/power-monitoring/devices/") + DEVICE_ID + "/history/" + pendingPowerHistory.intervalKey;
   const size_t taskCountBefore = firebaseClient.taskCount();
   pendingPowerHistory.inFlight = true;
   FirestoreDocs.createDocument(firebaseClient, Firestore::Parent(FIREBASE_PROJECT_ID),

@@ -25,13 +25,13 @@ static bool hasOtaCapablePartition() {
   const esp_partition_t *running = esp_ota_get_running_partition();
   const esp_partition_t *partition = esp_ota_get_next_update_partition(running);
   return partition != nullptr
-      && running != nullptr
-      && partition->type == ESP_PARTITION_TYPE_APP
-      && (partition->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_0
-          || partition->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_1)
-      && partition != running
-      && partition->address != 0
-      && partition->size > 0;
+         && running != nullptr
+         && partition->type == ESP_PARTITION_TYPE_APP
+         && (partition->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_0
+             || partition->subtype == ESP_PARTITION_SUBTYPE_APP_OTA_1)
+         && partition != running
+         && partition->address != 0
+         && partition->size > 0;
 }
 
 static bool persistOtaCommandState(bool retryPending) {
@@ -39,11 +39,11 @@ static bool persistOtaCommandState(bool retryPending) {
   bool saved = powerPrefs.putBool("otaCmdValid", false) > 0;
   if (saved) {
     saved = powerPrefs.putString("otaReq", otaRequestId) > 0
-        && powerPrefs.putString("otaVer", otaVersion) > 0
-        && powerPrefs.putString("otaPath", otaPath) > 0
-        && powerPrefs.putBool("otaRetry", retryPending) > 0
-        && powerPrefs.putUChar("otaRetryCount", otaRecoveryRetryCount) > 0
-        && powerPrefs.putBool("otaCmdValid", true) > 0;
+            && powerPrefs.putString("otaVer", otaVersion) > 0
+            && powerPrefs.putString("otaPath", otaPath) > 0
+            && powerPrefs.putBool("otaRetry", retryPending) > 0
+            && powerPrefs.putUChar("otaRetryCount", otaRecoveryRetryCount) > 0
+            && powerPrefs.putBool("otaCmdValid", true) > 0;
   }
   if (!saved) powerPrefs.putBool("otaCmdValid", false);
   powerPrefs.end();
@@ -55,10 +55,10 @@ static bool clearOtaRecoveryState() {
   bool saved = powerPrefs.putBool("otaCmdValid", false) > 0;
   if (saved) {
     saved = (!powerPrefs.isKey("otaVer") || powerPrefs.remove("otaVer"))
-        && (!powerPrefs.isKey("otaPath") || powerPrefs.remove("otaPath"))
-        && (!powerPrefs.isKey("otaRetry") || powerPrefs.remove("otaRetry"))
-        && (!powerPrefs.isKey("otaRetryCount") || powerPrefs.remove("otaRetryCount"))
-        && powerPrefs.putBool("otaCmdValid", true) > 0;
+            && (!powerPrefs.isKey("otaPath") || powerPrefs.remove("otaPath"))
+            && (!powerPrefs.isKey("otaRetry") || powerPrefs.remove("otaRetry"))
+            && (!powerPrefs.isKey("otaRetryCount") || powerPrefs.remove("otaRetryCount"))
+            && powerPrefs.putBool("otaCmdValid", true) > 0;
   }
   powerPrefs.end();
   if (saved) {
@@ -74,8 +74,8 @@ static bool clearOtaRecoveryState() {
 static bool persistOtaStatus() {
   powerPrefs.begin(CONFIG_NAMESPACE, false);
   const bool saved = powerPrefs.putString("otaState", otaPendingState) > 0
-      && powerPrefs.putInt("otaProgress", otaPendingProgress) > 0
-      && powerPrefs.putString("otaError", otaPendingError) > 0;
+                     && powerPrefs.putInt("otaProgress", otaPendingProgress) > 0
+                     && powerPrefs.putString("otaError", otaPendingError) > 0;
   powerPrefs.end();
   return saved;
 }
@@ -99,8 +99,8 @@ static void otaStatusResult(AsyncResult &result) {
   }
   otaStatusInFlight = false;
   const bool statusStillCurrent = otaPendingState == otaStatusSentState
-      && otaPendingProgress == otaStatusSentProgress
-      && otaPendingError == otaStatusSentError;
+                                  && otaPendingProgress == otaStatusSentProgress
+                                  && otaPendingError == otaStatusSentError;
   if (statusStillCurrent) {
     clearPersistedOtaStatus();
     otaPendingState = "";
@@ -219,7 +219,7 @@ static bool startCloudOta() {
   writeOtaStatus("queued", 0, "");
   const size_t taskCountBefore = firebaseClient.taskCount();
   FirmwareStorage.ota(firebaseClient, FirebaseStorage::Parent(FIREBASE_STORAGE_BUCKET, otaPath), otaResult,
-                     String("powerOta-") + firebaseSessionGeneration, U_FLASH);
+                      String("powerOta-") + firebaseSessionGeneration, U_FLASH);
   if (firebaseClient.taskCount() == taskCountBefore && otaInProgress) {
     otaInProgress = false;
     otaRetryNotBefore = millis() + 15000UL;
@@ -243,9 +243,7 @@ static bool startCloudOta() {
 }
 
 static void serviceOtaRetry() {
-  if (!otaRetryPending || otaInProgress ||
-      (otaRetryNotBefore != 0 && static_cast<long>(millis() - otaRetryNotBefore) < 0) ||
-      !canEnqueueRtdb()) return;
+  if (!otaRetryPending || otaInProgress || (otaRetryNotBefore != 0 && static_cast<long>(millis() - otaRetryNotBefore) < 0) || !canEnqueueRtdb()) return;
   startCloudOta();
 }
 

@@ -1,9 +1,5 @@
 static bool isValidRuntimePowerConfig(const RuntimePowerConfig &config) {
-  return (config.meterProfile == "PM5330" || config.meterProfile == "PM5500") &&
-         config.modbusSlaveId >= 1 && config.modbusSlaveId <= 247 &&
-         (config.baudRate == 9600 || config.baudRate == 19200 || config.baudRate == 38400) &&
-         (config.serialConfig == SERIAL_8N1 || config.serialConfig == SERIAL_8E1) &&
-         config.pollIntervalMs >= 5000 && config.pollIntervalMs <= 60000;
+  return (config.meterProfile == "PM5330" || config.meterProfile == "PM5500") && config.modbusSlaveId >= 1 && config.modbusSlaveId <= 247 && (config.baudRate == 9600 || config.baudRate == 19200 || config.baudRate == 38400) && (config.serialConfig == SERIAL_8N1 || config.serialConfig == SERIAL_8E1) && config.pollIntervalMs >= 5000 && config.pollIntervalMs <= 60000;
 }
 
 void loadRuntimePowerConfig() {
@@ -27,7 +23,7 @@ void loadRuntimePowerConfig() {
   pendingControlAckState = powerPrefs.getString("controlAckState", "applied");
   pendingControlAckError = powerPrefs.getString("controlAckError", "");
   const bool otaCommandStateValid = !powerPrefs.isKey("otaCmdValid")
-      || powerPrefs.getBool("otaCmdValid", false);
+                                    || powerPrefs.getBool("otaCmdValid", false);
   otaRequestId = otaCommandStateValid ? powerPrefs.getString("otaReq", "") : "";
   otaVersion = otaCommandStateValid ? powerPrefs.getString("otaVer", "") : "";
   otaPath = otaCommandStateValid ? powerPrefs.getString("otaPath", "") : "";
@@ -52,9 +48,7 @@ static String controlPath(const char *leaf) {
 
 static void writeControlStatus(const String &requestId, const char *state, const String &error) {
   powerPrefs.begin(CONFIG_NAMESPACE, false);
-  const bool saved = powerPrefs.putString("controlAck", requestId) > 0 &&
-                     powerPrefs.putString("controlAckState", state) > 0 &&
-                     powerPrefs.putString("controlAckError", error) > 0;
+  const bool saved = powerPrefs.putString("controlAck", requestId) > 0 && powerPrefs.putString("controlAckState", state) > 0 && powerPrefs.putString("controlAckError", error) > 0;
   powerPrefs.end();
   if (!saved) {
     Serial.printf("Could not persist runtime control acknowledgement: %s\n", requestId.c_str());
@@ -67,13 +61,7 @@ static void writeControlStatus(const String &requestId, const char *state, const
 
 static bool saveRuntimePowerConfig(const RuntimePowerConfig &config, const String &requestId) {
   powerPrefs.begin(CONFIG_NAMESPACE, false);
-  const bool saved = powerPrefs.putString("meter", config.meterProfile) > 0 &&
-                     powerPrefs.putUChar("mbSlave", config.modbusSlaveId) > 0 &&
-                       powerPrefs.putUInt("mbBaud", config.baudRate) > 0 &&
-                       powerPrefs.putString("mbSerial", serialConfigName(config.serialConfig)) > 0 &&
-                       powerPrefs.putUInt("pollMs", config.pollIntervalMs) > 0 &&
-                       powerPrefs.putString("controlAck", requestId) > 0 &&
-                       powerPrefs.putString("controlAckState", "applied") > 0;
+  const bool saved = powerPrefs.putString("meter", config.meterProfile) > 0 && powerPrefs.putUChar("mbSlave", config.modbusSlaveId) > 0 && powerPrefs.putUInt("mbBaud", config.baudRate) > 0 && powerPrefs.putString("mbSerial", serialConfigName(config.serialConfig)) > 0 && powerPrefs.putUInt("pollMs", config.pollIntervalMs) > 0 && powerPrefs.putString("controlAck", requestId) > 0 && powerPrefs.putString("controlAckState", "applied") > 0;
   powerPrefs.remove("controlAckError");
   powerPrefs.end();
   return saved;
@@ -148,8 +136,7 @@ static void processControlResult(AsyncResult &result) {
 
   const bool hasOta = source["otaRequestId"].is<const char *>() || source["otaVersion"].is<const char *>() || source["otaPath"].is<const char *>();
   if (hasOta) {
-    if (!source["otaRequestId"].is<const char *>() || !source["otaVersion"].is<const char *>() || !source["otaPath"].is<const char *>() ||
-        String(source["otaRequestId"] | "") != requestId) {
+    if (!source["otaRequestId"].is<const char *>() || !source["otaVersion"].is<const char *>() || !source["otaPath"].is<const char *>() || String(source["otaRequestId"] | "") != requestId) {
       const String previousRequestId = otaRequestId;
       const String previousVersion = otaVersion;
       const String previousPath = otaPath;
@@ -175,9 +162,7 @@ static void processControlResult(AsyncResult &result) {
     return;
   }
 
-  if (!source["requestedAt"].is<uint64_t>() || !source["meterProfile"].is<const char *>() ||
-      !source["modbusSlaveId"].is<uint8_t>() || !source["baudRate"].is<uint32_t>() ||
-      !source["serialConfig"].is<const char *>() || !source["pollIntervalMs"].is<uint32_t>()) {
+  if (!source["requestedAt"].is<uint64_t>() || !source["meterProfile"].is<const char *>() || !source["modbusSlaveId"].is<uint8_t>() || !source["baudRate"].is<uint32_t>() || !source["serialConfig"].is<const char *>() || !source["pollIntervalMs"].is<uint32_t>()) {
     writeControlStatus(requestId, "error", "Invalid runtime control fields");
     return;
   }

@@ -119,8 +119,7 @@ static void authHandler(AsyncResult &result) {
 }
 
 static bool canEnqueueRtdb() {
-  return fbInitialized && firebaseApp.ready() && WiFi.status() == WL_CONNECTED &&
-         firebaseClient.taskCount() < FIREBASE_RTDB_QUEUE_THRESHOLD;
+  return fbInitialized && firebaseApp.ready() && WiFi.status() == WL_CONNECTED && firebaseClient.taskCount() < FIREBASE_RTDB_QUEUE_THRESHOLD;
 }
 
 static void firebaseResult(AsyncResult &result) {

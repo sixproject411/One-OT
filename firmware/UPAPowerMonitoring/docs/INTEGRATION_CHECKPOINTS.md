@@ -61,8 +61,8 @@ Evidence:
 ## Firmware: WiFi
 
 - `[x]` AP + STA mode: `UPAPowerMonitorV1.ino:110-114`.
-- `[x]` AP SSID `UPA-PowerMonitor-Config`.
-- `[x]` AP password `upa-power`.
+- `[x]` AP SSID `UPA-Config-Power-UPA-PWR-001`.
+- `[x]` AP password kosong (open AP untuk bench provisioning).
 - `[x]` AP IP `192.168.4.1`.
 - `[x]` STA SSID/password dibaca dari NVS.
 - `[x]` Reconnect non-blocking setiap 30 detik.
@@ -306,9 +306,6 @@ projects/power-monitoring/devices/{deviceId}/history/{intervalKey}
 - `[!]` History reader/seed memakai `projects/power-monitoring/devices/{deviceId}/history`, tetapi delete memakai `projects/power-monitoring/history/{deviceId}/points`.
   - Reader: `features/power-monitoring/data/history-firestore.ts:16-18`
   - Delete: `features/power-monitoring/data/devices-firestore.ts:81-85`
-- `[!]` README bench masih menyebut AP `UPA-PowerMonitor`, sedangkan code memakai `UPA-PowerMonitor-Config`.
-  - README: `firmware/UPAPowerMonitoring/README.md:190`
-  - Code: `firmware/UPAPowerMonitoring/UPAPowerMonitorV1/Config.h:53-56`
 - `[!]` `Config.h` masih memakai pin bench GPIO25/GPIO32/GPIO33.
   - Code: `UPAPowerMonitorV1/Config.h:31-35`
   - Production ESP32-S3 mapping di README berbeda: `README.md:217-231`

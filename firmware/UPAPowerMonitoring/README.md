@@ -35,6 +35,17 @@ dummy melewati inisialisasi RS485 dan mengisi voltage, current, power, energy,
 power factor, serta frequency dengan data uji. Nilai energy bertambah selama
 firmware berjalan. Release build menolak mode dummy saat compile.
 
+### Arduino IDE Dependencies
+
+Install library berikut melalui **Library Manager** Arduino IDE:
+
+- `FirebaseClient` version `2.2.9`
+- `ESP_SSLClient` version `3.1.3`
+
+Sketch memakai include library standar. Jangan memakai path langsung ke
+`UPATrayWatcher/libraries`; header internal `FirebaseClient` memerlukan library
+terdaftar dengan benar agar root `src` masuk include path.
+
 ### Cloud OTA Release Contract
 
 `Config.h` defaults to firmware version `1.0.0` for current bench builds. Release
@@ -59,9 +70,10 @@ nyata ke source control.
 
 ### WiFi Provisioning
 
-Normal mode hanya memakai WiFi STA. Jika SSID belum tersimpan atau flag portal
-terset, perangkat membuat AP `UPA-PowerMonitor-Config` di `192.168.4.1` selama
-lima menit. Hubungkan ke AP, buka `http://192.168.4.1/config`, masukkan SSID dan
+Normal mode memakai default WiFi STA `TEKNIK RND` dengan password `11223344`.
+Jika SSID belum tersimpan atau flag portal terset, perangkat membuat AP
+`UPA-Config-Power-UPA-PWR-001` tanpa password di `192.168.4.1` selama lima
+menit. Hubungkan ke AP, buka `http://192.168.4.1/config`, masukkan SSID dan
 password, lalu perangkat reboot ke mode STA. Endpoint `/api/reading` tetap
 tersedia. Endpoint recovery `/update` hanya aktif untuk client AP saat portal
 berjalan.
@@ -242,8 +254,9 @@ hanya pada dua ujung fisik bus jika diperlukan oleh topologi test.
 3. Upload sketch `UPAPowerMonitorV1.ino`.
 4. Upload filesystem LittleFS dari folder `data/`.
 5. Buka Serial Monitor pada `115200`.
-6. Jika SSID belum dikonfigurasi, hubungkan ke AP `UPA-PowerMonitor-Config` pada
-   `192.168.4.1`, lalu buka `/config` untuk menyimpan WiFi STA.
+6. Jika SSID belum dikonfigurasi, hubungkan ke AP
+   `UPA-Config-Power-UPA-PWR-001` tanpa password pada `192.168.4.1`, lalu buka
+   `/config` untuk menyimpan WiFi STA.
 7. Jalankan command `SHOW`, lalu `POLL`.
 8. Buka dashboard lokal dan endpoint `/api/reading`.
 9. Bandingkan Vavg, Iavg, Ptot, power factor, frequency, dan EDel dengan

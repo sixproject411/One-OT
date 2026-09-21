@@ -134,8 +134,8 @@ constexpr uint32_t CONFIG_BUTTON_PORTAL_HOLD_MS = 5000UL;
 constexpr uint32_t CONFIG_BUTTON_ERASE_HOLD_MS = 10000UL;
 
 constexpr char CONFIG_NAMESPACE[] = "power-cfg";
-constexpr char DEFAULT_STATION_SSID[] = "";
-constexpr char DEFAULT_STATION_PASSWORD[] = "";
+constexpr char DEFAULT_STATION_SSID[] = "TEKNIK RND";
+constexpr char DEFAULT_STATION_PASSWORD[] = "11223344";
 constexpr char DEVICE_ID[] = "UPA-PWR-001";
 constexpr char FIREBASE_PROJECT_ID[] = "ot-upa-insight";
 // Set pilot credentials at build time. Do not store credentials in NVS.
@@ -144,11 +144,11 @@ constexpr char FIREBASE_PILOT_PASSWORD[] = "";
 constexpr char FIREBASE_API_KEY[] = "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0";
 constexpr char FIREBASE_DATABASE_URL[] = "https://ot-upa-insight-default-rtdb.firebaseio.com/";
 constexpr char FIREBASE_STORAGE_BUCKET[] = "ot-upa-insight.firebasestorage.app";
-constexpr char CONFIG_PORTAL_SSID[] = "UPA-PowerMonitor-Config";
+constexpr char CONFIG_PORTAL_AP_SSID_PREFIX[] = "UPA-Config-Power";
 
 constexpr int CONFIG_BUTTON_PIN = 4;
 constexpr int CONFIG_LED_PIN = 27;
-constexpr char AP_PASSWORD[] = "upa-power";
+constexpr char AP_PASSWORD[] = "";
 const IPAddress AP_IP(192, 168, 4, 1);
 const IPAddress AP_GATEWAY(192, 168, 4, 1);
 const IPAddress AP_SUBNET(255, 255, 255, 0);

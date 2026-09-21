@@ -256,11 +256,16 @@ void scheduleRestart(unsigned long delayMs) {
 void startConfigPortal() {
   portalMode = true;
   portalStartedAt = millis();
+  const String apSsid = String(CONFIG_PORTAL_AP_SSID_PREFIX) + "-" + DEVICE_ID;
   WiFi.mode(WIFI_AP);
   WiFi.softAPConfig(AP_IP, AP_GATEWAY, AP_SUBNET);
-  WiFi.softAP(CONFIG_PORTAL_SSID, AP_PASSWORD);
+  if (strlen(AP_PASSWORD) == 0) {
+    WiFi.softAP(apSsid.c_str());
+  } else {
+    WiFi.softAP(apSsid.c_str(), AP_PASSWORD);
+  }
   digitalWrite(CONFIG_LED_PIN, HIGH);
-  Serial.printf("Config portal: %s at %s\n", CONFIG_PORTAL_SSID, WiFi.softAPIP().toString().c_str());
+  Serial.printf("Config portal: %s at %s\n", apSsid.c_str(), WiFi.softAPIP().toString().c_str());
 }
 
 void serviceConfigButton() {

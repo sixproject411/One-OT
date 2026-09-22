@@ -116,6 +116,7 @@ bool isUsable(float value);
 void initNetworkConfig();
 void serviceNetwork();
 void handleFirebaseTasks();
+void serviceDiagnosticsHistory();
 void servicePowerHistory();
 void powerHistoryOnFirebaseSessionShutdown();
 void startConfigPortal();

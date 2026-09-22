@@ -23,6 +23,7 @@ static void shutdownFirebaseSession() {
   otaStatusInFlight = false;
   latestInFlightRevision = 0;
   latestPublishedRevision = 0;
+  diagnosticsOnFirebaseSessionShutdown();
   powerHistoryOnFirebaseSessionShutdown();
   if (firebaseAuth != nullptr) {
     delete firebaseAuth;
@@ -238,6 +239,8 @@ void handleFirebaseTasks() {
     Serial.println("Firebase ready");
     firebaseReadyLogged = true;
   }
+  diagnosticsCheckpoint("firebase-diagnostics");
+  serviceDiagnosticsHistory();
   diagnosticsCheckpoint("firebase-history");
   servicePowerHistory();
   diagnosticsCheckpoint("firebase-ota");

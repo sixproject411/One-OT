@@ -20,5 +20,7 @@ void diagnosticsCheckpoint(const char *name);
 void diagnosticsPrint();
 void diagnosticsPrintHeap();
 void diagnosticsNoteRestart(const char *reason);
+void serviceDiagnosticsHistory();
+void diagnosticsOnFirebaseSessionShutdown();
 
 #endif

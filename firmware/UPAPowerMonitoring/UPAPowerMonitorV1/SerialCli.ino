@@ -14,9 +14,16 @@ void serviceSerialCli() {
     pollRequested = true;
     Serial.println("Poll queued");
   } else if (commandUpper == "REBOOT") {
+    diagnosticsNoteRestart("serial REBOOT");
     Serial.println("Rebooting");
     delay(50);
     ESP.restart();
+  } else if (commandUpper == "DIAG" || commandUpper == "CHECKPOINT") {
+    diagnosticsPrint();
+  } else if (commandUpper == "HEAP") {
+    diagnosticsPrintHeap();
+  } else if (commandUpper == "RESET") {
+    Serial.printf("[DIAG][RESET] esp=%d\n", static_cast<int>(esp_reset_reason()));
   } else if (commandUpper == "PORTAL") {
     powerPrefs.begin(CONFIG_NAMESPACE, false);
     powerPrefs.putBool("portal", true);
@@ -47,6 +54,6 @@ void serviceSerialCli() {
     Serial.println("WiFi config saved; rebooting");
     scheduleRestart(0);
   } else {
-    Serial.println("Commands: SHOW, POLL, SHOW CONFIG, SET CONFIG <ssid|password> <value>, PORTAL, REBOOT");
+    Serial.println("Commands: SHOW, POLL, DIAG, HEAP, RESET, CHECKPOINT, SHOW CONFIG, SET CONFIG <ssid|password> <value>, PORTAL, REBOOT");
   }
 }

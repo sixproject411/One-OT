@@ -228,17 +228,23 @@ void handleFirebaseTasks() {
     return;
   }
 
+  diagnosticsCheckpoint("firebase-init");
   initFirebase();
   if (!fbInitialized) return;
+  diagnosticsCheckpoint("firebase-loop");
   firebaseApp.loop();
   if (!firebaseApp.ready() || !timeReady) return;
   if (!firebaseReadyLogged) {
     Serial.println("Firebase ready");
     firebaseReadyLogged = true;
   }
+  diagnosticsCheckpoint("firebase-history");
   servicePowerHistory();
+  diagnosticsCheckpoint("firebase-ota");
   serviceOtaRetry();
+  diagnosticsCheckpoint("firebase-control");
   serviceRemoteControl();
+  diagnosticsCheckpoint("firebase-status");
   serviceOtaStatus();
   if (lastReading.timestamp == 0 || !canEnqueueRtdb()) return;
 
@@ -276,6 +282,7 @@ void clearStationConfig() {
 }
 
 void scheduleRestart(unsigned long delayMs) {
+  diagnosticsNoteRestart("scheduled");
   restartPending = true;
   restartAt = millis() + delayMs;
 }

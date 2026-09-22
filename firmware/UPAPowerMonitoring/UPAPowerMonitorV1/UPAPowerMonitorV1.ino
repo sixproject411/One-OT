@@ -24,6 +24,7 @@
 #include <FirebaseClient.h>
 
 #include "Config.h"
+#include "Diagnostics.h"
 #include "PowerMeterDecoders.h"
 
 struct PowerReading {
@@ -136,6 +137,7 @@ static bool hasOtaCapablePartition();
 void setup() {
   Serial.begin(SERIAL_BAUD);
   delay(100);
+  diagnosticsBegin();
   loadRuntimePowerConfig();
   Serial.printf("UPA Power Monitor V1 | %s | %s\n", runtimePowerConfig.meterProfile.c_str(), DEVICE_ID);
   if (!isSemanticVersion(String(FIRMWARE_VERSION))) {
@@ -170,9 +172,14 @@ void setup() {
 }
 
 void loop() {
+  diagnosticsLoop();
+  diagnosticsCheckpoint("serial");
   serviceSerialCli();
+  diagnosticsCheckpoint("button");
   serviceConfigButton();
+  diagnosticsCheckpoint("network");
   serviceNetwork();
+  diagnosticsCheckpoint("firebase");
   handleFirebaseTasks();
 
   if (portalMode && millis() - portalStartedAt >= CONFIG_PORTAL_TIMEOUT_MS) {
@@ -191,6 +198,8 @@ void loop() {
   if (pollRequested || static_cast<int32_t>(now - nextPollAt) >= 0) {
     pollRequested = false;
     nextPollAt = now + runtimePowerConfig.pollIntervalMs;
+    diagnosticsCheckpoint("poll");
     pollPowerMeter();
+    diagnosticsCheckpoint("poll-done");
   }
 }

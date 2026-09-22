@@ -16,6 +16,10 @@ enum class EnergyRegisterMode : uint8_t {
 #define UPA_PM_READING_MODE_REAL 1
 #define UPA_PM_READING_MODE_DUMMY 2
 
+#ifndef UPA_POWER_DIAGNOSTICS
+#define UPA_POWER_DIAGNOSTICS 3
+#endif
+
 #ifndef UPA_PM_READING_MODE
 #define UPA_PM_READING_MODE UPA_PM_READING_MODE_DUMMY
 #endif

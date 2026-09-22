@@ -56,7 +56,7 @@ Six top-level areas define project boundaries. Read both files before changing t
 
 Supporting guides: `features/apar-management/{README.md,AGENTS.md}` and `scripts/python/{README.md,AGENTS.md}` apply only within those subtrees.
 
-Nested `AGENTS.md` files add rules for their subtree. When rules conflict, use the nearest applicable guide; explicit user instructions take precedence.
+Nested `AGENTS.md` files add rules for their subtree. When rules conflict, use the nearest applicable guide; explicit user instructions take precedence. Verification scope is defined centrally in this file. Nested guides may add domain-specific checks, but generic verification references do not require repository-wide commands after every edit.
 
 ## Setup and Commands
 
@@ -82,17 +82,77 @@ pnpm deploy:firebase:rules               # deploy only rules
 pnpm deploy:firebase:dry                 # dry run
 ```
 
-## Verification Order (no test suite)
+## Verification Policy
 
-No JavaScript test script is configured. Node tests exist across app/features/scripts and run with `pnpm exec tsx --test`; Gmail tools have pytest tests. Analysis scripts in `scripts/analyze/*.ts` act as ad-hoc regression — run them with `tsx scripts/analyze/<name>.ts`.
+This policy applies to every agent and subtree in this repository. Use the smallest verification that can prove the relevant change. Expand verification at logical integration boundaries, not after every small edit.
 
-After you change TypeScript:
-1. `pnpm lint`
-2. `npx tsc --noEmit`
-3. `pnpm build` (when you touch routes, config, or shared infra)
-4. Manual browser QA on `pnpm dev` (no automated UI tests)
+### Verification Scope
 
-For a single file fast check you run `npx tsc --noEmit --skipLibCheck` scoped to that file, but you still run full `npx tsc --noEmit` before you claim done.
+- Prefer a focused unit or integration test for changed behavior.
+- Prefer linting affected files or packages when the tooling supports it.
+- Prefer typechecking the affected package or project scope.
+- Do not run repository-wide lint, build, or test commands after every small edit.
+- Treat a task's “full suite” as the suite covering that task unless the controller explicitly requests repository-wide validation.
+
+Use this progression:
+
+```text
+small change          → focused verification
+integration boundary  → broader verification
+final state            → full verification when appropriate
+```
+
+### Agent Responsibilities
+
+- **Investigator/scout:** Read-only location and dependency analysis. Avoid full lint, build, and test runs.
+- **Builder/implementer:** Make the requested change and run focused verification that covers it. A repository-wide command requires explicit justification.
+- **Reviewer:** Inspect the diff, correctness, specification conformity, maintainability, and reported evidence. Do not repeat an identical verification command only to confirm the implementer's report. Run a focused check only when a concrete doubt remains unanswered. Recommend heavy validation to the controller instead of running it by default.
+- **Fixer/implementer:** After a review finding, fix the affected code and rerun verification covering that fix. The reviewer then checks the new diff and evidence.
+- **Controller/main agent:** Aggregate task results and own broader integration verification and final completion.
+
+### Verification Evidence Reuse
+
+Treat verification evidence as:
+
+```text
+command + relevant source state + result
+```
+
+Reuse evidence when the relevant source state has not changed. Do not rerun an identical command without a concrete reason. Mark evidence stale when a relevant source, configuration, generated output, or dependency changes, then rerun the verification that covers the changed area.
+
+### Logical Batches and Risk
+
+For related changes A, B, and C, use targeted verification during implementation, broader verification after the logical batch, and a final gate when the integrated state is ready.
+
+Copy or text changes, simple styling, local renames, comments, metadata, and similarly low-risk edits do not automatically require a production build. Use broader verification when a change can affect compilation, routing, generated output, schemas, bundling, shared infrastructure, or integration behavior.
+
+### Controller-Owned Full Verification
+
+Run repository-wide verification at a meaningful boundary:
+
+1. after related changes form a logical batch;
+2. after a logical task is complete;
+3. before final completion;
+4. before commit or pull request when the workflow requires it;
+5. after later changes invalidate earlier evidence.
+
+Choose commands from `package.json`, workspace structure, and CI configuration. This project exposes `pnpm lint`, `pnpm typecheck`, `pnpm typecheck:all`, and `pnpm build`. It has no `pnpm test` script. Node tests run with `pnpm exec tsx --test`; Gmail tools use their documented pytest command; analysis scripts under `scripts/analyze/` provide focused regression checks. Do not assume every final gate needs every available command.
+
+### Review/Fix Loop
+
+Use this sequence:
+
+```text
+review finding
+    ↓
+implementer fixes it
+    ↓
+implementer reruns covering verification
+    ↓
+reviewer checks diff and evidence
+```
+
+Do not run a full suite for every review or fix round when the change only affects a narrower area. The controller may run repository-wide verification at the next integration boundary.
 
 ## Architecture Essentials
 
@@ -177,8 +237,8 @@ The app has 11 `loading.tsx`, 6 `error.tsx`, and 5 `not-found.tsx` boundaries. T
 - You read subtree AGENTS.md before you touch firmware or Python scripts
 - You make the smallest change that matches existing patterns
 - You prefer helper extraction over broad rewrites in `features/production-flow/`
-- You run `pnpm lint` plus `npx tsc --noEmit` after TS changes
-- You run `pnpm build` after route, config, or shared infra changes
+- You run verification appropriate to the changed scope after TypeScript changes
+- You evaluate broader verification after route, config, or shared infrastructure changes
 - You QA UI changes in `pnpm dev` (no automated tests)
 
 ### Ask First
@@ -196,4 +256,4 @@ The app has 11 `loading.tsx`, 6 `error.tsx`, and 5 `not-found.tsx` boundaries. T
 - You never run `pnpm deploy:firebase*` without explicit approval
 - You never introduce a new framework for a local fix
 
-Do not skip the verification order. You run the checks before you claim done.
+Do not claim final completion without appropriate evidence. Reuse valid implementer evidence during review; the controller runs the final gate before final completion.

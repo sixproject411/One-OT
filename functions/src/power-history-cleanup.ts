@@ -1,4 +1,4 @@
-import type { Firestore } from "firebase-admin/firestore"
+import type { Firestore, QueryDocumentSnapshot } from "firebase-admin/firestore"
 
 const POWER_HISTORY_PATH_PATTERN = /^projects\/power-monitoring\/devices\/[^/]+\/history\/[^/]+$/
 const FACTORY_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/
@@ -42,21 +42,28 @@ export async function cleanupPowerHistoryForDate(db: Firestore, currentFactoryDa
   let deletedCount = 0
 
   for (const device of devices.docs) {
-    const expiredHistory = await device.ref
+    const historyQuery = device.ref
       .collection("history")
       .where("factoryDate", "<", currentFactoryDate)
-      .get()
+      .limit(DELETE_BATCH_SIZE)
+    let lastDocument: QueryDocumentSnapshot | undefined
 
-    const expiredRefs = expiredHistory.docs
-      .filter((document) => isPowerHistoryDocumentPath(document.ref.path))
-      .filter((document) => isExpiredPowerHistory(document.data().factoryDate, currentFactoryDate))
-      .map((document) => document.ref)
+    while (true) {
+      const expiredHistory = await (lastDocument ? historyQuery.startAfter(lastDocument) : historyQuery).get()
+      const expiredRefs = expiredHistory.docs
+        .filter((document) => isPowerHistoryDocumentPath(document.ref.path))
+        .filter((document) => isExpiredPowerHistory(document.data().factoryDate, currentFactoryDate))
+        .map((document) => document.ref)
 
-    for (let index = 0; index < expiredRefs.length; index += DELETE_BATCH_SIZE) {
-      const batch = db.batch()
-      for (const reference of expiredRefs.slice(index, index + DELETE_BATCH_SIZE)) batch.delete(reference)
-      await batch.commit()
-      deletedCount += Math.min(DELETE_BATCH_SIZE, expiredRefs.length - index)
+      if (expiredRefs.length > 0) {
+        const batch = db.batch()
+        for (const reference of expiredRefs) batch.delete(reference)
+        await batch.commit()
+        deletedCount += expiredRefs.length
+      }
+
+      if (expiredHistory.docs.length < DELETE_BATCH_SIZE) break
+      lastDocument = expiredHistory.docs[expiredHistory.docs.length - 1]
     }
   }
 

@@ -4,10 +4,12 @@ import { Timestamp } from "firebase/firestore"
 
 import {
   filterDailyHistoryToRange,
+  mergeDailyHistoryWithBaseline,
   mapPowerDailyHistoryDocument,
   normalizePowerDailyHistory,
 } from "@/features/power-monitoring/lib/history"
 import { getFactoryMonthRange } from "@/features/power-monitoring/lib/history"
+import { sumCumulativeEnergyConsumption } from "@/features/power-monitoring/lib/chart-data"
 
 const validDailyReading = {
   timestamp: Timestamp.fromMillis(Date.parse("2026-09-15T06:00:00.000Z")),
@@ -45,4 +47,13 @@ test("filters daily history by factory month rather than timestamp", () => {
 
 test("returns no readings for empty daily history", () => {
   assert.deepEqual(filterDailyHistoryToRange([], getFactoryMonthRange(new Date("2026-09-15T00:00:00.000Z"))), [])
+})
+
+test("keeps daily baseline so month consumption includes the first delta", () => {
+  const range = getFactoryMonthRange(new Date("2026-09-15T00:00:00.000Z"))
+  const baseline = { ...validDailyReading, id: "baseline", factoryDate: "2026-08-31", timestamp: Timestamp.fromMillis(range.from.getTime() - 1), energyKwhDelivered: 100 }
+  const firstInMonth = { ...validDailyReading, id: "first", factoryDate: "2026-09-01", timestamp: Timestamp.fromMillis(range.from.getTime() + 1), energyKwhDelivered: 110 }
+  const secondInMonth = { ...validDailyReading, id: "second", factoryDate: "2026-09-02", timestamp: Timestamp.fromMillis(range.from.getTime() + 2), energyKwhDelivered: 120 }
+
+  assert.equal(sumCumulativeEnergyConsumption(mergeDailyHistoryWithBaseline([baseline], [firstInMonth, secondInMonth])), 20)
 })

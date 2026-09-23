@@ -139,6 +139,15 @@ export function filterDailyHistoryToRange(readings: PowerDailyHistoryReading[], 
     .sort((left, right) => left.factoryDate.localeCompare(right.factoryDate) || left.timestamp.toMillis() - right.timestamp.toMillis())
 }
 
+export function mergeDailyHistoryWithBaseline(
+  baseline: PowerDailyHistoryReading[],
+  readings: PowerDailyHistoryReading[],
+): PowerDailyHistoryReading[] {
+  return [...baseline, ...readings].sort(
+    (left, right) => left.factoryDate.localeCompare(right.factoryDate) || left.timestamp.toMillis() - right.timestamp.toMillis(),
+  )
+}
+
 export function toPowerHistoryInput(reading: Omit<PowerHistoryReading, "id">): PowerHistoryInput {
   return reading
 }

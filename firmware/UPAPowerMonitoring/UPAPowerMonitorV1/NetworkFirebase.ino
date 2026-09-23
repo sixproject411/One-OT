@@ -25,6 +25,7 @@ static void shutdownFirebaseSession() {
   latestPublishedRevision = 0;
   diagnosticsOnFirebaseSessionShutdown();
   powerHistoryOnFirebaseSessionShutdown();
+  powerDailyHistoryOnFirebaseSessionShutdown();
   if (firebaseAuth != nullptr) {
     delete firebaseAuth;
     firebaseAuth = nullptr;
@@ -35,6 +36,13 @@ void timeavailable(struct timeval *timeValue) {
   (void)timeValue;
   ntpSynced = true;
   Serial.println("NTP synchronized");
+}
+
+static void configureFactoryTimezone() {
+  // Keep UTC output paths/timestamps based on gmtime_r; localtime_r is used
+  // only for factory-day metadata and daily snapshot gating.
+  setenv("TZ", "WIB-7", 1);
+  tzset();
 }
 
 void initNetworkConfig() {
@@ -70,12 +78,14 @@ static void serviceWiFi() {
       Serial.printf("WiFi connected: %s\n", WiFi.localIP().toString().c_str());
       sntp_set_time_sync_notification_cb(timeavailable);
       configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+      configureFactoryTimezone();
       nextNtpAttemptAt = now;
       wifiAttemptActive = false;
     }
     wifiWasConnected = true;
     if (!timeReady && static_cast<long>(now - nextNtpAttemptAt) >= 0) {
       configTime(0, 0, "pool.ntp.org", "time.nist.gov");
+      configureFactoryTimezone();
       nextNtpAttemptAt = now + NTP_RETRY_INTERVAL_MS;
     }
     timeReady = ntpSynced && time(nullptr) > 1700000000;
@@ -243,6 +253,7 @@ void handleFirebaseTasks() {
   serviceDiagnosticsHistory();
   diagnosticsCheckpoint("firebase-history");
   servicePowerHistory();
+  servicePowerDailyHistory();
   diagnosticsCheckpoint("firebase-ota");
   serviceOtaRetry();
   diagnosticsCheckpoint("firebase-control");

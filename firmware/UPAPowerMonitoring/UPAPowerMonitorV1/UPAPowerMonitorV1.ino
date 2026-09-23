@@ -25,6 +25,7 @@
 
 #include "Config.h"
 #include "Diagnostics.h"
+#include "HistoryPolicy.h"
 #include "PowerMeterDecoders.h"
 
 struct PowerReading {
@@ -119,6 +120,8 @@ void handleFirebaseTasks();
 void serviceDiagnosticsHistory();
 void servicePowerHistory();
 void powerHistoryOnFirebaseSessionShutdown();
+void servicePowerDailyHistory();
+void powerDailyHistoryOnFirebaseSessionShutdown();
 void startConfigPortal();
 void serviceConfigButton();
 void scheduleRestart(unsigned long delayMs);

@@ -130,6 +130,12 @@ export function mapPowerDailyHistoryDocument(id: string, raw: unknown): PowerDai
   return reading ? { id, ...reading } : null
 }
 
+export function selectNewestValidDailyBaseline(readings: PowerDailyHistoryReading[]): PowerDailyHistoryReading | null {
+  return [...readings].sort(
+    (left, right) => right.factoryDate.localeCompare(left.factoryDate) || right.timestamp.toMillis() - left.timestamp.toMillis(),
+  )[0] ?? null
+}
+
 export function filterDailyHistoryToRange(readings: PowerDailyHistoryReading[], range: PowerHistoryRange): PowerDailyHistoryReading[] {
   if (!Number.isFinite(range.from.getTime()) || !Number.isFinite(range.to.getTime()) || range.from >= range.to) return []
   const fromFactoryDate = getFactoryDateKey(range.from)

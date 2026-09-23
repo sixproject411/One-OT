@@ -11,8 +11,7 @@ static String completedPowerHistoryInterval;
 static constexpr unsigned long POWER_HISTORY_RETRY_BACKOFF_MS = 15000UL;
 
 struct PendingPowerDailyHistory {
-  bool valid = false;
-  bool inFlight = false;
+  DailyHistoryUploadState state;
   unsigned long retryNotBefore = 0;
   String factoryDate;
   String documentId;
@@ -56,13 +55,16 @@ static String powerHistoryTimestamp(uint64_t timestampMs) {
 static void addPowerHistoryReadingFields(const PowerReading &reading,
                                          const char *factoryDate,
                                          Document<Values::Value> &doc) {
+  const RawPowerHistoryPayload payload = makeRawPowerHistoryPayload(
+      reading.energy, reading.power, reading.voltage, reading.current,
+      reading.powerFactor, reading.frequency);
   doc.add("timestamp", Values::Value(Values::TimestampValue(powerHistoryTimestamp(reading.timestamp))));
-  doc.add("energyKwhDelivered", Values::Value(Values::DoubleValue(static_cast<double>(reading.energy))));
-  doc.add("activePowerKw", Values::Value(Values::DoubleValue(static_cast<double>(reading.power))));
-  doc.add("voltageAvg", Values::Value(Values::DoubleValue(static_cast<double>(reading.voltage))));
-  doc.add("currentAvg", Values::Value(Values::DoubleValue(static_cast<double>(reading.current))));
-  doc.add("powerFactor", Values::Value(Values::DoubleValue(static_cast<double>(reading.powerFactor))));
-  doc.add("frequencyHz", Values::Value(Values::DoubleValue(static_cast<double>(reading.frequency))));
+  doc.add("energyKwhDelivered", Values::Value(Values::DoubleValue(static_cast<double>(payload.energyKwhDelivered))));
+  doc.add("activePowerKw", Values::Value(Values::DoubleValue(static_cast<double>(payload.activePowerKw))));
+  doc.add("voltageAvg", Values::Value(Values::DoubleValue(static_cast<double>(payload.voltageAvg))));
+  doc.add("currentAvg", Values::Value(Values::DoubleValue(static_cast<double>(payload.currentAvg))));
+  doc.add("powerFactor", Values::Value(Values::DoubleValue(static_cast<double>(payload.powerFactor))));
+  doc.add("frequencyHz", Values::Value(Values::DoubleValue(static_cast<double>(payload.frequencyHz))));
   doc.add("factoryDate", Values::Value(Values::StringValue(factoryDate)));
 }
 
@@ -129,7 +131,7 @@ static void powerHistoryResult(AsyncResult &result) {
 }
 
 static void deferPowerDailyHistoryRetry() {
-  pendingPowerDailyHistory.inFlight = false;
+  dailyHistoryMarkRetry(pendingPowerDailyHistory.state);
   pendingPowerDailyHistory.retryNotBefore = millis() + POWER_DAILY_HISTORY_RETRY_BACKOFF_MS;
 }
 
@@ -139,7 +141,7 @@ static void powerDailyHistoryResult(AsyncResult &result) {
   const String prefix = "powerDailyHistory-";
   const String uid = result.uid();
   if (uid.length() == 0) {
-    if (pendingPowerDailyHistory.valid) deferPowerDailyHistoryRetry();
+    if (pendingPowerDailyHistory.state.pending) deferPowerDailyHistoryRetry();
     return;
   }
   if (!uid.startsWith(prefix)) return;
@@ -151,18 +153,19 @@ static void powerDailyHistoryResult(AsyncResult &result) {
   }
 
   const String documentId = suffix.substring(separator + 1);
-  if (!pendingPowerDailyHistory.valid || pendingPowerDailyHistory.documentId != documentId) {
+  if (!pendingPowerDailyHistory.state.pending || pendingPowerDailyHistory.documentId != documentId) {
     return;
   }
 
   if (!result.isError() && !result.available()) return;
-  if (result.isError() && result.error().code() != 409) {
+  if (result.isError() && !dailyHistoryResultCompletes(result.error().code())) {
     Serial.printf("Firestore daily history error: %s\n", result.error().message().c_str());
     deferPowerDailyHistoryRetry();
     return;
   }
 
   completedPowerDailyHistoryDate = pendingPowerDailyHistory.factoryDate;
+  dailyHistoryMarkCompleted(pendingPowerDailyHistory.state);
   pendingPowerDailyHistory = PendingPowerDailyHistory();
   Serial.printf("Firestore daily history saved: %s\n", documentId.c_str());
 }
@@ -217,8 +220,8 @@ static bool currentFactoryDate(char *factoryDate, size_t factoryDateSize,
 }
 
 static void setPendingPowerDailyHistory(const String &factoryDate, const String &documentId) {
-  pendingPowerDailyHistory.valid = true;
-  pendingPowerDailyHistory.inFlight = false;
+  pendingPowerDailyHistory.state.pending = true;
+  pendingPowerDailyHistory.state.inFlight = false;
   pendingPowerDailyHistory.retryNotBefore = 0;
   pendingPowerDailyHistory.factoryDate = factoryDate;
   pendingPowerDailyHistory.documentId = documentId;
@@ -231,10 +234,10 @@ static bool canEnqueuePowerDailyHistory() {
 }
 
 static void enqueuePowerDailyHistory() {
-  if (!canEnqueuePowerDailyHistory() || !pendingPowerDailyHistory.valid
-      || pendingPowerDailyHistory.inFlight
-      || (pendingPowerDailyHistory.retryNotBefore != 0
-          && static_cast<long>(millis() - pendingPowerDailyHistory.retryNotBefore) < 0)) {
+  const bool retryBlocked = pendingPowerDailyHistory.retryNotBefore != 0
+      && static_cast<long>(millis() - pendingPowerDailyHistory.retryNotBefore) < 0;
+  if (!canEnqueuePowerDailyHistory()
+      || !dailyHistoryCanEnqueue(pendingPowerDailyHistory.state, retryBlocked)) {
     return;
   }
 
@@ -250,10 +253,10 @@ static void enqueuePowerDailyHistory() {
   const String documentPath = String("projects/power-monitoring/devices/") + DEVICE_ID
                               + "/dailyHistory/" + pendingPowerDailyHistory.documentId;
   const size_t taskCountBefore = firebaseClient.taskCount();
-  pendingPowerDailyHistory.inFlight = true;
+  dailyHistoryMarkEnqueued(pendingPowerDailyHistory.state);
   FirestoreDocs.createDocument(firebaseClient, Firestore::Parent(FIREBASE_PROJECT_ID),
                                documentPath, DocumentMask(), doc, powerDailyHistoryResult, uid);
-  if (firebaseClient.taskCount() == taskCountBefore && pendingPowerDailyHistory.inFlight) {
+  if (firebaseClient.taskCount() == taskCountBefore && pendingPowerDailyHistory.state.inFlight) {
     deferPowerDailyHistoryRetry();
   }
 }
@@ -286,11 +289,8 @@ void servicePowerDailyHistory() {
 
   const String currentFactoryDateValue(factoryDate);
   const String currentDocumentId(documentId);
-  if (!pendingPowerDailyHistory.valid) {
+  if (dailyHistoryCanCaptureNewDate(pendingPowerDailyHistory.state)) {
     if (currentFactoryDateValue == completedPowerDailyHistoryDate) return;
-    setPendingPowerDailyHistory(currentFactoryDateValue, currentDocumentId);
-  } else if (!pendingPowerDailyHistory.inFlight
-             && pendingPowerDailyHistory.documentId != currentDocumentId) {
     setPendingPowerDailyHistory(currentFactoryDateValue, currentDocumentId);
   }
 
@@ -305,8 +305,8 @@ void powerHistoryOnFirebaseSessionShutdown() {
 }
 
 void powerDailyHistoryOnFirebaseSessionShutdown() {
-  if (pendingPowerDailyHistory.valid) {
-    pendingPowerDailyHistory.inFlight = false;
+  if (pendingPowerDailyHistory.state.pending) {
+    pendingPowerDailyHistory.state.inFlight = false;
     pendingPowerDailyHistory.retryNotBefore = 0;
   }
 }

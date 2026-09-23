@@ -5,7 +5,7 @@ import { rtdb } from "@/lib/firebase/rtdb"
 import { POWER_METER_FAMILIES } from "@/features/power-monitoring/model/constants"
 import type { PowerDeviceConfigValues } from "@/features/power-monitoring/model/schema"
 import type { PowerDeviceConfig } from "@/features/power-monitoring/model/types"
-import { getPowerDeviceHistorySubcollections } from "@/features/power-monitoring/lib/device-history-paths"
+import { deletePowerDeviceInOrder } from "@/features/power-monitoring/lib/device-deletion"
 import { db } from "@/lib/firebase/config"
 
 const PROJECT_ID = "power-monitoring"
@@ -80,10 +80,9 @@ export async function deleteFirestoreCollectionInChunks(
 }
 
 export async function deletePowerDevice(deviceId: string): Promise<{ deletedHistoryDocs: number }> {
-  const [historyPath, dailyHistoryPath] = getPowerDeviceHistorySubcollections(deviceId)
-  const deletedHistoryDocs = await deleteFirestoreCollectionInChunks(historyPath)
-  await deleteFirestoreCollectionInChunks(dailyHistoryPath)
-  await deleteDoc(doc(devicesCollection(), deviceId))
-  await rtdbRemove(rtdbRef(rtdb, `/projects/power-monitoring/devices/${deviceId}`))
-  return { deletedHistoryDocs }
+  return deletePowerDeviceInOrder(deviceId, {
+    deleteHistoryCollection: deleteFirestoreCollectionInChunks,
+    deleteConfig: async () => deleteDoc(doc(devicesCollection(), deviceId)),
+    deleteRealtimeData: async () => rtdbRemove(rtdbRef(rtdb, `/projects/power-monitoring/devices/${deviceId}`)),
+  })
 }

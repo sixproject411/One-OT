@@ -7,6 +7,7 @@ import {
   mergeDailyHistoryWithBaseline,
   mapPowerDailyHistoryDocument,
   normalizePowerDailyHistory,
+  selectNewestValidDailyBaseline,
 } from "@/features/power-monitoring/lib/history"
 import { getFactoryMonthRange } from "@/features/power-monitoring/lib/history"
 import { sumCumulativeEnergyConsumption } from "@/features/power-monitoring/lib/chart-data"
@@ -47,6 +48,16 @@ test("filters daily history by factory month rather than timestamp", () => {
 
 test("returns no readings for empty daily history", () => {
   assert.deepEqual(filterDailyHistoryToRange([], getFactoryMonthRange(new Date("2026-09-15T00:00:00.000Z"))), [])
+})
+
+test("selects newest valid baseline when newest candidate is malformed", () => {
+  const candidates = [
+    mapPowerDailyHistoryDocument("20260831", { ...validDailyReading, factoryDate: "2026-08-31" }),
+    mapPowerDailyHistoryDocument("malformed", { ...validDailyReading, factoryDate: "2026-08-32" }),
+    mapPowerDailyHistoryDocument("20260830", { ...validDailyReading, factoryDate: "2026-08-30" }),
+  ].filter((reading): reading is NonNullable<typeof reading> => reading !== null)
+
+  assert.equal(selectNewestValidDailyBaseline(candidates)?.factoryDate, "2026-08-31")
 })
 
 test("keeps daily baseline so month consumption includes the first delta", () => {

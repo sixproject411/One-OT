@@ -28,9 +28,48 @@ static void testDailyDocumentIdFormatting() {
   assert(std::strcmp(output, "20260923") == 0);
 }
 
+static void testRawDailyPayloadPreservesFields() {
+  const RawPowerHistoryPayload payload = makeRawPowerHistoryPayload(
+      128453.7f, 78.4f, 229.77f, 122.67f, 0.96f, 50.02f);
+  assert(payload.energyKwhDelivered == 128453.7f);
+  assert(payload.activePowerKw == 78.4f);
+  assert(payload.voltageAvg == 229.77f);
+  assert(payload.currentAvg == 122.67f);
+  assert(payload.powerFactor == 0.96f);
+  assert(payload.frequencyHz == 50.02f);
+}
+
+static void testLateStartPendingRetryAndConflictCompletion() {
+  assert(isDailyHistoryDue(8, 15));
+
+  DailyHistoryUploadState state;
+  assert(dailyHistoryCanCaptureNewDate(state));
+
+  state.pending = true;
+  assert(!dailyHistoryCanCaptureNewDate(state));
+  assert(dailyHistoryCanEnqueue(state, false));
+
+  dailyHistoryMarkEnqueued(state);
+  assert(state.inFlight);
+  assert(!dailyHistoryCanEnqueue(state, false));
+
+  dailyHistoryMarkRetry(state);
+  assert(state.pending);
+  assert(!state.inFlight);
+  assert(!dailyHistoryCanEnqueue(state, true));
+  assert(dailyHistoryCanEnqueue(state, false));
+
+  dailyHistoryMarkEnqueued(state);
+  assert(dailyHistoryResultCompletes(409));
+  dailyHistoryMarkCompleted(state);
+  assert(dailyHistoryCanCaptureNewDate(state));
+}
+
 int main() {
   testFactoryDateFormatting();
   testDailyGate();
   testLateStartIsEligible();
   testDailyDocumentIdFormatting();
+  testRawDailyPayloadPreservesFields();
+  testLateStartPendingRetryAndConflictCompletion();
 }

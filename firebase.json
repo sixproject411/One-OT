@@ -10,6 +10,9 @@
     "rules": "firebase/storage.rules"
   },
   "functions": {
-    "source": "functions"
+    "source": "functions",
+    "predeploy": [
+      "pnpm --filter @ot-upa-insight/functions build"
+    ]
   }
 }

@@ -4,6 +4,58 @@
 #include <cstddef>
 #include <cstdio>
 
+struct DailyHistoryUploadState {
+  bool pending = false;
+  bool inFlight = false;
+};
+
+inline bool dailyHistoryCanCaptureNewDate(const DailyHistoryUploadState &state) {
+  return !state.pending;
+}
+
+inline bool dailyHistoryCanEnqueue(const DailyHistoryUploadState &state, bool retryBlocked) {
+  return state.pending && !state.inFlight && !retryBlocked;
+}
+
+inline void dailyHistoryMarkEnqueued(DailyHistoryUploadState &state) {
+  state.inFlight = true;
+}
+
+inline void dailyHistoryMarkRetry(DailyHistoryUploadState &state) {
+  state.inFlight = false;
+}
+
+inline bool dailyHistoryResultCompletes(int errorCode) {
+  return errorCode == 0 || errorCode == 409;
+}
+
+inline void dailyHistoryMarkCompleted(DailyHistoryUploadState &state) {
+  state.pending = false;
+  state.inFlight = false;
+}
+
+struct RawPowerHistoryPayload {
+  float energyKwhDelivered;
+  float activePowerKw;
+  float voltageAvg;
+  float currentAvg;
+  float powerFactor;
+  float frequencyHz;
+};
+
+inline RawPowerHistoryPayload makeRawPowerHistoryPayload(
+    float energyKwhDelivered, float activePowerKw, float voltageAvg,
+    float currentAvg, float powerFactor, float frequencyHz) {
+  return {
+      energyKwhDelivered,
+      activePowerKw,
+      voltageAvg,
+      currentAvg,
+      powerFactor,
+      frequencyHz,
+  };
+}
+
 inline bool isDailyHistoryDue(int hour, int minute) {
   return hour >= 6 && hour < 24 && minute >= 0 && minute < 60;
 }

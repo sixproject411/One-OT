@@ -15,11 +15,19 @@ export type PowerHistoryReading = {
   currentUnbalance?: number
 }
 
+export type PowerDailyHistoryReading = PowerHistoryReading & {
+  factoryDate: string
+}
+
 export type PowerHistoryRange = {
   from: Date
   to: Date
 }
 
 export type PowerHistoryInput = Omit<PowerHistoryReading, "id" | "timestamp"> & {
+  timestamp: Timestamp | number
+}
+
+export type PowerDailyHistoryInput = Omit<PowerDailyHistoryReading, "id" | "timestamp"> & {
   timestamp: Timestamp | number
 }

@@ -1,6 +1,6 @@
 import { Timestamp } from "firebase/firestore"
 
-import type { PowerHistoryInput, PowerHistoryRange, PowerHistoryReading } from "@/features/power-monitoring/model/history-types"
+import type { PowerDailyHistoryReading, PowerHistoryInput, PowerHistoryRange, PowerHistoryReading } from "@/features/power-monitoring/model/history-types"
 
 const REQUIRED_FIELDS = [
   "energyKwhDelivered",
@@ -25,6 +25,13 @@ function isFiniteNumber(value: unknown): value is number {
 function toTimestamp(value: unknown): Timestamp | null {
   if (value instanceof Timestamp) return value
   return isFiniteNumber(value) ? Timestamp.fromMillis(value) : null
+}
+
+function isFactoryDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false
+  const [year, month, day] = value.split("-").map(Number)
+  const date = new Date(Date.UTC(year, month - 1, day))
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day
 }
 
 export function getHistoryIntervalKey(date: Date): string {
@@ -87,6 +94,11 @@ export function getFactoryMonthRange(date: Date): PowerHistoryRange {
   return { from, to: new Date(Date.UTC(year, month, 1) - FACTORY_OFFSET_MS) }
 }
 
+export function getFactoryDateKey(date: Date): string {
+  const { year, month, day } = getFactoryDateParts(date)
+  return `${year.toString().padStart(4, "0")}-${month.toString().padStart(2, "0")}-${day.toString().padStart(2, "0")}`
+}
+
 export function filterHistoryToRange(readings: PowerHistoryReading[], range: PowerHistoryRange): PowerHistoryReading[] {
   return readings.filter((reading) => {
     const timestamp = reading.timestamp.toMillis()
@@ -103,6 +115,28 @@ export function getHistoryKpiValue(loading: boolean, error: Error | null, value:
 export function mapPowerHistoryDocument(id: string, raw: unknown): PowerHistoryReading | null {
   const reading = normalizePowerHistory(raw)
   return reading ? { id, ...reading } : null
+}
+
+export function normalizePowerDailyHistory(raw: unknown): Omit<PowerDailyHistoryReading, "id"> | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null
+  const source = raw as Record<string, unknown>
+  if (!isFactoryDate(source.factoryDate)) return null
+  const reading = normalizePowerHistory(raw)
+  return reading ? { ...reading, factoryDate: source.factoryDate } : null
+}
+
+export function mapPowerDailyHistoryDocument(id: string, raw: unknown): PowerDailyHistoryReading | null {
+  const reading = normalizePowerDailyHistory(raw)
+  return reading ? { id, ...reading } : null
+}
+
+export function filterDailyHistoryToRange(readings: PowerDailyHistoryReading[], range: PowerHistoryRange): PowerDailyHistoryReading[] {
+  if (!Number.isFinite(range.from.getTime()) || !Number.isFinite(range.to.getTime()) || range.from >= range.to) return []
+  const fromFactoryDate = getFactoryDateKey(range.from)
+  const toFactoryDate = getFactoryDateKey(range.to)
+  return readings
+    .filter((reading) => reading.factoryDate >= fromFactoryDate && reading.factoryDate < toFactoryDate)
+    .sort((left, right) => left.factoryDate.localeCompare(right.factoryDate) || left.timestamp.toMillis() - right.timestamp.toMillis())
 }
 
 export function toPowerHistoryInput(reading: Omit<PowerHistoryReading, "id">): PowerHistoryInput {

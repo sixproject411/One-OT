@@ -56,8 +56,8 @@ static void addPowerHistoryReadingFields(const PowerReading &reading,
                                          const char *factoryDate,
                                          Document<Values::Value> &doc) {
   const RawPowerHistoryPayload payload = makeRawPowerHistoryPayload(
-      reading.energy, reading.power, reading.voltage, reading.current,
-      reading.powerFactor, reading.frequency);
+    reading.energy, reading.power, reading.voltage, reading.current,
+    reading.powerFactor, reading.frequency);
   doc.add("timestamp", Values::Value(Values::TimestampValue(powerHistoryTimestamp(reading.timestamp))));
   doc.add("energyKwhDelivered", Values::Value(Values::DoubleValue(static_cast<double>(payload.energyKwhDelivered))));
   doc.add("activePowerKw", Values::Value(Values::DoubleValue(static_cast<double>(payload.activePowerKw))));
@@ -235,7 +235,7 @@ static bool canEnqueuePowerDailyHistory() {
 
 static void enqueuePowerDailyHistory() {
   const bool retryBlocked = pendingPowerDailyHistory.retryNotBefore != 0
-      && static_cast<long>(millis() - pendingPowerDailyHistory.retryNotBefore) < 0;
+                            && static_cast<long>(millis() - pendingPowerDailyHistory.retryNotBefore) < 0;
   if (!canEnqueuePowerDailyHistory()
       || !dailyHistoryCanEnqueue(pendingPowerDailyHistory.state, retryBlocked)) {
     return;

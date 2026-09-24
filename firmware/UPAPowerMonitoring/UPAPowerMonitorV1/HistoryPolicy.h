@@ -44,15 +44,15 @@ struct RawPowerHistoryPayload {
 };
 
 inline RawPowerHistoryPayload makeRawPowerHistoryPayload(
-    float energyKwhDelivered, float activePowerKw, float voltageAvg,
-    float currentAvg, float powerFactor, float frequencyHz) {
+  float energyKwhDelivered, float activePowerKw, float voltageAvg,
+  float currentAvg, float powerFactor, float frequencyHz) {
   return {
-      energyKwhDelivered,
-      activePowerKw,
-      voltageAvg,
-      currentAvg,
-      powerFactor,
-      frequencyHz,
+    energyKwhDelivered,
+    activePowerKw,
+    voltageAvg,
+    currentAvg,
+    powerFactor,
+    frequencyHz,
   };
 }
 

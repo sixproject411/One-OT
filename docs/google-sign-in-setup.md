@@ -2,7 +2,7 @@
 
 ## Firebase Console
 
-1. Open Firebase Console for `ot-upa-insight`.
+1. Open Firebase Console for `six-project-ot-integrate-8b707`.
 2. Go to **Authentication** > **Sign-in method**.
 3. Enable **Google**, choose support email, then save.
 4. Go to **Authentication** > **Settings** > **Authorized domains**.

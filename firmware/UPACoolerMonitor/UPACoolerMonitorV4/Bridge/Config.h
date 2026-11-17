@@ -3,11 +3,11 @@
 
 #define SERIAL_BAUD 115200
 
-#define API_KEY "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0"
+#define API_KEY "AIzaSyCVZ8CKL4BwupFpdoSVVGX_2Y8qocU2fKQ"
 #define USER_EMAIL "admin@gmail.com"
 #define USER_PASSWORD "admin123"
-#define DATABASE_URL "https://ot-upa-insight-default-rtdb.firebaseio.com"
-#define FIREBASE_PROJECT_ID "ot-upa-insight"
+#define DATABASE_URL "https://six-project-ot-integrate-8b707-default-rtdb.asia-southeast1.firebasedatabase.app"
+#define FIREBASE_PROJECT_ID "six-project-ot-integrate-8b707"
 
 #define FIREBASE_STATUS_INTERVAL_MS 2000
 #define FIREBASE_CONTROL_POLL_MS 1000

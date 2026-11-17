@@ -143,13 +143,13 @@ constexpr char CONFIG_NAMESPACE[] = "power-cfg";
 constexpr char DEFAULT_STATION_SSID[] = "TEKNIK_SHIFT_1";
 constexpr char DEFAULT_STATION_PASSWORD[] = "teknikshift1";
 constexpr char DEVICE_ID[] = "UPA-PWR-001";
-constexpr char FIREBASE_PROJECT_ID[] = "ot-upa-insight";
+constexpr char FIREBASE_PROJECT_ID[] = "six-project-ot-integrate-8b707";
 // Set pilot credentials at build time. Do not store credentials in NVS.
 constexpr char FIREBASE_PILOT_EMAIL[] = "admin@gmail.com";
 constexpr char FIREBASE_PILOT_PASSWORD[] = "admin123";
-constexpr char FIREBASE_API_KEY[] = "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0";
-constexpr char FIREBASE_DATABASE_URL[] = "https://ot-upa-insight-default-rtdb.firebaseio.com/";
-constexpr char FIREBASE_STORAGE_BUCKET[] = "ot-upa-insight.firebasestorage.app";
+constexpr char FIREBASE_API_KEY[] = "AIzaSyCVZ8CKL4BwupFpdoSVVGX_2Y8qocU2fKQ";
+constexpr char FIREBASE_DATABASE_URL[] = "https://six-project-ot-integrate-8b707-default-rtdb.asia-southeast1.firebasedatabase.app/";
+constexpr char FIREBASE_STORAGE_BUCKET[] = "six-project-ot-integrate-8b707.firebasestorage.app";
 constexpr char CONFIG_PORTAL_AP_SSID_PREFIX[] = "UPA-Config-Power";
 
 constexpr int CONFIG_BUTTON_PIN = 4;

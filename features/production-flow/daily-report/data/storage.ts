@@ -1,11 +1,21 @@
-import { deleteObject, getDownloadURL, ref, uploadBytesResumable } from "firebase/storage"
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+const STORAGE_BUCKET = process.env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET || "daily-reports"
+
+function requireSupabaseConfig() {
+  if (!SUPABASE_URL || !SUPABASE_ANON_KEY) {
+    throw new Error(
+      "Supabase Storage belum dikonfigurasi. Set NEXT_PUBLIC_SUPABASE_URL dan NEXT_PUBLIC_SUPABASE_ANON_KEY di .env.local.",
+    )
+  }
+  return { url: SUPABASE_URL, key: SUPABASE_ANON_KEY }
+}
 
 import {
   DAILY_REPORT_ATTACHMENT_LIMITS,
   type DailyReportAttachment,
 } from "@/features/production-flow/daily-report/model/schema"
 import { compressImageFile, generateVideoThumbnail, getImageDimensions } from "@/features/production-flow/daily-report/model/media"
-import { storage } from "@/lib/firebase/config"
 
 type UploadKind = "photo" | "video"
 
@@ -38,25 +48,51 @@ function buildStoragePath(projectId: string, monthKey: string, dateKey: string, 
   return ["projects", projectId, "daily-report", monthKey, dateKey, folder, fileName].join("/")
 }
 
+function publicUrlFor(path: string): string {
+  const { url } = requireSupabaseConfig()
+  return `${url}/storage/v1/object/public/${STORAGE_BUCKET}/${path}`
+}
+
 function uploadBlobWithProgress(path: string, blob: Blob, contentType: string, onProgress?: (value: number) => void): Promise<string> {
+  const { url, key } = requireSupabaseConfig()
   return new Promise((resolve, reject) => {
-    const task = uploadBytesResumable(ref(storage, path), blob, { contentType })
-    task.on(
-      "state_changed",
-      (snapshot) => {
-        if (!onProgress || snapshot.totalBytes <= 0) return
-        onProgress((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
-      },
-      (error) => reject(error),
-      async () => {
-        try {
-          resolve(await getDownloadURL(task.snapshot.ref))
-        } catch (error) {
-          reject(error)
+    const xhr = new XMLHttpRequest()
+    xhr.open("POST", `${url}/storage/v1/object/${STORAGE_BUCKET}/${path}`)
+    xhr.setRequestHeader("Authorization", `Bearer ${key}`)
+    xhr.setRequestHeader("apikey", key)
+    xhr.setRequestHeader("Content-Type", contentType)
+    xhr.setRequestHeader("x-upsert", "false")
+    if (onProgress) {
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable && event.total > 0) {
+          onProgress((event.loaded / event.total) * 100)
         }
-      },
-    )
+      }
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        resolve(publicUrlFor(path))
+      } else {
+        reject(new Error(xhr.responseText || `Upload gagal (${xhr.status})`))
+      }
+    }
+    xhr.onerror = () => reject(new Error("Network error saat upload"))
+    xhr.send(blob)
   })
+}
+
+async function deleteStorageObject(path: string): Promise<void> {
+  const { url, key } = requireSupabaseConfig()
+  const response = await fetch(`${url}/storage/v1/object/${STORAGE_BUCKET}/${path}`, {
+    method: "DELETE",
+    headers: {
+      Authorization: `Bearer ${key}`,
+      apikey: key,
+    },
+  })
+  if (!response.ok && response.status !== 404) {
+    throw new Error(await response.text())
+  }
 }
 
 export async function uploadDailyReportAttachment(input: UploadDailyReportAttachmentInput): Promise<{ attachment: DailyReportAttachment | null; error: string | null }> {
@@ -140,12 +176,9 @@ export async function deleteDailyReportAttachment(attachment: Pick<DailyReportAt
   await Promise.all(
     paths.map(async (path) => {
       try {
-        await deleteObject(ref(storage, path))
+        await deleteStorageObject(path)
       } catch (error) {
-        const storageError = error as { code?: string }
-        if (storageError.code !== "storage/object-not-found") {
-          throw error
-        }
+        console.error("deleteDailyReportAttachment error:", error)
       }
     }),
   )

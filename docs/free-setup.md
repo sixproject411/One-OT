@@ -29,17 +29,17 @@ Panduan ini untuk menjalankan OT-UPA-Insight dengan kuota gratis (Spark + layana
 ## 3. Cron cleanup (gratis)
 Endpoint: `/api/cron/cleanup-power-history`
 
-1. Firebase Console → Project Settings → Service Accounts → Generate new private key.
-2. Set env:
-   ```env
-   FIREBASE_SERVICE_ACCOUNT_KEY={"type":"service_account",...}
-   CRON_SECRET=isi-secret-acak
-   ```
-3. Jadwalkan cron-job.org memanggil:
-   ```
-   https://domain-anda/api/cron/cleanup-power-history?secret=isi-secret-acak
-   ```
-   setiap hari.
+Sudah dikonfigurasi otomatis di `.env.local`:
+- `CRON_SECRET=...`
+- `FIREBASE_SERVICE_ACCOUNT_KEY=...` (service account default Firebase Admin SDK)
+
+Untuk production/hosting, salin kedua nilai ini ke environment variables hosting Anda.
+
+Jadwalkan cron-job.org memanggil:
+```
+https://domain-anda/api/cron/cleanup-power-history?secret=<CRON_SECRET>
+```
+setiap hari.
 
 ## 4. Firmware OTA (opsional, butuh Blaze)
 - Fitur upload firmware OTA masih memakai Firebase Storage (butuh Blaze).

@@ -465,3 +465,8 @@ Internal use. PT Ultra Prima Abadi (OT Group). You do not distribute this code o
 - **Location**: Pandaan Factory, Pasuruan, East Java
 - **Parent**: OT Group (https://www.ot.id)
 - For support you contact the dev team through internal channels.
+
+
+## Setup Gratis (Tanpa Blaze)
+
+Lihat [docs/free-setup.md](docs/free-setup.md) untuk menjalankan dengan kuota gratis (Supabase Storage + cron gratis).

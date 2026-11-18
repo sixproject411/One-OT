@@ -1,3 +1,5 @@
+#include <HTTPClient.h>
+
 static bool isSemanticVersion(const String &version) {
   int dots = 0;
   bool hasDigit = false;
@@ -171,27 +173,91 @@ void otaOnFirebaseSessionShutdown() {
   writeOtaStatus("error", otaLastProgress < 0 ? 0 : otaLastProgress, "Network interruption during cloud OTA");
 }
 
-static void otaResult(AsyncResult &result) {
-  const String prefix = String("powerOta-");
-  if (!result.uid().startsWith(prefix) || result.uid().substring(prefix.length()).toInt() != static_cast<int>(firebaseSessionGeneration)) return;
-  if (result.isError()) {
-    otaInProgress = false;
-    if (!clearOtaRecoveryState()) Serial.println("Could not clear OTA recovery state after OTA failure");
-    writeOtaStatus("error", otaLastProgress < 0 ? 0 : otaLastProgress, result.error().message().c_str());
-    return;
+static bool downloadCloudFirmware(String &error) {
+  const String url = String(FIRMWARE_OTA_BASE_URL) + otaPath;
+  WiFiClientSecure client;
+  // Pilot transport only: production must replace this with CA validation.
+  client.setInsecure();
+  HTTPClient http;
+  http.setTimeout(15000);
+  http.setFollowRedirects(HTTPC_STRICT_FOLLOW_REDIRECTS);
+  if (!http.begin(client, url)) {
+    error = "Could not start firmware download";
+    return false;
   }
-  if (!result.downloadProgress()) return;
-  const int progress = result.downloadInfo().progress;
-  if (progress < 100 && progress >= otaLastProgress + 5) {
-    otaLastProgress = progress;
-    writeOtaStatus("downloading", progress, "");
+  const int status = http.GET();
+  if (status != HTTP_CODE_OK) {
+    error = String("Firmware download failed: HTTP ") + status;
+    http.end();
+    return false;
   }
-  if (result.downloadInfo().total == result.downloadInfo().downloaded) {
-    otaInProgress = false;
-    otaLastProgress = 100;
-    if (!clearOtaRecoveryState()) Serial.println("Could not clear OTA recovery state after OTA success");
-    writeOtaStatus("success", 100, "");
+  const int contentLength = http.getSize();
+  if (contentLength <= 0 || static_cast<size_t>(contentLength) > FIRMWARE_OTA_MAX_BYTES) {
+    error = "Firmware download size invalid";
+    http.end();
+    return false;
   }
+  if (!Update.begin(static_cast<size_t>(contentLength), U_FLASH)) {
+    error = String("OTA begin failed: ") + Update.errorString();
+    http.end();
+    return false;
+  }
+  WiFiClient *stream = http.getStreamPtr();
+  uint8_t buffer[1024];
+  size_t written = 0;
+  unsigned long lastYieldAt = millis();
+  while (written < static_cast<size_t>(contentLength)) {
+    if (!otaInProgress) {
+      Update.abort();
+      http.end();
+      return false;
+    }
+    if (WiFi.status() != WL_CONNECTED) {
+      Update.abort();
+      error = "Network lost during firmware download";
+      http.end();
+      return false;
+    }
+    const size_t available = stream->available();
+    if (available == 0) {
+      if (!http.connected()) break;
+      delay(10);
+    } else {
+      const size_t chunkSize = available < sizeof(buffer) ? available : sizeof(buffer);
+      const size_t chunk = stream->readBytes(buffer, chunkSize);
+      if (chunk == 0) break;
+      if (Update.write(buffer, chunk) != chunk) {
+        Update.abort();
+        error = String("OTA write failed: ") + Update.errorString();
+        http.end();
+        return false;
+      }
+      written += chunk;
+      const int progress = static_cast<int>((written * 100ULL) / static_cast<unsigned long>(contentLength));
+      if (progress < 100 && progress >= otaLastProgress + 5) {
+        otaLastProgress = progress;
+        writeOtaStatus("downloading", progress, "");
+      }
+    }
+    if (millis() - lastYieldAt >= 250UL) {
+      lastYieldAt = millis();
+      // Keep the RTDB session and OTA status writes alive while blocking on HTTP.
+      firebaseApp.loop();
+      serviceOtaStatus();
+      delay(1);
+    }
+  }
+  http.end();
+  if (written != static_cast<size_t>(contentLength)) {
+    Update.abort();
+    error = "Firmware download incomplete";
+    return false;
+  }
+  if (!Update.end(true)) {
+    error = String("OTA finalize failed: ") + Update.errorString();
+    return false;
+  }
+  return true;
 }
 
 static bool startCloudOta() {
@@ -217,28 +283,19 @@ static bool startCloudOta() {
   otaLastProgress = 0;
   otaInProgress = true;
   writeOtaStatus("queued", 0, "");
-  const size_t taskCountBefore = firebaseClient.taskCount();
-  FirmwareStorage.ota(firebaseClient, FirebaseStorage::Parent(FIREBASE_STORAGE_BUCKET, otaPath), otaResult,
-                      String("powerOta-") + firebaseSessionGeneration, U_FLASH);
-  if (firebaseClient.taskCount() == taskCountBefore && otaInProgress) {
+  String downloadError;
+  if (!downloadCloudFirmware(downloadError)) {
+    // A Firebase session shutdown already reported the interruption and owns recovery state.
+    if (!otaInProgress) return true;
     otaInProgress = false;
-    otaRetryNotBefore = millis() + 15000UL;
-    const uint8_t nextRetryCount = otaRecoveryRetryCount + 1;
-    const bool shouldRetry = nextRetryCount <= 1;
-    otaRetryPending = shouldRetry;
-    otaRecoveryRetryCount = nextRetryCount;
-    if (!persistOtaCommandState(shouldRetry)) {
-      otaRetryPending = false;
-      otaRecoveryRetryCount = nextRetryCount - 1;
-      Serial.printf("Could not persist OTA enqueue recovery state; automatic recovery disabled: %s\n", otaRequestId.c_str());
-      clearOtaRecoveryState();
-      writeOtaStatus("error", otaLastProgress, "OTA enqueue failed; recovery state could not be persisted");
-    } else if (!shouldRetry) {
-      clearOtaRecoveryState();
-      writeOtaStatus("error", otaLastProgress,
-                     "OTA network recovery retry exhausted; submit a new request ID");
-    }
+    if (!clearOtaRecoveryState()) Serial.println("Could not clear OTA recovery state after OTA failure");
+    writeOtaStatus("error", otaLastProgress < 0 ? 0 : otaLastProgress, downloadError);
+    return true;
   }
+  otaInProgress = false;
+  otaLastProgress = 100;
+  if (!clearOtaRecoveryState()) Serial.println("Could not clear OTA recovery state after OTA success");
+  writeOtaStatus("success", 100, "");
   return true;
 }
 

@@ -18,7 +18,6 @@
 #define ENABLE_USER_AUTH
 #define ENABLE_DATABASE
 #define ENABLE_FIRESTORE
-#define ENABLE_STORAGE
 #define ENABLE_OTA
 #include <ESP_SSLClient.h>
 #include <FirebaseClient.h>
@@ -105,7 +104,6 @@ FirebaseAsyncClient firebaseClient(sslClient);
 FirebaseApp firebaseApp;
 RealtimeDatabase Database;
 Firestore::Documents FirestoreDocs;
-Storage FirmwareStorage;
 UserAuth *firebaseAuth = nullptr;
 
 void beginLocalWeb();

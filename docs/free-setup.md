@@ -10,20 +10,26 @@ Panduan ini untuk menjalankan OT-UPA-Insight dengan kuota gratis (Spark + layana
   ```
 - Isi `.env.local` dari `firebase apps:sdkconfig web ...`.
 
-## 2. Supabase Storage (gratis) untuk lampiran daily report
+## 2. Supabase Storage (gratis) untuk lampiran daily report dan OTA firmware
 1. Buat project gratis di https://supabase.com.
-2. Storage → New bucket → `daily-reports` (public).
+2. Storage → New bucket → `daily-reports` (public) dan `firmware` (public).
 3. SQL Editor → jalankan:
    ```sql
    create policy "anon upload" on storage.objects for insert to anon with check (bucket_id = 'daily-reports');
    create policy "anon read" on storage.objects for select to anon using (bucket_id = 'daily-reports');
    create policy "anon delete" on storage.objects for delete to anon using (bucket_id = 'daily-reports');
+
+   create policy "firmware anon insert" on storage.objects for insert to anon with check (bucket_id = 'firmware');
+   create policy "firmware anon select" on storage.objects for select to anon using (bucket_id = 'firmware');
+   create policy "firmware anon update" on storage.objects for update to anon using (bucket_id = 'firmware') with check (bucket_id = 'firmware');
+   create policy "firmware anon delete" on storage.objects for delete to anon using (bucket_id = 'firmware');
    ```
 4. Isi env:
    ```env
    NEXT_PUBLIC_SUPABASE_URL=https://xxxxx.supabase.co
    NEXT_PUBLIC_SUPABASE_ANON_KEY=eyJ...
    NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET=daily-reports
+   NEXT_PUBLIC_SUPABASE_FIRMWARE_BUCKET=firmware
    ```
 
 ## 3. Cron cleanup (gratis)
@@ -48,9 +54,15 @@ https://domain-anda/api/cron/cleanup-power-history?secret=<CRON_SECRET>
 ```
 setiap hari pukul 00:00 WIB.
 
-## 4. Firmware OTA (opsional, butuh Blaze)
-- Fitur upload firmware OTA masih memakai Firebase Storage (butuh Blaze).
-- Jika tidak memakai OTA, abaikan; core monitoring tetap jalan.
+## 4. Firmware OTA (gratis)
+- Upload web dan unduhan firmware memakai Supabase Storage bucket `firmware` (public).
+- Firmware mengunduh lewat HTTPS dari `FIRMWARE_OTA_BASE_URL` di
+  `firmware/UPAPowerMonitoring/UPAPowerMonitorV1/Config.h`.
+- Metadata rilis tetap di RTDB (`projects/power-monitoring/firmware`).
+- Kredensial pilot Firebase diisi saat build lewat `UPA_PM_PILOT_EMAIL` dan
+  `UPA_PM_PILOT_PASSWORD`; jangan simpan kredensial nyata di repo.
+- Tanpa perangkat fisik, alur web dan metadata bisa diuji, tetapi flashing nyata
+  tetap perlu verifikasi di hardware.
 
 ## 5. Google Sign-In
 - Firebase Console → Authentication → Sign-in method → enable Google.

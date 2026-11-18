@@ -225,7 +225,6 @@ static void initFirebase() {
   initializeApp(firebaseClient, firebaseApp, getAuth(*firebaseAuth), authHandler, authUid);
   firebaseApp.getApp<RealtimeDatabase>(Database);
   firebaseApp.getApp<Firestore::Documents>(FirestoreDocs);
-  firebaseApp.getApp<Storage>(FirmwareStorage);
   Database.url(FIREBASE_DATABASE_URL);
   fbInitialized = true;
   Serial.println("Firebase initialized");

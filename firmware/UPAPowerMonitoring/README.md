@@ -51,11 +51,12 @@ terdaftar dengan benar agar root `src` masuk include path.
 `Config.h` defaults to firmware version `1.0.0` for current bench builds. Release
 version must be an exact `X.Y.Z` semantic version with no leading zeroes. Build
 the binary with same version passed through `UPA_PM_FIRMWARE_VERSION`, then
-upload it from Power Monitoring using that version. Example for release `1.2.3`:
+upload it from Power Monitoring using that version. Pilot Firebase credentials
+are also build-time macros; never commit real values. Example for release `1.2.3`:
 
 ```bash
 arduino-cli compile --fqbn esp32:esp32:esp32 \
-  --build-property 'compiler.cpp.extra_flags=-DUPA_PM_RELEASE_BUILD -DUPA_PM_FIRMWARE_VERSION=\"1.2.3\"' \
+  --build-property 'compiler.cpp.extra_flags=-DUPA_PM_RELEASE_BUILD -DUPA_PM_FIRMWARE_VERSION=\"1.2.3\" -DUPA_PM_PILOT_EMAIL=\"pilot@example.com\" -DUPA_PM_PILOT_PASSWORD=\"build-only-secret\"' \
   firmware/UPAPowerMonitoring/UPAPowerMonitorV1
 ```
 
@@ -63,10 +64,17 @@ Upload resulting `.bin` as version `1.2.3`. Firmware reports `firmwareVersion`
 from this compile flag, and cloud OTA accepts only matching path
 `firmware/power-monitoring/UPAPowerMonitorV1/1.2.3.bin`.
 
+Firmware downloads the binary over HTTPS from the Supabase Storage public bucket
+configured by `FIRMWARE_OTA_BASE_URL` in `Config.h`. The web uploader publishes
+the object and the RTDB metadata (`latest` plus `history`). The device verifies
+the exact path, rejects files over 5 MB, streams into the inactive OTA partition,
+then reboots after the `success` status reaches RTDB. TLS certificate validation
+is still disabled on the pilot, same as the Firebase transport.
+
 Identity perangkat adalah `UPA-PWR-001` dan dikompilasi ke firmware. Identity
 serta kredensial Firebase pilot tidak dapat diubah lewat NVS, portal, atau
-Serial CLI. Isi konstanta Firebase pilot saat build tanpa memasukkan kredensial
-nyata ke source control.
+Serial CLI. Isi `UPA_PM_PILOT_EMAIL` dan `UPA_PM_PILOT_PASSWORD` saat build
+tanpa memasukkan kredensial nyata ke source control.
 
 ### WiFi Provisioning
 

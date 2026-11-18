@@ -102,6 +102,9 @@ constexpr uint32_t CONTROL_POLL_INTERVAL_MS = 5000UL;
 constexpr char FIRMWARE_VERSION[] = UPA_PM_FIRMWARE_VERSION;
 constexpr char FIRMWARE_SCHEMA_VERSION[] = "1";
 constexpr char FIRMWARE_OTA_PREFIX[] = "firmware/power-monitoring/UPAPowerMonitorV1/";
+// Supabase Storage public bucket; must keep the trailing slash.
+constexpr char FIRMWARE_OTA_BASE_URL[] = "https://fjvkmjruopflbeshmwam.supabase.co/storage/v1/object/public/firmware/";
+constexpr uint32_t FIRMWARE_OTA_MAX_BYTES = 5UL * 1024UL * 1024UL;
 
 struct RuntimePowerConfig {
   String meterProfile;
@@ -144,12 +147,17 @@ constexpr char DEFAULT_STATION_SSID[] = "TEKNIK_SHIFT_1";
 constexpr char DEFAULT_STATION_PASSWORD[] = "teknikshift1";
 constexpr char DEVICE_ID[] = "UPA-PWR-001";
 constexpr char FIREBASE_PROJECT_ID[] = "six-project-ot-integrate-8b707";
-// Set pilot credentials at build time. Do not store credentials in NVS.
-constexpr char FIREBASE_PILOT_EMAIL[] = "admin@gmail.com";
-constexpr char FIREBASE_PILOT_PASSWORD[] = "admin123";
+// Set pilot credentials at build time. Never commit real credentials.
+#ifndef UPA_PM_PILOT_EMAIL
+#define UPA_PM_PILOT_EMAIL "CHANGE_ME@example.com"
+#endif
+#ifndef UPA_PM_PILOT_PASSWORD
+#define UPA_PM_PILOT_PASSWORD "CHANGE_ME"
+#endif
+constexpr char FIREBASE_PILOT_EMAIL[] = UPA_PM_PILOT_EMAIL;
+constexpr char FIREBASE_PILOT_PASSWORD[] = UPA_PM_PILOT_PASSWORD;
 constexpr char FIREBASE_API_KEY[] = "AIzaSyCVZ8CKL4BwupFpdoSVVGX_2Y8qocU2fKQ";
 constexpr char FIREBASE_DATABASE_URL[] = "https://six-project-ot-integrate-8b707-default-rtdb.asia-southeast1.firebasedatabase.app/";
-constexpr char FIREBASE_STORAGE_BUCKET[] = "six-project-ot-integrate-8b707.firebasestorage.app";
 constexpr char CONFIG_PORTAL_AP_SSID_PREFIX[] = "UPA-Config-Power";
 
 constexpr int CONFIG_BUTTON_PIN = 4;

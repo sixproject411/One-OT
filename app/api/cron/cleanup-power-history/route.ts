@@ -16,7 +16,10 @@ function getAdminApp(): App {
 export async function GET(request: Request) {
   const secret = process.env.CRON_SECRET
   if (secret) {
-    const provided = request.headers.get("x-cron-secret") || new URL(request.url).searchParams.get("secret")
+    const provided =
+      request.headers.get("x-cron-secret") ||
+      request.headers.get("authorization")?.replace(/^Bearer\s+/i, "") ||
+      new URL(request.url).searchParams.get("secret")
     if (provided !== secret) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 })
     }

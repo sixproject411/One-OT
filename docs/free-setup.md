@@ -35,11 +35,18 @@ Sudah dikonfigurasi otomatis di `.env.local`:
 
 Untuk production/hosting, salin kedua nilai ini ke environment variables hosting Anda.
 
-Jadwalkan cron-job.org memanggil:
+### Vercel Cron (utama)
+`vercel.json` sudah berisi jadwal harian `0 17 * * *` (UTC) = **00:00 WIB**. Vercel mengirim
+header `Authorization: Bearer <CRON_SECRET>` otomatis, dan endpoint menerimanya.
+
+Tidak perlu layanan cron eksternal jika deploy di Vercel.
+
+### cron-job.org (opsional)
+Jika tidak memakai Vercel Cron, jadwalkan cron-job.org memanggil:
 ```
 https://domain-anda/api/cron/cleanup-power-history?secret=<CRON_SECRET>
 ```
-setiap hari.
+setiap hari pukul 00:00 WIB.
 
 ## 4. Firmware OTA (opsional, butuh Blaze)
 - Fitur upload firmware OTA masih memakai Firebase Storage (butuh Blaze).

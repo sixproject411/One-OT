@@ -66,10 +66,12 @@ from this compile flag, and cloud OTA accepts only matching path
 
 Firmware downloads the binary over HTTPS from the Supabase Storage public bucket
 configured by `FIRMWARE_OTA_BASE_URL` in `Config.h`. The web uploader publishes
-the object and the RTDB metadata (`latest` plus `history`). The device verifies
-the exact path, rejects files over 5 MB, streams into the inactive OTA partition,
-then reboots after the `success` status reaches RTDB. TLS certificate validation
-is still disabled on the pilot, same as the Firebase transport.
+the object and the RTDB metadata (`latest` plus `history`). RTDB keys reject
+`.` characters, so history keys replace dots with underscores; release `1.2.3`
+is stored at `projects/power-monitoring/firmware/history/1_2_3`. The device
+verifies the exact path, rejects files over 5 MB, streams into the inactive OTA
+partition, then reboots after the `success` status reaches RTDB. TLS certificate
+validation is still disabled on the pilot, same as the Firebase transport.
 
 Identity perangkat adalah `UPA-PWR-001` dan dikompilasi ke firmware. Identity
 serta kredensial Firebase pilot tidak dapat diubah lewat NVS, portal, atau

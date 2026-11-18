@@ -91,7 +91,7 @@ test("builds retry-safe atomic latest and history release updates", () => {
   const release = { version: "1.2.3", path: buildPowerFirmwarePath("1.2.3"), size: 10, uploadedAt: 1 }
   assert.deepEqual(buildPowerFirmwareReleaseUpdates(release), {
     "/projects/power-monitoring/firmware/latest": release,
-    "/projects/power-monitoring/firmware/history/1.2.3": release,
+    "/projects/power-monitoring/firmware/history/1_2_3": release,
   })
 })
 

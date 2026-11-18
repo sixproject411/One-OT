@@ -58,7 +58,8 @@ setiap hari pukul 00:00 WIB.
 - Upload web dan unduhan firmware memakai Supabase Storage bucket `firmware` (public).
 - Firmware mengunduh lewat HTTPS dari `FIRMWARE_OTA_BASE_URL` di
   `firmware/UPAPowerMonitoring/UPAPowerMonitorV1/Config.h`.
-- Metadata rilis tetap di RTDB (`projects/power-monitoring/firmware`).
+- Metadata rilis tetap di RTDB (`projects/power-monitoring/firmware`). Key
+  history memakai versi dengan titik diganti garis bawah, misalnya `1_2_3`.
 - Kredensial pilot Firebase diisi saat build lewat `UPA_PM_PILOT_EMAIL` dan
   `UPA_PM_PILOT_PASSWORD`; jangan simpan kredensial nyata di repo.
 - Tanpa perangkat fisik, alur web dan metadata bisa diuji, tetapi flashing nyata

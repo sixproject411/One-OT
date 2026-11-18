@@ -11,10 +11,15 @@ export function buildPowerFirmwarePath(version: string): string {
   return `${FIRMWARE_PATH_PREFIX}/${version}.bin`
 }
 
+// RTDB keys reject ".", so the semantic version is encoded for the history key.
+export function buildPowerFirmwareHistoryKey(version: string): string {
+  return version.replace(/\./g, "_")
+}
+
 export function buildPowerFirmwareReleaseUpdates(release: { version: string; path: string; size: number; uploadedAt: number }): Record<string, typeof release> {
   return {
     [`${FIRMWARE_RELEASES_PATH}/latest`]: release,
-    [`${FIRMWARE_RELEASES_PATH}/history/${release.version}`]: release,
+    [`${FIRMWARE_RELEASES_PATH}/history/${buildPowerFirmwareHistoryKey(release.version)}`]: release,
   }
 }
 

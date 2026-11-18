@@ -1,5 +1,7 @@
 # Google Sign-In Setup
 
+> Status deployment ini: provider Google sudah aktif, OAuth client web dibuat otomatis oleh Firebase, dan consent screen berstatus **In production**. Langkah di bawah dipertahankan sebagai dokumentasi.
+
 ## Firebase Console
 
 1. Open Firebase Console for `six-project-ot-integrate-8b707`.

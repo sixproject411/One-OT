@@ -22,7 +22,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
   const pathname = usePathname()
   const showSidebar = !pathname.startsWith("/auth")
   const footerLabel = "Copyright © 2026 OT-UPA Insight"
-  const footerEmail = "iwan.dwp@gmail.com"
+  const footerEmail = "sixproject411@gmail.com"
 
   return (
     <SidebarProvider defaultOpen={true}>

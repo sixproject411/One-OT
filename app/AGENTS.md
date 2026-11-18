@@ -15,7 +15,7 @@
 | `layout.tsx:1` + `page.tsx:1` + `globals.css:1` + `error.tsx:1` + `global-error.tsx:1` + `not-found.tsx:1` | Root shell, redirect, theme, errors | theme, metadata, root redirect, global fallbacks |
 | `auth/layout.tsx:1` | Auth group layout `ModeToggle` absolute | auth chrome only |
 | `auth/login/page.tsx:1` `register` `forgot-password` | Client self-guarded auth pages `?from` regex `^/(?!/)` | auth flows, redirect logic |
-| `(dashboard)/layout.tsx:1` | `SidebarLayout` + `DashboardLayout` -> `ProtectedRoute` + `OfflineBanner` + footer `mailto:iwan.dwp@gmail.com` | sidebar, header, footer, offline banner |
+| `(dashboard)/layout.tsx:1` | `SidebarLayout` + `DashboardLayout` -> `ProtectedRoute` + `OfflineBanner` + footer `mailto:sixproject411@gmail.com` | sidebar, header, footer, offline banner |
 | `(dashboard)/projects/` | Hub `page.tsx:1` + `loading.tsx:1` | projects grid, favorites, search, pagination 6 per page |
 | `(dashboard)/projects/[id]/page.tsx:41` | Dispatcher 11 branches + `ProjectAccessRoute` `adminOnly if archived` + `getProjectById` `notFound` throw | new feature registration, access checks |
 | `(dashboard)/projects/[id]/[gatewayId]/page.tsx:1` and `(dashboard)/projects/[id]/[gatewayId]/[nodeId]/page.tsx:1` | Nested tray-watcher routes `TrayWatcherGatewayDetail` `NodeDetail` `check project.id==="tray-watcher"` | gateway and node detail |
@@ -31,7 +31,7 @@
 
 - `(dashboard)` is a route group, it disappears from URLs. Keep all authenticated pages inside it so a single nesting gives you one guarded shell. Do not create a parallel `(private)` group that duplicates the same path.
 - `app/layout.tsx:1` is the only root layout. It owns `html lang=id` `Geist_Mono` `--font-size-scale 81.25%` default `ThemeProvider storageKey=ot-upa-theme default light` `ConnectionStatusProvider` `AuthProvider` `Toaster`. Do not add sidebar or protected UI here, that belongs to `(dashboard)/layout.tsx:1`.
-- `app/(dashboard)/layout.tsx:1` composes `SidebarLayout` `SidebarProvider` `AppSidebar` `header h-14 sm:h-16` plus `OfflineBanner` plus `DashboardLayout` that wraps children with `ProtectedRoute`. Keep header height stable and keep the footer `mailto:iwan.dwp@gmail.com`.
+- `app/(dashboard)/layout.tsx:1` composes `SidebarLayout` `SidebarProvider` `AppSidebar` `header h-14 sm:h-16` plus `OfflineBanner` plus `DashboardLayout` that wraps children with `ProtectedRoute`. Keep header height stable and keep the footer `mailto:sixproject411@gmail.com`.
 - `app/auth/layout.tsx:1` stays minimal with `ModeToggle` absolute. Do not add `ProtectedRoute` here, auth pages guard themselves with `useAuth` redirect.
 - `app/(dashboard)/admin/layout.tsx:1` adds `AdminRoute` on top of the protected shell. Do not add `ProtectedRoute` a second time inside admin pages, the layout already provides it.
 - Keep `components/sidebar-layout.tsx:1` `components/dashboard-layout.tsx:1` as thin wrappers. When you change sidebar visibility or header height, edit those components, not every `page.tsx`.

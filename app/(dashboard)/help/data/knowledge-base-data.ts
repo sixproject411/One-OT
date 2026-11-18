@@ -41,7 +41,7 @@ export const kbData: KBArticle[] = [
       </ol>
 
       <h3>Getting Help</h3>
-      <p>If you have questions, visit the Help Center (you're already here!), check the Knowledge Base for detailed guides, or contact support at iwan.dwp@gmail.com.</p>
+      <p>If you have questions, visit the Help Center (you're already here!), check the Knowledge Base for detailed guides, or contact support at sixproject411@gmail.com.</p>
     `,
     readTime: 5,
     tags: ["getting-started", "general", "introduction"],
@@ -732,7 +732,7 @@ export const kbData: KBArticle[] = [
       </ol>
 
       <h3>When to Contact Support</h3>
-      <p>If you've tried all steps above without success, contact support at iwan.dwp@gmail.com with:</p>
+      <p>If you've tried all steps above without success, contact support at sixproject411@gmail.com with:</p>
       <ul>
         <li>Device name and type</li>
         <li>Device ID</li>

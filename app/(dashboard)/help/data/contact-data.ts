@@ -12,14 +12,14 @@ export interface ContactInfo {
 }
 
 export const contactData: ContactInfo = {
-  email: "iwan.dwp@gmail.com",
+  email: "sixproject411@gmail.com",
   businessHours: "Monday - Friday, 08:00 - 17:00 WIB",
   channels: [
     {
       name: "Email Support",
       icon: "Mail",
       description: "Get support via email",
-      value: "iwan.dwp@gmail.com",
+      value: "sixproject411@gmail.com",
     },
     {
       name: "Business Hours",

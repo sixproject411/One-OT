@@ -181,7 +181,7 @@ app/layout.tsx:1 RootLayout
   NextTopLoader + ThemeProvider(storageKey=ot-upa-theme default light)
   + ConnectionStatusProvider + AuthProvider + Toaster + OfflineBanner in (dashboard)
   -> app/auth/layout.tsx:1 AuthLayout (ModeToggle absolute)
-  -> app/(dashboard)/layout.tsx:1 SidebarLayout(SidebarProvider + AppSidebar + header h-14 sm:h-16 + DashboardLayout->ProtectedRoute + footer mailto:iwan.dwp@gmail.com)
+  -> app/(dashboard)/layout.tsx:1 SidebarLayout(SidebarProvider + AppSidebar + header h-14 sm:h-16 + DashboardLayout->ProtectedRoute + footer mailto:sixproject411@gmail.com)
      hides sidebar when pathname.startsWith("/auth") components/sidebar-layout.tsx:1
 ```
 

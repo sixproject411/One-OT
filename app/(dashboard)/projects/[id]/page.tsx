@@ -6,6 +6,7 @@ import {
   CoolerMonitorDashboard,
   DashboardPlaceholder,
   EnergyMonitoringDashboard,
+  InputLaporanTeknikDashboard,
   MixerDashboard,
   ProductionDailyReportDashboard,
   ProductionFlowDashboard,
@@ -90,6 +91,16 @@ export default async function ProjectDetailPage({
   } else if (project.id === "energy-monitoring") {
     dashboard = (
       <EnergyMonitoringDashboard
+        projectName={project.name}
+        projectDescription={project.description}
+        iconName={project.iconName}
+        accentColor={project.accentColor}
+      />
+    )
+  } else if (project.id === "input-laporan-teknik") {
+    dashboard = (
+      <InputLaporanTeknikDashboard
+        projectId={project.id}
         projectName={project.name}
         projectDescription={project.description}
         iconName={project.iconName}

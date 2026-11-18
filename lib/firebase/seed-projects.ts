@@ -20,6 +20,17 @@ const SEED_PROJECTS_DATA = [
     order: 10,
   },
   {
+    id: "input-laporan-teknik",
+    name: "Input Laporan Teknik",
+    description: "Input dan pemantauan laporan perbaikan serta pemeliharaan mesin.",
+    iconName: "ClipboardList",
+    category: "operations" as const,
+    accentColor: "blue" as const,
+    status: "active" as const,
+    statusReason: "",
+    order: 15,
+  },
+  {
     id: "mixer-automation",
     name: "UPA Mixer Automation",
     description: "Automation control for mixing lines with live temperature checks.",

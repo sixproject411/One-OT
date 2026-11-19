@@ -5,10 +5,7 @@ import { useEffect, useState, startTransition } from "react"
 import { subscribePowerDeviceConfigs } from "@/features/power-monitoring/data/devices-firestore"
 import { subscribePowerDevices } from "@/features/power-monitoring/data/realtime"
 import { mergePowerDevices } from "@/features/power-monitoring/lib/merge-devices"
-<<<<<<< HEAD
 import { isPowerDevicesLoading } from "@/features/power-monitoring/lib/device-loading"
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 import type { PowerDeviceConfig, PowerRealtimeDevice } from "@/features/power-monitoring/model/types"
 
 export function usePowerDevices() {
@@ -18,10 +15,7 @@ export function usePowerDevices() {
   const [configsReady, setConfigsReady] = useState(false)
   const [error, setError] = useState<Error | null>(null)
   const [now, setNow] = useState(() => Date.now())
-<<<<<<< HEAD
   const [reloadKey, setReloadKey] = useState(0)
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 
   useEffect(() => {
     const realtimeUnsubscribe = subscribePowerDevices(
@@ -55,7 +49,6 @@ export function usePowerDevices() {
       configUnsubscribe()
       window.clearInterval(statusInterval)
     }
-<<<<<<< HEAD
   }, [reloadKey])
 
   return {
@@ -68,13 +61,5 @@ export function usePowerDevices() {
       setConfigsReady(false)
       setReloadKey((value) => value + 1)
     },
-=======
-  }, [])
-
-  return {
-    devices: mergePowerDevices(realtimeDevices, configs, now),
-    loading: !realtimeReady || !configsReady,
-    error,
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
   }
 }

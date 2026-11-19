@@ -5,10 +5,7 @@ import { rtdb } from "@/lib/firebase/rtdb"
 import { POWER_METER_FAMILIES } from "@/features/power-monitoring/model/constants"
 import type { PowerDeviceConfigValues } from "@/features/power-monitoring/model/schema"
 import type { PowerDeviceConfig } from "@/features/power-monitoring/model/types"
-<<<<<<< HEAD
 import { deletePowerDeviceInOrder } from "@/features/power-monitoring/lib/device-deletion"
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 import { db } from "@/lib/firebase/config"
 
 const PROJECT_ID = "power-monitoring"
@@ -83,16 +80,9 @@ export async function deleteFirestoreCollectionInChunks(
 }
 
 export async function deletePowerDevice(deviceId: string): Promise<{ deletedHistoryDocs: number }> {
-<<<<<<< HEAD
   return deletePowerDeviceInOrder(deviceId, {
     deleteHistoryCollection: deleteFirestoreCollectionInChunks,
     deleteConfig: async () => deleteDoc(doc(devicesCollection(), deviceId)),
     deleteRealtimeData: async () => rtdbRemove(rtdbRef(rtdb, `/projects/power-monitoring/devices/${deviceId}`)),
   })
-=======
-  const deletedHistoryDocs = await deleteFirestoreCollectionInChunks(["projects", PROJECT_ID, "history", deviceId, "points"])
-  await deleteDoc(doc(devicesCollection(), deviceId))
-  await rtdbRemove(rtdbRef(rtdb, `/projects/power-monitoring/devices/${deviceId}`))
-  return { deletedHistoryDocs }
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 }

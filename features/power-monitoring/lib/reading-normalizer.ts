@@ -8,11 +8,8 @@ const READING_KEYS = [
   "frequency",
   "powerFactor",
   "timestamp",
-<<<<<<< HEAD
   "quality",
   "error",
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 ] as const
 
 export function normalizePowerReading(raw: unknown): PowerReading | null {
@@ -23,12 +20,8 @@ export function normalizePowerReading(raw: unknown): PowerReading | null {
 
   for (const key of READING_KEYS) {
     const value = source[key]
-<<<<<<< HEAD
     if ((key === "quality" || key === "error") && typeof value === "string") reading[key] = value
     else if (key !== "quality" && key !== "error" && typeof value === "number" && Number.isFinite(value)) reading[key] = value
-=======
-    if (typeof value === "number" && Number.isFinite(value)) reading[key] = value
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
   }
 
   return Object.keys(reading).length > 0 ? reading : null

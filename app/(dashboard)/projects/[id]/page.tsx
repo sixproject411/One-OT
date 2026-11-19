@@ -6,10 +6,7 @@ import {
   CoolerMonitorDashboard,
   DashboardPlaceholder,
   EnergyMonitoringDashboard,
-<<<<<<< HEAD
   InputLaporanTeknikDashboard,
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
   MixerDashboard,
   ProductionDailyReportDashboard,
   ProductionFlowDashboard,
@@ -100,7 +97,6 @@ export default async function ProjectDetailPage({
         accentColor={project.accentColor}
       />
     )
-<<<<<<< HEAD
   } else if (project.id === "input-laporan-teknik") {
     dashboard = (
       <InputLaporanTeknikDashboard
@@ -111,8 +107,6 @@ export default async function ProjectDetailPage({
         accentColor={project.accentColor}
       />
     )
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
   } else if (project.id === "yield-management-system") {
     dashboard = (
       <YieldManagementSystemDashboard

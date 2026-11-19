@@ -6,14 +6,11 @@ service firebase.storage {
       return request.auth != null;
     }
 
-<<<<<<< HEAD
     function isAdmin() {
       return isAuthenticated()
         && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'admin';
     }
 
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
     function isUnderDailyReportLimit() {
       return request.resource.size <= 10 * 1024 * 1024;
     }
@@ -26,15 +23,12 @@ service firebase.storage {
       return request.resource.contentType.matches('video/.*');
     }
 
-<<<<<<< HEAD
     function isFirmwareUpload() {
       return request.resource.contentType == 'application/octet-stream'
         || request.resource.contentType == 'application/x-binary'
         || request.resource.contentType == 'application/macbinary';
     }
 
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
     match /projects/{projectId}/daily-report/{monthKey}/{dateKey}/photos/{fileName} {
       allow read: if isAuthenticated();
       allow delete: if isAuthenticated();
@@ -53,7 +47,6 @@ service firebase.storage {
       allow write: if isAuthenticated() && isUnderDailyReportLimit() && isImageUpload();
     }
 
-<<<<<<< HEAD
     match /firmware/power-monitoring/UPAPowerMonitorV1/{version}.bin {
       allow read: if isAuthenticated();
       allow delete: if isAdmin();
@@ -62,8 +55,6 @@ service firebase.storage {
         && isFirmwareUpload();
     }
 
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
     match /{allPaths=**} {
       allow read, write, delete: if false;
     }

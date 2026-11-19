@@ -8,14 +8,11 @@
   },
   "storage": {
     "rules": "firebase/storage.rules"
-<<<<<<< HEAD
   },
   "functions": {
     "source": "functions",
     "predeploy": [
       "pnpm --filter @ot-upa-insight/functions build"
     ]
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
   }
 }

@@ -41,7 +41,6 @@ Check `index_status` or run `index_codebase` after:
 
 Use `index_codebase` with `force: true` only after you change embedding provider or model or when search results look stale.
 
-<<<<<<< HEAD
 ## Primary Documentation Pairs
 
 Six top-level areas define project boundaries. Read both files before changing that area:
@@ -58,20 +57,6 @@ Six top-level areas define project boundaries. Read both files before changing t
 Supporting guides: `features/apar-management/{README.md,AGENTS.md}` and `scripts/python/{README.md,AGENTS.md}` apply only within those subtrees.
 
 Nested `AGENTS.md` files add rules for their subtree. When rules conflict, use the nearest applicable guide; explicit user instructions take precedence. Verification scope is defined centrally in this file. Nested guides may add domain-specific checks, but generic verification references do not require repository-wide commands after every edit.
-=======
-## Subtree Agent Guides
-
-Eight exist. Read applicable guide before touching its subtree:
-
-| Location | When you read it |
-|----------|-------------|
-| `firmware/AGENTS.md` | You edit any firmware (Arduino/ESP32) code |
-| `scripts/python/AGENTS.md` | You edit Python scripts (sanitizer, BSBB, BSBK, LHP) |
-| `app/AGENTS.md` | You edit routes, layouts, or API handlers |
-| `features/AGENTS.md` | You edit feature modules |
-| `features/apar-management/AGENTS.md` | You edit APAR code or docs |
-| `firebase/AGENTS.md` | You edit Firebase config, rules, or indexes |
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 
 ## Setup and Commands
 
@@ -97,7 +82,6 @@ pnpm deploy:firebase:rules               # deploy only rules
 pnpm deploy:firebase:dry                 # dry run
 ```
 
-<<<<<<< HEAD
 ## Verification Policy
 
 This policy applies to every agent and subtree in this repository. Use the smallest verification that can prove the relevant change. Expand verification at logical integration boundaries, not after every small edit.
@@ -169,19 +153,6 @@ reviewer checks diff and evidence
 ```
 
 Do not run a full suite for every review or fix round when the change only affects a narrower area. The controller may run repository-wide verification at the next integration boundary.
-=======
-## Verification Order (no test suite)
-
-No JavaScript test script is configured. Node tests exist across app/features/scripts and run with `pnpm exec tsx --test`; Gmail tools have pytest tests. Analysis scripts in `scripts/analyze/*.ts` act as ad-hoc regression — run them with `tsx scripts/analyze/<name>.ts`.
-
-After you change TypeScript:
-1. `pnpm lint`
-2. `npx tsc --noEmit`
-3. `pnpm build` (when you touch routes, config, or shared infra)
-4. Manual browser QA on `pnpm dev` (no automated UI tests)
-
-For a single file fast check you run `npx tsc --noEmit --skipLibCheck` scoped to that file, but you still run full `npx tsc --noEmit` before you claim done.
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 
 ## Architecture Essentials
 
@@ -266,13 +237,8 @@ The app has 11 `loading.tsx`, 6 `error.tsx`, and 5 `not-found.tsx` boundaries. T
 - You read subtree AGENTS.md before you touch firmware or Python scripts
 - You make the smallest change that matches existing patterns
 - You prefer helper extraction over broad rewrites in `features/production-flow/`
-<<<<<<< HEAD
 - You run verification appropriate to the changed scope after TypeScript changes
 - You evaluate broader verification after route, config, or shared infrastructure changes
-=======
-- You run `pnpm lint` plus `npx tsc --noEmit` after TS changes
-- You run `pnpm build` after route, config, or shared infra changes
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 - You QA UI changes in `pnpm dev` (no automated tests)
 
 ### Ask First
@@ -290,8 +256,4 @@ The app has 11 `loading.tsx`, 6 `error.tsx`, and 5 `not-found.tsx` boundaries. T
 - You never run `pnpm deploy:firebase*` without explicit approval
 - You never introduce a new framework for a local fix
 
-<<<<<<< HEAD
 Do not claim final completion without appropriate evidence. Reuse valid implementer evidence during review; the controller runs the final gate before final completion.
-=======
-Do not skip the verification order. You run the checks before you claim done.
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)

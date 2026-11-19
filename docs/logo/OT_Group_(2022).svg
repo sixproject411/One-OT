@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Generator: Adobe Illustrator 24.2.2, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
 <!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [
@@ -44,53 +43,6 @@
 </switch>
 <i:aipgf  id="adobe_illustrator_pgf" i:pgfEncoding="zstd/base64" i:pgfVersion="24">
 	<![CDATA[
-=======
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Generator: Adobe Illustrator 24.2.2, SVG Export Plug-In . SVG Version: 6.00 Build 0)  -->
-<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN" "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd" [
-	<!ENTITY ns_extend "http://ns.adobe.com/Extensibility/1.0/">
-	<!ENTITY ns_ai "http://ns.adobe.com/AdobeIllustrator/10.0/">
-	<!ENTITY ns_graphs "http://ns.adobe.com/Graphs/1.0/">
-	<!ENTITY ns_vars "http://ns.adobe.com/Variables/1.0/">
-	<!ENTITY ns_imrep "http://ns.adobe.com/ImageReplacement/1.0/">
-	<!ENTITY ns_sfw "http://ns.adobe.com/SaveForWeb/1.0/">
-	<!ENTITY ns_custom "http://ns.adobe.com/GenericCustomNamespace/1.0/">
-	<!ENTITY ns_adobe_xpath "http://ns.adobe.com/XPath/1.0/">
-]>
-<svg version="1.1" id="Layer_1" xmlns:x="&ns_extend;" xmlns:i="&ns_ai;" xmlns:graph="&ns_graphs;"
-	 xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" x="0px" y="0px" viewBox="0 0 44.97 34.37"
-	 style="enable-background:new 0 0 44.97 34.37;" xml:space="preserve">
-<style type="text/css">
-	.st0{fill:#17335A;}
-	.st1{fill:#F3A325;}
-</style>
-<switch>
-	<foreignObject requiredExtensions="&ns_ai;" x="0" y="0" width="1" height="1">
-		<i:aipgfRef  xlink:href="#adobe_illustrator_pgf">
-		</i:aipgfRef>
-	</foreignObject>
-	<g i:extraneous="self">
-		<g>
-			<path class="st0" d="M40.09,12.27c-1.87,0.68-3.81,0.76-5.77,0.74c-0.76-0.01-1.51,0-2.32,0c-0.68,2.61-1.33,5.2-2.02,7.77
-				c-0.67,2.49-1.5,4.92-2.61,7.26c-2.1,4.4-5.48,6.65-10.48,6.29c5.85-2.81,7.1-8.44,8.55-13.94c0.63-2.41,1.21-4.84,1.82-7.24
-				c0.03-0.12,0.03-0.12,0.03-0.12c-4.14,0.02-8.44-0.25-12.57,0.18c-1.27,0.13-2.66,0.44-4.13,1.3C9.66,15.06,9,15.68,8.6,16.09
-				c0.11-0.28,0.28-0.64,0.55-1.02c0,0,0.13-0.19,0.29-0.37c2.73-3.22,7.81-4.76,7.81-4.76c1.1-0.33,1.97-0.49,2.41-0.56
-				c0.98-0.16,2.06-0.24,3.53-0.24c4.53,0,9.06,0.02,13.59-0.01c0.99-0.01,1.98-0.11,2.95-0.27c2.46-0.43,4.37-1.6,5.18-4.2
-				C45.41,7.7,43.21,11.12,40.09,12.27z"/>
-			<path class="st0" d="M22.78,15.07c0.78,2.98,0.28,5.84-0.77,8.62c-1.54,4.04-4.14,7.21-8.08,9.12C7.6,35.89,1.5,32.78,0.21,25.86
-				c-1.35-7.25,3.99-15.8,11.08-17.72c1.38-0.37,2.79-0.54,4.4-0.18c-2.64,0.78-4.93,1.88-6.81,3.67c-3.35,3.2-5.24,7.01-4.41,11.74
-				c0.91,5.19,5.18,7.54,10.15,5.72c4.67-1.71,8.74-8.29,8.2-13.24C22.81,15.59,22.8,15.33,22.78,15.07z"/>
-			<path class="st1" d="M39.13,6.77c0.41-0.36,0.74-0.63,1.04-0.93c0.63-0.65,0.86-1.46,0.55-2.3c-0.32-0.87-1.12-1.19-1.98-1.29
-				c-2.94-0.34-5.43,0.79-7.75,2.43c-0.73,0.52-1.42,1.09-2.23,1.71c2.38-3.51,7.18-7,11.82-6.29c1.08,0.16,2.01,0.66,2.33,1.79
-				c0.25,0.87,0.11,1.6,0.05,1.86c-0.3,1.22-1.16,1.92-1.44,2.14C40.55,6.63,39.53,6.75,39.13,6.77z"/>
-			<path class="st1" d="M20.47,20.14c-0.83,3.75-5.21,7.54-8.58,7.72c-3.12,0.17-5.36-2.06-5.47-5.67c0.48,1.06,0.88,1.93,1.73,2.47
-				c2.8,1.76,5.5,1.07,8.15-0.34C17.99,23.41,19.31,22.08,20.47,20.14z"/>
-		</g>
-	</g>
-</switch>
-<i:aipgf  id="adobe_illustrator_pgf" i:pgfEncoding="zstd/base64" i:pgfVersion="24">
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	KLUv/QBYrEwFvlTG1QwowBhhxQZAR+ZFpLoHbOQguG5KUhPxAy9F9qadpQaAPWCCIAgwNwBwFRQQ
 0gvMC4LuLXWSzygiGhNVTxdzrzNcQSFVhnriWbyeTnN8yX5imc+cpFgOV1Sm5vSyblg3qoIjUikj
 vmKsVlK34odHHM+yXkMaQxTHyyCb9bqpUTIpDTwic/p0himGvo9uIjM8M47CRsqjV84GWQ3rlLJN
@@ -162,15 +114,9 @@ gQA80IEHG2wgggkU4EAARBxgYQEUEAcAQQQdbBBCCBMqMEEEGZigARiYOMAEEWQAwgUwmCOJA3ww
 iCADCIgOMmABgzgACB94wIEHDCCAMEEDDz6YQAgdTDABCjTwoOGCCyJIqLEyfbPXsAlZPDT/sCJh
 KvFiYyVDpAogLnY9qVMZIEygwAYMuOCCCBKoqADiigSlCiCmJA6wAg8WRNDBBiDoAAUeLFxwQQQJ
 c1MUB5jQgg1AACGDFHSQAQQmIKQHqGilBiANcOIAE0LIoKEDDzYQgAhSAMIQQAdaaQA6IE6AAg8+
-<<<<<<< HEAD
 WICwgAQCIA4wgYMQNrDABRdEkCCAAAgBdJCBCjL4YIMPoKACIgMRiKADhQCIA3zgwQ==
 	]]>
 	<![CDATA[
-=======
-WICwgAQCIA4wgYMQNrDABRdEkCCAAAgBdJCBCjL4YIMPoKACIgMRiKADhQCIA3zgwQ==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	wwUXRJDQ0eGKA3TgwQYgfDABAxhcAxQuuCCCBBmuEAAFAvCBByFk8EEIIKCAAw4aIMQBPvAghAwm
 fMBwwQURJAgZU4AJH/AABAoFqMAEAHBB5z003kyPSOS1ndTQ5hOyZkebhzUR22wi1qpls8mVvX1u
 mNRoqdiGSTvwYIMQMgjBAwqYAAUaaKCwsBAAIYIONvgghAoYQAhgTjTHFCAAIdBAGM1NT4QECWky
@@ -242,15 +188,9 @@ n8+l5fplVZu7Xm/u5mbM8f94jISW1p1epw86nV62mTomtJEkcsbDV20icvKjorBGPaPpyFNOv1iS
 9x9pNDUxIq212M/618mrlvR7ldVVSEZ3/jYbV9rG/UbmY/XWijq0z2mm5s5OHaqb0aQmU9WwhjRU
 Z7EeKhtyqFQ2JLtr+LbMNeTPdZ993NCcupBnI6IGNE7DOxtDPhtmo1EP+sObmZnO6LBzHTdVD3EN
 G05xdKhU68mgujrEQR3S6HzKw1OTj5kh+ej4w3pzMy43FRsiZojUPX8IZU4G58bb65AS2ciNkjEy
-<<<<<<< HEAD
 pJUhBRgZItUh5SHjt5yOm0Flf3pHGWsfNw6p1DKkJvPxl8dDOs4c/rCYTQ0R0hCjmw==
 	]]>
 	<![CDATA[
-=======
-pJUhBRgZItUh5SHjt5yOm0Flf3pHGWsfNw6p1DKkJvPxl8dDOs4c/rCYTQ0R0hCjmw==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	IR0yimOkZAhrFDuKM6o0aGZGTc3ceI+28Z43XvqNtx4ZMjKtq46anBlHY4O2vOU/yPdNHSahGSaT
 aZhqrGEySQ2TkBARERGRpWYQ1bSDaDiIOoTOQnIuHdVHiW4+Sr5RGqUStTRKJx232cZBvt8twzxK
 9UFERFYi+iAqqh5HkQadC92ojo6NXUUadMloiE1FQzw1xFe1G2LaY3FyGbE4HzbW0TAd8Z1xRHR0
@@ -322,15 +262,9 @@ Nj6c47lqufrY1ciRzZRtyieR1uefITQkqZPs6Eevo5+Fxkh5JJrhVSxVxJMrJcsckW4cjhfrJ7qN
 PbGL8O4V1k0UlhwmVsgpOfFWrB6L5MEjTRVNZ7TIMtHJaJvkaJvGHtuQKfIkckQ/Dp3NlQwS7RvW
 1XmR6GakDomuzmLEO+tsd8ajyw2NMxa1dHlnnFGmyhIVucaYVzX1njfGHLGZmhpjFs3Y+7Ru4htn
 UoQsZYvUjyg2npsa82XVxUyGhy5ifcyQVTPs5Uq+qhrNXTc0omHTc+KrqymHPbN6zcvyk7mrugnr
-<<<<<<< HEAD
 qn5iHCxSr2ZXdRY1mKGbsZ46lv1slppFv/OWzi93dKY6XTO6W52oppPwejmlpd+w4w==
 	]]>
 	<![CDATA[
-=======
-qn5iHCxSr2ZXdRY1mKGbsZ46lv1slppFv/OWzi93dKY6XTO6W52oppPwejmlpd+w4w==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	RypJ7TnmQeeUlbEZYlmq5HzjObOYa6kLq0YReza9uelpmJF3MfFIdDyx0Y+mqKg0VZ4qTtFP+lEj
 XYvGKG2VbnM36mjDGj/uOMSSK9NLSOPGs0i+sWh6PJI+J8l+I+VS6T3aThEqmdUR+tEICdEZTcaa
 jIkMOmt15uL9mc7RsLSXubmkvIvUfeykRkmrY/1cysyXOxslPSNfdDMuLbNJOXVlYeek/GNp6Ox6
@@ -402,15 +336,9 @@ IyGHtEBfa4DgQZyMVMcbQ1pEhtEcqwFr2MJvjL+oPJ2NGigbMX0CBRYJ9psGBDbfw25AtiYNSHoG
 k4EHMhJTn4/A2EJHquCaqTE00GCfBSqqEliggeF4YVkBXTyD7uPPgpby/EDvzQBa8PoZ4wI/0JsZ
 0K1OOHPSbFaXgZztSm9FZVAmgoJnyaB17cBeJdOBkMGK2vEKCIF7jsHFF++KvK/Q3xWYi5dB6T2v
 ohgIt0Mr+QLqlLBBDKS/CfsLpC4MCmaRjaSY5hLuYGCfG3oGkZg8BqXnxKTY7gWYCY32F8ihSnJ0
-<<<<<<< HEAD
 gSC9t2BeDGI6cwMZIYuM4gXuoxrN031tsgt60B/FM8vECl0gYTU2kMuxWeW4oKRoww==
 	]]>
 	<![CDATA[
-=======
-gSC9t2BeDGI6cwMZIYuM4gXuoxrN031tsgt60B/FM8vECl0gYTU2kMuxWeW4oKRoww==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	hOxbUAIBn+84wa8tiJ3om1Wq/BfWApLGGAwooRzzVLSgJaYdqybsYXQnUs0xdbpz0IcsgOaU9EtD
 DYYpsB2G9ZatvtGaSk1FGBagNtvUkcNU9xUIGCRGth08DQKZoisQVZyTc4GTdAWCSQ0uiZVk3rWC
 UhImAeROYgX6NF1s7+RqhFgFRoL4EcniVSXgor6ngs+KUFAugdvKGtOo4CZEvos/EUjgPQWcx3ex
@@ -482,15 +410,9 @@ I499UPqxoFtloHNZcaQvbgves0G2aTXAoT56CifW7fMEGBRAjd5KPha91lPNFRb9tA9By8UA9f+T
 6Pu4VKaZ6xeHXklas5ByWxXxFHr86hu1KfLKMb+gT15BhZ4F9Omiqw3IQKri51+VbEmnMf+C0Pf8
 PE/SF0vqKeb5nBECquhgjsN1QpqXUUydnxPo+cact38GVMDTIrfc4bz8uHzIH9+I8/c7by0pRmk3
 j+y9fndoV/VlNp8Lg0dgRFWZC9U8mGO3Vx5v66CheV4dpJADdUMMC9PLvJzqsYjHZd63iWdrlJdS
-<<<<<<< HEAD
 95ifW2CZTcE6SLZhXjPWO2rjQ0hfngMGnedVOm0dq8urWjlwL9OB2fK6kXSsq5RrMQ==
 	]]>
 	<![CDATA[
-=======
-95ifW2CZTcE6SLZhXjPWO2rjQ0hfngMGnedVOm0dq8urWjlwL9OB2fK6kXSsq5RrMQ==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	rYqxPH1xn66VL0Ipt86Qn4viovIbmOCuxaPytIj064gIue8onwbRladZnd7+n7ykaQsdv+rIe5u8
 EmUwy/cfO/VxydOxU5yC/QliOklx2TLyQTsFHHmXvm0J8ECR102w6OHfQn6y1tAGYH0hbym0Y0j+
 gndIAvmv/H+aLg6Si+XjK/4lYabLX6Ldw+MT5YlP6NOiqZrj1xaTPE23j1J2uFqtWF7J16fGvwsy
@@ -562,15 +484,9 @@ uVGf4MlFECQOIbdRbuLWC47DwRy3g3hznnWs/5pE0BDy892VLNRx4vaa+m3H8wbIw31QY6t6iryr
 cKvliczwvx1cDO5StIIdLRgacOOROXdCNiIX9NuuTxZOy0I+B258Oy3gbQzdq7XobbQNJDjWebfp
 jQA+0fnKq26PfT238GJus6PdIkTGrDgPtx9Sf8dEXxMtuu2iVWpXjW0ba3cklaxIbTuTuwbUCSug
 7RL7OXvcrF62XaXJ+8pvD45t8UolHrJhjk0ubP+soug60Qlf2xklWWau7WcarGcBnGubHk6cqxeX
-<<<<<<< HEAD
 8NfalFSD8ATRfAKoMWLtphgITTBmagdGmlVWG2x6Zn4B1QYSzUPnqE18YjrRtkKPVQ==
 	]]>
 	<![CDATA[
-=======
-8NfalFSD8ATRfAKoMWLtphgITTBmagdGmlVWG2x6Zn4B1QYSzUPnqE18YjrRtkKPVQ==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	+4HS0q1v7Zmj3TbrZMAO06y0GcePshgSaUNewa0z2pgkXFYCJipEW/GM3ENi9sJB24MrlbafPb/g
 i3qaZ5OyMIhD86sAOHbyfevsC1T8XHDP8S0SZ2t9qF3MZqNnAkLOVESf2ZklN88HxmzBFO/uZb++
 uDm07DOULM59le2zowkMEmUPDC71o13wkqEhky2ti7qVBySmIiQ7YnJuRq0sHbLJauvKSnk4+LHR
@@ -642,15 +558,9 @@ pdwi6RWX6LIabGol8eCifaHVCxP4zzSNpP4VMzIIybYImj0IquJiXnWS1TFVcTauzOKp5CbnPrD1
 Ru5LVVwefvMoVHbTVfESgmadGTrpc1IXLgNvpFbFHqWA6qp4Y4OIQV6xsxEiI6pi3mBKQV7xUfAr
 O5PTK+aLQ18TpTKL5lEcTJzFDoPnrEhiptHiQ12UsaDFGTOuL0VdExJBWwCkaSps7OZZWj2LYWu0
 B5zFpvtOc51/FpOCPakY1dVnscQDCXjKSIbrJfVesc44ws/HET+fmuUVU1hOygQNpKXtrAKc85Tx
-<<<<<<< HEAD
 LPbsyrzheJiexWkUJ3eAHC7u6HN/MuF48ccIwedbrDGHCZ+NXMrTYDdI3YcWA8U5hA==
 	]]>
 	<![CDATA[
-=======
-LPbsyrzheJiexWkUJ3eAHC7u6HN/MuF48ccIwedbrDGHCZ+NXMrTYDdI3YcWA8U5hA==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	jjW2Ufv2iMkXxOlCixPWMVlcLIc5a+vFCBHXxjkY69JIwBhjIl9sVhlzuf5ZnvHI6lSNqDE21Rka
 PrCXOD2PjQmCBa8KhJ/GOj7puWQ+jQeSVCCwk6YxzxZlXNFoCnb1GhImK429+7eCQrIdlMYgFjfO
 oM1mGuccPlUzTHzWnErgsc44BZVq0nxL2D44C37G6XyoEJyx7KpLp+d/yQQM4+O5bwGwD+GGMUfj
@@ -722,15 +632,9 @@ NFvPJ4Hz2XqU98A//yr8c3V9Ar/+xVrYfNhXYbUgexu++lCY/WFLsdbQvpG93Def0FCFzPa9QtCc
 A1RrAaW4Dy0Cn5x7zggl/Lovzv8V8J63z8r66v2FvtdEQEf9PcgGOtQw8E/kuMiCCi1UYZgUKMes
 utPCR5vc1axN0+Dn0ACoGCIZgw+mUzn1kQkDMPh7yl6z0bQtimLwyewr0awk2gLOIoRW4RvbkO3Q
 vSS0O3wGeHAbOvyymJUcZocPI3QOrrPQE01U8Vzi9+WyEzrEKCoFPoGDJX75936mkEri0+7ODS8M
-<<<<<<< HEAD
 UAUCiZ9dlvFcNDJnIvGjAbO8LT4e+HTiNr7txUIUvZWD5PuXB2SOH1Rs8EGWX0HMzw==
 	]]>
 	<![CDATA[
-=======
-UAUCiZ9dlvFcNDJnIvGjAbO8LT4e+HTiNr7txUIUvZWD5PuXB2SOH1Rs8EGWX0HMzw==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	fDaCNf8OgVbn/Dp5OoXPh+eKMyz0rYBDuI5+U/G2vPRjkWUQ1PdLuelI9WNCMknK+jXgbaJd/3Qe
 ikfsS3eLo5t9OzAnolP1LCxOZzJT+5ficgZ2+15g/Jie+9HwfjpCIrd8398I4A387kYYsULF8Me3
 OClU/PYIINrjN4h+N/EdUanSOvk1SfqtwfwmvX+unD/Fd6OBHoT+uv/SMv1AS/J1Rq7W6qc/hvv6
@@ -802,15 +706,9 @@ HvxOShw4MxayggHIZIcmCA0iw5QFHO2Ri5S/+hMmbe0DR9hP7tyX9nNG0DjmQpyN5gwm0A6ncj3H
 O5bJmDDt2MGwJ5/1wAMXbEsgCXsSk0Ayz0bTeuXSAVhO6BOuDkkxvIf0+LF1yusseBr5xHzpEgJ3
 3GxcEG5pfJnzfO/9hNGOgxrb8feEd32j05aRWTIj4BICphFali4u9SB3V3kHmmuBaeruUNjq6J3T
 oyTHRJTu/KktyVEb2TccIwi1x/bGrICpM9QO1rsvHB80izUZQWl5JBuUCKqO4VNKHfVuEsR416Yh
-<<<<<<< HEAD
 0lfCa0a7QNR00InsQ8GDJfdV56QAgk8S/GTemEWsWDXZdiYyyQCrFn+o9kjADAglTA==
 	]]>
 	<![CDATA[
-=======
-0lfCa0a7QNR00InsQ8GDJfdV56QAgk8S/GTemEWsWDXZdiYyyQCrFn+o9kjADAglTA==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	CRdqcjHLeFXGhQKqEXlOwWE+Trk20USZswnplcEgpB3vIE1tirxJaS0xxfJ7kFfc0c6qAOOdddZO
 zTPHHWzvEQZjPQwc3A5twnedtozKblHoIMkhXX4mM4xy3UzWVTg6p1B6GFdb906imUak7MDTbdiX
 DU4DVJcPEqCOueMEStyEmEItjUmAG3iVBczkJoHpQHfG9UmAVMhWPVU7X3mUW47YKmJYIKC6WcjG
@@ -882,15 +780,9 @@ Vfhbw4rYpJiWWuXC2DC8b8KeCK28hvv/K+Sy3b0khYTuGANo7M8WgWb+D07Fq4SCWSS3u5bWrULc
 eDScff/PIpDdwT/97wOJhfNHDnZum45WeiLt+xTIVm4Glnolp25jKNUgDs9ZZX9DLS30JscPCpUQ
 53ISWU56YknwI7Ua8OD2hJ/1zCKqIh+yZt2LgZQq4IafB6EUpcAf1PzQ1F/BDVpNa4Dk65NVYMOj
 SdcilScx650/WXqVICc+jtrlMj1sxZlOVsa0KqCGKGjWv4cyE2KBg5VGXgs7xaErFRHEwM9CVtVi
-<<<<<<< HEAD
 10FCj7LzAriyuDX/twBW1iF2ROGZhZh0WdG1swVttauYWxSQvxV/LeGKLSbZQwq+Pw==
 	]]>
 	<![CDATA[
-=======
-10FCj7LzAriyuDX/twBW1iF2ROGZhZh0WdG1swVttauYWxSQvxV/LeGKLSbZQwq+Pw==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	CqWHyN+iKEWJWQpOXUOFEkGQmMroh/GplGYw1s8rkBRS7OueH6Dt+hezD8zljmOUugzHFZerThqC
 d62mpNLvefIWWz2UrFABBcgUIlFKNURRuD5DVZRk31guUjgXSbkq7SyBqeidTaZAHk01YpyfpKea
 FzmNpDk7/THJ3b9sUt+iwEdFyYgjxv8rP72JyPXUgF+Gn7IPrDbt2upsUaCm+LDcJe7azQUpMFNv
@@ -962,15 +854,9 @@ at4xiLccxJqrnFrLRLuj7w5t7eccISGtGaYbWt+DN0hL6Lk7xq1vjYuTdNfREOcwYrRYYx20CClA
 AGTz9HMvDW0vI0p3OF//xuoit5zcnTO8mU5qJH3HXLi7uov4vtkz21PFPUIP4QlN/pyQ8Xoebe4x
 1NfN76iI1/kxb000/mOjEY33b3Wj6o85R6X5Ebf0h3NMtZqj1ueIx+MzyfgzvPhFRH0N0T2HTpWn
 /POVT8us/LEsb2t2aWlfPhk+RRrEvDF/x/dqZxkmEQ7azq1MO2vHfs5TM52etNnMnUybzd/i+dT8
-<<<<<<< HEAD
 pl2u6mwmOZ1phinLZZstx+Xfwgu2Nd8Qa8dszTP6+PStd91duPpYOmpC296a9bV+OQ==
 	]]>
 	<![CDATA[
-=======
-pl2u6mwmOZ1phinLZZstx+Xfwgu2Nd8Qa8dszTP6+PStd91duPpYOmpC296a9bV+OQ==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	dUb9dJFz92Ix/l6Nv3f3bf7bwuZ+/WkRpj2Wr7udrcfOv8Xt2130uW27fwu0ufTH0Ig66KfRN/rM
 N6MxH1GN+ezyz6N5mvdE1Hk+n3T5/O35W5zT38kc298XMp2T6WIk5W9RSUP5W5COouIu/hb4W3iO
 xo9mGf4WeEzUscTfogh/aJhomiusQjzhd+F+tUZ3+/zDQ5qzNMO7e9kd2u3UWZ3d/ak71tVd71/6
@@ -1042,15 +928,9 @@ BnOetx8vlAZouLzxnA47oDNg3MhPeBugCJb8dBQM6ZTP0Ftw+ZRl+ogYlY2cHBYBIjyF5OAzgMLM
 tPScOFozfwFVYeAGvRYrBcJjR8yfZ6Mc0kDIX3Rplyf0qPuPtaiflHvz+yEJcQOPQxjGZnYFOJQM
 +zOSbAOb1/rUPwTD4bOGYkzh0ztF6dfsOiyRpmAREspj0L3ZDF0JhKCeY135gKK8vf6gZL4sa4i+
 qGzE4X4wKFHGAH630OL+OqvqT1D4rypNKDVAxa35nEcwKerykU1wjyqfjFe/Vu/M/XWxoYe0h6AU
-<<<<<<< HEAD
 o/Yf12zjp8XX0E3Fab0IgCNdi/WQUek/EAKe96OYI37p2tWToLZdEXFE+8zU4St8fA==
 	]]>
 	<![CDATA[
-=======
-o/Yf12zjp8XX0E3Fab0IgCNdi/WQUek/EAKe96OYI37p2tWToLZdEXFE+8zU4St8fA==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	ovjvlDWdjLSz4I8CDwP9oNaPKv1/Bk/ID+Ivzi5hvThvdqMNfDv8EJ9ASaB6YGsP3GRlxBoqoN+C
 Fs8B9dSI5bQBt3YIvyuhzYBh3CNdw5YEKGNDTqBvSCeK18CPygXm5MqsK1O4ccKyhaBIMEzjMcMn
 xQRHikuXWgQ0LRqydIBGJBIarJMCpXEt5ORpzbsBHHFYUjH0pxQbNceiV4WHWXfGMl3n9DffQIfU
@@ -1122,15 +1002,9 @@ MkXWfWxvVPgJXBqgu5UHA4IaU39b4kLgS7e66YVuus8bvWxIegVI4w1+Cpos4U/WbN0mPBPoOQfb
 TkN7h4v4T1qGdsGaWtB7SJ7qfVCbrWTahlQjRTPQidL7uVC4BuM8rpE0x+z+7A2aJVxdICQ9raOh
 WJkARAxWZa0JxyhAN1S6B0fvEN9Cvw9xm3/bGcC1j6i3Jc4ak225BPHItwVse8qYOYopj2T/mNRl
 FofWTH9W4xiW85RsEB7aM/JK18h/hSEEDM+Rubv8CxybZE1hRBzkiIvI7EWFMvCb9eP+yJzKCKHc
-<<<<<<< HEAD
 8bQ4J5FMigs9of2Cbijsv3U7QVzaJC2/hVmeGdigIBCeIJZuqy7DeGOPGKTNHD8FQw==
 	]]>
 	<![CDATA[
-=======
-8bQ4J5FMigs9of2Cbijsv3U7QVzaJC2/hVmeGdigIBCeIJZuqy7DeGOPGKTNHD8FQw==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	6CDQdXFchnKkt71gkD70KCyGrJEP/Z7smXQWwyhC+R1lVSdwlEOhMl8Ja0D7mElxroKIG3+xPEEv
 Mjsl+y2/DM73hf9xzu3qfK9Ywdj8GNQusRg0zjFSnfpFUx+14uBpYQLkxyZb5K8WhBQXhkOBb+2s
 FhkcZYDoC+FfB6ElsRYYcYJbpCBDS9aMkJbznEsRw8aZ6VTLdsT6t+WTMdoOTr6L0pLgZHcOvUYW
@@ -1202,15 +1076,9 @@ HSnADUFtWmahTX3sZC29boDtQCTi6ZLbgaOzCe2YecpWbTpdhoVI5djQ/ooJa2zopYm/hvGKnTbh
 4LIEkusKWyLXOpTzWquRPU00nyi033it+c9cvkRfPzKw3eazvpNEpopBdz3v0U6LV9eCQxTigrLg
 7ekOYX3Ce9QVUHu9HRpr56V1g8WnbdGZ45fZiU70mMRqfqqNAW6aFVwec/ZaGn0lX0AoALBSnK9+
 tOIdYwxEDCFprkp9aJ9j1PvpVcyQNUoIgR99TfvJ+EKaVyCxHusi79wAPe7C/dJPqFbJV2rMkd9o
-<<<<<<< HEAD
 dpP+I+yFex2v4aSshCrJBV65Ek//rD9HLUhx2vASjwLBCYO3Z53GaqZZ0i0FaJ6Xpg==
 	]]>
 	<![CDATA[
-=======
-dpP+I+yFex2v4aSshCrJBV65Ek//rD9HLUhx2vASjwLBCYO3Z53GaqZZ0i0FaJ6Xpg==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	dikC7QPTcXWq5awvq/K8e7oseuU4B6tWmQu1bjFiRV45/OxsMBWhHavTuuRLH1gRR/p97E9HL+P4
 XNrgplrFykOSprXZtweziIl8Yckn9fEkY5TOBcbxV8Hdgl+lQl+GXmcCvy93G6fQEaihyu1SPQiZ
 BPly8tm6woa4fiV53FGncdfVoNa91xIdYwmjBDfyo4j5IASOSEZ9Wd+1Ng2mgiDhiuZCsNHkwl/V
@@ -1282,15 +1150,9 @@ OxSfP2yYg5qX5sw9dqCEf1Qvyzb7H6HRvANdR3UGkBSpXh5AEJbUIkD4SDqgVICgOlqX/qhDFfgx
 nQNmUs6xg7fNscgDnDTHFy+ZQ6384QXM4eJuOYDtXTmWcKUco/njEScHN2mS437+ICtyIHIBcij2
 fhjuOLzdj58bx2LVbBmHQFa/k71XjF48xWFhKXFIqwRxcMofDzgcG+oLB5rNH7Hnt1/eLbONg2M/
 3gTHolPgOOEfjAM4sJHwN+TxD9P7hqM03wA87N6YAqk3tmJ54+XPH9zwBoijuyEb/mGN3TA6f/yg
-<<<<<<< HEAD
 bkzezw2kyfsR7U/6qNc0bujnj5UWmT+CCTfs5b2N5vxhktswAP84XucPO22DEYJtGA==
 	]]>
 	<![CDATA[
-=======
-bkzezw2kyfsR7U/6qNc0bujnj5UWmT+CCTfs5b2N5vxhktswAP84XucPO22DEYJtGA==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	AfhH6r887mMzOW3gMf9RMtqwp+3Z6Ok/XDQbVsvKBrRdlcg2YaPyYWyc8ODmP2RUXWVRPPwDQDbg
 NQo6IvMfaEkAArjYaFeAfN8CIN5t0lQ4Fm8B9pEi0H/wDhutAYiC/PkADBC8XAEZmvGANIcNmxNI
 IoKBIBs2emf5aef1Exx9QV8D0SFIY1+D1sprmD0HUtM18CpwDQkOZHWtEb3irMG9gTwo1tgQB/Jo
@@ -1362,15 +1224,9 @@ snPbOmltp1c2bnt7Zur53pobW5/ZVteIIs6Xyo7T2tyOZ7XTyr5u8aS2raYT/WpEceKfsnFPp59p
 /TsrtpZS2jPXWR/P2/ZiTSfmrBHF6pdOiZtW+23nY5rxz4zz/Nuzyo75dnXXdCKdrhHFWb3WxrZx
 pV3rV9o+M34q29aK85w4Z2vfYvr+T2vOU/a8GOfOed6XXe3FTx/jf/9JZ/XHFc9+2dPOeivGnd/b
 rc2OZUd7bc3Zs6YTWyOKuLrFTX1ePGfjd3/sNlKK3btWiumkXmv16dg2ntR/elOKsX1L3X7OEtvb
-<<<<<<< HEAD
 dE7XdGKlGlH89jxlU9nxb8YY/895K761UpwzbVorvbJd04n9uWVHe927s1P69me1lA==
 	]]>
 	<![CDATA[
-=======
-dE7XdGKlGlH89jxlU9nxb8YY/895K761UpwzbVorvbJd04n9uWVHe927s1P69me1lA==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	akTR0urXM+3adHqm1/5tf+r45jsrtVm242wnxq7pxOneczZta7/Ktp3pxfJf04l+va3LmRtjnO+l
 fu/E9WZ7q2s6MVsrO1Kfna+l2OvfTGm2ndtndafYnc7p2H5/plfm+/PtrVXTibRpU9nxPq03N6Vt
 n77FNc9vx03nrI1pT4x/ds6W+s9q2/P86BbTn3Pifvu3qcX0ajrRsWtE8db596dPp7V67u7OF1vc
@@ -1442,15 +1298,9 @@ rS/AijTlxoV+X2tDk+kEDk9kOAh4GDaVCQUCgxmZMA02JQ4NA/AqaRK+4LtwoMAgqICj4BeURssY
 JBh8QPSnYJPwqlDHRsiTEGYeSiKMw6eFQHBhDBPG4WOKyAw+AiIyHY+PfDA0ECSaJvsWicFzFgYQ
 cJyQ4aNxCCQ4pweFuolMQsYHZ3aojtNjaJhSVyYUzATo8aT3lD4gWuQAIm+8i4egZj4JHgQg68T5
 vgyrY1Ex6rzm+6TFYvEwLU6a73OgILBoqCwEVApGIgkhHr3KKgrCEMVGFroLBZrfwCoTigbJiYCC
-<<<<<<< HEAD
 R8mDo+DC2cjVkbAoPgNOlsgGBnQCRUIuKK7LvGhEQpyJDgzrOS1AdLTvQIBC50FAAA==
 	]]>
 	<![CDATA[
-=======
-R8mDo+DC2cjVkbAoPgNOlsgGBnQCRUIuKK7LvGhEQpyJDgzrOS1AdLTvQIBC50FAAA==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	j4YlwAZEAMuoTCgIllQAXgdNWvAg4GC5+AAKjLk0LkNpJSFRACa0Ng8UJ9uqGAzJoyUKQAxoEDGS
 aAhHBaAFSEDFAwHC6A7YOA7DCuFRcT9u2gTOViYULwSi4BFU7QehazkUhMLnoFMhWAiFCkCDEoj5
 JgELQIC1IjpIGRwJuPN9AWYFk8GhON93eQRVjyzCjQKETIG7RABVQQIGAUikDIcZAKHSyYCo0oLB
@@ -1522,15 +1372,9 @@ BzOEdAVmDRC0IUHVUxMMJVJbTgnaBmQntlWycaYhHT0NGpeU+wQgkFnExki8wvWm6nBWkDrztcUx
 jPYymkaxNSNzW1apOZ7DvDHyEFBcGKSmPsSCrGCUZga+FSjp4JSVr6AhkVvmAMVGbN+6vgmU3QFp
 q45r4uMiMBIhwI4w0DMt2jB3IItfln4KDtwvdYd7Zxef4qDhW55IAvIxVFySsT0bihOVnUTkOMIf
 RylngQ1ELhupUGR0/ngADmgouLccyKXIKkfXyBCwY6GwuqwhgDJgBmqruvTPDWsDeeSCCNIgTBkG
-<<<<<<< HEAD
 IarVZNmhZdRYpoNhf3WO64aEe2wKff6LSopjuJww2vOzGt0oQH/iGEB8GHALRlChEA==
 	]]>
 	<![CDATA[
-=======
-IarVZNmhZdRYpoNhf3WO64aEe2wKff6LSopjuJww2vOzGt0oQH/iGEB8GHALRlChEA==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	cPCah03s2gEzbfZDLrIdVHyOIwRiEblXZYtI8bGhU0drbdQ0mzQ3d7lQq2BVgdqsYs6BBgNeBgy5
 1vCAQLvRX5OILkj0ov4YHAUNaFjqD5V6T0gpQy57kmb3kZ3NRACW30UEVFG2yKviH7O0azDlo723
 HW8++40Ogj3Z1H/FQt6c/vrMBUnNUrOiKDSMoz/ewTriRwcM1WFTsEtRXqu7+WCJy2LzCoX5pYm6
@@ -1602,15 +1446,9 @@ eWaPOJowCpyGSmutKFug5IEUcrwTovF84nTBWxQ51jKdwC6fQAKaQjV4AgzgpYaCDY54ubyBe/Aw
 jbTkFn+FTQjp591caXC0rnErMtwwTmd98xNrTIKMCJcNicDpo45su9GybbOe+A4VMK6pAOfnt3UC
 NclVKlVRKjUhT8IKIuWOZRdjbKwhkKjNbILmva+BdJS6PmR8E6fsAfv09mUSLq4gHzO+JOle2ZRA
 8muzQLz1oEH0mcXwepZ3Xjz6KxyOrhHockiLExNXxV4KpLG9zQGIOBlBQKz0cNaA4bu5YaiFVrS2
-<<<<<<< HEAD
 eIhfMfbNXJokB0OkYYpgKd/Bz6jo9R99hNk2kY8cbuyGd8Sim/mOE+JUNOWBGnCFGA==
 	]]>
 	<![CDATA[
-=======
-eIhfMfbNXJokB0OkYYpgKd/Bz6jo9R99hNk2kY8cbuyGd8Sim/mOE+JUNOWBGnCFGA==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	AS5dSHhRTgfSa3DjDBwI7Ds8SLigYnIUZ9Com/PKiiOxuG2AByR6RTnGEB8MKiJvTKfMEuo2m7ic
 LuklN/63K7xQRdrRpQntTbYSsgHlwmhMMd8/QqUVZrEMJC47PAyVsBBqKDI/Ub9AVOdAp7ulOaS4
 EztcGaW7gFMYgOG+FbJTIwbXmibZGk4I5SeLe1FF5k03i3+psoTXxiitU01QCy33i4kaWJrD9t0p
@@ -1682,15 +1520,9 @@ T4h2FwZW1Ebp00rqJmIyxEeDKBpaiFksisOaIekMsR19RosrVzSaRU6AycQBqMoqOLXPVBOcQGJp
 NcIQht+PGobyRQQo91wHGpgaEB9y67J4OrEf/FEucAUQp1Y9QR/xZbk14RZCBLwR94am/6PWK3nG
 6xm2OebBVHT4xWmDuY/hyoEDKI8m8+tiCPC4xeFHVcbqahgWG8y/lUkgvciDjlz3uP8CF+jTdASr
 aEnFZvdMI2N5iu4YGjp+J34/IWFTPmWAJkPbBjjpiwJXvXRlYlJuyJPvWsD41jMxkkGnFSDDABIN
-<<<<<<< HEAD
 FtG+jiIZwkTzuOMXsILkOwAe6AIS1Cjihe5mxXiBijv7Q+TQnIAYPLuNuDX68czZ3g==
 	]]>
 	<![CDATA[
-=======
-FtG+jiIZwkTzuOMXsILkOwAe6AIS1Cjihe5mxXiBijv7Q+TQnIAYPLuNuDX68czZ3g==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	cIeoxlmMPRpoXVWGzpnNnXNlsRfhQZjBNHmL2uvBJQ6NojOBYMWuFBj7QeLfHfOpUgfDJrIIOrXr
 3DAo82Mu8KbhY5l5CrmuAKLRWbeqKLSsZcNEcxyrE5bNfCLCpIO1Xiot5JJab9v9SswA83ZETF2/
 1Y0XgvbAG9E5UDoh3wt3z0NtmOreBvsxHzYbSrwPBsHLjlz8BazWIFeYfgHWQzOo64YYFNrQuA0Q
@@ -1762,15 +1594,9 @@ c26Z6ycUm5b2bddfUKed8Uv//JWbu9te+XZim/PsTL/Wry5x/sqi1pvrJxQNX7HVuzOVnan07P8Y
 z/+EouFWafE7vRl/ZWG7eq2z+3/S292TSsd18/Lf/ue2OTe2s7tSef9r45znzffi/J+rlfh+hU7p
 9uW9X3n6ONunOc/GlFrctN7GFN+bveK2/o3xdOo358nTZVy9kLhrYVlwQidSKSV2SAuJLyIJRYy0
 6EX/YrHohetkAoCRHGwdFzgOYGLwY0gPLiCCH0P3VEADqFIaXIgBc8nmI7mpCH4MCx4MBKrNaT7u
-<<<<<<< HEAD
 oyY5ZGqvDQh1x1Ac/RhKP41Gjw3oR3BBtj4uc9lBMbubplGpcQAHyEPLS+qLDZG7hw==
 	]]>
 	<![CDATA[
-=======
-oyY5ZGqvDQh1x1Ac/RhKP41Gjw3oR3BBtj4uc9lBMbubplGpcQAHyEPLS+qLDZG7hw==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	iSHArpXSzFpKvJkkEFvJsn4MP/yI+u5cD6oBSy9PiVFB3YBRMvGgeA8mFHUAXoODw3hiRzD+8W7x
 xG5I8R7SRtTEXOnlol9rxqhDTexYq9YMtVRN7MpBrTpQWEzs2wzlcbZiYjtDTGxJiBRLxUTxFCuI
 wSpMJTZcEJI5EzylEtshxAETigQZBOP54GyARZKNjQHz/KqQVA2BxhiGCT+GtIZQEimDaXIyie3I
@@ -1842,15 +1668,9 @@ qXud/69UXNZneSUm/DwOSB/7Va+y0bsPjjbq76rneFfau3ENy91s1SdOIEtY9nfVDZGV6hVRt7Bc
 zqprQwrZ/mxcnTlFTIalHKvOL3TVFbdcuvpxR4hVVj3N1XFt0gqrfkU/aDUuCILOrl4Qrvpv2qCu
 /tRm9YpSXLi0KKuu5uqSb6eUuer/MN5doqurJiR/rvriCqJy9UWpF6jvqg/RAmvEDFdFJmTV1bm6
 2kgrkFWncvUWn/rtqp/IIMXVw5scZ8mqS7u6+KethfpdnUWuOj1ev8X1Kr1CaNVRXT0EjvsHIOYD
-<<<<<<< HEAD
 Werqz51JddX9lOTr6sqipM6q1w3kydXFQYb1rvoiR2Nu9iVmAHmmv4eVoKBrAIKvgg==
 	]]>
 	<![CDATA[
-=======
-Werqz51JddX9lOTr6sqipM6q1w3kydXFQYb1rvoiR2Nu9iVmAHmmv4eVoKBrAIKvgg==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	iIGAcvXyon4NQC4GsurqDoz2NqsuaiA8rn6dlFFw1R+Oj4vI0bbvMl2Leg+FdGDcb1zfVlzFD1P5
 dWu4GBvmFDwBsD4fI6NwWHpkHOUkMp14RDf/ovQXQuSLLSUM7f5fW7VdqlUXmRHHbuDjdBCMAIkK
 0NXxySPziXIuQN0k/vl0VMamYpTqbFne7vvAwxGuvSpNysRsoy/tyD4f40MoPeshHrB3kIQPQSPw
@@ -1922,15 +1742,9 @@ cE+6U78UyI+9wRl+Cbq1+pwXSypZ9Hod+BFlrEMSW4UftT6pJSfhtxmKQKbNCsIb7JJnGU4w+zV/
 bYzABu8rMM3s63mDDW6v1OuwwWHd391pcL/sQ5gNjhbL1qla3KWDYYM7rd+yvA0qL4MA7DGaq5C8
 LXHshsoZfMw5C1qaLNHMJJ0WqdOivqF6kfzVXQ1asF41nf4lwVu3I4uBnTnkXCdDcdcA4yrOFRVx
 qgAmsZLzYKOfhyw5MO06vbEdK7uEKx4YBD+Hxz9Imo8SSO6kG9BEE7aInJF9l3vOCkXsKkqMxMiP
-<<<<<<< HEAD
 KoR+0cz7xWxZzAOKx23EzqMJ1l2dhGK2+IocizgWLG98h+NeC/FJCGN59MGFtfwECw==
 	]]>
 	<![CDATA[
-=======
-KoR+0cz7xWxZzAOKx23EzqMJ1l2dhGK2+IocizgWLG98h+NeC/FJCGN59MGFtfwECw==
-	]]>
-	<![CDATA[
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 	i/FKRF5tfJ9QZ2YMTTBOmvGFkAoY+4+TTNZmRAsVs8n0NMWzCkpezaqD7vuxa7OVIvr0P3t35svE
 1eX47+sMWdRSwXLfTg8gemmRqpJLm9hU/SoX8DLpQpN2s8vFLL/C5k9MRSqds9kv3Qee+OlD6F1o
 Inik1AFliZAK1RQvpwjFUgL0K/zkOeMyynJt52leE3LBdzZDhr0VkLPUwbvOwfV/BHA2t6xG5i5V
@@ -1961,14 +1775,7 @@ iyeZ1KyiJCamhjbuCYxQJahNhslrRWpwLyBIUq+jSFakTXil/q1oX8/8hFjAxJoWF93qzCWKAuDi
 29d333TO+3OeyoyadIrqqWo9tmeUoDkNMAhMfaPBJc+5vmCxs0rdmjmz9fpmZ5UKh8fU1zu5vvw+
 xZ6RjV5fSKnWD9TXqW/W7fpCfk6BO8vBEMz1bX9nWbSmQ9Gu1/W97RopwzfMENw1dZc5XaYRslb7
 XjViCtKy2UqDI9gX9Xwa+SXLVgWbB8enAyeaETWdSUwMgh+3MFcxOBpq2co0VHRX7uAlnc6teIFE
-<<<<<<< HEAD
 eT84QpTlyrAomxamglhuYFLAd+42x8Fh4+cbHKva3lCLihccISMsx0MZfwQ=
 	]]>
 </i:aipgf>
 </svg>
-=======
-eT84QpTlyrAomxamglhuYFLAd+42x8Fh4+cbHKva3lCLihccISMsx0MZfwQ=
-	]]>
-</i:aipgf>
-</svg>
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)

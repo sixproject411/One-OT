@@ -2,10 +2,7 @@
 
 # dependencies
 /node_modules
-<<<<<<< HEAD
 **/node_modules/
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 /.pnp
 .pnp.*
 .yarn/*
@@ -23,10 +20,7 @@
 
 # production
 /build
-<<<<<<< HEAD
 /functions/lib/
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 
 # misc
 .DS_Store
@@ -41,10 +35,7 @@ gemini-debug*.log
 
 # env files (can opt-in for committing if needed)
 .env*
-<<<<<<< HEAD
 !.env.example
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 
 # vercel
 .vercel
@@ -59,8 +50,4 @@ next-env.d.ts
 
 /.opencode/index
 /.playwright-mcp
-<<<<<<< HEAD
 *.yml
-=======
-*.yml
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)

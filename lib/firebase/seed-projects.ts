@@ -20,7 +20,6 @@ const SEED_PROJECTS_DATA = [
     order: 10,
   },
   {
-<<<<<<< HEAD
     id: "input-laporan-teknik",
     name: "Input Laporan Teknik",
     description: "Input dan pemantauan laporan perbaikan serta pemeliharaan mesin.",
@@ -32,8 +31,6 @@ const SEED_PROJECTS_DATA = [
     order: 15,
   },
   {
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
     id: "mixer-automation",
     name: "UPA Mixer Automation",
     description: "Automation control for mixing lines with live temperature checks.",

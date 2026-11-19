@@ -72,15 +72,9 @@
 #define WIFI_TASK_CORE 0
 #define WIFI_TASK_CYCLE_MS 100
 
-<<<<<<< HEAD
 #define FIREBASE_API_KEY "AIzaSyCVZ8CKL4BwupFpdoSVVGX_2Y8qocU2fKQ"
 #define FIREBASE_DATABASE_URL "https://six-project-ot-integrate-8b707-default-rtdb.asia-southeast1.firebasedatabase.app/"
 #define FIREBASE_PROJECT_ID "six-project-ot-integrate-8b707"
-=======
-#define FIREBASE_API_KEY "AIzaSyBGAUAiNODhjm1AG9uH6Motf8nhS3Ohha0"
-#define FIREBASE_DATABASE_URL "https://ot-upa-insight-default-rtdb.firebaseio.com/"
-#define FIREBASE_PROJECT_ID "ot-upa-insight"
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 #define FIREBASE_AUTH_EMAIL "admin@gmail.com"
 #define FIREBASE_AUTH_PASSWORD "admin123"
 #define FIREBASE_AUTH_EXPIRE_PERIOD 3000

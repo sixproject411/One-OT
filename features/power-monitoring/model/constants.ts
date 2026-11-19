@@ -7,14 +7,7 @@ export const POWER_CAPABILITIES = [
   "energy",
   "frequency",
   "powerFactor",
-<<<<<<< HEAD
   "ota",
 ] as const
 
 export const ONLINE_THRESHOLD_MS = 60_000
-=======
-] as const
-
-export const ONLINE_THRESHOLD_MS = 60_000
-export const DEFAULT_TARIFF_RP_PER_KWH = 1114.74
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)

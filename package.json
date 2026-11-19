@@ -6,7 +6,6 @@
     "dev": "next dev -p 3113",
     "build": "next build",
     "start": "next start -p 3114",
-<<<<<<< HEAD
     "lint": "eslint app components features hooks lib public instrumentation.ts instrumentation-client.ts next.config.ts --cache --cache-location .next/cache/eslint/",
     "typecheck": "tsc --noEmit -p tsconfig.web.json",
     "typecheck:all": "tsc --noEmit -p tsconfig.json",
@@ -14,25 +13,13 @@
     "migrate:production-flow-monthly": "tsx scripts/migrate-production-flow-monthly.ts",
     "seed:quick-attendance": "tsx scripts/seed-quick-attendance.ts",
     "seed:power-history": "tsx scripts/seed-power-history.ts",
-=======
-    "lint": "eslint",
-    "migrate:projects": "tsx scripts/migrate-projects.ts",
-    "migrate:production-flow-monthly": "tsx scripts/migrate-production-flow-monthly.ts",
-    "seed:quick-attendance": "tsx scripts/seed-quick-attendance.ts",
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
     "simulate:power": "tsx scripts/simulate-power-device.ts",
     "seed:apar-august": "tsx scripts/seed-apar-august.ts",
     "migrate:apar-serials": "tsx scripts/migrate-apar-serials.ts",
     "migrate:apar-identity": "tsx scripts/migrate-apar-serials.ts",
-<<<<<<< HEAD
     "deploy:firebase": "firebase deploy --only firestore,database,storage --project six-project-ot-integrate-8b707",
     "deploy:firebase:rules": "firebase deploy --only firestore:rules,database,storage --project six-project-ot-integrate-8b707",
     "deploy:firebase:dry": "firebase deploy --only firestore,database,storage --project six-project-ot-integrate-8b707 --dry-run"
-=======
-    "deploy:firebase": "firebase deploy --only firestore,database,storage --project ot-upa-insight",
-    "deploy:firebase:rules": "firebase deploy --only firestore:rules,database,storage --project ot-upa-insight",
-    "deploy:firebase:dry": "firebase deploy --only firestore,database,storage --project ot-upa-insight --dry-run"
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.36",
@@ -65,10 +52,7 @@
     "@radix-ui/react-tooltip": "^1.2.8",
     "@react-pdf/renderer": "^4.5.1",
     "@sentry/nextjs": "^10.57.0",
-<<<<<<< HEAD
     "@supabase/supabase-js": "^2.119.0",
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
     "@tanstack/react-table": "^8.21.3",
     "@tanstack/react-virtual": "^3.13.19",
     "@types/react-syntax-highlighter": "^15.5.13",
@@ -80,10 +64,7 @@
     "date-fns": "^4.1.0",
     "exceljs": "^4.4.0",
     "firebase": "^12.8.0",
-<<<<<<< HEAD
     "firebase-admin": "^13.10.0",
-=======
->>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
     "html5-qrcode": "^2.3.8",
     "lucide-react": "^0.562.0",
     "next": "16.1.3",

@@ -48,7 +48,11 @@ export const faqData: FAQItem[] = [
   {
     id: "faq-006",
     question: "Why is my device offline?",
+<<<<<<< HEAD
     answer: "A device going offline can be due to: 1) WiFi connection loss - check the device's WiFi network, 2) Power issues - ensure the device is powered on, 3) Network problems - verify your factory WiFi is working, 4) Firebase connection issues - check your internet connection. Try restarting the device or checking the device logs. If the problem persists, contact support at sixproject411@gmail.com.",
+=======
+    answer: "A device going offline can be due to: 1) WiFi connection loss - check the device's WiFi network, 2) Power issues - ensure the device is powered on, 3) Network problems - verify your factory WiFi is working, 4) Firebase connection issues - check your internet connection. Try restarting the device or checking the device logs. If the problem persists, contact support at iwan.dwp@gmail.com.",
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
     tags: ["devices", "troubleshooting", "connectivity"],
     requiredRole: "admin",
   },
@@ -117,7 +121,11 @@ export const faqData: FAQItem[] = [
   {
     id: "faq-015",
     question: "How do I contact support?",
+<<<<<<< HEAD
     answer: "For technical support, email us at sixproject411@gmail.com with details about your issue. Include your project name, the device involved (if applicable), a description of the problem, and the timestamp when it occurred. Our team is available Monday to Friday, 08:00 - 17:00 WIB. We'll respond as quickly as possible to help resolve your issue.",
+=======
+    answer: "For technical support, email us at iwan.dwp@gmail.com with details about your issue. Include your project name, the device involved (if applicable), a description of the problem, and the timestamp when it occurred. Our team is available Monday to Friday, 08:00 - 17:00 WIB. We'll respond as quickly as possible to help resolve your issue.",
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
     tags: ["support", "contact"],
     requiredRole: "admin",
   },

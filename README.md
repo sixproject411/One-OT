@@ -18,11 +18,18 @@ Next.js 16 + React 19 + Firebase + Tailwind CSS v4. You manage factory equipment
 8. [Getting Started](#getting-started)
 9. [Available Commands](#available-commands)
 10. [Project Structure](#project-structure)
+<<<<<<< HEAD
 11. [Primary Documentation](#primary-documentation)
 12. [Architecture](#architecture)
 13. [Development Guidelines](#development-guidelines)
 14. [Security](#security)
 15. [License](#license)
+=======
+11. [Architecture](#architecture)
+12. [Development Guidelines](#development-guidelines)
+13. [Security](#security)
+14. [License](#license)
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 
 ---
 
@@ -350,6 +357,7 @@ OT-UPA-Insight/
 
 ---
 
+<<<<<<< HEAD
 ## Primary Documentation
 
 These six top-level directories define project documentation boundaries. `README.md` serves people; `AGENTS.md` gives coding agents rules and navigation pointers.
@@ -369,6 +377,8 @@ Start with the root pair, then read the pair nearest to files you will change. N
 
 ---
 
+=======
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 ## Architecture
 
 ### High-Level
@@ -465,8 +475,11 @@ Internal use. PT Ultra Prima Abadi (OT Group). You do not distribute this code o
 - **Location**: Pandaan Factory, Pasuruan, East Java
 - **Parent**: OT Group (https://www.ot.id)
 - For support you contact the dev team through internal channels.
+<<<<<<< HEAD
 
 
 ## Setup Gratis (Tanpa Blaze)
 
 Lihat [docs/free-setup.md](docs/free-setup.md) untuk menjalankan dengan kuota gratis (Supabase Storage + cron gratis).
+=======
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)

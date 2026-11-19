@@ -14,12 +14,16 @@ export type PowerReading = Partial<{
   frequency: number
   powerFactor: number
   timestamp: number
+<<<<<<< HEAD
   quality: string
   error: string
+=======
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 }>
 
 export type PowerDeviceReported = {
   meterFamily?: PowerMeterFamily
+<<<<<<< HEAD
   meterModel?: PowerMeterProfile
   firmware?: string
   firmwareVersion?: string
@@ -60,14 +64,21 @@ export type PowerFirmwareRelease = {
   path: string
   size: number
   uploadedAt: number
+=======
+  firmware?: string
+  capabilities?: PowerCapability[]
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 }
 
 export type PowerRealtimeDevice = {
   deviceId: string
   latest: PowerReading | null
   reported: PowerDeviceReported | null
+<<<<<<< HEAD
   control?: PowerDeviceControl | null
   controlStatus?: PowerDeviceControlStatus | null
+=======
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 }
 
 export type PowerDeviceConfig = {

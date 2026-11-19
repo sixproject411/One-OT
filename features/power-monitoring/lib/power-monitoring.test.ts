@@ -3,11 +3,16 @@ import test from "node:test"
 
 import { getPowerDeviceStatus } from "@/features/power-monitoring/lib/device-status"
 import { mergePowerDevices } from "@/features/power-monitoring/lib/merge-devices"
+<<<<<<< HEAD
 import { averagePowerFactor, sumLivePower } from "@/features/power-monitoring/lib/metrics"
 import { normalizePowerReading } from "@/features/power-monitoring/lib/reading-normalizer"
 import { normalizePowerDeviceControl, normalizePowerDeviceControlStatus, normalizeReported } from "@/features/power-monitoring/lib/realtime-normalizers"
 import { getControlStatusForRequest } from "@/features/power-monitoring/lib/control-status"
 import { buildPowerFirmwarePath, buildPowerFirmwareReleaseUpdates, validatePowerFirmwareRelease } from "@/features/power-monitoring/lib/firmware-ota"
+=======
+import { averagePowerFactor } from "@/features/power-monitoring/lib/metrics"
+import { normalizePowerReading } from "@/features/power-monitoring/lib/reading-normalizer"
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 import { powerDeviceConfigSchema, powerTariffSchema } from "@/features/power-monitoring/model/schema"
 
 test("normalizes valid optional telemetry and drops invalid values", () => {
@@ -16,20 +21,27 @@ test("normalizes valid optional telemetry and drops invalid values", () => {
     current: "not-a-number",
     power: 1250,
     powerFactor: Number.NaN,
+<<<<<<< HEAD
     quality: "good",
     error: "",
+=======
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
     timestamp: 1_700_000_000_000,
   })
 
   assert.deepEqual(reading, {
     voltage: 230.4,
     power: 1250,
+<<<<<<< HEAD
     quality: "good",
     error: "",
+=======
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
     timestamp: 1_700_000_000_000,
   })
 })
 
+<<<<<<< HEAD
 test("normalizes live quality and error strings without requiring them", () => {
   assert.deepEqual(normalizePowerReading({ power: 1.25, quality: "degraded", error: "meter timeout" }), {
     power: 1.25,
@@ -107,11 +119,16 @@ test("shows a runtime control acknowledgement only for submitted request", () =>
   assert.deepEqual(getControlStatusForRequest(status, "request-2"), status)
 })
 
+=======
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 test("marks device online at sixty-second last-seen boundary", () => {
   assert.equal(getPowerDeviceStatus(40_000, 100_000), "online")
   assert.equal(getPowerDeviceStatus(39_999, 100_000), "offline")
   assert.equal(getPowerDeviceStatus(null, 100_000), "unknown")
+<<<<<<< HEAD
   assert.equal(getPowerDeviceStatus(400_001, 100_000), "unknown")
+=======
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 })
 
 test("merges live and configured devices by immutable device ID", () => {
@@ -182,6 +199,7 @@ test("averages live power factor and ignores missing values", () => {
   assert.equal(averagePowerFactor([]), null)
 })
 
+<<<<<<< HEAD
 test("sums only finite enabled online live power values", () => {
   assert.equal(sumLivePower([
     { deviceId: "finite", latest: { power: 1.25 }, reported: null, config: { enabled: true } as never, status: "online" },
@@ -191,6 +209,8 @@ test("sums only finite enabled online live power values", () => {
 })
 
 
+=======
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 test("accepts positive tariff and rejects zero", () => {
   assert.equal(powerTariffSchema.parse({ tariffRpPerKwh: 1114.74 }).tariffRpPerKwh, 1114.74)
   assert.throws(() => powerTariffSchema.parse({ tariffRpPerKwh: 0 }))

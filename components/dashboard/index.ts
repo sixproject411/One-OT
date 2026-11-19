@@ -1,6 +1,9 @@
 export { CoolerMonitorDashboard } from "@/features/cooler-monitor"
 export { EnergyMonitoringDashboard } from "@/features/energy-monitoring"
+<<<<<<< HEAD
 export { InputLaporanTeknikDashboard } from "@/features/input-laporan-teknik"
+=======
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 export { MixerDashboard } from "@/features/mixer-automation"
 export { TrayWatcherDashboard } from "@/features/tray-watcher"
 export { YieldManagementSystemDashboard } from "@/features/yield-management-system"

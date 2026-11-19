@@ -41,7 +41,11 @@ export const kbData: KBArticle[] = [
       </ol>
 
       <h3>Getting Help</h3>
+<<<<<<< HEAD
       <p>If you have questions, visit the Help Center (you're already here!), check the Knowledge Base for detailed guides, or contact support at sixproject411@gmail.com.</p>
+=======
+      <p>If you have questions, visit the Help Center (you're already here!), check the Knowledge Base for detailed guides, or contact support at iwan.dwp@gmail.com.</p>
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
     `,
     readTime: 5,
     tags: ["getting-started", "general", "introduction"],
@@ -732,7 +736,11 @@ export const kbData: KBArticle[] = [
       </ol>
 
       <h3>When to Contact Support</h3>
+<<<<<<< HEAD
       <p>If you've tried all steps above without success, contact support at sixproject411@gmail.com with:</p>
+=======
+      <p>If you've tried all steps above without success, contact support at iwan.dwp@gmail.com with:</p>
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
       <ul>
         <li>Device name and type</li>
         <li>Device ID</li>

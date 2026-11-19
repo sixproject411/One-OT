@@ -2,9 +2,12 @@ import { withSentryConfig } from "@sentry/nextjs"
 import type { NextConfig } from "next"
 
 const nextConfig: NextConfig = {
+<<<<<<< HEAD
   typescript: {
     tsconfigPath: "tsconfig.web.json",
   },
+=======
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
   async headers() {
     return [
       {

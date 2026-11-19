@@ -104,7 +104,11 @@ export function DeviceConfigDialog({ device, open, onOpenChange }: DeviceConfigD
             <FormField control={form.control} name="enabled" render={({ field }) => (
               <FormItem className="flex min-h-11 items-center justify-between rounded-md border px-3"><FormLabel>Aktif untuk pemantauan</FormLabel><FormControl><Switch checked={field.value} onCheckedChange={field.onChange} /></FormControl></FormItem>
             )} />
+<<<<<<< HEAD
             <DialogFooter><Button type="submit" disabled={form.formState.isSubmitting} aria-busy={form.formState.isSubmitting} className="min-h-11">{form.formState.isSubmitting ? "Menyimpan…" : "Simpan konfigurasi"}</Button></DialogFooter>
+=======
+            <DialogFooter><Button type="submit" disabled={form.formState.isSubmitting} className="min-h-11">Simpan konfigurasi</Button></DialogFooter>
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
           </form>
         </Form>
       </DialogContent>

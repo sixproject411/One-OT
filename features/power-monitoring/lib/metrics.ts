@@ -8,6 +8,7 @@ export function averagePowerFactor(devices: PowerDevice[]): number | null {
   if (values.length === 0) return null
   return values.reduce((total, value) => total + value, 0) / values.length
 }
+<<<<<<< HEAD
 
 export function sumLivePower(devices: PowerDevice[]): number {
   return devices.reduce((total, device) => {
@@ -16,3 +17,5 @@ export function sumLivePower(devices: PowerDevice[]): number {
     return total + power
   }, 0)
 }
+=======
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)

@@ -1,5 +1,6 @@
 # Google Sign-In Setup
 
+<<<<<<< HEAD
 > Status deployment ini: provider Google sudah aktif, OAuth client web dibuat otomatis oleh Firebase, dan consent screen berstatus **In production**. Langkah di bawah dipertahankan sebagai dokumentasi.
 
 ## Firebase Console
@@ -9,6 +10,15 @@
 3. Enable **Google**, choose support email, then save.
 4. Go to **Authentication** > **Settings** > **Authorized domains**.
 5. Add `localhost` for development and `ot-upa-insight.vercel.app` for production (add a custom domain too if you use one).
+=======
+## Firebase Console
+
+1. Open Firebase Console for `ot-upa-insight`.
+2. Go to **Authentication** > **Sign-in method**.
+3. Enable **Google**, choose support email, then save.
+4. Go to **Authentication** > **Settings** > **Authorized domains**.
+5. Add `localhost` for development and `upapdn.homes` for production.
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 6. Keep **one account per email address** enabled. Do not allow multiple accounts with the same email.
 
 ## Expected Account Behavior

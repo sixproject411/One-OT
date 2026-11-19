@@ -58,7 +58,11 @@ export function TariffDialog({ currentTariff, open, onOpenChange }: TariffDialog
             <FormField control={form.control} name="tariffRpPerKwh" render={({ field }) => (
               <FormItem><FormLabel>Tarif Rp/kWh</FormLabel><FormControl><Input type="number" inputMode="decimal" min={0} step="0.01" value={Number.isNaN(field.value) ? "" : field.value} onChange={(event) => field.onChange(event.target.valueAsNumber)} /></FormControl><FormMessage /></FormItem>
             )} />
+<<<<<<< HEAD
             <DialogFooter><Button type="submit" disabled={form.formState.isSubmitting} aria-busy={form.formState.isSubmitting} className="min-h-11">{form.formState.isSubmitting ? "Menyimpan…" : "Simpan tarif"}</Button></DialogFooter>
+=======
+            <DialogFooter><Button type="submit" disabled={form.formState.isSubmitting} className="min-h-11">Simpan tarif</Button></DialogFooter>
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
           </form>
         </Form>
       </DialogContent>

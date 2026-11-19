@@ -5,7 +5,11 @@ import { config as loadEnv } from "dotenv"
 type SimulatorOptions = {
   deviceId: string
   meterFamily: string
+<<<<<<< HEAD
   powerKw: number
+=======
+  powerWatts: number
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
   intervalMs: number
   once: boolean
   remove: boolean
@@ -20,8 +24,11 @@ type PowerTelemetry = {
   frequency: number
   powerFactor: number
   timestamp: number
+<<<<<<< HEAD
   quality: "good"
   error: ""
+=======
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
 }
 
 const METER_FAMILIES = ["UNKNOWN", "PM51XX", "PM53XX", "PM55XX"] as const
@@ -29,7 +36,11 @@ const METER_FAMILIES = ["UNKNOWN", "PM51XX", "PM53XX", "PM55XX"] as const
 const DEFAULT_OPTIONS: SimulatorOptions = {
   deviceId: "UPA-PWR-001",
   meterFamily: "PM53XX",
+<<<<<<< HEAD
   powerKw: 1.5,
+=======
+  powerWatts: 1500,
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
   intervalMs: 10_000,
   once: false,
   remove: false,
@@ -55,7 +66,11 @@ export function parseSimulatorOptions(args: string[]): SimulatorOptions {
       if (!(METER_FAMILIES as readonly string[]).includes(family)) throw new Error(`Family harus salah satu: ${METER_FAMILIES.join(", ")}`)
       options.meterFamily = family
     }
+<<<<<<< HEAD
     else if (arg.startsWith("--power=")) options.powerKw = parsePositiveNumber(arg.slice("--power=".length), "Power")
+=======
+    else if (arg.startsWith("--power=")) options.powerWatts = parsePositiveNumber(arg.slice("--power=".length), "Power")
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
     else if (arg.startsWith("--interval=")) options.intervalMs = parsePositiveNumber(arg.slice("--interval=".length), "Interval") * 1000
     else throw new Error(`Argumen tidak dikenal: ${arg}`)
   }
@@ -66,16 +81,25 @@ export function parseSimulatorOptions(args: string[]): SimulatorOptions {
 
 export function buildTelemetry(
   previousEnergy: number,
+<<<<<<< HEAD
   powerKw: number,
+=======
+  powerWatts: number,
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
   intervalMs: number,
   timestamp: number,
   random: () => number = Math.random
 ): PowerTelemetry {
+<<<<<<< HEAD
   const power = Number((powerKw * (0.9 + random() * 0.2)).toFixed(2))
+=======
+  const power = Number((powerWatts * (0.9 + random() * 0.2)).toFixed(2))
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
   const voltage = Number((220 + (random() - 0.5) * 6).toFixed(2))
 
   return {
     voltage,
+<<<<<<< HEAD
     current: Number(((power * 1000) / voltage).toFixed(3)),
     power,
     energy: previousEnergy + power * (intervalMs / 3_600_000),
@@ -84,6 +108,14 @@ export function buildTelemetry(
     timestamp,
     quality: "good",
     error: "",
+=======
+    current: Number((power / voltage).toFixed(3)),
+    power,
+    energy: previousEnergy + (power / 1000) * (intervalMs / 3_600_000),
+    frequency: Number((50 + (random() - 0.5) * 0.1).toFixed(2)),
+    powerFactor: Number((0.92 + random() * 0.06).toFixed(3)),
+    timestamp,
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
   }
 }
 
@@ -141,16 +173,24 @@ async function run(options: SimulatorOptions) {
 
   let energy = 0
   const writeLatest = async () => {
+<<<<<<< HEAD
     const telemetry = buildTelemetry(energy, options.powerKw, options.intervalMs, Date.now())
     energy = telemetry.energy
     await update(deviceRef, { latest: telemetry })
     console.log(`${options.deviceId} ${telemetry.power} kW ${telemetry.energy.toFixed(4)} kWh`)
+=======
+    const telemetry = buildTelemetry(energy, options.powerWatts, options.intervalMs, Date.now())
+    energy = telemetry.energy
+    await update(deviceRef, { latest: telemetry })
+    console.log(`${options.deviceId} ${telemetry.power} W ${telemetry.energy.toFixed(4)} kWh`)
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
   }
 
   await writeLatest()
   if (options.once) return
 
   console.log(`Simulator aktif. Hentikan dengan Ctrl+C; dashboard Offline setelah 60 detik.`)
+<<<<<<< HEAD
   let interval: NodeJS.Timeout
   const scheduleNextWrite = () => {
     interval = setTimeout(() => void writeLatest().then(scheduleNextWrite).catch(fail), options.intervalMs)
@@ -158,6 +198,11 @@ async function run(options: SimulatorOptions) {
   scheduleNextWrite()
   const stop = () => {
     clearTimeout(interval)
+=======
+  const interval = setInterval(() => void writeLatest().catch(fail), options.intervalMs)
+  const stop = () => {
+    clearInterval(interval)
+>>>>>>> 3a2e991a (clone dari OT-UPA-Insight)
     console.log("Simulator berhenti. Tidak ada data RTDB yang dihapus.")
     process.exit(0)
   }

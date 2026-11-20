@@ -75,6 +75,25 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
+    // ---- Input Laporan Teknik: proyek input-laporan-teknik ----
+
+    match /projects/input-laporan-teknik/reports/{reportId} {
+      allow read: if isSignedIn();
+      allow create, update: if isSignedIn();
+      allow delete: if isAdmin();
+    }
+
+    match /projects/input-laporan-teknik/reports/{reportId}/logs/{logId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn();
+      allow update, delete: if false;
+    }
+
+    match /projects/input-laporan-teknik/machines/{machineId} {
+      allow read: if isSignedIn();
+      allow write: if isSignedIn();
+    }
+
     // ---- Users: profil sendiri, role hanya admin ----
 
     match /users/{userId} {
@@ -119,7 +138,8 @@ service cloud.firestore {
     }
 
     match /projects/{projectId}/{document=**} {
-      allow read, write: if projectId != 'apar-management';
+      allow read, write: if projectId != 'apar-management'
+        && projectId != 'input-laporan-teknik';
     }
   }
 }

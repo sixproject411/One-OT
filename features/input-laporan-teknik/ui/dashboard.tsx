@@ -1,16 +1,23 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useMemo, useState } from "react"
+import { ClipboardList, Download, Plus, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
-import { Plus, FileText, CheckCircle2, Clock, ClipboardList } from "lucide-react"
 
-import { subscribeLaporanTeknik, createLaporanTeknik } from "../data/laporan-teknik-firestore"
-import type { LaporanTeknikItem } from "../model/types"
-import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
+import { Button } from "@/components/ui/button"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { useAuth } from "@/lib/firebase/auth-context"
 import { getAccentClasses, type AccentColor } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
+import { useLaporanTeknik } from "../hooks/use-laporan-teknik"
+import { ACTIVE_STATUSES, CATEGORY_LABELS, PRIORITY_LABELS, STATUS_LABELS } from "../model/constants"
+import type { LaporanTeknik } from "../model/types"
+import { KpiCards } from "./kpi-cards"
+import { MachineMasterTab } from "./machine-master-tab"
+import { ReportDetailSheet } from "./report-detail-sheet"
+import { ReportFormDialog } from "./report-form-dialog"
+import { ReportTable } from "./report-table"
 
 interface DashboardProps {
   projectId: string
@@ -21,36 +28,84 @@ interface DashboardProps {
 }
 
 export function Dashboard({ projectName, projectDescription, accentColor }: DashboardProps) {
-  const [items, setItems] = useState<LaporanTeknikItem[]>([])
-  const [loading, setLoading] = useState(true)
   const accent = getAccentClasses(accentColor as AccentColor)
+  const { user, userProfile } = useAuth()
+  const { reports, machines, loading, error } = useLaporanTeknik()
+  const [activeTab, setActiveTab] = useState("laporan")
+  const [formOpen, setFormOpen] = useState(false)
+  const [selectedReport, setSelectedReport] = useState<LaporanTeknik | null>(null)
+  const [syncing, setSyncing] = useState(false)
 
-  useEffect(() => {
-    const unsubscribe = subscribeLaporanTeknik(
-      (data) => {
-        setItems(data)
-        setLoading(false)
-      },
-      () => {
-        toast.error("Gagal memuat data laporan teknik.")
-        setLoading(false)
-      }
-    )
-    return () => unsubscribe()
-  }, [])
+  const actor = {
+    uid: user?.uid ?? "",
+    name: userProfile?.fullName ?? user?.email ?? "User",
+  }
 
-  async function handleAddDummy() {
+  const stats = useMemo(() => {
+    const open = reports.filter((report) => ACTIVE_STATUSES.includes(report.status)).length
+    const critical = reports.filter((report) =>
+      report.prioritas === "critical" &&
+      report.status !== "closed" &&
+      report.status !== "cancelled"
+    ).length
+    const now = new Date()
+    const resolvedThisMonth = reports.filter((report) => {
+      if (report.status !== "resolved" && report.status !== "closed") return false
+      const updated = report.updatedAt?.toDate()
+      return updated !== undefined && updated.getMonth() === now.getMonth() && updated.getFullYear() === now.getFullYear()
+    }).length
+    const downtime = reports.reduce((total, report) =>
+      report.status === "cancelled" ? total : total + (report.downtimeMenit || 0), 0)
+    return { open, critical, resolvedThisMonth, downtime }
+  }, [reports])
+
+  function exportCsv() {
+    const headers = ["Nomor", "Tanggal", "Line", "Area", "Mesin", "Kategori", "Prioritas", "Deskripsi", "Tindakan", "Pelapor", "Teknisi", "Status", "Downtime"]
+    const rows = reports.map((report) => [
+      report.nomorLaporan,
+      report.tanggalKejadian?.toDate().toISOString() ?? "",
+      report.line,
+      report.area,
+      report.machineName,
+      CATEGORY_LABELS[report.kategori],
+      PRIORITY_LABELS[report.prioritas],
+      report.deskripsi,
+      report.tindakanSementara,
+      report.pelaporNama,
+      report.teknisiNama,
+      STATUS_LABELS[report.status],
+      report.downtimeMenit,
+    ])
+    const csv = [headers, ...rows]
+      .map((row) => row.map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`).join(","))
+      .join("\n")
+    const url = URL.createObjectURL(new Blob(["\ufeff", csv], { type: "text/csv;charset=utf-8" }))
+    const link = document.createElement("a")
+    link.href = url
+    link.download = `laporan-teknik-${new Date().toISOString().slice(0, 10)}.csv`
+    link.click()
+    URL.revokeObjectURL(url)
+  }
+
+  async function syncGoogle() {
+    setSyncing(true)
     try {
-      await createLaporanTeknik({
-        nomorMesin: "LINE-03-COOLER",
-        kendala: "Suhu inverter naik melebihi batas normal.",
-        tindakanPerbaikan: "Pembersihan filter panel dan pengecekan kipas pendingin.",
-        pelapor: "Teknisi Shift 1",
-        status: "draft",
+      const token = await user?.getIdToken()
+      const response = await fetch("/api/laporan-teknik/sync", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
       })
-      toast.success("Laporan teknik berhasil dibuat.")
-    } catch (_err) {
-      toast.error("Gagal membuat laporan.")
+      const result = await response.json().catch(() => ({}))
+      if (!response.ok) throw new Error(result.error ?? "Sinkronisasi Google gagal.")
+      toast.success(`Sinkronisasi berhasil: ${result.synced ?? 0} laporan diperbarui.`)
+    } catch (syncError) {
+      console.error(syncError)
+      toast.error(syncError instanceof Error ? syncError.message : "Sinkronisasi Google gagal.")
+    } finally {
+      setSyncing(false)
     }
   }
 
@@ -63,73 +118,45 @@ export function Dashboard({ projectName, projectDescription, accentColor }: Dash
         iconElement={<ClipboardList className={cn("h-6 w-6", accent.text)} />}
         iconContainerClassName={accent.bg}
       />
+      {error && <p className="text-sm text-destructive">Gagal memuat data: {error}</p>}
+      <KpiCards stats={stats} />
 
-      <div className="flex items-center justify-between">
-        <h2 className="text-lg font-semibold tracking-tight">Daftar Laporan</h2>
-        <Button onClick={handleAddDummy}>
-          <Plus className="mr-2 h-4 w-4" /> Buat Laporan Uji
-        </Button>
-      </div>
+      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <TabsList>
+            <TabsTrigger value="laporan">Daftar Laporan</TabsTrigger>
+            <TabsTrigger value="mesin">Master Mesin</TabsTrigger>
+            <TabsTrigger value="ringkasan">Rekap</TabsTrigger>
+          </TabsList>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="outline" onClick={exportCsv}><Download className="mr-2 h-4 w-4" />Ekspor CSV</Button>
+            <Button variant="outline" onClick={syncGoogle} disabled={syncing || !user}><RefreshCw className={cn("mr-2 h-4 w-4", syncing && "animate-spin")} />Sinkron Google</Button>
+            {activeTab === "laporan" && <Button onClick={() => setFormOpen(true)}><Plus className="mr-2 h-4 w-4" />Laporan Baru</Button>}
+          </div>
+        </div>
 
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Laporan</CardTitle>
-            <FileText className="h-4 w-4 text-muted-foreground" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">{items.length}</div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Draft / Menunggu</CardTitle>
-            <Clock className="h-4 w-4 text-amber-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {items.filter(i => i.status === "draft" || i.status === "submitted").length}
+        <TabsContent value="laporan"><ReportTable reports={reports} loading={loading} onSelectReport={setSelectedReport} /></TabsContent>
+        <TabsContent value="mesin"><MachineMasterTab machines={machines} loading={loading} /></TabsContent>
+        <TabsContent value="ringkasan">
+          <div className="grid gap-4 md:grid-cols-2">
+            <div className="rounded-xl border p-5">
+              <p className="text-sm text-muted-foreground">Status</p>
+              <div className="mt-3 space-y-2">{Object.entries(STATUS_LABELS).map(([status, label]) => (
+                <div key={status} className="flex justify-between text-sm"><span>{label}</span><span className="font-semibold">{reports.filter((item) => item.status === status).length}</span></div>
+              ))}</div>
             </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Disetujui</CardTitle>
-            <CheckCircle2 className="h-4 w-4 text-emerald-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold">
-              {items.filter(i => i.status === "approved").length}
+            <div className="rounded-xl border p-5">
+              <p className="text-sm text-muted-foreground">Prioritas</p>
+              <div className="mt-3 space-y-2">{Object.entries(PRIORITY_LABELS).map(([priority, label]) => (
+                <div key={priority} className="flex justify-between text-sm"><span>{label}</span><span className="font-semibold">{reports.filter((item) => item.prioritas === priority).length}</span></div>
+              ))}</div>
             </div>
-          </CardContent>
-        </Card>
-      </div>
+          </div>
+        </TabsContent>
+      </Tabs>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Riwayat Laporan Teknik</CardTitle>
-          <CardDescription>Daftar laporan perbaikan dan pemeliharaan mesin pabrik.</CardDescription>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <p className="text-sm text-muted-foreground py-8 text-center">Memuat data...</p>
-          ) : items.length === 0 ? (
-            <p className="text-sm text-muted-foreground py-8 text-center">Belum ada laporan teknik.</p>
-          ) : (
-            <div className="space-y-4">
-              {items.map((item) => (
-                <div key={item.id} className="flex items-center justify-between border-b pb-3 last:border-0">
-                  <div>
-                    <p className="font-medium">{item.nomorMesin} - <span className="text-xs uppercase px-2 py-0.5 rounded bg-muted">{item.status}</span></p>
-                    <p className="text-sm text-muted-foreground">{item.kendala}</p>
-                    <p className="text-xs text-muted-foreground mt-1">Pelapor: {item.pelapor}</p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+      <ReportFormDialog open={formOpen} onOpenChange={setFormOpen} machines={machines} actor={actor} />
+      <ReportDetailSheet report={selectedReport} onOpenChange={(open) => !open && setSelectedReport(null)} actor={actor} />
     </div>
   )
 }

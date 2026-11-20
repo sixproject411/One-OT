@@ -10,9 +10,9 @@ Panduan ini untuk menjalankan OT-UPA-Insight dengan kuota gratis (Spark + layana
   ```
 - Isi `.env.local` dari `firebase apps:sdkconfig web ...`.
 
-## 2. Supabase Storage (gratis) untuk lampiran daily report dan OTA firmware
+## 2. Supabase Storage (gratis) untuk lampiran daily report, laporan teknik, dan OTA firmware
 1. Buat project gratis di https://supabase.com.
-2. Storage → New bucket → `daily-reports` (public) dan `firmware` (public).
+2. Storage → New bucket → `daily-reports` (public) dan `firmware` (public). Foto Input Laporan Teknik juga disimpan di bucket `daily-reports`, pada path `projects/input-laporan-teknik/reports/{reportId}/attachments/`.
 3. SQL Editor → jalankan:
    ```sql
    create policy "anon upload" on storage.objects for insert to anon with check (bucket_id = 'daily-reports');

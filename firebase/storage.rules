@@ -47,14 +47,6 @@ service firebase.storage {
       allow write: if isAuthenticated() && isUnderDailyReportLimit() && isImageUpload();
     }
 
-    match /projects/input-laporan-teknik/reports/{reportId}/attachments/{fileName} {
-      allow read: if isAuthenticated();
-      allow delete: if isAuthenticated();
-      allow write: if isAuthenticated()
-        && request.resource.size <= 10 * 1024 * 1024
-        && isImageUpload();
-    }
-
     match /firmware/power-monitoring/UPAPowerMonitorV1/{version}.bin {
       allow read: if isAuthenticated();
       allow delete: if isAdmin();

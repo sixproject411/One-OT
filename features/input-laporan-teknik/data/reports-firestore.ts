@@ -12,9 +12,9 @@ import {
   writeBatch,
   type Unsubscribe,
 } from "firebase/firestore"
-import { deleteObject, getDownloadURL, ref, uploadBytes } from "firebase/storage"
 
-import { db, storage } from "@/lib/firebase/config"
+import { db } from "@/lib/firebase/config"
+import { requireSupabase } from "@/lib/supabase/client"
 import type { LaporanTeknikFormValues } from "../model/schema"
 import type {
   LaporanStatus,
@@ -25,6 +25,7 @@ import type {
 import { STATUS_TRANSITIONS } from "../model/constants"
 
 export const LAPORAN_PROJECT_ID = "input-laporan-teknik"
+const STORAGE_BUCKET = process.env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET || "daily-reports"
 
 interface Actor {
   uid: string
@@ -89,6 +90,7 @@ export async function uploadReportAttachments(
   files: File[]
 ): Promise<ReportAttachment[]> {
   const attachments: ReportAttachment[] = []
+  const supabase = requireSupabase()
 
   for (const file of files) {
     if (!file.type.startsWith("image/")) {
@@ -102,17 +104,18 @@ export async function uploadReportAttachments(
       ? file.name.slice(file.name.lastIndexOf(".")).toLowerCase()
       : ".jpg"
     const safeName = `${Date.now()}-${crypto.randomUUID()}${extension}`
-    const storageRef = ref(
-      storage,
-      `projects/${LAPORAN_PROJECT_ID}/reports/${reportId}/attachments/${safeName}`
-    )
-    await uploadBytes(storageRef, file, { contentType: file.type })
-    const downloadUrl = await getDownloadURL(storageRef)
+    const path = `projects/${LAPORAN_PROJECT_ID}/reports/${reportId}/attachments/${safeName}`
+    const { error } = await supabase.storage
+      .from(STORAGE_BUCKET)
+      .upload(path, file, { contentType: file.type, upsert: false })
+    if (error) throw new Error(`Gagal mengunggah ${file.name}: ${error.message}`)
+
+    const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path)
 
     attachments.push({
       name: file.name,
-      path: storageRef.fullPath,
-      downloadUrl,
+      path,
+      downloadUrl: data.publicUrl,
       contentType: file.type,
       size: file.size,
       createdAt: Timestamp.now(),
@@ -123,7 +126,11 @@ export async function uploadReportAttachments(
 }
 
 export async function deleteReportAttachment(attachment: ReportAttachment) {
-  await deleteObject(ref(storage, attachment.path))
+  const { error } = await requireSupabase()
+    .storage
+    .from(STORAGE_BUCKET)
+    .remove([attachment.path])
+  if (error) throw new Error(`Gagal menghapus foto ${attachment.name}: ${error.message}`)
 }
 
 export async function updateReportAttachments(

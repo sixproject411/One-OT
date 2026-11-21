@@ -66,7 +66,7 @@ export function ReportFormDialog({ open, onOpenChange, machines, actor }: Props)
       const reportId = await createReport(parsed.data, machine.name, actor)
       if (files.length > 0) {
         const attachments = await uploadReportAttachments(reportId, files)
-        await updateReportAttachments(reportId, attachments)
+        await updateReportAttachments(reportId, attachments, actor.uid)
       }
       toast.success("Laporan teknik berhasil dibuat.")
       onOpenChange(false)

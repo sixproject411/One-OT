@@ -66,8 +66,19 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    await getAuth().verifyIdToken(token)
+    const decodedToken = await getAuth().verifyIdToken(token)
     const db = getFirestore()
+
+    // Endpoint ini menimpa seluruh Sheet dan menulis via Admin SDK.
+    // Batasi hanya untuk admin.
+    const userDoc = await db.collection("users").doc(decodedToken.uid).get()
+    if (!userDoc.exists || userDoc.data()?.role !== "admin") {
+      return NextResponse.json(
+        { error: "Hanya admin yang dapat menyinkronkan laporan." },
+        { status: 403 }
+      )
+    }
+
     const snapshot = await db
       .collection("projects")
       .doc("input-laporan-teknik")

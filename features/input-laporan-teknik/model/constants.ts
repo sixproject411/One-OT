@@ -1,7 +1,9 @@
 import type {
   KerusakanCategory,
+  MaintenanceResult,
   LaporanPriority,
   LaporanStatus,
+  TechnicalRecordType,
 } from "./types"
 
 export const STATUS_LABELS: Record<LaporanStatus, string> = {
@@ -20,6 +22,20 @@ export const PRIORITY_LABELS: Record<LaporanPriority, string> = {
   critical: "Kritis",
 }
 
+export const TECHNICAL_RECORD_TYPE_LABELS: Record<TechnicalRecordType, string> = {
+  lkm: "Laporan LKM",
+  pm: "Laporan PM",
+  "gas-meter": "Meteran gas",
+  "electricity-meter": "Meteran listrik",
+  "water-meter": "Meteran air",
+}
+
+export const MAINTENANCE_RESULT_LABELS: Record<MaintenanceResult, string> = {
+  completed: "Selesai",
+  "follow-up": "Perlu tindak lanjut",
+  incomplete: "Belum selesai",
+}
+
 export const CATEGORY_LABELS: Record<KerusakanCategory, string> = {
   mekanik: "Mekanik",
   elektrik: "Elektrik",
@@ -27,6 +43,11 @@ export const CATEGORY_LABELS: Record<KerusakanCategory, string> = {
   hidrolik: "Hidrolik",
   software: "Software",
   lainnya: "Lainnya",
+  "kerusakan-elektrik": "Kerusakan Elektrik",
+  "kerusakan-mekanik": "Kerusakan Mekanik",
+  "kerusakan-spare-part": "Kerusakan Spare Part",
+  "kerusakan-belt-transfer": "Kerusakan Belt Transfer",
+  "kerusakan-sistem-angin": "Kerusakan Sistem Angin",
 }
 
 export const STATUS_TRANSITIONS: Record<LaporanStatus, LaporanStatus[]> = {

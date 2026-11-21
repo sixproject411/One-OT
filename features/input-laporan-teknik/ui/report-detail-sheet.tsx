@@ -1,7 +1,9 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { format } from "date-fns"
+import { Pencil } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -22,8 +24,18 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { Textarea } from "@/components/ui/textarea"
 import { useRole } from "@/lib/hooks/use-role"
 import { deleteReportAttachment, deleteReport, subscribeLogs, updateReportStatus } from "../data/reports-firestore"
-import { STATUS_LABELS, STATUS_TRANSITIONS, CATEGORY_LABELS, PRIORITY_LABELS } from "../model/constants"
+import { isWorkflowRecordType } from "../lib/report-type"
+import { isShiftValue, resolveReportShift } from "../lib/shift"
+import {
+  CATEGORY_LABELS,
+  MAINTENANCE_RESULT_LABELS,
+  PRIORITY_LABELS,
+  STATUS_LABELS,
+  STATUS_TRANSITIONS,
+  TECHNICAL_RECORD_TYPE_LABELS,
+} from "../model/constants"
 import type { LaporanStatus, LaporanTeknik, LaporanTeknikLog } from "../model/types"
+import { AttachmentThumbnail } from "./attachment-thumbnail"
 
 export function ReportDetailSheet({ report, onOpenChange, actor }: {
   report: LaporanTeknik | null
@@ -34,6 +46,15 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
   const [logs, setLogs] = useState<LaporanTeknikLog[]>([])
   const [nextStatus, setNextStatus] = useState("")
   const [note, setNote] = useState("")
+  const isWorkOrderReport = report?.recordType === "lkm" || report?.recordType === "pm"
+  const isWorkflowReport = isWorkflowRecordType(report?.recordType)
+  const isMeterReport = Boolean(report?.recordType?.endsWith("-meter"))
+  const recordNumber = report?.recordData?.nomorLkm
+    ?? report?.recordData?.nomorPm
+    ?? report?.recordData?.nomorMeter
+    ?? report?.nomorLaporan
+  const recordCode = report?.recordData?.kodeDowntime ?? report?.recordData?.kodePm
+  const hasCategorizedAttachments = report?.attachments?.some((attachment) => Boolean(attachment.category)) ?? false
 
   useEffect(() => {
     if (!report) {
@@ -82,37 +103,133 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
         {report && (
           <>
             <SheetHeader>
-              <SheetTitle>{report.nomorLaporan}</SheetTitle>
-              <SheetDescription>{STATUS_LABELS[report.status]} - {PRIORITY_LABELS[report.prioritas]}</SheetDescription>
+              <div className="flex items-start justify-between gap-3 pr-8">
+                <div className="space-y-1.5">
+                  <SheetTitle>{recordNumber}</SheetTitle>
+                  <SheetDescription>
+                    {report.recordType
+                      ? TECHNICAL_RECORD_TYPE_LABELS[report.recordType]
+                      : "Laporan Kerusakan"}
+                    {isWorkflowReport ? ` - ${STATUS_LABELS[report.status]} - ${PRIORITY_LABELS[report.prioritas]}` : ""}
+                  </SheetDescription>
+                </div>
+                <Button variant="outline" size="sm" asChild className="gap-2">
+                  <Link href={`/projects/input-laporan-teknik/catat/${report.recordType ?? "lkm"}?edit=${report.id}`}>
+                    <Pencil className="h-4 w-4" />
+                    Edit
+                  </Link>
+                </Button>
+              </div>
             </SheetHeader>
 
             <div className="mt-6 space-y-6">
               <div className="grid grid-cols-2 gap-4 text-sm">
-                <div><p className="text-muted-foreground">Mesin</p><p className="font-medium">{report.machineName}</p></div>
-                <div><p className="text-muted-foreground">Line / Area</p><p className="font-medium">{report.line} / {report.area || "-"}</p></div>
-                <div><p className="text-muted-foreground">Kategori</p><p className="font-medium">{CATEGORY_LABELS[report.kategori]}</p></div>
-                <div><p className="text-muted-foreground">Downtime</p><p className="font-medium">{report.downtimeMenit} menit</p></div>
+                <div><p className="text-muted-foreground">{report.recordType?.endsWith("-meter") ? "Identitas meter" : "Mesin"}</p><p className="font-medium">{report.machineName}</p></div>
+                <div>
+                  <p className="text-muted-foreground">{isMeterReport ? "Line" : "Line / Area"}</p>
+                  <p className="font-medium">{isMeterReport ? report.line : `${report.line} / ${report.area || "-"}`}</p>
+                </div>
+                {isWorkflowReport && <div><p className="text-muted-foreground">Kategori</p><p className="font-medium">{CATEGORY_LABELS[report.kategori]}</p></div>}
+                {(!report.recordType || report.recordType === "lkm") && <div><p className="text-muted-foreground">Downtime</p><p className="font-medium">{report.downtimeMenit} menit</p></div>}
+                {isWorkOrderReport && report.recordData?.nomorLkm && <div><p className="text-muted-foreground">Nomor LKM</p><p className="font-medium">{report.recordData.nomorLkm}</p></div>}
+                {isWorkOrderReport && report.recordData?.nomorPm && <div><p className="text-muted-foreground">Nomor PM</p><p className="font-medium">{report.recordData.nomorPm}</p></div>}
+                {report.recordType?.endsWith("-meter") && report.recordData?.nomorMeter && <div><p className="text-muted-foreground">Nomor Laporan</p><p className="font-medium">{report.recordData.nomorMeter}</p></div>}
+                {isWorkOrderReport && recordCode && <div><p className="text-muted-foreground">Kode {report.recordType === "pm" ? "PM" : "Downtime"}</p><p className="font-medium">{recordCode}</p></div>}
+                {report.recordData?.timKerja && !isShiftValue(report.recordData.timKerja) && <div><p className="text-muted-foreground">Tim Kerja</p><p className="font-medium">{report.recordData.timKerja}</p></div>}
+                {resolveReportShift(report) && <div><p className="text-muted-foreground">Shift</p><p className="font-medium">{resolveReportShift(report)}</p></div>}
+                {isWorkOrderReport && report.recordData?.nomorMesin && <div><p className="text-muted-foreground">Nomor Mesin</p><p className="font-medium">{report.recordData.nomorMesin}</p></div>}
+                {isWorkOrderReport && report.recordData?.kategoriKerusakan && <div><p className="text-muted-foreground">Kategori Kerusakan</p><p className="font-medium">{CATEGORY_LABELS[report.recordData.kategoriKerusakan]}</p></div>}
+                {report.recordType === "lkm" && report.recordData?.waktuDiterima && <div><p className="text-muted-foreground">Waktu A - diterima</p><p className="font-medium">{format(new Date(report.recordData.waktuDiterima), "dd/MM/yyyy HH:mm")}</p></div>}
+                {report.recordType === "lkm" && report.recordData?.waktuDikerjakan && <div><p className="text-muted-foreground">Waktu B - dikerjakan</p><p className="font-medium">{format(new Date(report.recordData.waktuDikerjakan), "dd/MM/yyyy HH:mm")}</p></div>}
+                {report.recordType === "lkm" && report.recordData?.waktuSelesai && <div><p className="text-muted-foreground">Waktu C - selesai</p><p className="font-medium">{format(new Date(report.recordData.waktuSelesai), "dd/MM/yyyy HH:mm")}</p></div>}
+                {report.recordType === "lkm" && report.recordData?.waktuDiserahkan && <div><p className="text-muted-foreground">Waktu D - diserahkan</p><p className="font-medium">{format(new Date(report.recordData.waktuDiserahkan), "dd/MM/yyyy HH:mm")}</p></div>}
                 <div><p className="text-muted-foreground">Pelapor</p><p className="font-medium">{report.pelaporNama}</p></div>
                 <div><p className="text-muted-foreground">Teknisi</p><p className="font-medium">{report.teknisiNama || "-"}</p></div>
               </div>
-              <div><p className="text-sm text-muted-foreground">Deskripsi</p><p className="mt-1 whitespace-pre-wrap">{report.deskripsi}</p></div>
-              <div><p className="text-sm text-muted-foreground">Tindakan sementara</p><p className="mt-1 whitespace-pre-wrap">{report.tindakanSementara || "-"}</p></div>
-
-              {(report.attachments?.length ?? 0) > 0 && (
+              {isWorkOrderReport && (report.recordData?.sparePartsUsed?.length ?? 0) > 0 && (
                 <div>
-                  <p className="mb-2 text-sm text-muted-foreground">Foto</p>
-                  <div className="grid grid-cols-2 gap-2">
-                    {report.attachments.map((attachment) => (
-                      <a key={attachment.path} href={attachment.downloadUrl} target="_blank" rel="noreferrer">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={attachment.downloadUrl} alt={attachment.name} className="h-32 w-full rounded-md border object-cover" />
-                      </a>
+                  <p className="text-sm text-muted-foreground">Penggunaan Spare Part</p>
+                  <div className="mt-2 space-y-1">
+                    {report.recordData?.sparePartsUsed?.map((part, index) => (
+                      <p key={`${part.name}-${index}`} className="text-sm font-medium">
+                        {part.name} - {part.quantity}
+                      </p>
                     ))}
                   </div>
                 </div>
               )}
+              {report.recordData?.reading !== undefined && (
+                <div className="grid grid-cols-2 gap-4 text-sm">
+                  <div><p className="text-muted-foreground">Angka pembacaan</p><p className="font-medium">{report.recordData.reading} {report.recordData.unit}</p></div>
+                  {report.recordData.usage !== undefined && (
+                    <div><p className="text-muted-foreground">Pemakaian / Selisih</p><p className="font-medium">{report.recordData.usage} {report.recordData.unit}</p></div>
+                  )}
+                </div>
+              )}
+              {report.recordData?.maintenanceResult && (
+                <div><p className="text-sm text-muted-foreground">Hasil perawatan</p><p className="mt-1 font-medium">{MAINTENANCE_RESULT_LABELS[report.recordData.maintenanceResult]}</p></div>
+              )}
+              <div>
+                <p className="text-sm text-muted-foreground">
+                  {report.recordType?.endsWith("-meter")
+                    ? "Pembacaan"
+                    : "Uraian pekerjaan / kendala"}
+                </p>
+                <p className="mt-1 whitespace-pre-wrap">{report.deskripsi}</p>
+              </div>
+              {(!report.recordType || isWorkOrderReport) && (
+                <div>
+                  <p className="text-sm text-muted-foreground">Tindakan / perbaikan</p>
+                  <p className="mt-1 whitespace-pre-wrap">{report.tindakanSementara || "-"}</p>
+                </div>
+              )}
+              {(report.attachments?.length ?? 0) > 0 && (
+                <div>
+                  {isWorkOrderReport && hasCategorizedAttachments ? (
+                    <div className="space-y-4">
+                      {([
+                        ["lkm", "Foto LKM"],
+                        ["before", "Foto Sebelum"],
+                        ["after", "Foto Sesudah"],
+                      ] as const).map(([category, label]) => {
+                        const categoryAttachments = report.attachments.filter((attachment) => attachment.category === category)
+                        if (categoryAttachments.length === 0) return null
+                        return (
+                          <div key={category}>
+                            <p className="mb-2 text-sm text-muted-foreground">{label}</p>
+                            <div className="grid grid-cols-2 gap-2">
+                              {categoryAttachments.map((attachment) => (
+                                <AttachmentThumbnail
+                                  key={attachment.path}
+                                  attachment={attachment}
+                                  className="h-32 w-full rounded-md border object-cover"
+                                  linked
+                                />
+                              ))}
+                            </div>
+                          </div>
+                        )
+                      })}
+                    </div>
+                  ) : (
+                    <div>
+                      <p className="mb-2 text-sm text-muted-foreground">Foto</p>
+                      <div className="grid grid-cols-2 gap-2">
+                        {report.attachments.map((attachment) => (
+                          <AttachmentThumbnail
+                            key={attachment.path}
+                            attachment={attachment}
+                            className="h-32 w-full rounded-md border object-cover"
+                            linked
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
 
-              {STATUS_TRANSITIONS[report.status].length > 0 && (
+              {isWorkflowReport && STATUS_TRANSITIONS[report.status].length > 0 && (
                 <div className="space-y-3 rounded-lg border p-4">
                   <p className="font-medium">Perbarui status</p>
                   <Select value={nextStatus} onValueChange={setNextStatus}>
@@ -124,7 +241,7 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
                 </div>
               )}
 
-              <div>
+              {isWorkflowReport && <div>
                 <p className="mb-3 font-medium">Riwayat perubahan</p>
                 <div className="space-y-3">
                   {logs.map((log) => (
@@ -138,15 +255,15 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
                     </div>
                   ))}
                 </div>
-              </div>
+              </div>}
 
               {isAdmin && (
                 <AlertDialog>
-                  <AlertDialogTrigger asChild><Button variant="destructive">Hapus Laporan</Button></AlertDialogTrigger>
+                  <AlertDialogTrigger asChild><Button variant="destructive">Hapus Catatan</Button></AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>
-                      <AlertDialogTitle>Hapus laporan?</AlertDialogTitle>
-                      <AlertDialogDescription>Tindakan ini menghapus laporan dan foto terkait.</AlertDialogDescription>
+                      <AlertDialogTitle>Hapus catatan?</AlertDialogTitle>
+                      <AlertDialogDescription>Tindakan ini menghapus catatan dan foto terkait.</AlertDialogDescription>
                     </AlertDialogHeader>
                     <AlertDialogFooter><AlertDialogCancel>Batal</AlertDialogCancel><AlertDialogAction onClick={removeReport}>Hapus</AlertDialogAction></AlertDialogFooter>
                   </AlertDialogContent>

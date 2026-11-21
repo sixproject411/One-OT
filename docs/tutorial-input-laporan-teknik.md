@@ -1,3 +1,5 @@
+> **Catatan kondisi saat ini:** tutorial ini adalah panduan pembangunan awal. Implementasi aktif sudah berkembang: form baru ada di `ui/capture-entry-page.tsx` (LKM, PM, gas, listrik, air), `ui/kpi-cards.tsx` sudah dihapus, dan `ui/report-form-dialog.tsx` hanya berupa legacy yang tidak dipakai dashboard. Bagian yang menyebut keduanya merupakan referensi historis, bukan daftar file aktif.
+
 # Daftar Isi
 
 1. Pendahuluan
@@ -136,9 +138,9 @@ app/(dashboard)/projects/[id]/page.tsx
 | Data | `data/machines-firestore.ts` | CRUD master mesin |
 | Hook | `hooks/use-laporan-teknik.ts` | Menggabungkan subscription dan loading state |
 | UI | `ui/dashboard.tsx` | Shell fitur, tab, KPI, dialog |
-| UI | `ui/kpi-cards.tsx` | Ringkasan angka |
+| UI | `ui/dashboard.tsx` | Ringkasan angka dan tab (menggantikan `kpi-cards.tsx`) |
 | UI | `ui/report-table.tsx` | Tabel, filter, pencarian |
-| UI | `ui/report-form-dialog.tsx` | Form laporan baru |
+| UI | `ui/capture-entry-page.tsx` | Form baru LKM/PM/gas/listrik/air (menggantikan `report-form-dialog.tsx`) |
 | UI | `ui/report-detail-sheet.tsx` | Detail dan aksi status |
 | UI | `ui/machine-master-tab.tsx` | Master mesin |
 

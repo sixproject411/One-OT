@@ -1,16 +1,20 @@
 "use client"
 
 import { useMemo, useState } from "react"
+import Link from "next/link"
 import { format } from "date-fns"
-import { Search } from "lucide-react"
+import { FilterX, Pencil, Search } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { PRIORITY_LABELS, STATUS_LABELS } from "../model/constants"
+import { isWorkflowRecordType } from "../lib/report-type"
+import { isShiftValue, resolveReportShift, SHIFT_OPTIONS } from "../lib/shift"
+import { STATUS_LABELS, TECHNICAL_RECORD_TYPE_LABELS } from "../model/constants"
 import type { LaporanStatus, LaporanTeknik } from "../model/types"
+import { AttachmentThumbnail } from "./attachment-thumbnail"
 
 const STATUS_STYLES: Record<LaporanStatus, string> = {
   reported: "bg-sky-100 text-sky-800",
@@ -21,73 +25,230 @@ const STATUS_STYLES: Record<LaporanStatus, string> = {
   cancelled: "bg-rose-100 text-rose-800",
 }
 
+const ALL = "all"
+
+function reportNumber(report: LaporanTeknik) {
+  return report.recordData?.nomorLkm
+    || report.recordData?.nomorPm
+    || report.recordData?.nomorMeter
+    || report.nomorLaporan
+}
+
+function recordCode(report: LaporanTeknik) {
+  return report.recordData?.kodeDowntime || report.recordData?.kodePm || "-"
+}
+
+function editHref(report: LaporanTeknik) {
+  return `/projects/input-laporan-teknik/catat/${report.recordType ?? "lkm"}?edit=${report.id}`
+}
+
 export function ReportTable({ reports, loading, onSelectReport }: {
   reports: LaporanTeknik[]
   loading: boolean
   onSelectReport: (report: LaporanTeknik) => void
 }) {
   const [search, setSearch] = useState("")
-  const [status, setStatus] = useState("all")
-  const [priority, setPriority] = useState("all")
-  const [line, setLine] = useState("all")
+  const [dateFilter, setDateFilter] = useState("")
+  const [teamFilter, setTeamFilter] = useState(ALL)
+  const [shiftFilter, setShiftFilter] = useState(ALL)
 
-  const lines = useMemo(() => Array.from(new Set(reports.map((item) => item.line))).sort(), [reports])
+  const teamOptions = useMemo(
+    () => Array.from(new Set(
+      reports
+        .map((report) => report.recordData?.timKerja?.trim())
+        .filter((value): value is string => Boolean(value) && !isShiftValue(value))
+    )).sort((a, b) => a.localeCompare(b)),
+    [reports]
+  )
+
   const filtered = useMemo(() => {
     const keyword = search.trim().toLowerCase()
-    return reports.filter((item) =>
-      (!keyword ||
-        item.nomorLaporan.toLowerCase().includes(keyword) ||
-        item.machineName.toLowerCase().includes(keyword) ||
-        item.deskripsi.toLowerCase().includes(keyword)) &&
-      (status === "all" || item.status === status) &&
-      (priority === "all" || item.prioritas === priority) &&
-      (line === "all" || item.line === line)
-    )
-  }, [reports, search, status, priority, line])
+
+    return reports.filter((report) => {
+      const number = reportNumber(report).toLowerCase()
+      const matchesKeyword = !keyword
+        || number.includes(keyword)
+        || report.nomorLaporan.toLowerCase().includes(keyword)
+        || report.machineName.toLowerCase().includes(keyword)
+        || report.deskripsi.toLowerCase().includes(keyword)
+
+      const matchesDate = !dateFilter
+        || (report.tanggalKejadian
+          ? format(report.tanggalKejadian.toDate(), "yyyy-MM-dd") === dateFilter
+          : false)
+
+      const matchesTeam = teamFilter === ALL
+        || (report.recordData?.timKerja?.trim() ?? "") === teamFilter
+
+      const matchesShift = shiftFilter === ALL
+        || resolveReportShift(report) === shiftFilter
+
+      return matchesKeyword && matchesDate && matchesTeam && matchesShift
+    })
+  }, [reports, search, dateFilter, teamFilter, shiftFilter])
+
+  const hasActiveFilter = Boolean(search.trim() || dateFilter || teamFilter !== ALL || shiftFilter !== ALL)
+
+  function resetFilters() {
+    setSearch("")
+    setDateFilter("")
+    setTeamFilter(ALL)
+    setShiftFilter(ALL)
+  }
 
   if (loading) return <div className="rounded-xl border p-6 text-sm text-muted-foreground">Memuat laporan...</div>
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="relative">
+      <div className="flex flex-col gap-3 rounded-xl border bg-card p-3 shadow-sm lg:flex-row lg:items-center">
+        <div className="relative min-w-0 flex-1">
           <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Cari nomor, mesin, deskripsi..." className="pl-9" />
+          <Input
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder="Cari nomor, mesin, atau uraian kendala..."
+            className="pl-9"
+          />
         </div>
-        <Select value={status} onValueChange={setStatus}>
-          <SelectTrigger><SelectValue placeholder="Status" /></SelectTrigger>
-          <SelectContent><SelectItem value="all">Semua Status</SelectItem>{Object.entries(STATUS_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
-        </Select>
-        <Select value={priority} onValueChange={setPriority}>
-          <SelectTrigger><SelectValue placeholder="Prioritas" /></SelectTrigger>
-          <SelectContent><SelectItem value="all">Semua Prioritas</SelectItem>{Object.entries(PRIORITY_LABELS).map(([value, label]) => <SelectItem key={value} value={value}>{label}</SelectItem>)}</SelectContent>
-        </Select>
-        <Select value={line} onValueChange={setLine}>
-          <SelectTrigger><SelectValue placeholder="Line" /></SelectTrigger>
-          <SelectContent><SelectItem value="all">Semua Line</SelectItem>{lines.map((item) => <SelectItem key={item} value={item}>{item}</SelectItem>)}</SelectContent>
-        </Select>
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:flex-none">
+          <Input
+            type="date"
+            value={dateFilter}
+            onChange={(event) => setDateFilter(event.target.value)}
+            aria-label="Filter tanggal"
+            className="lg:w-40"
+          />
+          <Select value={teamFilter} onValueChange={setTeamFilter}>
+            <SelectTrigger aria-label="Filter tim kerja" className="lg:w-40">
+              <SelectValue placeholder="Tim kerja" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Semua tim</SelectItem>
+              {teamOptions.map((team) => (
+                <SelectItem key={team} value={team}>{team}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Select value={shiftFilter} onValueChange={setShiftFilter}>
+            <SelectTrigger aria-label="Filter shift" className="lg:w-36">
+              <SelectValue placeholder="Shift" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ALL}>Semua shift</SelectItem>
+              {SHIFT_OPTIONS.map((shift) => (
+                <SelectItem key={shift} value={shift}>{shift}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={resetFilters}
+            disabled={!hasActiveFilter}
+            className="gap-2"
+          >
+            <FilterX className="h-4 w-4" />
+            Reset
+          </Button>
+        </div>
       </div>
 
       <div className="overflow-x-auto rounded-xl border">
         <Table>
-          <TableHeader><TableRow><TableHead>Nomor</TableHead><TableHead>Tanggal</TableHead><TableHead>Mesin</TableHead><TableHead>Prioritas</TableHead><TableHead>Status</TableHead><TableHead>Downtime</TableHead><TableHead className="text-right">Aksi</TableHead></TableRow></TableHeader>
+          <TableHeader>
+            <TableRow>
+              <TableHead>Nomor Input</TableHead>
+              <TableHead>Tanggal</TableHead>
+              <TableHead>Jenis</TableHead>
+              <TableHead>Tim / Shift</TableHead>
+              <TableHead>Kode</TableHead>
+              <TableHead className="min-w-[220px]">Uraian Kendala</TableHead>
+              <TableHead>Hasil Foto</TableHead>
+              <TableHead>Status</TableHead>
+              <TableHead className="text-right">Aksi</TableHead>
+            </TableRow>
+          </TableHeader>
           <TableBody>
-            {filtered.map((report) => (
-              <TableRow key={report.id}>
-                <TableCell className="font-medium">{report.nomorLaporan}</TableCell>
-                <TableCell>{report.tanggalKejadian ? format(report.tanggalKejadian.toDate(), "dd MMM yyyy HH:mm") : "-"}</TableCell>
-                <TableCell>{report.machineName}</TableCell>
-                <TableCell>{PRIORITY_LABELS[report.prioritas]}</TableCell>
-                <TableCell><Badge className={STATUS_STYLES[report.status]}>{STATUS_LABELS[report.status]}</Badge></TableCell>
-                <TableCell>{report.downtimeMenit} menit</TableCell>
-                <TableCell className="text-right"><Button variant="outline" size="sm" onClick={() => onSelectReport(report)}>Detail</Button></TableCell>
+            {filtered.map((report) => {
+              const attachments = report.attachments ?? []
+              const shift = resolveReportShift(report)
+              const team = report.recordData?.timKerja?.trim() ?? ""
+              const teamLabel = team && !isShiftValue(team) ? team : "-"
+              const isWorkflowReport = isWorkflowRecordType(report.recordType)
+
+              return (
+                <TableRow key={report.id}>
+                  <TableCell className="whitespace-nowrap font-medium">{reportNumber(report)}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {report.tanggalKejadian ? format(report.tanggalKejadian.toDate(), "dd MMM yyyy") : "-"}
+                  </TableCell>
+                  <TableCell>
+                    <Badge variant="outline" className="whitespace-nowrap">
+                      {report.recordType ? TECHNICAL_RECORD_TYPE_LABELS[report.recordType] : "Laporan Kerusakan"}
+                    </Badge>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-sm">
+                    <p>{teamLabel}</p>
+                    <p className="text-muted-foreground">{shift || "-"}</p>
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap font-mono text-xs">
+                    {recordCode(report)}
+                  </TableCell>
+                  <TableCell>
+                    <p className="line-clamp-2 max-w-xs text-sm">{report.deskripsi || "-"}</p>
+                  </TableCell>
+                  <TableCell>
+                    {attachments.length === 0 ? (
+                      <span className="text-muted-foreground">-</span>
+                    ) : (
+                      <div className="flex items-center gap-1">
+                        {attachments.slice(0, 2).map((attachment) => (
+                          <AttachmentThumbnail
+                            key={attachment.path}
+                            attachment={attachment}
+                            className="h-10 w-10 rounded-md border object-cover"
+                            linked
+                          />
+                        ))}
+                        {attachments.length > 2 && (
+                          <span className="text-xs text-muted-foreground">+{attachments.length - 2}</span>
+                        )}
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {isWorkflowReport
+                      ? <Badge className={STATUS_STYLES[report.status]}>{STATUS_LABELS[report.status]}</Badge>
+                      : <Badge variant="outline">Tercatat</Badge>}
+                  </TableCell>
+                  <TableCell className="text-right">
+                    <div className="flex items-center justify-end gap-1">
+                      <Button variant="outline" size="sm" onClick={() => onSelectReport(report)}>
+                        Detail
+                      </Button>
+                      <Button variant="ghost" size="icon" asChild aria-label={`Edit ${reportNumber(report)}`}>
+                        <Link href={editHref(report)}>
+                          <Pencil className="h-4 w-4" />
+                        </Link>
+                      </Button>
+                    </div>
+                  </TableCell>
+                </TableRow>
+              )
+            })}
+            {filtered.length === 0 && (
+              <TableRow>
+                <TableCell colSpan={9} className="py-8 text-center text-sm text-muted-foreground">
+                  Belum ada laporan yang cocok.
+                </TableCell>
               </TableRow>
-            ))}
-            {filtered.length === 0 && <TableRow><TableCell colSpan={7} className="py-8 text-center text-sm text-muted-foreground">Belum ada laporan yang cocok.</TableCell></TableRow>}
+            )}
           </TableBody>
         </Table>
       </div>
-      <p className="text-xs text-muted-foreground">Menampilkan {filtered.length} dari {reports.length} laporan terbaru.</p>
+      <p className="text-xs text-muted-foreground">
+        Menampilkan {filtered.length} dari {reports.length} laporan terbaru.
+      </p>
     </div>
   )
 }

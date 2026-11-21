@@ -18,6 +18,7 @@ The portal groups features by how they touch Firebase. RTDB features read live s
 | `production-flow` | `/projects/[id]` | `ProductionFlowDashboard` | 278 | 168,140 | Firestore `productionFlow*` per-monthKey + `daily-report` | `docs/` 5 md + `input/README.md` |
 | `production-daily-report-form` | `/projects/[id]` | `ProductionDailyReportDashboard` | 11 | 7,506 | Firestore `daily-report` + Storage `daily-report/{monthKey}/{dateKey}/photos` | none |
 | `quick-attendance` | `/projects/[id]` | `QuickAttendanceDashboard` | 24 | 8,508 | Firestore 10 attendance data surfaces | `prd.md` |
+| `input-laporan-teknik` | `/projects/[id]` + `/projects/input-laporan-teknik/catat/[jenis]` | `InputLaporanTeknikDashboard` + capture page | 24 | 3,485 | Firestore `projects/input-laporan-teknik/{reports,logs,machines,counters}`; Supabase Storage `daily-reports` attachments | `docs/tutorial-input-laporan-teknik.md` |
 | `shift-report-builder` | `/projects/[id]` | `ShiftReportBuilderDashboard` | 6 | 1,541 | Firestore `shift-report-builder` draft and config, else local | none |
 | `technical-warehouse` | `/projects/[id]` | `TechnicalWarehouseDashboard` | 6 | 3,155 | Firestore `technical-warehouse` inventory and transactions | none |
 | `apar-management` | `/projects/apar-management` + `/apar/[serialNumber]` | `AparManagementDashboard` + `AparPublicClient` | 63 | 10,183 | Firestore `projects/apar-management/assets` `events` `findings` `areaConfigs` `serialMaximums` (no Storage) | `README.md` |
@@ -168,6 +169,7 @@ When you change weekly or PVA logic, read those docs before you touch `data/pva/
 | `tray-watcher` | `projects/UPATrayWatcher/gateways/{bridgeDevId}/devices/{deviceId}/status` 25 fields `data/realtime.ts:20` | `alarmHistory` `resetHistory` `crashLog` per node | none |
 | `production-flow` | none | `projects/{id}/productionFlow*` `productionFlowItemMappingsByLine` `productionFlowItemMappingClusters` `daily-report/{monthKey}` per-monthKey, `config/*` table styles | none |
 | `production-daily-report-form` | none | `production-daily-report-form/data/*` `draft` `reports` `config` | `projects/{id}/daily-report/{monthKey}/{dateKey}/photos|videos|thumbnails` 10 MB `firebase/storage.rules:21` |
+| `input-laporan-teknik` | none | `projects/input-laporan-teknik/reports/{reportId}` (LKM, PM, and meter readings) + `logs/{logId}` | Supabase bucket `daily-reports`, report attachments |
 | `quick-attendance` | none | 10 attendance data surfaces | none |
 | `shift-report-builder` | none | `shiftReportBuilderConfig` `draft` | none |
 | `technical-warehouse` | none | `technicalWarehouseInventory` `transactions` | none |

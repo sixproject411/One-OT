@@ -21,6 +21,32 @@ service cloud.firestore {
         .hasOnly(['lastActivityAt', 'lastInspectionAt', 'lastResult', 'nextDueAt', 'complianceStatus', 'openFindingCount', 'updatedAt', 'updatedBy']);
     }
 
+    // ---- Input Laporan Teknik: akses proyek dan transisi status ----
+
+    function laporanTeknikProjectPath() {
+      return /databases/$(database)/documents/projects/input-laporan-teknik;
+    }
+
+    function canAccessLaporanTeknik() {
+      return isAdmin()
+        || (isSignedIn()
+          && exists(laporanTeknikProjectPath())
+          && get(laporanTeknikProjectPath()).data.get('status', 'active') != 'archived'
+          && (
+            !('allowedUserIds' in get(laporanTeknikProjectPath()).data)
+            || get(laporanTeknikProjectPath()).data.allowedUserIds.size() == 0
+            || request.auth.uid in get(laporanTeknikProjectPath()).data.allowedUserIds
+          ));
+    }
+
+    function isValidStatusTransition(from, to) {
+      return from == to
+        || (from == 'reported' && (to == 'in_progress' || to == 'cancelled'))
+        || (from == 'in_progress' && (to == 'waiting_part' || to == 'resolved' || to == 'cancelled'))
+        || (from == 'waiting_part' && (to == 'in_progress' || to == 'resolved' || to == 'cancelled'))
+        || (from == 'resolved' && (to == 'closed' || to == 'in_progress'));
+    }
+
     // ---- APAR: projects/apar-management/* (per-role) ----
 
     match /projects/apar-management/assets/{assetId} {
@@ -78,20 +104,66 @@ service cloud.firestore {
     // ---- Input Laporan Teknik: proyek input-laporan-teknik ----
 
     match /projects/input-laporan-teknik/reports/{reportId} {
-      allow read: if isSignedIn();
-      allow create, update: if isSignedIn();
+      allow read: if canAccessLaporanTeknik();
+
+      allow create: if canAccessLaporanTeknik()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.status == 'reported'
+        && request.resource.data.syncStatus == 'not_synced'
+        && request.resource.data.syncedAt == null
+        && request.resource.data.sheetRowNumber == null
+        && request.resource.data.nomorLaporan is string;
+
+      allow update: if canAccessLaporanTeknik()
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.nomorLaporan == resource.data.nomorLaporan
+        && request.resource.data.updatedBy == request.auth.uid
+        && (isAdmin() || request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+             'tanggalKejadian', 'line', 'area', 'machineId', 'machineName', 'kategori',
+             'prioritas', 'deskripsi', 'tindakanSementara', 'recordType', 'recordData',
+             'pelaporNama', 'teknisiNama', 'downtimeMenit', 'attachments', 'status',
+             'syncStatus', 'syncedAt', 'updatedAt', 'updatedBy'
+           ]))
+        && (isAdmin() || (
+             isValidStatusTransition(resource.data.status, request.resource.data.status)
+             && (request.resource.data.syncStatus == 'not_synced'
+               || request.resource.data.syncStatus == 'failed')
+             && request.resource.data.syncedAt == null
+           ));
+
       allow delete: if isAdmin();
     }
 
     match /projects/input-laporan-teknik/reports/{reportId}/logs/{logId} {
-      allow read: if isSignedIn();
-      allow create: if isSignedIn();
+      allow read: if canAccessLaporanTeknik();
+      allow create: if canAccessLaporanTeknik()
+        && request.resource.data.byUid == request.auth.uid
+        && request.resource.data.byName is string
+        && request.resource.data.toStatus in [
+             'reported', 'in_progress', 'waiting_part', 'resolved', 'closed', 'cancelled'
+           ];
       allow update, delete: if false;
     }
 
+    match /projects/input-laporan-teknik/counters/{counterId} {
+      allow read: if canAccessLaporanTeknik();
+      allow create: if canAccessLaporanTeknik()
+        && request.resource.data.prefix == counterId
+        && request.resource.data.value == 1
+        && request.resource.data.keys().hasOnly(['value', 'prefix', 'recordType', 'field', 'updatedAt']);
+      allow update: if canAccessLaporanTeknik()
+        && request.resource.data.prefix == resource.data.prefix
+        && request.resource.data.value == resource.data.value + 1
+        && request.resource.data.keys().hasOnly(['value', 'prefix', 'recordType', 'field', 'updatedAt']);
+      allow delete: if false;
+    }
+
     match /projects/input-laporan-teknik/machines/{machineId} {
-      allow read: if isSignedIn();
-      allow write: if isSignedIn();
+      allow read: if canAccessLaporanTeknik();
+      allow create, update: if isAdmin()
+        && request.resource.data.keys().hasAll(['code', 'name', 'line', 'area', 'active']);
+      allow delete: if isAdmin();
     }
 
     // ---- Users: profil sendiri, role hanya admin ----
@@ -134,7 +206,15 @@ service cloud.firestore {
     }
 
     match /projects/{projectId} {
-      allow read, write: if true;
+      allow read: if true;
+      // Dokumen proyek input-laporan-teknik mengontrol allowedUserIds/status;
+      // tidak boleh ditulis user biasa lewat catch-all.
+      allow write: if projectId != 'input-laporan-teknik';
+    }
+
+    match /projects/input-laporan-teknik {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
     }
 
     match /projects/{projectId}/{document=**} {

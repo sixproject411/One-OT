@@ -21,8 +21,56 @@ export const KERUSAKAN_CATEGORIES = [
   "hidrolik",
   "software",
   "lainnya",
+  "kerusakan-elektrik",
+  "kerusakan-mekanik",
+  "kerusakan-spare-part",
+  "kerusakan-belt-transfer",
+  "kerusakan-sistem-angin",
 ] as const
 export type KerusakanCategory = (typeof KERUSAKAN_CATEGORIES)[number]
+
+export const TECHNICAL_RECORD_TYPES = [
+  "lkm",
+  "pm",
+  "gas-meter",
+  "electricity-meter",
+  "water-meter",
+] as const
+
+export type TechnicalRecordType = (typeof TECHNICAL_RECORD_TYPES)[number]
+export type MeterRecordType = Extract<TechnicalRecordType, "gas-meter" | "electricity-meter" | "water-meter">
+
+export const MAINTENANCE_RESULTS = ["completed", "follow-up", "incomplete"] as const
+export type MaintenanceResult = (typeof MAINTENANCE_RESULTS)[number]
+
+export interface TechnicalRecordData {
+  maintenanceResult?: MaintenanceResult
+  meterName?: string
+  reading?: number
+  unit?: string
+  nomorLkm?: string
+  kodeDowntime?: string
+  nomorPm?: string
+  kodePm?: string
+  nomorMeter?: string
+  usage?: number
+  timKerja?: string
+  shift?: string
+  nomorMesin?: string
+  kategoriKerusakan?: KerusakanCategory
+  waktuDiterima?: string
+  waktuDikerjakan?: string
+  waktuSelesai?: string
+  waktuDiserahkan?: string
+  sparePartsUsed?: SparePartUsage[]
+}
+
+export interface SparePartUsage {
+  name: string
+  quantity: number
+}
+
+export type ReportAttachmentCategory = "lkm" | "before" | "after" | "support" | "meter"
 
 export interface ReportAttachment {
   name: string
@@ -31,6 +79,7 @@ export interface ReportAttachment {
   contentType: string
   size: number
   createdAt: Timestamp | null
+  category?: ReportAttachmentCategory
 }
 
 export interface LaporanTeknik {
@@ -45,6 +94,8 @@ export interface LaporanTeknik {
   prioritas: LaporanPriority
   deskripsi: string
   tindakanSementara: string
+  recordType?: TechnicalRecordType
+  recordData?: TechnicalRecordData
   pelaporNama: string
   teknisiNama: string
   status: LaporanStatus

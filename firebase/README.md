@@ -52,6 +52,7 @@ The SDK writes directly from the browser. The repo has no Admin SDK.
 | `settings/ai-providers` | `lib/firebase/ai-settings.ts` | Single doc `providers {openai, google, anthropic, openrouter, groq}` |
 | `ai-provider-models/{provider}` and `ai-provider-models/{provider}/models/{modelId}` | `lib/firebase/ai-provider-models.ts` | Provider metadata and model cache with 10 minute TTL |
 | `projects/{projectId}/activity/{logId}` | `lib/firebase/activity.ts` | Activity log, query with `collectionGroup(activity)` |
+| `projects/input-laporan-teknik/reports/{reportId}` | `features/input-laporan-teknik/data/reports-firestore.ts` | LKM and legacy technical reports, PM maintenance logs, gas/electricity/water meter readings; status history in `logs/{logId}` |
 
 ### Production Flow (per-monthKey)
 

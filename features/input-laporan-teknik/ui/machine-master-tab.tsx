@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Plus, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 
+import { useRole } from "@/lib/hooks/use-role"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -12,6 +13,7 @@ import { createMachine, deleteMachine, updateMachine } from "../data/machines-fi
 import type { Machine } from "../model/types"
 
 export function MachineMasterTab({ machines, loading }: { machines: Machine[]; loading: boolean }) {
+  const { isAdmin } = useRole()
   const [form, setForm] = useState({ code: "", name: "", line: "", area: "", active: true })
   const [saving, setSaving] = useState(false)
 
@@ -41,13 +43,19 @@ export function MachineMasterTab({ machines, loading }: { machines: Machine[]; l
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 rounded-xl border p-4 md:grid-cols-5">
-        <Input placeholder="Kode mesin" value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} />
-        <Input placeholder="Nama mesin" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
-        <Input placeholder="Line" value={form.line} onChange={(event) => setForm({ ...form, line: event.target.value })} />
-        <Input placeholder="Area" value={form.area} onChange={(event) => setForm({ ...form, area: event.target.value })} />
-        <Button onClick={addMachine} disabled={saving}><Plus className="mr-2 h-4 w-4" />Tambah</Button>
-      </div>
+      {isAdmin ? (
+        <div className="grid gap-3 rounded-xl border p-4 md:grid-cols-5">
+          <Input placeholder="Kode mesin" value={form.code} onChange={(event) => setForm({ ...form, code: event.target.value })} />
+          <Input placeholder="Nama mesin" value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+          <Input placeholder="Line" value={form.line} onChange={(event) => setForm({ ...form, line: event.target.value })} />
+          <Input placeholder="Area" value={form.area} onChange={(event) => setForm({ ...form, area: event.target.value })} />
+          <Button onClick={addMachine} disabled={saving}><Plus className="mr-2 h-4 w-4" />Tambah</Button>
+        </div>
+      ) : (
+        <p className="rounded-xl border p-4 text-sm text-muted-foreground">
+          Master mesin hanya dapat ditambahkan atau diubah oleh admin.
+        </p>
+      )}
 
       <div className="overflow-x-auto rounded-xl border">
         <Table>
@@ -58,14 +66,24 @@ export function MachineMasterTab({ machines, loading }: { machines: Machine[]; l
             ) : machines.map((machine) => (
               <TableRow key={machine.id}>
                 <TableCell className="font-medium">{machine.code}</TableCell>
-                <TableCell><Input defaultValue={machine.name} onBlur={(event) => updateMachine(machine.id, { name: event.target.value }).catch(() => toast.error("Gagal mengubah mesin."))} /></TableCell>
+                <TableCell>
+                  {isAdmin
+                    ? <Input defaultValue={machine.name} onBlur={(event) => updateMachine(machine.id, { name: event.target.value }).catch(() => toast.error("Gagal mengubah mesin."))} />
+                    : machine.name}
+                </TableCell>
                 <TableCell>{machine.line}</TableCell>
                 <TableCell>{machine.area || "-"}</TableCell>
-                <TableCell><Switch checked={machine.active} onCheckedChange={(active) => updateMachine(machine.id, { active }).catch(() => toast.error("Gagal mengubah status mesin."))} /></TableCell>
                 <TableCell>
-                  <Button variant="ghost" size="icon" onClick={() => deleteMachine(machine.id).then(() => toast.success("Mesin dihapus.")).catch(() => toast.error("Gagal menghapus mesin."))}>
-                    <Trash2 className="h-4 w-4 text-destructive" />
-                  </Button>
+                  {isAdmin
+                    ? <Switch checked={machine.active} onCheckedChange={(active) => updateMachine(machine.id, { active }).catch(() => toast.error("Gagal mengubah status mesin."))} />
+                    : (machine.active ? "Aktif" : "Nonaktif")}
+                </TableCell>
+                <TableCell>
+                  {isAdmin && (
+                    <Button variant="ghost" size="icon" onClick={() => deleteMachine(machine.id).then(() => toast.success("Mesin dihapus.")).catch(() => toast.error("Gagal menghapus mesin."))}>
+                      <Trash2 className="h-4 w-4 text-destructive" />
+                    </Button>
+                  )}
                 </TableCell>
               </TableRow>
             ))}

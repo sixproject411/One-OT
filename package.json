@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev -p 3113",
-    "build": "next build",
+    "build": "node --max-old-space-size=4096 ./node_modules/next/dist/bin/next build",
     "start": "next start -p 3114",
     "lint": "eslint app components features hooks lib public instrumentation.ts instrumentation-client.ts next.config.ts --cache --cache-location .next/cache/eslint/",
     "typecheck": "tsc --noEmit -p tsconfig.web.json",
@@ -17,9 +17,9 @@
     "seed:apar-august": "tsx scripts/seed-apar-august.ts",
     "migrate:apar-serials": "tsx scripts/migrate-apar-serials.ts",
     "migrate:apar-identity": "tsx scripts/migrate-apar-serials.ts",
-    "deploy:firebase": "firebase deploy --only firestore,database,storage --project six-project-ot-integrate-8b707",
-    "deploy:firebase:rules": "firebase deploy --only firestore:rules,database,storage --project six-project-ot-integrate-8b707",
-    "deploy:firebase:dry": "firebase deploy --only firestore,database,storage --project six-project-ot-integrate-8b707 --dry-run"
+    "deploy:firebase": "firebase deploy --only firestore,database,storage --project one-ot",
+    "deploy:firebase:rules": "firebase deploy --only firestore:rules,database,storage --project one-ot",
+    "deploy:firebase:dry": "firebase deploy --only firestore,database,storage --project one-ot --dry-run"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^3.0.36",

@@ -224,8 +224,13 @@ export function subscribeLogs(
   )
 }
 
+/**
+ * `uploadId` boleh berupa reportId (saat edit) atau UUID baru (saat input baru).
+ * Upload dilakukan sebelum dokumen laporan dibuat agar foto gagal tidak
+ * menghasilkan laporan tanpa lampiran.
+ */
 export async function uploadReportAttachments(
-  reportId: string,
+  uploadId: string,
   files: File[],
   category: ReportAttachmentCategory = "support"
 ): Promise<ReportAttachment[]> {
@@ -246,12 +251,25 @@ export async function uploadReportAttachments(
       ? file.name.slice(file.name.lastIndexOf(".")).toLowerCase()
       : ".jpg"
     const safeName = `${Date.now()}-${crypto.randomUUID()}${extension}`
-    const path = `projects/${LAPORAN_PROJECT_ID}/reports/${reportId}/attachments/${safeName}`
+    const path = `projects/${LAPORAN_PROJECT_ID}/reports/${uploadId}/attachments/${safeName}`
     const contentType = file.type || "image/jpeg"
     const { error } = await supabase.storage
       .from(STORAGE_BUCKET)
       .upload(path, file, { contentType, upsert: false })
-    if (error) throw new Error(`Gagal mengunggah ${originalFile.name}: ${error.message}`)
+    if (error) {
+      console.error("Gagal upload lampiran Supabase", {
+        bucket: STORAGE_BUCKET,
+        path,
+        status: "status" in error ? error.status : undefined,
+        message: error.message,
+      })
+      const reason = /signature|jwt|unauthorized|403/i.test(error.message)
+        ? "konfigurasi Supabase tidak valid (URL dan kunci tidak cocok)"
+        : /row-level security|42501/i.test(error.message)
+          ? "izin unggah Supabase ditolak"
+          : error.message
+      throw new Error(`Gagal mengunggah ${originalFile.name}: ${reason}`)
+    }
 
     const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path)
 
@@ -388,7 +406,7 @@ export async function getReportById(reportId: string): Promise<LaporanTeknik | n
   }
 }
 
-export async function createCaptureRecord(input: CaptureRecordInput) {
+export async function createCaptureRecord(input: CaptureRecordInput, attachments: ReportAttachment[] = []) {
   return createReport(
     {
       tanggalKejadian: input.dateTime,
@@ -404,7 +422,7 @@ export async function createCaptureRecord(input: CaptureRecordInput) {
     },
     input.machineName,
     input.actor,
-    [],
+    attachments,
     {
       recordType: input.type,
       recordData: input.recordData,
@@ -412,7 +430,11 @@ export async function createCaptureRecord(input: CaptureRecordInput) {
   )
 }
 
-export async function updateCaptureRecord(reportId: string, input: CaptureRecordInput) {
+export async function updateCaptureRecord(
+  reportId: string,
+  input: CaptureRecordInput,
+  attachments?: ReportAttachment[]
+) {
   await updateDoc(reportRef(reportId), {
     tanggalKejadian: Timestamp.fromDate(new Date(input.dateTime)),
     line: input.line.trim(),
@@ -426,6 +448,7 @@ export async function updateCaptureRecord(reportId: string, input: CaptureRecord
     downtimeMenit: input.downtime ?? 0,
     recordType: input.type,
     recordData: input.recordData ?? {},
+    ...(attachments ? { attachments } : {}),
     syncStatus: "not_synced",
     syncedAt: null,
     updatedAt: serverTimestamp(),

@@ -14,8 +14,9 @@ interface AttachmentThumbnailProps {
 }
 
 /**
- * Menampilkan lampiran. Tabel memakai URL publik langsung agar tidak
- * mengirim satu request signed URL per foto; detail sheet memakai signed URL.
+ * Tabel memakai URL publik langsung agar tidak mengirim satu request signed URL
+ * per foto. Jika URL publik gagal dimuat, komponen mencoba signed URL sebelum
+ * menampilkan placeholder.
  */
 export function AttachmentThumbnail({
   attachment,
@@ -24,23 +25,44 @@ export function AttachmentThumbnail({
   linked = false,
   signed = true,
 }: AttachmentThumbnailProps) {
-  const [resolved, setResolved] = useState({ path: attachment.path, url: attachment.downloadUrl })
-  const url = !signed || resolved.path === attachment.path ? resolved.url : attachment.downloadUrl
+  const [url, setUrl] = useState(attachment.downloadUrl)
+  const [triedFallback, setTriedFallback] = useState(signed)
+  const [failed, setFailed] = useState(false)
 
   useEffect(() => {
     if (!signed) return
 
     let active = true
     resolveAttachmentUrl(attachment).then((signedUrl) => {
-      if (active) setResolved({ path: attachment.path, url: signedUrl })
+      if (active) setUrl(signedUrl)
     })
     return () => {
       active = false
     }
   }, [attachment, signed])
 
-  // eslint-disable-next-line @next/next/no-img-element
-  const image = <img src={url} alt={alt ?? attachment.name} className={className} />
+  function handleError() {
+    if (triedFallback) {
+      setFailed(true)
+      return
+    }
+    setTriedFallback(true)
+    resolveAttachmentUrl(attachment).then((signedUrl) => setUrl(signedUrl))
+  }
+
+  if (failed) {
+    return <div className={className}>Foto tidak tersedia</div>
+  }
+
+  const image = (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={url}
+      alt={alt ?? attachment.name}
+      className={className}
+      onError={handleError}
+    />
+  )
 
   return linked
     ? <a href={url} target="_blank" rel="noreferrer">{image}</a>

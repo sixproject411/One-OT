@@ -25,7 +25,6 @@ import {
   getNextPmNumber,
   getReportById,
   updateCaptureRecord,
-  updateReportAttachments,
   uploadReportAttachments,
   type CaptureRecordInput,
 } from "../data/reports-firestore"
@@ -515,32 +514,42 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
     }
   ) {
     const reportId = options?.reportId
-      ? (await updateCaptureRecord(options.reportId, input), options.reportId)
-      : await createCaptureRecord(input)
     const uploads = categorizedFiles ?? [{ category: "support" as const, files }]
     const newFileCount = uploads.reduce((total, upload) => total + upload.files.length, 0)
     const keptAttachments = options?.keptAttachments ?? []
     const removedAttachments = options?.removedAttachments ?? []
+    const uploaded: ReportAttachment[] = []
 
-    if (newFileCount > 0 || removedAttachments.length > 0) {
-      try {
-        const uploaded: ReportAttachment[] = []
-        for (const upload of uploads) {
-          if (upload.files.length === 0) continue
-          const attachments = await uploadReportAttachments(reportId, upload.files, upload.category)
-          uploaded.push(...attachments)
-        }
-        for (const attachment of removedAttachments) {
-          await deleteReportAttachment(attachment)
-        }
-        await updateReportAttachments(reportId, [...keptAttachments, ...uploaded], actor.uid)
-      } catch (error) {
-        console.error(error)
-        toast.error(`Catatan tersimpan, tetapi foto gagal diperbarui: ${error instanceof Error ? error.message : "kesalahan tidak diketahui"}`)
-        router.push("/projects/input-laporan-teknik")
-        return
+    // Unggah dulu. Kalau gagal, exception diteruskan ke submit() sehingga
+    // formulir tetap terbuka dan tidak ada laporan tanpa foto yang tersimpan.
+    if (newFileCount > 0) {
+      const uploadId = reportId ?? (
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+      )
+      for (const upload of uploads) {
+        if (upload.files.length === 0) continue
+        uploaded.push(...await uploadReportAttachments(uploadId, upload.files, upload.category))
       }
     }
+
+    const allAttachments = [...keptAttachments, ...uploaded]
+    if (reportId) {
+      await updateCaptureRecord(reportId, input, allAttachments)
+    } else {
+      await createCaptureRecord(input, allAttachments)
+    }
+
+    // Hapus foto lama setelah Firestore berhasil, supaya referensi yang gagal
+    // dihapus tidak meninggalkan thumbnail rusak di daftar laporan.
+    const deletions = await Promise.allSettled(
+      removedAttachments.map((attachment) => deleteReportAttachment(attachment))
+    )
+    for (const result of deletions) {
+      if (result.status === "rejected") console.error("Gagal menghapus foto lama:", result.reason)
+    }
+
     toast.success(isEditing ? "Perubahan berhasil disimpan." : `${TECHNICAL_RECORD_TYPE_LABELS[type]} berhasil disimpan.`)
     if (!isEditing) clearFormDraft(draftKey)
     router.push("/projects/input-laporan-teknik")

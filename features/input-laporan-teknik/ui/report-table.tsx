@@ -214,6 +214,9 @@ export function ReportTable({ reports, loading, onSelectReport }: {
                         {attachments.length > 2 && (
                           <span className="text-xs text-muted-foreground">+{attachments.length - 2}</span>
                         )}
+                        <Badge variant="outline" className="whitespace-nowrap text-[10px]">
+                          {attachments.length} foto
+                        </Badge>
                       </div>
                     )}
                   </TableCell>

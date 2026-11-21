@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
-import { createReport, uploadReportAttachments, updateReportAttachments } from "../data/reports-firestore"
+import { createReport, uploadReportAttachments } from "../data/reports-firestore"
 import { LAPORAN_PRIORITIES, KERUSAKAN_CATEGORIES } from "../model/types"
 import { laporanTeknikFormSchema, type LaporanTeknikFormValues } from "../model/schema"
 import { CATEGORY_LABELS, PRIORITY_LABELS } from "../model/constants"
@@ -63,11 +63,13 @@ export function ReportFormDialog({ open, onOpenChange, machines, actor }: Props)
 
     setSaving(true)
     try {
-      const reportId = await createReport(parsed.data, machine.name, actor)
-      if (files.length > 0) {
-        const attachments = await uploadReportAttachments(reportId, files)
-        await updateReportAttachments(reportId, attachments, actor.uid)
-      }
+      const uploadId = typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `${Date.now()}-${Math.random().toString(36).slice(2)}`
+      const attachments = files.length > 0
+        ? await uploadReportAttachments(uploadId, files)
+        : []
+      await createReport(parsed.data, machine.name, actor, attachments)
       toast.success("Laporan teknik berhasil dibuat.")
       onOpenChange(false)
       setValues({

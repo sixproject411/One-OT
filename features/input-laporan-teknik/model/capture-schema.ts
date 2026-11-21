@@ -1,6 +1,6 @@
 import { z } from "zod"
 
-import { TECHNICAL_RECORD_TYPES } from "./types"
+import { JAM_KERJA_OPTIONS, TECHNICAL_RECORD_TYPES } from "./types"
 
 const commonFields = {
   type: z.enum(TECHNICAL_RECORD_TYPES),
@@ -8,7 +8,7 @@ const commonFields = {
   line: z.string().trim().min(1, "Line atau lokasi wajib diisi").max(80),
   area: z.string().trim().max(80),
   technician: z.string().trim().min(1, "Nama petugas wajib diisi").max(120),
-  shift: z.string().trim().min(1, "Shift wajib diisi").max(40),
+  jamKerja: z.enum(JAM_KERJA_OPTIONS),
   timKerja: z.string().trim().max(80),
 }
 

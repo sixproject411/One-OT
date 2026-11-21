@@ -25,7 +25,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { useRole } from "@/lib/hooks/use-role"
 import { deleteReportAttachment, deleteReport, subscribeLogs, updateReportStatus } from "../data/reports-firestore"
 import { isWorkflowRecordType } from "../lib/report-type"
-import { isShiftValue, resolveReportShift } from "../lib/shift"
+import { isJamKerjaValue, resolveReportJamKerja } from "../lib/jam-kerja"
 import {
   CATEGORY_LABELS,
   MAINTENANCE_RESULT_LABELS,
@@ -135,8 +135,8 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
                 {isWorkOrderReport && report.recordData?.nomorPm && <div><p className="text-muted-foreground">Nomor PM</p><p className="font-medium">{report.recordData.nomorPm}</p></div>}
                 {report.recordType?.endsWith("-meter") && report.recordData?.nomorMeter && <div><p className="text-muted-foreground">Nomor Laporan</p><p className="font-medium">{report.recordData.nomorMeter}</p></div>}
                 {isWorkOrderReport && recordCode && <div><p className="text-muted-foreground">Kode {report.recordType === "pm" ? "PM" : "Downtime"}</p><p className="font-medium">{recordCode}</p></div>}
-                {report.recordData?.timKerja && !isShiftValue(report.recordData.timKerja) && <div><p className="text-muted-foreground">Tim Kerja</p><p className="font-medium">{report.recordData.timKerja}</p></div>}
-                {resolveReportShift(report) && <div><p className="text-muted-foreground">Shift</p><p className="font-medium">{resolveReportShift(report)}</p></div>}
+                {report.recordData?.timKerja && !isJamKerjaValue(report.recordData.timKerja) && <div><p className="text-muted-foreground">Tim Kerja</p><p className="font-medium">{report.recordData.timKerja}</p></div>}
+                {resolveReportJamKerja(report) && <div><p className="text-muted-foreground">Jam Kerja</p><p className="font-medium">{resolveReportJamKerja(report)}</p></div>}
                 {isWorkOrderReport && report.recordData?.nomorMesin && <div><p className="text-muted-foreground">Nomor Mesin</p><p className="font-medium">{report.recordData.nomorMesin}</p></div>}
                 {isWorkOrderReport && report.recordData?.kategoriKerusakan && <div><p className="text-muted-foreground">Kategori Kerusakan</p><p className="font-medium">{CATEGORY_LABELS[report.recordData.kategoriKerusakan]}</p></div>}
                 {report.recordType === "lkm" && report.recordData?.waktuDiterima && <div><p className="text-muted-foreground">Waktu A - diterima</p><p className="font-medium">{format(new Date(report.recordData.waktuDiterima), "dd/MM/yyyy HH:mm")}</p></div>}

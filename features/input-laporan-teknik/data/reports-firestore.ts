@@ -72,7 +72,7 @@ export function recordCountersRef() {
 }
 
 /**
- * Nomor dibuat dari dokumen counter per prefix (tanggal + shift + jenis).
+ * Nomor dibuat dari dokumen counter per prefix (tanggal + jam kerja/regu + jenis).
  * runTransaction membuat alokasi bersifat atomik sehingga dua user yang submit
  * bersamaan tidak bisa mendapat nomor yang sama.
  */

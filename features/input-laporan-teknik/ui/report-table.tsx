@@ -11,7 +11,7 @@ import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { isWorkflowRecordType } from "../lib/report-type"
-import { isShiftValue, resolveReportShift, SHIFT_OPTIONS } from "../lib/shift"
+import { isJamKerjaValue, JAM_KERJA_OPTIONS, resolveReportJamKerja } from "../lib/jam-kerja"
 import { STATUS_LABELS, TECHNICAL_RECORD_TYPE_LABELS } from "../model/constants"
 import type { LaporanStatus, LaporanTeknik } from "../model/types"
 import { AttachmentThumbnail } from "./attachment-thumbnail"
@@ -50,13 +50,13 @@ export function ReportTable({ reports, loading, onSelectReport }: {
   const [search, setSearch] = useState("")
   const [dateFilter, setDateFilter] = useState("")
   const [teamFilter, setTeamFilter] = useState(ALL)
-  const [shiftFilter, setShiftFilter] = useState(ALL)
+  const [jamKerjaFilter, setJamKerjaFilter] = useState(ALL)
 
   const teamOptions = useMemo(
     () => Array.from(new Set(
       reports
         .map((report) => report.recordData?.timKerja?.trim())
-        .filter((value): value is string => Boolean(value) && !isShiftValue(value))
+        .filter((value): value is string => Boolean(value) && !isJamKerjaValue(value))
     )).sort((a, b) => a.localeCompare(b)),
     [reports]
   )
@@ -80,20 +80,20 @@ export function ReportTable({ reports, loading, onSelectReport }: {
       const matchesTeam = teamFilter === ALL
         || (report.recordData?.timKerja?.trim() ?? "") === teamFilter
 
-      const matchesShift = shiftFilter === ALL
-        || resolveReportShift(report) === shiftFilter
+      const matchesJamKerja = jamKerjaFilter === ALL
+        || resolveReportJamKerja(report) === jamKerjaFilter
 
-      return matchesKeyword && matchesDate && matchesTeam && matchesShift
+      return matchesKeyword && matchesDate && matchesTeam && matchesJamKerja
     })
-  }, [reports, search, dateFilter, teamFilter, shiftFilter])
+  }, [reports, search, dateFilter, teamFilter, jamKerjaFilter])
 
-  const hasActiveFilter = Boolean(search.trim() || dateFilter || teamFilter !== ALL || shiftFilter !== ALL)
+  const hasActiveFilter = Boolean(search.trim() || dateFilter || teamFilter !== ALL || jamKerjaFilter !== ALL)
 
   function resetFilters() {
     setSearch("")
     setDateFilter("")
     setTeamFilter(ALL)
-    setShiftFilter(ALL)
+    setJamKerjaFilter(ALL)
   }
 
   if (loading) return <div className="rounded-xl border p-6 text-sm text-muted-foreground">Memuat laporan...</div>
@@ -129,14 +129,14 @@ export function ReportTable({ reports, loading, onSelectReport }: {
               ))}
             </SelectContent>
           </Select>
-          <Select value={shiftFilter} onValueChange={setShiftFilter}>
-            <SelectTrigger aria-label="Filter shift" className="lg:w-36">
-              <SelectValue placeholder="Shift" />
+          <Select value={jamKerjaFilter} onValueChange={setJamKerjaFilter}>
+            <SelectTrigger aria-label="Filter jam kerja" className="lg:w-36">
+              <SelectValue placeholder="Jam Kerja" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value={ALL}>Semua shift</SelectItem>
-              {SHIFT_OPTIONS.map((shift) => (
-                <SelectItem key={shift} value={shift}>{shift}</SelectItem>
+              <SelectItem value={ALL}>Semua jam kerja</SelectItem>
+              {JAM_KERJA_OPTIONS.map((jamKerja) => (
+                <SelectItem key={jamKerja} value={jamKerja}>{jamKerja}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -160,7 +160,7 @@ export function ReportTable({ reports, loading, onSelectReport }: {
               <TableHead>Nomor Input</TableHead>
               <TableHead>Tanggal</TableHead>
               <TableHead>Jenis</TableHead>
-              <TableHead>Tim / Shift</TableHead>
+              <TableHead>Tim / Jam Kerja</TableHead>
               <TableHead>Kode</TableHead>
               <TableHead className="min-w-[220px]">Uraian Kendala</TableHead>
               <TableHead>Hasil Foto</TableHead>
@@ -171,9 +171,9 @@ export function ReportTable({ reports, loading, onSelectReport }: {
           <TableBody>
             {filtered.map((report) => {
               const attachments = report.attachments ?? []
-              const shift = resolveReportShift(report)
+              const jamKerja = resolveReportJamKerja(report)
               const team = report.recordData?.timKerja?.trim() ?? ""
-              const teamLabel = team && !isShiftValue(team) ? team : "-"
+              const teamLabel = team && !isJamKerjaValue(team) ? team : "-"
               const isWorkflowReport = isWorkflowRecordType(report.recordType)
 
               return (
@@ -189,7 +189,7 @@ export function ReportTable({ reports, loading, onSelectReport }: {
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm">
                     <p>{teamLabel}</p>
-                    <p className="text-muted-foreground">{shift || "-"}</p>
+                    <p className="text-muted-foreground">{jamKerja || "-"}</p>
                   </TableCell>
                   <TableCell className="whitespace-nowrap font-mono text-xs">
                     {recordCode(report)}

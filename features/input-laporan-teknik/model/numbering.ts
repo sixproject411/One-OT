@@ -11,7 +11,7 @@ const RECORD_NUMBER_PREFIX: Record<NumberedRecordType, string> = {
   "water-meter": "air",
 }
 
-/** Prefix nomor: <jenis>-<tanggal>-<shift>- . Counter 3 digit ditambahkan pemanggil. */
+/** Prefix nomor: <jenis>-<tanggal>-<jam kerja>- . `Non Shift` memakai token `ns`. Counter 3 digit ditambahkan pemanggil. */
 export function buildRecordNumberPrefix(
   dateTime: string,
   timKerja = "",
@@ -26,16 +26,19 @@ export function buildRecordNumberPrefix(
   const mm = String(date.getMonth() + 1).padStart(2, "0")
   const dd = String(date.getDate()).padStart(2, "0")
   const shiftMatch = timKerja.match(/shift\s*([123])/i)
+  const isNonShift = /^non\s*shift$/i.test(timKerja.trim())
   const hour = date.getHours()
   const shift = shiftMatch
     ? `s${shiftMatch[1]}`
-    : timKerja
-      ? timKerja.trim().toLowerCase().replace(/\s+/g, "-")
-      : hour >= 6 && hour < 14
-        ? "s1"
-        : hour >= 14 && hour < 22
-          ? "s2"
-          : "s3"
+    : isNonShift
+      ? "ns"
+      : timKerja
+        ? timKerja.trim().toLowerCase().replace(/\s+/g, "-")
+        : hour >= 6 && hour < 14
+          ? "s1"
+          : hour >= 14 && hour < 22
+            ? "s2"
+            : "s3"
 
   return `${RECORD_NUMBER_PREFIX[type]}-${dd}${mm}${yy}-${shift}-`
 }

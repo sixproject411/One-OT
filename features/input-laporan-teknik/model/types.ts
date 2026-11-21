@@ -43,6 +43,9 @@ export type MeterRecordType = Extract<TechnicalRecordType, "gas-meter" | "electr
 export const MAINTENANCE_RESULTS = ["completed", "follow-up", "incomplete"] as const
 export type MaintenanceResult = (typeof MAINTENANCE_RESULTS)[number]
 
+export const JAM_KERJA_OPTIONS = ["Shift 1", "Shift 2", "Shift 3", "Non Shift"] as const
+export type JamKerja = (typeof JAM_KERJA_OPTIONS)[number]
+
 export interface TechnicalRecordData {
   maintenanceResult?: MaintenanceResult
   meterName?: string
@@ -55,6 +58,8 @@ export interface TechnicalRecordData {
   nomorMeter?: string
   usage?: number
   timKerja?: string
+  jamKerja?: JamKerja
+  /** Legacy: laporan lama masih menyimpan nilai di field `shift`. */
   shift?: string
   nomorMesin?: string
   kategoriKerusakan?: KerusakanCategory

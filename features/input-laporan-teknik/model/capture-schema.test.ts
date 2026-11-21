@@ -15,7 +15,7 @@ const commonInput = {
   line: "Line 09",
   area: "Area Filling",
   technician: "Budi",
-  shift: "Shift 1",
+  jamKerja: "Shift 1",
   timKerja: "Shift 1",
   machineId: "machine-1",
   nomorMesin: "01",
@@ -52,6 +52,26 @@ test("skema PM menerima data tanpa kolom waktu downtime", () => {
   assert.equal(result.success, true, result.success ? undefined : result.error.message)
 })
 
+test("skema menerima Non Shift dan menolak jam kerja di luar daftar", () => {
+  const valid = pmCaptureSchema.safeParse({
+    ...commonInput,
+    jamKerja: "Non Shift",
+    type: "pm",
+    nomorPm: "pm-211126-ns-001",
+    kodePm: "pm-211126-09-mc-01-mekanik",
+  })
+  assert.equal(valid.success, true, valid.success ? undefined : valid.error.message)
+
+  const invalid = pmCaptureSchema.safeParse({
+    ...commonInput,
+    jamKerja: "Shift 4",
+    type: "pm",
+    nomorPm: "pm-211126-s4-001",
+    kodePm: "pm-211126-09-mc-01-mekanik",
+  })
+  assert.equal(invalid.success, false)
+})
+
 test("skema PM menolak nomor PM kosong", () => {
   const result = pmCaptureSchema.safeParse({
     ...commonInput,
@@ -79,7 +99,7 @@ const meterInput = {
   line: "Line 09",
   area: "",
   technician: "Budi",
-  shift: "Shift 1",
+  jamKerja: "Shift 1",
   timKerja: "Shift 1",
   nomorMeter: "gas-211126-s1-001",
   meterName: "Gas Meter 1",
@@ -138,7 +158,7 @@ test("skema listrik dan air mengikuti aturan meter yang sama", () => {
   }
 })
 
-test("prefix nomor memakai jenis, tanggal, dan shift yang sesuai", () => {
+test("prefix nomor memakai jenis, tanggal, dan jam kerja yang sesuai", () => {
   assert.equal(
     buildRecordNumberPrefix("2026-11-21T08:00", "Shift 2", "lkm"),
     "lkm-211126-s2-"
@@ -158,5 +178,9 @@ test("prefix nomor memakai jenis, tanggal, dan shift yang sesuai", () => {
   assert.equal(
     buildRecordNumberPrefix("2026-11-21T08:00", "Shift 1", "water-meter"),
     "air-211126-s1-"
+  )
+  assert.equal(
+    buildRecordNumberPrefix("2026-11-21T08:00", "Non Shift", "lkm"),
+    "lkm-211126-ns-"
   )
 })

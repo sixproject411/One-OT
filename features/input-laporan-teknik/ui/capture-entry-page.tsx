@@ -35,7 +35,12 @@ import {
 } from "../model/capture-schema"
 import type { KerusakanCategory, LaporanTeknik, MeterRecordType, ReportAttachment, ReportAttachmentCategory, SparePartUsage, TechnicalRecordType } from "../model/types"
 import type { Machine } from "../model/types"
-import { getShiftFromTime, resolveReportShift, SHIFT_OPTIONS } from "../lib/shift"
+import {
+  getJamKerjaFromTime,
+  JAM_KERJA_OPTIONS,
+  normalizeJamKerja,
+  resolveReportJamKerja,
+} from "../lib/jam-kerja"
 import { clearFormDraft, formDraftKey, readFormDraft, writeFormDraft } from "../lib/form-draft"
 import { PhotoInput } from "./photo-input"
 
@@ -52,7 +57,7 @@ interface CaptureFormState {
   nomorLkm: string
   kodeDowntime: string
   timKerja: string
-  shift: string
+  jamKerja: string
   nomorMesin: string
   kategori: KerusakanCategory | ""
   description: string
@@ -136,7 +141,7 @@ function initialValues(dateOnly = false): CaptureFormState {
     nomorLkm: "",
     kodeDowntime: "",
     timKerja: "",
-    shift: getShiftFromTime(currentDateTime()),
+    jamKerja: getJamKerjaFromTime(currentDateTime()),
     nomorMesin: "00",
     kategori: "",
     description: "",
@@ -213,7 +218,7 @@ function reportToFormValues(report: LaporanTeknik, type: TechnicalRecordType): C
     nomorLkm: nomorDokumen ?? report.nomorLaporan,
     kodeDowntime: kodeDokumen ?? "",
     timKerja: record?.timKerja ?? "",
-    shift: record?.shift ?? resolveReportShift(report),
+    jamKerja: resolveReportJamKerja(report),
     nomorMesin: record?.nomorMesin ?? base.nomorMesin,
     kategori: isWorkOrder ? normalizeWorkOrderCategory(record?.kategoriKerusakan ?? report.kategori) : "",
     description: report.deskripsi,
@@ -257,12 +262,19 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
   useEffect(() => {
     if (isEditing || draftLoadedRef.current) return
     draftLoadedRef.current = true
-    const draft = readFormDraft<CaptureFormState>(draftKey)
+    const draft = readFormDraft<Partial<CaptureFormState> & { shift?: string }>(draftKey)
     if (!draft) return
-    setValues(draft.values)
+    const saved = draft.values
+    // Draft lama masih menyimpan `shift`; pindahkan ke `jamKerja` saat dipulihkan.
+    setValues({
+      ...initialValues(isWorkOrderType(type)),
+      ...saved,
+      jamKerja: normalizeJamKerja(saved.jamKerja || saved.shift)
+        || getJamKerjaFromTime(saved.dateTime || currentDateTime()),
+    } as CaptureFormState)
     setSpareParts(draft.spareParts.length ? draft.spareParts : [{ name: "", quantity: 1 }])
     setDraftRestored(true)
-  }, [draftKey, isEditing])
+  }, [draftKey, isEditing, type])
 
   useEffect(() => {
     if (isEditing || !draftLoadedRef.current) return
@@ -393,7 +405,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
 
     let active = true
     const meterType = type as MeterRecordType
-    const timKerjaForNumber = values.timKerja || values.shift
+    const timKerjaForNumber = values.timKerja || values.jamKerja
     const prefix = buildRecordNumberPrefix(values.dateTime, timKerjaForNumber, meterType)
     const cached = reservedMeterNumberRef.current
     const numberRequest: Promise<string | null> = isEditing
@@ -429,7 +441,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
     return () => {
       active = false
     }
-  }, [editReportId, isEditing, isMeter, type, values.dateTime, values.shift, values.timKerja])
+  }, [editReportId, isEditing, isMeter, type, values.dateTime, values.jamKerja, values.timKerja])
 
   useEffect(() => {
     if (!isMeter || !values.dateTime || !values.meterName.trim()) {
@@ -563,7 +575,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
       line: values.line,
       area: isMeter ? "" : values.area,
       technician: values.technician,
-      shift: values.shift,
+      jamKerja: values.jamKerja,
       timKerja: values.timKerja,
     }
 
@@ -653,7 +665,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
             kategori: data.kategori,
             recordData: {
               timKerja: data.timKerja,
-              shift: data.shift,
+              jamKerja: data.jamKerja,
               nomorMesin: data.nomorMesin,
               kategoriKerusakan: data.kategori,
               sparePartsUsed: data.sparePartsUsed,
@@ -690,7 +702,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
       case "water-meter": {
         setSaving(true)
         try {
-          const timKerjaForNumber = values.timKerja || values.shift
+          const timKerjaForNumber = values.timKerja || values.jamKerja
           const prefix = buildRecordNumberPrefix(values.dateTime, timKerjaForNumber, type)
           const cached = reservedMeterNumberRef.current
           const nomorMeter = isEditing
@@ -732,7 +744,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
               usage: parsed.data.usage,
               unit: parsed.data.unit,
               timKerja: parsed.data.timKerja,
-              shift: parsed.data.shift,
+              jamKerja: parsed.data.jamKerja,
             },
             actor,
           }, [{ category: "meter", files }], editOptions)
@@ -821,11 +833,11 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="shift">Shift</Label>
-                    <Select value={values.shift} onValueChange={(value) => setField("shift", value)}>
-                      <SelectTrigger id="shift" className="w-full"><SelectValue placeholder="Pilih shift" /></SelectTrigger>
+                    <Label htmlFor="jamKerja">Jam Kerja</Label>
+                    <Select value={values.jamKerja} onValueChange={(value) => setField("jamKerja", value)}>
+                      <SelectTrigger id="jamKerja" className="w-full"><SelectValue placeholder="Pilih jam kerja" /></SelectTrigger>
                       <SelectContent>
-                        {SHIFT_OPTIONS.map((value) => (
+                        {JAM_KERJA_OPTIONS.map((value) => (
                           <SelectItem key={value} value={value}>{value}</SelectItem>
                         ))}
                       </SelectContent>
@@ -912,11 +924,11 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="shift">Shift</Label>
-                    <Select value={values.shift} onValueChange={(value) => setField("shift", value)}>
-                      <SelectTrigger id="shift" className="w-full"><SelectValue placeholder="Pilih shift" /></SelectTrigger>
+                    <Label htmlFor="jamKerja">Jam Kerja</Label>
+                    <Select value={values.jamKerja} onValueChange={(value) => setField("jamKerja", value)}>
+                      <SelectTrigger id="jamKerja" className="w-full"><SelectValue placeholder="Pilih jam kerja" /></SelectTrigger>
                       <SelectContent>
-                        {SHIFT_OPTIONS.map((value) => (
+                        {JAM_KERJA_OPTIONS.map((value) => (
                           <SelectItem key={value} value={value}>{value}</SelectItem>
                         ))}
                       </SelectContent>
@@ -983,11 +995,11 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                     </Select>
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="shift">Shift</Label>
-                    <Select value={values.shift} onValueChange={(value) => setField("shift", value)}>
-                      <SelectTrigger id="shift" className="w-full"><SelectValue placeholder="Pilih shift" /></SelectTrigger>
+                    <Label htmlFor="jamKerja">Jam Kerja</Label>
+                    <Select value={values.jamKerja} onValueChange={(value) => setField("jamKerja", value)}>
+                      <SelectTrigger id="jamKerja" className="w-full"><SelectValue placeholder="Pilih jam kerja" /></SelectTrigger>
                       <SelectContent>
-                        {SHIFT_OPTIONS.map((value) => (
+                        {JAM_KERJA_OPTIONS.map((value) => (
                           <SelectItem key={value} value={value}>{value}</SelectItem>
                         ))}
                       </SelectContent>

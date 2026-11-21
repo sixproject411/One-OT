@@ -37,6 +37,7 @@ import {
 import type { KerusakanCategory, LaporanTeknik, MeterRecordType, ReportAttachment, ReportAttachmentCategory, SparePartUsage, TechnicalRecordType } from "../model/types"
 import type { Machine } from "../model/types"
 import { getShiftFromTime, resolveReportShift, SHIFT_OPTIONS } from "../lib/shift"
+import { clearFormDraft, formDraftKey, readFormDraft, writeFormDraft } from "../lib/form-draft"
 import { PhotoInput } from "./photo-input"
 
 interface CaptureEntryPageProps {
@@ -231,9 +232,12 @@ function reportToFormValues(report: LaporanTeknik, type: TechnicalRecordType): C
 
 export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) {
   const isEditing = Boolean(editReportId)
+  const draftKey = formDraftKey(type, editReportId)
   const router = useRouter()
   const { user, userProfile } = useAuth()
   const [values, setValues] = useState(() => initialValues(isWorkOrderType(type)))
+  const [draftRestored, setDraftRestored] = useState(false)
+  const draftLoadedRef = useRef(false)
   const [machines, setMachines] = useState<Machine[]>([])
   const [machinesLoading, setMachinesLoading] = useState(true)
   const [machinesError, setMachinesError] = useState<string | null>(null)
@@ -249,6 +253,22 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
   const [loadingReport, setLoadingReport] = useState(isEditing)
   const [existingAttachments, setExistingAttachments] = useState<ReportAttachment[]>([])
   const [removedAttachmentPaths, setRemovedAttachmentPaths] = useState<string[]>([])
+
+  // Draft hanya dipakai untuk input baru. Edit memuat data dari Firestore.
+  useEffect(() => {
+    if (isEditing || draftLoadedRef.current) return
+    draftLoadedRef.current = true
+    const draft = readFormDraft<CaptureFormState>(draftKey)
+    if (!draft) return
+    setValues(draft.values)
+    setSpareParts(draft.spareParts.length ? draft.spareParts : [{ name: "", quantity: 1 }])
+    setDraftRestored(true)
+  }, [draftKey, isEditing])
+
+  useEffect(() => {
+    if (isEditing || !draftLoadedRef.current) return
+    writeFormDraft(draftKey, values, spareParts)
+  }, [draftKey, isEditing, values, spareParts])
 
   const isMeter = type.endsWith("-meter")
   const isLkm = type === "lkm"
@@ -522,6 +542,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
       }
     }
     toast.success(isEditing ? "Perubahan berhasil disimpan." : `${TECHNICAL_RECORD_TYPE_LABELS[type]} berhasil disimpan.`)
+    if (!isEditing) clearFormDraft(draftKey)
     router.push("/projects/input-laporan-teknik")
   }
 
@@ -748,6 +769,11 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
           </CardDescription>
         </CardHeader>
         <CardContent>
+          {draftRestored && !isEditing && (
+            <p className="mb-4 rounded-md bg-muted p-3 text-sm text-muted-foreground">
+              Draft sebelumnya dipulihkan. Foto yang sudah diambil perlu diambil kembali.
+            </p>
+          )}
           <form onSubmit={submit} className="space-y-6">
             <div className="grid gap-4 md:grid-cols-2">
               {isWorkOrder ? (
@@ -1093,7 +1119,9 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
             )}
 
             <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" asChild><Link href="/projects/input-laporan-teknik">Batal</Link></Button>
+              <Button type="button" variant="outline" asChild>
+                <Link href="/projects/input-laporan-teknik" onClick={() => { if (!isEditing) clearFormDraft(draftKey) }}>Batal</Link>
+              </Button>
               <Button type="submit" disabled={saving || (!isMeter && (machinesLoading || Boolean(machinesError)))}>
                 {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
                 {isEditing ? "Simpan Perubahan" : "Simpan Catatan"}

@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useMemo, useRef } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import Image from "next/image"
 import { Camera, Upload, X } from "lucide-react"
 import { toast } from "sonner"
@@ -8,6 +8,7 @@ import { toast } from "sonner"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { MAX_SOURCE_PHOTO_BYTES } from "../lib/image-compression"
+import { CameraCaptureDialog } from "./camera-capture-dialog"
 
 interface PhotoInputProps {
   id: string
@@ -17,19 +18,19 @@ interface PhotoInputProps {
 }
 
 export function PhotoInput({ id, label, files, onChange }: PhotoInputProps) {
-  const cameraRef = useRef<HTMLInputElement>(null)
   const storageRef = useRef<HTMLInputElement>(null)
+  const [cameraOpen, setCameraOpen] = useState(false)
   const previews = useMemo(() => files.map((file) => URL.createObjectURL(file)), [files])
 
   useEffect(() => () => {
     previews.forEach((url) => URL.revokeObjectURL(url))
   }, [previews])
 
-  function addFiles(selected: FileList | null) {
-    if (!selected || selected.length === 0) return
+  function addFiles(selected: File[]) {
+    if (selected.length === 0) return
 
     const accepted: File[] = []
-    for (const file of Array.from(selected)) {
+    for (const file of selected) {
       if (!file.type.startsWith("image/")) {
         toast.error(`${file.name}: hanya file gambar yang didukung.`)
         continue
@@ -52,9 +53,9 @@ export function PhotoInput({ id, label, files, onChange }: PhotoInputProps) {
 
   return (
     <div className="space-y-2">
-      <Label htmlFor={`${id}-camera`}>{label}</Label>
+      <Label htmlFor={`${id}-storage`}>{label}</Label>
       <div className="flex flex-col gap-2">
-        <Button type="button" onClick={() => cameraRef.current?.click()}>
+        <Button type="button" onClick={() => setCameraOpen(true)}>
           <Camera className="mr-2 h-4 w-4" />
           Ambil dari Kamera
         </Button>
@@ -63,18 +64,6 @@ export function PhotoInput({ id, label, files, onChange }: PhotoInputProps) {
           Unggah dari Penyimpanan
         </Button>
         <input
-          ref={cameraRef}
-          id={`${id}-camera`}
-          className="hidden"
-          type="file"
-          accept="image/*"
-          capture="environment"
-          onChange={(event) => {
-            addFiles(event.target.files)
-            event.target.value = ""
-          }}
-        />
-        <input
           ref={storageRef}
           id={`${id}-storage`}
           className="hidden"
@@ -82,7 +71,7 @@ export function PhotoInput({ id, label, files, onChange }: PhotoInputProps) {
           accept="image/*"
           multiple
           onChange={(event) => {
-            addFiles(event.target.files)
+            addFiles(Array.from(event.target.files ?? []))
             event.target.value = ""
           }}
         />
@@ -113,6 +102,11 @@ export function PhotoInput({ id, label, files, onChange }: PhotoInputProps) {
           ))}
         </div>
       )}
+      <CameraCaptureDialog
+        open={cameraOpen}
+        onOpenChange={setCameraOpen}
+        onCapture={(file) => addFiles([file])}
+      />
     </div>
   )
 }

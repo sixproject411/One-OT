@@ -208,6 +208,7 @@ export function ReportTable({ reports, loading, onSelectReport }: {
                             attachment={attachment}
                             className="h-10 w-10 rounded-md border object-cover"
                             linked
+                            signed={false}
                           />
                         ))}
                         {attachments.length > 2 && (

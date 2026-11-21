@@ -8,7 +8,11 @@ import {
   pmCaptureSchema,
   waterMeterCaptureSchema,
 } from "./capture-schema"
-import { buildRecordNumberPrefix } from "./numbering"
+import {
+  buildRecordNumberPrefix,
+  getOperationalDateKey,
+  parseRecordSequence,
+} from "./numbering"
 
 const commonInput = {
   dateTime: "2026-11-21",
@@ -29,7 +33,7 @@ test("skema LKM menerima data lengkap dengan waktu downtime", () => {
   const result = lkmCaptureSchema.safeParse({
     ...commonInput,
     type: "lkm",
-    nomorLkm: "lkm-211126-s1-001",
+    nomorLkm: "lkm-211126-001",
     kodeDowntime: "lkm-211126-09-mc-01-mekanik",
     waktuDiterima: "2026-11-21T08:00",
     waktuDikerjakan: "2026-11-21T08:15",
@@ -45,7 +49,7 @@ test("skema PM menerima data tanpa kolom waktu downtime", () => {
   const result = pmCaptureSchema.safeParse({
     ...commonInput,
     type: "pm",
-    nomorPm: "pm-211126-s1-001",
+    nomorPm: "pm-211126-001",
     kodePm: "pm-211126-09-mc-01-mekanik",
   })
 
@@ -57,7 +61,7 @@ test("skema menerima Non Shift dan menolak jam kerja di luar daftar", () => {
     ...commonInput,
     jamKerja: "Non Shift",
     type: "pm",
-    nomorPm: "pm-211126-ns-001",
+    nomorPm: "pm-211126-001",
     kodePm: "pm-211126-09-mc-01-mekanik",
   })
   assert.equal(valid.success, true, valid.success ? undefined : valid.error.message)
@@ -66,7 +70,7 @@ test("skema menerima Non Shift dan menolak jam kerja di luar daftar", () => {
     ...commonInput,
     jamKerja: "Shift 4",
     type: "pm",
-    nomorPm: "pm-211126-s4-001",
+    nomorPm: "pm-211126-001",
     kodePm: "pm-211126-09-mc-01-mekanik",
   })
   assert.equal(invalid.success, false)
@@ -87,7 +91,7 @@ test("skema PM menolak kategori kerusakan di luar daftar", () => {
   const result = pmCaptureSchema.safeParse({
     ...commonInput,
     type: "pm",
-    nomorPm: "pm-211126-s1-001",
+    nomorPm: "pm-211126-001",
     kategori: "mekanik",
   })
 
@@ -101,7 +105,7 @@ const meterInput = {
   technician: "Budi",
   jamKerja: "Shift 1",
   timKerja: "Shift 1",
-  nomorMeter: "gas-211126-s1-001",
+  nomorMeter: "gas-211126-001",
   meterName: "Gas Meter 1",
   reading: 1250,
   usage: 25,
@@ -146,7 +150,7 @@ test("skema listrik dan air mengikuti aturan meter yang sama", () => {
     const valid = schema.safeParse({
       ...meterInput,
       type,
-      nomorMeter: `${prefix}-211126-s1-001`,
+      nomorMeter: `${prefix}-211126-001`,
     })
     assert.equal(valid.success, true, valid.success ? undefined : valid.error.message)
 
@@ -158,29 +162,28 @@ test("skema listrik dan air mengikuti aturan meter yang sama", () => {
   }
 })
 
-test("prefix nomor memakai jenis, tanggal, dan jam kerja yang sesuai", () => {
-  assert.equal(
-    buildRecordNumberPrefix("2026-11-21T08:00", "Shift 2", "lkm"),
-    "lkm-211126-s2-"
-  )
-  assert.equal(
-    buildRecordNumberPrefix("2026-11-21T08:00", "Shift 1", "pm"),
-    "pm-211126-s1-"
-  )
-  assert.equal(
-    buildRecordNumberPrefix("2026-11-21T08:00", "Shift 3", "gas-meter"),
-    "gas-211126-s3-"
-  )
-  assert.equal(
-    buildRecordNumberPrefix("2026-11-21T08:00", "Shift 1", "electricity-meter"),
-    "listrik-211126-s1-"
-  )
-  assert.equal(
-    buildRecordNumberPrefix("2026-11-21T08:00", "Shift 1", "water-meter"),
-    "air-211126-s1-"
-  )
-  assert.equal(
-    buildRecordNumberPrefix("2026-11-21T08:00", "Non Shift", "lkm"),
-    "lkm-211126-ns-"
-  )
+test("prefix nomor memakai jenis dan hari operasional, bukan tim kerja", () => {
+  assert.equal(buildRecordNumberPrefix("2026-11-21T08:00", "lkm"), "lkm-211126-")
+  assert.equal(buildRecordNumberPrefix("2026-11-21T18:00", "pm"), "pm-211126-")
+  assert.equal(buildRecordNumberPrefix("2026-11-21T08:00", "gas-meter"), "gas-211126-")
+  assert.equal(buildRecordNumberPrefix("2026-11-21T08:00", "electricity-meter"), "listrik-211126-")
+  assert.equal(buildRecordNumberPrefix("2026-11-21T08:00", "water-meter"), "air-211126-")
+  assert.equal(buildRecordNumberPrefix("2026-11-21", "lkm"), "lkm-211126-")
+})
+
+test("cutoff hari operasional pukul 06:00", () => {
+  assert.equal(getOperationalDateKey("2026-11-22T05:59"), "211126")
+  assert.equal(getOperationalDateKey("2026-11-22T06:00"), "221126")
+  assert.equal(buildRecordNumberPrefix("2026-11-22T05:59", "lkm"), "lkm-211126-")
+  assert.equal(buildRecordNumberPrefix("2026-11-22T06:00", "lkm"), "lkm-221126-")
+})
+
+test("nomor lama dengan token tim tetap menjadi acuan urutan", () => {
+  const prefix = "lkm-211126-"
+  assert.equal(parseRecordSequence("lkm-211126-004", prefix), 4)
+  assert.equal(parseRecordSequence("lkm-211126-s1-004", prefix), 4)
+  assert.equal(parseRecordSequence("lkm-211126-ns-004", prefix), 4)
+  assert.equal(parseRecordSequence("lkm-211127-004", prefix), null)
+  assert.equal(parseRecordSequence("pm-211126-004", prefix), null)
+  assert.equal(parseRecordSequence("lkm-211126-", prefix), null)
 })

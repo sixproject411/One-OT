@@ -15,7 +15,6 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Textarea } from "@/components/ui/textarea"
 import { useAuth } from "@/lib/firebase/auth-context"
 import {
-  buildRecordNumberPrefix,
   createCaptureRecord,
   deleteReportAttachment,
   getLastMeterRecord,
@@ -24,6 +23,9 @@ import {
   getNextMeterNumber,
   getNextPmNumber,
   getReportById,
+  peekNextLkmNumber,
+  peekNextMeterNumber,
+  peekNextPmNumber,
   updateCaptureRecord,
   uploadReportAttachments,
   type CaptureRecordInput,
@@ -253,7 +255,6 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
   const [saving, setSaving] = useState(false)
   const [nomorLkmLoading, setNomorLkmLoading] = useState(false)
   const [lastMeterReading, setLastMeterReading] = useState<number | null>(null)
-  const reservedMeterNumberRef = useRef<{ prefix: string; number: string } | null>(null)
   const [loadingReport, setLoadingReport] = useState(isEditing)
   const [existingAttachments, setExistingAttachments] = useState<ReportAttachment[]>([])
   const [removedAttachmentPaths, setRemovedAttachmentPaths] = useState<string[]>([])
@@ -349,13 +350,13 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
   }, [user, userProfile])
 
   useEffect(() => {
-    if (isEditing || !isWorkOrder || !values.dateTime || !values.timKerja) return
+    if (isEditing || !isWorkOrder || !values.dateTime) return
 
     let active = true
-    const generateNumber = isLkm ? getNextLkmNumber : getNextPmNumber
+    const previewNumber = isLkm ? peekNextLkmNumber : peekNextPmNumber
     const label = isLkm ? "LKM" : "PM"
     setNomorLkmLoading(true)
-    generateNumber(values.dateTime, values.timKerja)
+    previewNumber(values.dateTime)
       .then((nomor) => {
         if (active) setValues((current) => ({ ...current, nomorLkm: nomor }))
       })
@@ -372,7 +373,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
     return () => {
       active = false
     }
-  }, [isEditing, isLkm, isWorkOrder, values.dateTime, values.timKerja])
+  }, [isEditing, isLkm, isWorkOrder, values.dateTime])
 
   useEffect(() => {
     if (!isWorkOrder) return
@@ -405,17 +406,9 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
 
     let active = true
     const meterType = type as MeterRecordType
-    const timKerjaForNumber = values.timKerja || values.jamKerja
-    const prefix = buildRecordNumberPrefix(values.dateTime, timKerjaForNumber, meterType)
-    const cached = reservedMeterNumberRef.current
     const numberRequest: Promise<string | null> = isEditing
       ? Promise.resolve(null)
-      : cached?.prefix === prefix
-        ? Promise.resolve(cached.number)
-        : getNextMeterNumber(values.dateTime, timKerjaForNumber, meterType).then((nomor) => {
-            reservedMeterNumberRef.current = { prefix, number: nomor }
-            return nomor
-          })
+      : peekNextMeterNumber(values.dateTime, meterType)
 
     setNomorLkmLoading(true)
     Promise.all([numberRequest, getLatestMeterIdentity(meterType, editReportId)])
@@ -441,7 +434,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
     return () => {
       active = false
     }
-  }, [editReportId, isEditing, isMeter, type, values.dateTime, values.jamKerja, values.timKerja])
+  }, [editReportId, isEditing, isMeter, type, values.dateTime])
 
   useEffect(() => {
     if (!isMeter || !values.dateTime || !values.meterName.trim()) {
@@ -608,7 +601,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
           const generateNumber = isLkm ? getNextLkmNumber : getNextPmNumber
           const nomorDokumen = isEditing
             ? values.nomorLkm
-            : await generateNumber(values.dateTime, values.timKerja)
+            : await generateNumber(values.dateTime)
           const kodeDokumen = buildRecordCode(isLkm ? "lkm" : "pm", {
             dateTime: values.dateTime,
             timKerja: values.timKerja,
@@ -702,14 +695,9 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
       case "water-meter": {
         setSaving(true)
         try {
-          const timKerjaForNumber = values.timKerja || values.jamKerja
-          const prefix = buildRecordNumberPrefix(values.dateTime, timKerjaForNumber, type)
-          const cached = reservedMeterNumberRef.current
           const nomorMeter = isEditing
             ? values.nomorLkm
-            : cached?.prefix === prefix
-              ? cached.number
-              : await getNextMeterNumber(values.dateTime, timKerjaForNumber, type)
+            : await getNextMeterNumber(values.dateTime, type)
           const reading = values.reading === "" ? Number.NaN : Number(values.reading)
           // Ambil ulang pembacaan terakhir saat submit supaya selisih tidak
           // memakai state yang sudah usang saat form dibuka lama.

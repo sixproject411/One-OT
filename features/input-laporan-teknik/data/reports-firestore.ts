@@ -35,11 +35,19 @@ import type {
 import { STATUS_TRANSITIONS } from "../model/constants"
 import {
   buildRecordNumberPrefix,
+  parseRecordSequence,
+  RECORD_NUMBER_FIELD,
+  RECORD_NUMBER_FIELD_PATH,
   type NumberedRecordType,
   type NumberField,
 } from "../model/numbering"
 
-export { buildRecordNumberPrefix, buildLkmNumberPrefix } from "../model/numbering"
+export {
+  buildRecordNumberPrefix,
+  buildLkmNumberPrefix,
+  getOperationalDate,
+  getOperationalDateKey,
+} from "../model/numbering"
 
 export const LAPORAN_PROJECT_ID = "input-laporan-teknik"
 const STORAGE_BUCKET = process.env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET || "daily-reports"
@@ -71,24 +79,55 @@ export function recordCountersRef() {
   return collection(db, "projects", LAPORAN_PROJECT_ID, "counters")
 }
 
+const STORED_NUMBER_SCAN_LIMIT = 1000
+
+/** Cari laporan tersimpan yang nomornya masuk prefix hari operasional ini. */
+function storedNumbersQuery(prefix: string, type: NumberedRecordType) {
+  const fieldPath = RECORD_NUMBER_FIELD_PATH[type]
+  return query(
+    reportsRef(),
+    where(fieldPath, ">=", prefix),
+    where(fieldPath, "<", `${prefix}\uf8ff`),
+    limit(STORED_NUMBER_SCAN_LIMIT)
+  )
+}
+
+async function getMaxStoredSequence(prefix: string, type: NumberedRecordType) {
+  const snapshot = await getDocs(storedNumbersQuery(prefix, type))
+  const field = RECORD_NUMBER_FIELD[type]
+  let max = 0
+  for (const item of snapshot.docs) {
+    const recordData = (item.data() as Partial<LaporanTeknik>).recordData
+    const value = recordData?.[field]
+    if (typeof value !== "string") continue
+    const sequence = parseRecordSequence(value, prefix)
+    if (sequence !== null && sequence > max) max = sequence
+  }
+  return max
+}
+
+function readCounterValue(data: Record<string, unknown> | undefined) {
+  const value = Number(data?.value ?? 0)
+  return Number.isSafeInteger(value) && value >= 0 ? value : 0
+}
+
+function formatRecordNumber(prefix: string, sequence: number) {
+  return `${prefix}${String(sequence).padStart(3, "0")}`
+}
+
 /**
- * Nomor dibuat dari dokumen counter per prefix (tanggal + jam kerja/regu + jenis).
- * runTransaction membuat alokasi bersifat atomik sehingga dua user yang submit
- * bersamaan tidak bisa mendapat nomor yang sama.
+ * Nomor dihitung dari laporan yang benar-benar tersimpan (dan counter sebagai
+ * pengaman konkurensi), bukan dari jam kerja/regu. Prefix memakai hari
+ * operasional dengan cutoff 06:00.
  */
-async function getNextRecordNumber(
-  dateTime: string,
-  timKerja: string,
-  type: NumberedRecordType,
-  field: NumberField
-) {
-  const prefix = buildRecordNumberPrefix(dateTime, timKerja, type)
+async function getNextRecordNumber(dateTime: string, type: NumberedRecordType, field: NumberField) {
+  const prefix = buildRecordNumberPrefix(dateTime, type)
   const counterRef = doc(recordCountersRef(), prefix)
+  const storedMax = await getMaxStoredSequence(prefix, type)
 
   const sequence = await runTransaction(db, async (transaction) => {
-    const snapshot = await transaction.get(counterRef)
-    const current = snapshot.exists() ? Number(snapshot.data().value ?? 0) : 0
-    const next = Number.isSafeInteger(current) && current >= 0 ? current + 1 : 1
+    const counterSnapshot = await transaction.get(counterRef)
+    const next = Math.max(readCounterValue(counterSnapshot.data()), storedMax) + 1
 
     transaction.set(counterRef, {
       value: next,
@@ -101,19 +140,45 @@ async function getNextRecordNumber(
     return next
   })
 
-  return `${prefix}${String(sequence).padStart(3, "0")}`
+  return formatRecordNumber(prefix, sequence)
 }
 
-export function getNextLkmNumber(dateTime: string, timKerja = "") {
-  return getNextRecordNumber(dateTime, timKerja, "lkm", "nomorLkm")
+/** Preview saja: tidak menulis counter agar nomor tersimpan tetap berurutan. */
+function peekNextRecordNumber(dateTime: string, type: NumberedRecordType) {
+  const prefix = buildRecordNumberPrefix(dateTime, type)
+  const counterRef = doc(recordCountersRef(), prefix)
+
+  return Promise.all([
+    getDoc(counterRef),
+    getMaxStoredSequence(prefix, type),
+  ]).then(([counterSnapshot, storedMax]) => ({
+    prefix,
+    next: Math.max(readCounterValue(counterSnapshot.data()), storedMax) + 1,
+  }))
 }
 
-export function getNextPmNumber(dateTime: string, timKerja = "") {
-  return getNextRecordNumber(dateTime, timKerja, "pm", "nomorPm")
+export function getNextLkmNumber(dateTime: string) {
+  return getNextRecordNumber(dateTime, "lkm", "nomorLkm")
 }
 
-export function getNextMeterNumber(dateTime: string, timKerja: string, type: MeterRecordType) {
-  return getNextRecordNumber(dateTime, timKerja, type, "nomorMeter")
+export function getNextPmNumber(dateTime: string) {
+  return getNextRecordNumber(dateTime, "pm", "nomorPm")
+}
+
+export function getNextMeterNumber(dateTime: string, type: MeterRecordType) {
+  return getNextRecordNumber(dateTime, type, "nomorMeter")
+}
+
+export function peekNextLkmNumber(dateTime: string) {
+  return peekNextRecordNumber(dateTime, "lkm").then(({ prefix, next }) => formatRecordNumber(prefix, next))
+}
+
+export function peekNextPmNumber(dateTime: string) {
+  return peekNextRecordNumber(dateTime, "pm").then(({ prefix, next }) => formatRecordNumber(prefix, next))
+}
+
+export function peekNextMeterNumber(dateTime: string, type: MeterRecordType) {
+  return peekNextRecordNumber(dateTime, type).then(({ prefix, next }) => formatRecordNumber(prefix, next))
 }
 
 export interface LastMeterRecord {

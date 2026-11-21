@@ -11,38 +11,83 @@ const RECORD_NUMBER_PREFIX: Record<NumberedRecordType, string> = {
   "water-meter": "air",
 }
 
-/** Prefix nomor: <jenis>-<tanggal>-<jam kerja>- . `Non Shift` memakai token `ns`. Counter 3 digit ditambahkan pemanggil. */
-export function buildRecordNumberPrefix(
-  dateTime: string,
-  timKerja = "",
-  type: NumberedRecordType = "lkm"
-) {
-  const date = new Date(dateTime)
-  if (Number.isNaN(date.getTime())) {
-    throw new Error(`Tanggal dan jam ${type.toUpperCase()} tidak valid`)
-  }
+/** Field di `recordData` yang menyimpan nomor untuk setiap jenis catatan. */
+export const RECORD_NUMBER_FIELD: Record<NumberedRecordType, NumberField> = {
+  lkm: "nomorLkm",
+  pm: "nomorPm",
+  "gas-meter": "nomorMeter",
+  "electricity-meter": "nomorMeter",
+  "water-meter": "nomorMeter",
+}
 
+/** Path field Firestore yang dipakai untuk mencari nomor tersimpan. */
+export const RECORD_NUMBER_FIELD_PATH: Record<NumberedRecordType, string> = {
+  lkm: "recordData.nomorLkm",
+  pm: "recordData.nomorPm",
+  "gas-meter": "recordData.nomorMeter",
+  "electricity-meter": "recordData.nomorMeter",
+  "water-meter": "recordData.nomorMeter",
+}
+
+function parseInputDate(dateTime: string) {
+  // Input tanggal saja (LKM/PM) harus tetap mewakili tanggal tersebut, bukan
+  // bergeser ke hari sebelumnya ketika cutoff 06:00 diterapkan.
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(dateTime)
+  if (dateOnly) {
+    return new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]), 12, 0, 0, 0)
+  }
+  return new Date(dateTime)
+}
+
+/**
+ * Hari operasional memakai cutoff 06:00. Sebelum jam 06:00 masih dihitung
+ * sebagai hari kalender sebelumnya.
+ */
+export function getOperationalDate(dateTime: string) {
+  const date = parseInputDate(dateTime)
+  if (Number.isNaN(date.getTime())) {
+    throw new Error(`Tanggal dan jam ${dateTime} tidak valid`)
+  }
+  if (date.getHours() < 6) date.setDate(date.getDate() - 1)
+  return date
+}
+
+/** Kunci tanggal urut (ddMMyy) sesuai hari operasional. */
+export function getOperationalDateKey(dateTime: string) {
+  const date = getOperationalDate(dateTime)
   const yy = String(date.getFullYear()).slice(-2)
   const mm = String(date.getMonth() + 1).padStart(2, "0")
   const dd = String(date.getDate()).padStart(2, "0")
-  const shiftMatch = timKerja.match(/shift\s*([123])/i)
-  const isNonShift = /^non\s*shift$/i.test(timKerja.trim())
-  const hour = date.getHours()
-  const shift = shiftMatch
-    ? `s${shiftMatch[1]}`
-    : isNonShift
-      ? "ns"
-      : timKerja
-        ? timKerja.trim().toLowerCase().replace(/\s+/g, "-")
-        : hour >= 6 && hour < 14
-          ? "s1"
-          : hour >= 14 && hour < 22
-            ? "s2"
-            : "s3"
-
-  return `${RECORD_NUMBER_PREFIX[type]}-${dd}${mm}${yy}-${shift}-`
+  return `${dd}${mm}${yy}`
 }
 
-export function buildLkmNumberPrefix(dateTime: string, timKerja = "") {
-  return buildRecordNumberPrefix(dateTime, timKerja, "lkm")
+/**
+ * Prefix nomor lintas tim: `<jenis>-<hari operasional>-`.
+ * Nomor tidak lagi memuat jam kerja/regu supaya urutannya benar-benar global
+ * di semua laporan dengan jenis dan hari operasional yang sama.
+ */
+export function buildRecordNumberPrefix(dateTime: string, type: NumberedRecordType = "lkm") {
+  const dateKey = getOperationalDateKey(dateTime)
+  return `${RECORD_NUMBER_PREFIX[type]}-${dateKey}-`
+}
+
+/** Kompatibel dengan pemanggil lama yang masih mengirim argumen tim kerja. */
+export function buildLkmNumberPrefix(dateTime: string, _timKerja = "") {
+  return buildRecordNumberPrefix(dateTime, "lkm")
+}
+
+/**
+ * Ambil nomor urut dari catatan tersimpan. Format baru `jenis-ddMMyy-NNN` dan
+ * format lama `jenis-ddMMyy-<regu>-NNN` keduanya dikenali supaya laporan lama
+ * tetap menjadi acuan nomor berikutnya.
+ */
+export function parseRecordSequence(value: string, prefix: string) {
+  const trimmed = value.trim()
+  if (!trimmed.startsWith(prefix)) return null
+
+  const match = trimmed.slice(prefix.length).match(/^(?:[^-\s]+-)?(\d+)$/)
+  if (!match) return null
+
+  const sequence = Number(match[1])
+  return Number.isSafeInteger(sequence) && sequence > 0 ? sequence : null
 }

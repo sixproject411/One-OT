@@ -10,10 +10,14 @@
  * 2. Project Settings -> Script Properties, tambahkan:
  *      UPLOAD_SECRET     = rahasia bersama dengan env GOOGLE_DRIVE_UPLOAD_SECRET
  *      DRIVE_FOLDER_ID   = ID folder Drive tujuan
+ *      SYNC_ENDPOINT     = https://one-ot.vercel.app/api/cron/sync-laporan-teknik
+ *      CRON_SECRET       = rahasia bersama dengan env CRON_SECRET di Vercel
  * 3. Deploy -> New deployment -> Web app:
  *      Execute as:       Me
  *      Who has access:   Anyone
  *    Setelah deploy, salin Web app URL ke env GOOGLE_DRIVE_UPLOAD_WEBHOOK_URL.
+ * 4. Auto-sync: jalankan installAutoSyncTrigger() sekali dari Apps Script editor
+ *    (Extensions -> Apps Script -> Run) agar checkAutoSync() dipanggil tiap menit.
  *
  * Contract request POST (JSON):
  *   { secret, folderId, fileName, mimeType, base64 }
@@ -78,6 +82,55 @@ function doPost(e) {
   } catch (error) {
     return respond({ ok: false, error: String(error && error.message ? error.message : error) })
   }
+}
+
+/**
+ * Dipanggil time-driven trigger tiap menit untuk memeriksa auto-sync Sheet.
+ * Endpoint yang dipanggil sudah melakukan debounce 10 menit di server, jadi
+ * script ini hanya perlu memanggilnya berulang.
+ */
+function checkAutoSync() {
+  const properties = PropertiesService.getScriptProperties()
+  const endpoint = String(properties.getProperty("SYNC_ENDPOINT") || "").trim()
+  const secret = properties.getProperty("CRON_SECRET")
+
+  if (!endpoint || !secret) {
+    console.error("SYNC_ENDPOINT / CRON_SECRET belum diset di Script Properties")
+    return
+  }
+
+  try {
+    const response = UrlFetchApp.fetch(endpoint, {
+      method: "get",
+      headers: { Authorization: "Bearer " + secret },
+      muteHttpExceptions: true,
+    })
+    const code = response.getResponseCode()
+    const body = response.getContentText()
+    if (code !== 200) {
+      console.error("Auto-sync HTTP " + code + ": " + body)
+      return
+    }
+
+    const result = JSON.parse(body)
+    if (!result.ok) console.error("Auto-sync gagal: " + body)
+  } catch (error) {
+    console.error("Auto-sync error: " + String(error))
+  }
+}
+
+/**
+ * Pasang trigger auto-sync sekali. Trigger lama dengan handler sama dihapus
+ * supaya tidak ada duplikat pemanggilan.
+ */
+function installAutoSyncTrigger() {
+  const triggers = ScriptApp.getProjectTriggers()
+  for (const trigger of triggers) {
+    if (trigger.getHandlerFunction() === "checkAutoSync") {
+      ScriptApp.deleteTrigger(trigger)
+    }
+  }
+  ScriptApp.newTrigger("checkAutoSync").timeBased().everyMinutes(1).create()
 }
 
 function respond(body) {

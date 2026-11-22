@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server"
 
+import { decideAutoSync } from "@/features/input-laporan-teknik/lib/auto-sync"
 import { getAdminDb } from "@/lib/firebase/admin-app"
 import {
   getGoogleSyncConfig,
@@ -36,22 +37,36 @@ export async function GET(request: Request) {
       .collection("projects")
       .doc("input-laporan-teknik")
       .collection("reports")
+      .orderBy("updatedAt", "desc")
       .limit(200)
       .get()
 
-    const reports: SyncReport[] = snapshot.docs
-      .filter((document) => document.data().syncStatus !== "synced")
-      .slice(0, BATCH_SIZE)
-      .map((document) => ({ ...(document.data() as Omit<SyncReport, "id">), id: document.id }))
+    const reports: SyncReport[] = snapshot.docs.map((document) => ({
+      ...(document.data() as Omit<SyncReport, "id">),
+      id: document.id,
+    }))
 
-    if (reports.length === 0) {
-      return NextResponse.json({ ok: true, processed: 0, synced: 0, failed: 0, errors: [] })
+    const decision = decideAutoSync(reports)
+    if (decision.deferred || decision.candidates.length === 0) {
+      return NextResponse.json({
+        ok: true,
+        processed: 0,
+        synced: 0,
+        failed: 0,
+        errors: [],
+        deferred: decision.deferred,
+        reason: decision.reason,
+        nextEligibleInMs: decision.nextEligibleInMs,
+      })
     }
 
-    const summary = await syncReports(db, reports, config)
+    const batch = decision.candidates.slice(0, BATCH_SIZE)
+    const summary = await syncReports(db, batch, config)
     return NextResponse.json({
       ok: summary.failed === 0,
       batchSize: BATCH_SIZE,
+      reason: decision.reason,
+      nextEligibleInMs: decision.nextEligibleInMs,
       ...summary,
     })
   } catch (error) {

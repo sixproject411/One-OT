@@ -54,7 +54,29 @@ https://domain-anda/api/cron/cleanup-power-history?secret=<CRON_SECRET>
 ```
 setiap hari pukul 00:00 WIB.
 
-## 4. Firmware OTA (gratis)
+## 4. Auto-sync Sheet Laporan Teknik (gratis)
+
+Laporan teknik tidak langsung masuk Sheet saat dicatat. Sinkron terjadi otomatis
+**10 menit setelah laporan terakhir masuk**; jika ada laporan baru dalam 10 menit,
+hitungan mundur direset dari laporan paling akhir. Laporan yang gagal dicoba lagi
+setelah **30 menit**.
+
+Setup sekali:
+
+1. Buka Apps Script project untuk web app Drive
+   (`scripts/apps-script/laporan-teknik-drive-upload.gs`).
+2. Project Settings → Script Properties, tambahkan:
+   - `SYNC_ENDPOINT` = `https://one-ot.vercel.app/api/cron/sync-laporan-teknik`
+   - `CRON_SECRET` = sama dengan `CRON_SECRET` di Vercel
+3. Extensions → Apps Script → pilih fungsi `installAutoSyncTrigger` → **Run**.
+   Trigger `checkAutoSync` lalu berjalan tiap menit.
+4. Tombol "Sync sekarang" dan "Rebuild Sheet" di dashboard tetap tersedia untuk
+   admin. Vercel cron harian tetap dipertahankan sebagai fallback.
+
+Endpoint `/api/cron/sync-laporan-teknik` mengembalikan `deferred: true` saat masih
+dalam masa tunggu, sehingga aman dipanggil tiap menit.
+
+## 5. Firmware OTA (gratis)
 - Upload web dan unduhan firmware memakai Supabase Storage bucket `firmware` (public).
 - Firmware mengunduh lewat HTTPS dari `FIRMWARE_OTA_BASE_URL` di
   `firmware/UPAPowerMonitoring/UPAPowerMonitorV1/Config.h`.
@@ -65,6 +87,6 @@ setiap hari pukul 00:00 WIB.
 - Tanpa perangkat fisik, alur web dan metadata bisa diuji, tetapi flashing nyata
   tetap perlu verifikasi di hardware.
 
-## 5. Google Sign-In
+## 6. Google Sign-In
 - Firebase Console → Authentication → Sign-in method → enable Google.
 - Tambahkan Authorized domains (`localhost`, domain produksi).

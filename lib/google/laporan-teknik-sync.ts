@@ -108,10 +108,13 @@ export interface SyncReport {
   recordType?: string
   recordData?: Record<string, unknown>
   status?: string
+  syncStatus?: "not_synced" | "synced" | "failed"
   downtimeMenit?: number
   attachments?: SyncAttachment[]
   createdAt?: unknown
   updatedAt?: unknown
+  /** Waktu percobaan sinkron terakhir; dipakai backoff auto-sync saat gagal. */
+  syncedAt?: unknown
 }
 
 export interface GoogleSyncConfig {
@@ -666,7 +669,8 @@ export async function syncReports(
             .doc(report.id)
             .update({
               syncStatus: "failed",
-              syncedAt: null,
+              // Catat waktu percobaan agar auto-sync bisa memberi jeda sebelum retry.
+              syncedAt: Timestamp.fromDate(new Date(syncedAt)),
               sheetTab: null,
               sheetRowNumber: null,
             })

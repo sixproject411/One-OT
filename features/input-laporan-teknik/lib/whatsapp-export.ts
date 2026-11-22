@@ -1,0 +1,122 @@
+import { format } from "date-fns"
+
+import { STATUS_LABELS } from "../model/constants"
+import type { LaporanTeknik } from "../model/types"
+import { resolveReportJamKerja } from "./jam-kerja"
+import { isWorkflowRecordType } from "./report-type"
+
+export interface WhatsAppFilterInfo {
+  date?: string
+  jamKerja?: string
+  team?: string
+  search?: string
+}
+
+const NUMBER_FORMAT = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 })
+
+function toDate(value: LaporanTeknik["tanggalKejadian"]): Date | null {
+  if (!value || typeof value.toDate !== "function") return null
+  try {
+    const date = value.toDate()
+    return date instanceof Date && !Number.isNaN(date.getTime()) ? date : null
+  } catch {
+    return null
+  }
+}
+
+function sortedReports(reports: LaporanTeknik[]): LaporanTeknik[] {
+  return [...reports].sort((left, right) => {
+    const leftDate = toDate(left.tanggalKejadian) ?? toDate(left.createdAt)
+    const rightDate = toDate(right.tanggalKejadian) ?? toDate(right.createdAt)
+    const leftTime = leftDate?.getTime() ?? 0
+    const rightTime = rightDate?.getTime() ?? 0
+    return leftTime - rightTime
+  })
+}
+
+function reportNumber(report: LaporanTeknik): string {
+  return report.recordData?.nomorLkm
+    || report.recordData?.nomorPm
+    || report.recordData?.nomorMeter
+    || report.nomorLaporan
+    || report.id
+}
+
+function formatNumber(value: unknown): string {
+  return typeof value === "number" && Number.isFinite(value) ? NUMBER_FORMAT.format(value) : ""
+}
+
+function filterDescription(filter: WhatsAppFilterInfo): string {
+  const parts: string[] = []
+
+  if (filter.date?.trim()) {
+    const parsed = new Date(`${filter.date.trim()}T00:00:00`)
+    if (!Number.isNaN(parsed.getTime())) parts.push(format(parsed, "dd/MM/yyyy"))
+    else parts.push(filter.date.trim())
+  }
+  if (filter.jamKerja?.trim() && filter.jamKerja !== "all") parts.push(filter.jamKerja.trim())
+  if (filter.team?.trim() && filter.team !== "all") parts.push(filter.team.trim())
+  if (filter.search?.trim()) parts.push(`Cari: "${filter.search.trim()}"`)
+
+  return parts.length > 0 ? parts.join(" • ") : "Semua laporan terbaru"
+}
+
+function reportBlock(report: LaporanTeknik, index: number): string {
+  const date = toDate(report.tanggalKejadian)
+  const timeLabel = date ? format(date, "HH:mm") : "-"
+  const jamKerja = resolveReportJamKerja(report)
+  const identity = [
+    `${timeLabel}${jamKerja ? ` | ${jamKerja}` : ""}`,
+    report.line.trim() || "-",
+    report.machineName.trim() || "-",
+  ].join(" | ")
+
+  const lines = [
+    `${index + 1}. *${reportNumber(report)}* | ${identity}`,
+  ]
+
+  if (report.deskripsi.trim()) lines.push(`   Kendala: ${report.deskripsi.trim()}`)
+  if (report.tindakanSementara.trim()) lines.push(`   Tindakan: ${report.tindakanSementara.trim()}`)
+
+  if (isWorkflowRecordType(report.recordType)) {
+    const status = STATUS_LABELS[report.status] ?? report.status ?? "-"
+    lines.push(`   Teknisi: ${report.teknisiNama.trim() || "-"} | Status: ${status}`)
+    if (report.downtimeMenit > 0) lines.push(`   Downtime: ${formatNumber(report.downtimeMenit)} menit`)
+  } else {
+    const reading = formatNumber(report.recordData?.reading)
+    const usage = formatNumber(report.recordData?.usage)
+    const unit = report.recordData?.unit?.trim() || ""
+    if (reading || usage) {
+      const suffix = unit ? ` ${unit}` : ""
+      lines.push(`   Pembacaan: ${reading || "-"}${suffix} | Pemakaian: ${usage || "-"}${suffix}`)
+    }
+    if (report.recordData?.meterName?.trim()) lines.push(`   Meter: ${report.recordData.meterName.trim()}`)
+  }
+
+  const photoLinks = (report.attachments ?? [])
+    .map((attachment) => attachment.downloadUrl?.trim())
+    .filter((url): url is string => Boolean(url))
+  photoLinks.forEach((url, photoIndex) => {
+    lines.push(`   Foto ${photoIndex + 1}: ${url}`)
+  })
+
+  return lines.join("\n")
+}
+
+/** Menyusun teks WA dari laporan yang sudah difilter UI. Urutan: tanggal/jam kejadian ascending. */
+export function buildWhatsAppReportText(reports: LaporanTeknik[], filter: WhatsAppFilterInfo): string {
+  const sections = [
+    "*LAPORAN TEKNIK*",
+    filterDescription(filter),
+    `Jumlah: ${reports.length} laporan`,
+  ]
+
+  const ordered = sortedReports(reports)
+  if (ordered.length === 0) {
+    sections.push("", "Belum ada laporan sesuai filter.")
+  } else {
+    sections.push("", ...ordered.map(reportBlock))
+  }
+
+  return sections.join("\n").replace(/\n{3,}/g, "\n\n").trim()
+}

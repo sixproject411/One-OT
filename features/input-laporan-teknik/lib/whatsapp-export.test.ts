@@ -1,0 +1,112 @@
+import assert from "node:assert/strict"
+import test from "node:test"
+
+import { buildWhatsAppReportText } from "./whatsapp-export"
+import type { LaporanTeknik } from "../model/types"
+
+function timestamp(iso: string): LaporanTeknik["tanggalKejadian"] {
+  return { toDate: () => new Date(iso) } as unknown as LaporanTeknik["tanggalKejadian"]
+}
+
+function report(overrides: Partial<LaporanTeknik> = {}): LaporanTeknik {
+  return {
+    id: "report-1",
+    nomorLaporan: "LT-001",
+    tanggalKejadian: timestamp("2026-11-22T07:30:00.000Z"),
+    line: "01",
+    area: "Produksi",
+    machineId: "machine-1",
+    machineName: "Mixer A",
+    kategori: "lainnya",
+    prioritas: "medium",
+    deskripsi: "Belt putus",
+    tindakanSementara: "Mesin dihentikan",
+    recordType: "lkm",
+    recordData: { jamKerja: "Shift 1", timKerja: "Tim A" },
+    pelaporNama: "Arif",
+    teknisiNama: "Budi",
+    status: "in_progress",
+    downtimeMenit: 45,
+    attachments: [],
+    syncStatus: "synced",
+    syncedAt: null,
+    sheetTab: "LKM",
+    sheetRowNumber: 2,
+    createdAt: null,
+    updatedAt: null,
+    createdBy: "",
+    updatedBy: "",
+    ...overrides,
+  }
+}
+
+test("teks WA memakai keterangan filter aktif", () => {
+  const text = buildWhatsAppReportText([report()], {
+    date: "2026-11-22",
+    jamKerja: "Shift 1",
+    team: "Tim A",
+    search: "belt",
+  })
+
+  assert.match(text, /^\*LAPORAN TEKNIK\*/)
+  assert.match(text, /22\/11\/2026 • Shift 1 • Tim A • Cari: "belt"/)
+  assert.match(text, /Jumlah: 1 laporan/)
+})
+
+test("laporan diurutkan berdasarkan tanggal dan jam kejadian", () => {
+  const early = report({ id: "early", nomorLaporan: "LT-EARLY", tanggalKejadian: timestamp("2026-11-22T07:30:00.000Z") })
+  const late = report({ id: "late", nomorLaporan: "LT-LATE", tanggalKejadian: timestamp("2026-11-22T10:15:00.000Z") })
+  const text = buildWhatsAppReportText([late, early], {})
+
+  assert.ok(text.indexOf("LT-EARLY") < text.indexOf("LT-LATE"))
+  assert.match(text, /Jumlah: 2 laporan/)
+})
+
+test("laporan meter memuat pembacaan, pemakaian, dan link foto", () => {
+  const meter = report({
+    id: "meter",
+    recordType: "water-meter",
+    recordData: {
+      nomorMeter: "WM-01",
+      meterName: "Meter Air Utama",
+      reading: 12.5,
+      usage: 2,
+      unit: "m3",
+    },
+    attachments: [
+      {
+        name: "foto.jpg",
+        path: "path/foto.jpg",
+        downloadUrl: "https://supabase.example/foto.jpg",
+        contentType: "image/jpeg",
+        size: 100,
+        createdAt: null,
+      },
+    ],
+  })
+  const text = buildWhatsAppReportText([meter], {})
+
+  assert.match(text, /1\. \*WM-01\*/)
+  assert.match(text, /Pembacaan: 12,5 m3 \| Pemakaian: 2 m3/)
+  assert.match(text, /Meter: Meter Air Utama/)
+  assert.match(text, /Foto 1: https:\/\/supabase\.example\/foto\.jpg/)
+})
+
+test("laporan LKM memuat status, teknisi, dan downtime", () => {
+  const text = buildWhatsAppReportText([report()], {})
+
+  assert.match(text, /Kendala: Belt putus/)
+  assert.match(text, /Tindakan: Mesin dihentikan/)
+  assert.match(text, /Teknisi: Budi \| Status: Dikerjakan/)
+  assert.match(text, /Downtime: 45 menit/)
+})
+
+test("filter kosong dan tanpa hasil tetap menghasilkan teks yang jelas", () => {
+  const empty = buildWhatsAppReportText([], {})
+  assert.match(empty, /Semua laporan terbaru/)
+  assert.match(empty, /Jumlah: 0 laporan/)
+  assert.match(empty, /Belum ada laporan sesuai filter\./)
+
+  const noFilter = buildWhatsAppReportText([report()], {})
+  assert.match(noFilter, /Semua laporan terbaru/)
+})

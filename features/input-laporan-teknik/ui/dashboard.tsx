@@ -13,13 +13,11 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { getAccentClasses, type AccentColor } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
 import { useLaporanTeknik } from "../hooks/use-laporan-teknik"
 import type { LaporanTeknik } from "../model/types"
-import { MachineMasterTab } from "./machine-master-tab"
 import { ReportDetailSheet } from "./report-detail-sheet"
 import { ReportTable } from "./report-table"
 
@@ -34,8 +32,7 @@ interface DashboardProps {
 export function Dashboard({ projectName, projectDescription, accentColor }: DashboardProps) {
   const accent = getAccentClasses(accentColor as AccentColor)
   const { user, userProfile } = useAuth()
-  const { reports, machines, loading, error } = useLaporanTeknik()
-  const [activeTab, setActiveTab] = useState("laporan")
+  const { reports, loading, error } = useLaporanTeknik()
   const [selectedReport, setSelectedReport] = useState<LaporanTeknik | null>(null)
   const [syncMode, setSyncMode] = useState<"incremental" | "rebuild" | null>(null)
 
@@ -94,7 +91,7 @@ export function Dashboard({ projectName, projectDescription, accentColor }: Dash
                 <Button
                   type="button"
                   variant="outline"
-                  className="gap-2"
+                  className="gap-2 transition-all hover:bg-muted"
                   onClick={() => handleSync("incremental")}
                   disabled={syncMode !== null}
                 >
@@ -104,7 +101,7 @@ export function Dashboard({ projectName, projectDescription, accentColor }: Dash
                 <Button
                   type="button"
                   variant="ghost"
-                  className="gap-2"
+                  className="gap-2 transition-colors hover:bg-amber-50 hover:text-amber-700"
                   onClick={() => handleSync("rebuild")}
                   disabled={syncMode !== null}
                 >
@@ -115,38 +112,38 @@ export function Dashboard({ projectName, projectDescription, accentColor }: Dash
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button className="w-full gap-2 shadow-sm md:w-auto">
+                <Button className="w-full gap-2 shadow-sm transition-all hover:shadow-md md:w-auto">
                   <Plus className="h-4 w-4" />
                   Laporan Baru
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
                 <DropdownMenuItem asChild>
-                  <Link href="/projects/input-laporan-teknik/catat/lkm" className="flex items-center gap-2">
+                  <Link href="/projects/input-laporan-teknik/catat/lkm" className="flex items-center gap-2 transition-colors">
                     <FileText className="h-4 w-4 text-muted-foreground" />
                     Input LKM
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link href="/projects/input-laporan-teknik/catat/pm" className="flex items-center gap-2">
+                  <Link href="/projects/input-laporan-teknik/catat/pm" className="flex items-center gap-2 transition-colors">
                     <Wrench className="h-4 w-4 text-muted-foreground" />
                     Input PM
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link href="/projects/input-laporan-teknik/catat/gas-meter" className="flex items-center gap-2">
+                  <Link href="/projects/input-laporan-teknik/catat/gas-meter" className="flex items-center gap-2 transition-colors">
                     <Gauge className="h-4 w-4 text-muted-foreground" />
                     Input Meteran Gas
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link href="/projects/input-laporan-teknik/catat/electricity-meter" className="flex items-center gap-2">
+                  <Link href="/projects/input-laporan-teknik/catat/electricity-meter" className="flex items-center gap-2 transition-colors">
                     <Zap className="h-4 w-4 text-muted-foreground" />
                     Input Meteran Listrik
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link href="/projects/input-laporan-teknik/catat/water-meter" className="flex items-center gap-2">
+                  <Link href="/projects/input-laporan-teknik/catat/water-meter" className="flex items-center gap-2 transition-colors">
                     <Droplets className="h-4 w-4 text-muted-foreground" />
                     Input Meteran Air
                   </Link>
@@ -158,21 +155,7 @@ export function Dashboard({ projectName, projectDescription, accentColor }: Dash
       />
       {error && <p className="text-sm text-destructive">Gagal memuat data: {error}</p>}
 
-      <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-4">
-        <TabsList className="grid h-11 w-full grid-cols-2 gap-1 rounded-xl bg-muted p-1 shadow-sm sm:w-fit">
-          <TabsTrigger value="laporan" className="gap-2 px-4">
-            <ClipboardList className={cn("h-4 w-4", accent.text)} />
-            Daftar Laporan
-          </TabsTrigger>
-          <TabsTrigger value="mesin" className="gap-2 px-4">
-            <Wrench className={cn("h-4 w-4", accent.text)} />
-            Master Mesin
-          </TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="laporan"><ReportTable reports={reports} loading={loading} onSelectReport={setSelectedReport} /></TabsContent>
-        <TabsContent value="mesin"><MachineMasterTab machines={machines} loading={loading} /></TabsContent>
-      </Tabs>
+      <ReportTable reports={reports} loading={loading} onSelectReport={setSelectedReport} />
 
       <ReportDetailSheet report={selectedReport} onOpenChange={(open) => !open && setSelectedReport(null)} actor={actor} />
     </div>

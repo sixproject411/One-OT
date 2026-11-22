@@ -9,78 +9,75 @@ type DriveClient = ReturnType<typeof google.drive>
 export const SHEET_TITLES = ["LKM", "PM", "Gas", "Listrik", "Air"] as const
 export type SheetTitle = (typeof SHEET_TITLES)[number]
 
-const COMMON_HEADERS = [
-  "ID Laporan",
-  "Nomor Laporan",
+/** Hanya kolom yang benar-benar dibutuhkan petugas yang ditampilkan di Sheet. */
+const WORKFLOW_HEADERS = [
   "Tanggal Kejadian",
+  "Nomor Dokumen",
+  "Kode Dokumen",
   "Jam Kerja",
   "Tim Kerja",
   "Line",
-  "Area",
+  "Teknisi",
   "Mesin",
   "Kategori",
-  "Prioritas",
   "Deskripsi",
-  "Tindakan Sementara",
-  "Pelapor",
-  "Teknisi",
-  "Status",
-  "Link Foto Drive",
-  "Link Foto Supabase",
-  "Sync Status",
-  "Synced At",
-  "Dibuat Pada",
-  "Diperbarui Pada",
-  "Catatan Legacy",
-  "Catatan Drive",
+  "Tindakan",
+  "Waktu Diterima",
+  "Waktu Dikerjakan",
+  "Waktu Selesai",
+  "Waktu Diserahkan",
+  "Spare Part",
+  "Link Foto LKM",
+  "Link Foto Sebelum",
+  "Link Foto Sesudah",
 ]
 
-const WORKFLOW_TAIL = [
-  "Nomor Dokumen",
-  "Kode Dokumen",
-  "Downtime Menit",
-  "Hasil Perawatan",
-  "Spare Part",
+const METER_HEADERS = [
+  "Tanggal Kejadian",
+  "Jam Kerja",
+  "Nomor Meter",
+  "Nama Meter",
+  "Pembacaan",
+  "Unit",
+  "Pemakaian",
+  "Link Foto Meter",
+  "Mesin",
+  "Line",
+  "Tim Kerja",
+]
+
+/** PM bukan pekerjaan downtime, jadi seluruh waktu downtime tidak ditampilkan. */
+const DOWNTIME_TIME_HEADERS = [
   "Waktu Diterima",
   "Waktu Dikerjakan",
   "Waktu Selesai",
   "Waktu Diserahkan",
 ]
 
-const METER_TAIL = [
-  "Nomor Meter",
-  "Nama Meter",
-  "Pembacaan",
-  "Unit",
-  "Pemakaian",
-]
+function workflowHeaders(isLkm: boolean): string[] {
+  const headers = [...WORKFLOW_HEADERS]
+  if (!isLkm) {
+    for (const header of DOWNTIME_TIME_HEADERS) {
+      const index = headers.indexOf(header)
+      if (index >= 0) headers.splice(index, 1)
+    }
+    return headers
+  }
+  // Hanya LKM yang memiliki downtime, tepat setelah Waktu Diserahkan.
+  headers.splice(15, 0, "Downtime Menit")
+  return headers
+}
 
 export const SHEET_HEADERS: Record<SheetTitle, string[]> = {
-  LKM: [...COMMON_HEADERS, ...WORKFLOW_TAIL],
-  PM: [...COMMON_HEADERS, ...WORKFLOW_TAIL],
-  Gas: [...COMMON_HEADERS, ...METER_TAIL],
-  Listrik: [...COMMON_HEADERS, ...METER_TAIL],
-  Air: [...COMMON_HEADERS, ...METER_TAIL],
-}
-
-const STATUS_LABELS: Record<string, string> = {
-  reported: "Dilaporkan",
-  in_progress: "Dikerjakan",
-  waiting_part: "Menunggu Spare Part",
-  resolved: "Selesai Diperbaiki",
-  closed: "Ditutup",
-  cancelled: "Dibatalkan",
-}
-
-const MAINTENANCE_LABELS: Record<string, string> = {
-  completed: "Selesai",
-  "follow-up": "Perlu tindak lanjut",
-  incomplete: "Belum selesai",
+  LKM: workflowHeaders(true),
+  PM: workflowHeaders(false),
+  Gas: [...METER_HEADERS],
+  Listrik: [...METER_HEADERS],
+  Air: [...METER_HEADERS],
 }
 
 /** Rentang ini sengaja lebih lebar dari jumlah kolom agar aman saat header bertambah. */
 const READ_RANGE = "A1:ZZ1"
-const CLEAR_RANGE_SUFFIX = "A2:ZZ10000"
 const APPEND_RANGE_SUFFIX = "A:ZZ"
 
 export interface SyncAttachment {
@@ -227,6 +224,17 @@ function reportNumber(report: SyncReport): string {
     || stringValue(report.nomorLaporan)
 }
 
+/**
+ * Kunci baris Sheet: Nomor Dokumen untuk LKM/PM, Nomor Meter untuk tab meter.
+ * ID Laporan tidak lagi ditampilkan, sehingga kecocokan baris memakai nomor ini.
+ */
+export function sheetRowKey(sheet: SheetTitle, report: SyncReport): string {
+  const data = report.recordData ?? {}
+  if (sheet === "LKM") return stringValue(data.nomorLkm) || reportNumber(report)
+  if (sheet === "PM") return stringValue(data.nomorPm) || reportNumber(report)
+  return stringValue(data.nomorMeter) || reportNumber(report)
+}
+
 function sparePartsLabel(value: unknown): string {
   if (!Array.isArray(value)) return ""
   return value
@@ -241,67 +249,85 @@ function sparePartsLabel(value: unknown): string {
     .join(", ")
 }
 
-export function buildSheetRow(
-  sheet: SheetTitle,
-  report: SyncReport,
-  driveLinks: string[],
-  syncedAt: string,
-  driveNote = ""
-): unknown[] {
+/**
+ * Foto dikelompokkan per kategori ke kolom masing-masing. Beberapa foto dalam
+ * satu kategori tetap berada di sel yang sama, dipisah dengan baris baru.
+ */
+function photoLinksByCategory(
+  attachments: SyncAttachment[],
+  buckets: Record<string, string[]>
+): Record<string, string> {
+  const result: Record<string, string> = {}
+  for (const [column, categories] of Object.entries(buckets)) {
+    result[column] = attachments
+      .filter((item) => categories.includes(stringValue(item.category)))
+      // Yang ditampilkan di Sheet adalah salinan Drive; URL Supabase tetap
+      // disimpan di Firestore sebagai sumber gambar, bukan untuk ditampilkan.
+      .map((item) => stringValue(item.driveWebViewLink))
+      .filter(Boolean)
+      .join("\n")
+  }
+  return result
+}
+
+export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] {
   const data = report.recordData ?? {}
   const attachments = report.attachments ?? []
   const jamKerja = stringValue(data.jamKerja) || stringValue(data.shift)
   const kategori = stringValue(data.kategoriKerusakan) || stringValue(report.kategori)
-  const status = STATUS_LABELS[report.status ?? ""] ?? stringValue(report.status)
-  const base: unknown[] = [
-    report.id,
-    reportNumber(report),
-    toIsoString(report.tanggalKejadian),
-    jamKerja,
-    stringValue(data.timKerja),
-    stringValue(report.line),
-    stringValue(report.area),
-    stringValue(report.machineName) || stringValue(data.nomorMesin),
-    kategori,
-    stringValue(report.prioritas),
-    stringValue(report.deskripsi),
-    stringValue(report.tindakanSementara),
-    stringValue(report.pelaporNama),
-    stringValue(report.teknisiNama),
-    status,
-    driveLinks.filter(Boolean).join("\n"),
-    attachments.map((item) => stringValue(item.downloadUrl)).filter(Boolean).join("\n"),
-    "synced",
-    syncedAt,
-    toIsoString(report.createdAt),
-    toIsoString(report.updatedAt),
-    report.recordType ? "" : "Legacy tanpa recordType",
-    driveNote,
-  ]
 
   if (sheet === "LKM" || sheet === "PM") {
-    const maintenance = stringValue(data.maintenanceResult)
+    // Foto tanpa kategori (data lama) dan foto pendukung masuk ke Link Foto LKM.
+    const photos = photoLinksByCategory(attachments, {
+      lkm: ["lkm", "support", ""],
+      before: ["before"],
+      after: ["after"],
+    })
+
     return [
-      ...base,
-      sheet === "LKM" ? stringValue(data.nomorLkm) : stringValue(data.nomorPm),
+      toIsoString(report.tanggalKejadian),
+      sheetRowKey(sheet, report),
       sheet === "LKM" ? stringValue(data.kodeDowntime) : stringValue(data.kodePm),
-      numberValue(report.downtimeMenit),
-      MAINTENANCE_LABELS[maintenance] ?? maintenance,
+      jamKerja,
+      stringValue(data.timKerja),
+      stringValue(report.line),
+      stringValue(report.teknisiNama),
+      stringValue(report.machineName) || stringValue(data.nomorMesin),
+      kategori,
+      stringValue(report.deskripsi),
+      stringValue(report.tindakanSementara),
+      ...(sheet === "LKM"
+        ? [
+            stringValue(data.waktuDiterima),
+            stringValue(data.waktuDikerjakan),
+            stringValue(data.waktuSelesai),
+            stringValue(data.waktuDiserahkan),
+            numberValue(report.downtimeMenit),
+          ]
+        : []),
       sparePartsLabel(data.sparePartsUsed),
-      stringValue(data.waktuDiterima),
-      stringValue(data.waktuDikerjakan),
-      stringValue(data.waktuSelesai),
-      stringValue(data.waktuDiserahkan),
+      photos.lkm,
+      photos.before,
+      photos.after,
     ]
   }
 
+  const photos = photoLinksByCategory(attachments, {
+    meter: ["meter", "lkm", "support", ""],
+  })
+
   return [
-    ...base,
-    stringValue(data.nomorMeter),
+    toIsoString(report.tanggalKejadian),
+    jamKerja,
+    sheetRowKey(sheet, report),
     stringValue(data.meterName),
     numberValue(data.reading),
     stringValue(data.unit),
     numberValue(data.usage),
+    photos.meter,
+    stringValue(report.machineName) || stringValue(data.nomorMesin),
+    stringValue(report.line),
+    stringValue(data.timKerja),
   ]
 }
 
@@ -374,14 +400,18 @@ async function ensureHeader(sheets: SheetsClient, spreadsheetId: string, sheet: 
 async function readRowMap(sheets: SheetsClient, spreadsheetId: string, sheet: SheetTitle) {
   const response = await sheets.spreadsheets.values.get({
     spreadsheetId,
-    range: `'${sheet}'!A:A`,
+    range: `'${sheet}'!A:ZZ`,
   })
   const rows = response.data.values ?? []
+  const keyHeader = sheet === "LKM" || sheet === "PM" ? "Nomor Dokumen" : "Nomor Meter"
+  const keyColumn = SHEET_HEADERS[sheet].indexOf(keyHeader)
   const map = new Map<string, number>()
+  if (keyColumn < 0) return map
+
   rows.forEach((row, index) => {
     if (index === 0) return
-    const id = stringValue(row[0]).trim()
-    if (id) map.set(id, index + 1)
+    const key = stringValue(row[keyColumn]).trim()
+    if (key) map.set(key, index + 1)
   })
   return map
 }
@@ -528,11 +558,13 @@ export async function clearSheetData(config: GoogleSyncConfig) {
   const sheets = google.sheets({ version: "v4", auth: config.auth })
   await ensureTabs(sheets, config.spreadsheetId)
   await Promise.all(SHEET_TITLES.map(async (sheet) => {
-    await ensureHeader(sheets, config.spreadsheetId, sheet)
+    // Hapus seluruh isi termasuk baris header lama. Jika hanya baris data yang
+    // dihapus, kolom header yang lebih lebar dari layout baru akan tertinggal.
     await sheets.spreadsheets.values.clear({
       spreadsheetId: config.spreadsheetId,
-      range: `'${sheet}'!${CLEAR_RANGE_SUFFIX}`,
+      range: `'${sheet}'!A1:ZZ10000`,
     })
+    await ensureHeader(sheets, config.spreadsheetId, sheet)
   }))
 }
 
@@ -578,15 +610,10 @@ export async function syncReports(
         const driveErrors = updatedAttachments
           .map((item) => item.driveError)
           .filter((message): message is string => Boolean(message))
-        const row = buildSheetRow(
-          sheet,
-          { ...report, attachments: updatedAttachments },
-          updatedAttachments.map((item) => item.driveWebViewLink ?? ""),
-          syncedAt,
-          driveErrors.join(" | ")
-        )
+        const row = buildSheetRow(sheet, { ...report, attachments: updatedAttachments })
+        const rowKey = sheetRowKey(sheet, report)
 
-        const existingRow = rowMap.get(report.id)
+        const existingRow = rowMap.get(rowKey)
         let sheetRowNumber: number | null = null
         if (existingRow) {
           await sheets.spreadsheets.values.update({
@@ -605,7 +632,7 @@ export async function syncReports(
             requestBody: { values: [row] },
           })
           sheetRowNumber = rowNumberFromRange(appended.data.updates?.updatedRange)
-          rowMap.set(report.id, sheetRowNumber ?? rowMap.size + 2)
+          rowMap.set(rowKey, sheetRowNumber ?? rowMap.size + 2)
         }
 
         await db

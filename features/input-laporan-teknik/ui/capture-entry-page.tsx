@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Loader2, Plus, Save, Trash2 } from "lucide-react"
+import { ArrowLeft, Camera, ChevronDown, Clock3, FileText, Info, Loader2, Package, Plus, Save, Trash2 } from "lucide-react"
 import { toast } from "sonner"
 import type { Timestamp } from "firebase/firestore"
 
@@ -44,6 +44,7 @@ import {
   resolveReportJamKerja,
 } from "../lib/jam-kerja"
 import { clearFormDraft, formDraftKey, readFormDraft, writeFormDraft } from "../lib/form-draft"
+import { buildRecordCode } from "../lib/record-code"
 import { PhotoInput } from "./photo-input"
 
 interface CaptureEntryPageProps {
@@ -96,40 +97,6 @@ function isValidDowntimeSequence(waktuDiterima: string, waktuDikerjakan: string,
   return times.every((value) => Number.isFinite(value)) && times.every((value, index) => index === 0 || value >= times[index - 1])
 }
 
-function normalizeDowntimeCodePart(value: string) {
-  return value
-    .trim()
-    .toLowerCase()
-    .replace(/^(line|shift)\s*/i, "")
-    .replace(/-/g, " ")
-    .replace(/\s+/g, " ")
-    .replace(/[^a-z0-9 ]/g, "")
-}
-
-function buildRecordCode(type: "lkm" | "pm", input: {
-  dateTime: string
-  timKerja: string
-  line: string
-  machineCode: string
-  nomorMesin: string
-  kategori: KerusakanCategory | ""
-}) {
-  const date = new Date(input.dateTime)
-  if (Number.isNaN(date.getTime())) return ""
-
-  const yy = String(date.getFullYear()).slice(-2)
-  const mm = String(date.getMonth() + 1).padStart(2, "0")
-  const dd = String(date.getDate()).padStart(2, "0")
-  const teamMatch = input.timKerja.match(/\d{2}/)
-  const lineMatch = input.line.match(/\d{2}/)
-  const teamCode = teamMatch?.[0] ?? lineMatch?.[0] ?? "00"
-  const machineCode = normalizeDowntimeCodePart(input.machineCode) || "00"
-  const nomorMesin = normalizeDowntimeCodePart(input.nomorMesin) || "00"
-  const kategori = input.kategori ? normalizeDowntimeCodePart(input.kategori.replace(/^kerusakan-/i, "")) : ""
-
-  return `${type}-${dd}${mm}${yy}-${teamCode}-${machineCode}-${nomorMesin}-${kategori}`
-}
-
 function isWorkOrderType(type: TechnicalRecordType) {
   return type === "lkm" || type === "pm"
 }
@@ -160,6 +127,177 @@ function initialValues(dateOnly = false): CaptureFormState {
 }
 
 const TEAM_OPTIONS = ["Shift 1", "Shift 2", "Shift 3", "Repair", "Packing", "Utility", "WWTP"]
+
+const MACHINE_NAME_OPTIONS = [
+  "giling gula",
+  "atm",
+  "caotech",
+  "ballmill",
+  "storage",
+  "oven",
+  "tbk",
+  "spreading",
+  "cooler",
+  "cutting",
+  "packing primer",
+  "karton sealer",
+] as const
+
+const MACHINE_NAME_DATALIST_ID = "machine-name-options"
+
+function normalizeMachineValue(value: string) {
+  return value.trim().toLowerCase()
+}
+
+function findMachineByInput(machines: Machine[], input: string) {
+  const normalized = normalizeMachineValue(input)
+  return machines.find((machine) =>
+    machine.id === input
+    || normalizeMachineValue(machine.name) === normalized
+    || normalizeMachineValue(machine.code) === normalized
+  )
+}
+
+interface MachineNameFieldProps {
+  value: string
+  onChange: (value: string) => void
+  machines: Machine[]
+  machinesLoading: boolean
+  machinesError: string | null
+}
+
+function MachineNameField({ value, onChange, machines, machinesLoading, machinesError }: MachineNameFieldProps) {
+  const options = Array.from(
+    new Map(
+      [...MACHINE_NAME_OPTIONS, ...machines.map((machine) => machine.name), value.trim()]
+        .filter(Boolean)
+        .map((name) => [normalizeMachineValue(name), name] as const)
+    ).values()
+  )
+
+  return (
+    <div>
+      <div className="relative">
+        <Input
+          id="machineId"
+          list={MACHINE_NAME_DATALIST_ID}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={machinesLoading ? "Memuat daftar mesin..." : "Pilih dari daftar atau ketik manual"}
+          className="pr-9"
+          autoComplete="off"
+        />
+        <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+        <datalist id={MACHINE_NAME_DATALIST_ID}>
+          {options.map((name) => <option key={name} value={name} />)}
+        </datalist>
+      </div>
+      {machinesError && (
+        <p className="mt-1 text-xs text-muted-foreground">
+          Daftar master belum tersedia. Anda tetap bisa mengetik nama mesin manual.
+        </p>
+      )}
+    </div>
+  )
+}
+
+const GAS_LOCATION_OPTIONS = [
+  "Main Line Gas PGN",
+  "Main Line Gas CNG",
+  "Gas A Line 09",
+  "Gas A Line 18",
+  "Gas B Line 18",
+  "Gas A Line 19",
+  "Gas B Line 19",
+  "Gas A Line 20",
+  "Gas B Line 20",
+  "Gas A Line 21",
+  "Gas A Line 22",
+  "Gas A Line 23",
+  "Gas A Line 24",
+  "Gas B Line 24",
+] as const
+
+const ELECTRICITY_LOCATION_OPTIONS = [
+  "Meteran gardu pln LWBP 1",
+  "Meteran gardu pln LWBP 2",
+  "Meteran gardu pln WBP",
+  "Meteran mdp LWBP",
+  "Meteran mdp WBP",
+  "SDP L 9 tarif 1",
+  "SDP L 9 tarif 2",
+  "SDP L 18 tarif 1",
+  "SDP L 18 tarif 2",
+  "SDP L 19 tarif 1",
+  "SDP L 20 tarif 1",
+  "SDP L 20 tarif 2",
+  "SDP L 21–22 tarif 1",
+  "SDP L 21–22 tarif 2",
+  "SDP L 23–24 tarif 1",
+  "SDP L 23–24 tarif 2",
+  "SDP Utility tarif 1",
+  "SDP Utility tarif 2",
+  "SDP BM-ATM L 19–24 tarif 1",
+  "SDP BM-ATM L 19–24 tarif 2",
+  "Panel AHU 2 tarif 1",
+  "Panel AHU 2 tarif 2",
+  "Panel AHU 3 tarif 1",
+  "Panel AHU 3 tarif 2",
+  "SDP Gudang baru",
+] as const
+
+const WATER_LOCATION_OPTIONS = [
+  "Flow Meter Air Umum",
+  "Flow Meter Air Sumur 1",
+  "Flow Meter Air Sumur 2",
+  "Flow Meter Air Tandon",
+  "Flow Meter Influent",
+  "Flow Meter Efluent",
+  "Flow Meter STP Inlet",
+  "Flow Meter STP Outlet",
+] as const
+
+const METER_LOCATION_DATALIST_ID = "meter-location-options"
+
+function meterLocationOptions(type: MeterRecordType) {
+  if (type === "gas-meter") return GAS_LOCATION_OPTIONS
+  if (type === "electricity-meter") return ELECTRICITY_LOCATION_OPTIONS
+  return WATER_LOCATION_OPTIONS
+}
+
+interface MeterLocationFieldProps {
+  type: MeterRecordType
+  value: string
+  onChange: (value: string) => void
+}
+
+function MeterLocationField({ type, value, onChange }: MeterLocationFieldProps) {
+  const options = Array.from(
+    new Map(
+      [...meterLocationOptions(type), value.trim()]
+        .filter(Boolean)
+        .map((name) => [name.toLowerCase(), name] as const)
+    ).values()
+  )
+
+  return (
+    <div className="relative">
+      <Input
+        id="line"
+        list={METER_LOCATION_DATALIST_ID}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        placeholder="Pilih lokasi meter"
+        className="pr-9"
+        autoComplete="off"
+      />
+      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+      <datalist id={METER_LOCATION_DATALIST_ID}>
+        {options.map((name) => <option key={name} value={name} />)}
+      </datalist>
+    </div>
+  )
+}
 
 const WORK_ORDER_CATEGORY_OPTIONS: KerusakanCategory[] = [
   "kerusakan-elektrik",
@@ -216,7 +354,7 @@ function reportToFormValues(report: LaporanTeknik, type: TechnicalRecordType): C
     dateTime: isWorkOrder ? timestampToDateOnly(report.tanggalKejadian) : fallbackDateTime,
     line: report.line,
     area: report.area ?? "",
-    machineId: report.machineId,
+    machineId: report.machineName || report.machineId,
     nomorLkm: nomorDokumen ?? report.nomorLaporan,
     kodeDowntime: kodeDokumen ?? "",
     timKerja: record?.timKerja ?? "",
@@ -285,7 +423,11 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
   const isMeter = type.endsWith("-meter")
   const isLkm = type === "lkm"
   const isWorkOrder = isWorkOrderType(type)
-  const selectedMachine = machines.find((machine) => machine.id === values.machineId)
+  const selectedMachine = findMachineByInput(machines, values.machineId)
+  const machineInputValue = selectedMachine && values.machineId === selectedMachine.id
+    ? selectedMachine.name
+    : values.machineId
+  const machineDisplayName = selectedMachine?.name ?? machineInputValue.trim()
   const parsedReading = values.reading === "" ? Number.NaN : Number(values.reading)
   const meterUsage = lastMeterReading === null || !Number.isFinite(parsedReading)
     ? null
@@ -380,9 +522,10 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
 
     const kodeDokumen = buildRecordCode(type === "pm" ? "pm" : "lkm", {
       dateTime: values.dateTime,
+      jamKerja: values.jamKerja,
       timKerja: values.timKerja,
       line: values.line,
-      machineCode: selectedMachine?.name ?? selectedMachine?.code ?? "",
+      machineCode: machineDisplayName,
       nomorMesin: values.nomorMesin,
       kategori: values.kategori,
     })
@@ -393,12 +536,12 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
     isWorkOrder,
     type,
     values.dateTime,
+    values.jamKerja,
     values.timKerja,
     values.line,
     values.nomorMesin,
     values.kategori,
-    selectedMachine?.code,
-    selectedMachine?.name,
+    machineDisplayName,
   ])
 
   useEffect(() => {
@@ -473,11 +616,11 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
     setValues((current) => ({ ...current, [key]: value }))
   }
 
-  function selectMachine(machineId: string) {
-    const machine = machines.find((item) => item.id === machineId)
+  function selectMachine(machineInput: string) {
+    const machine = findMachineByInput(machines, machineInput)
     setValues((current) => ({
       ...current,
-      machineId,
+      machineId: machineInput,
       line: isWorkOrder ? current.line : machine?.line ?? current.line,
       area: isWorkOrder ? current.area : machine?.area ?? current.area,
     }))
@@ -587,9 +730,10 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
     switch (type) {
       case "lkm":
       case "pm": {
-        const machine = machines.find((item) => item.id === values.machineId)
-        if (!machine) {
-          toast.error("Mesin yang dipilih tidak ditemukan.")
+        const machineName = machineDisplayName
+        const machineId = selectedMachine?.id ?? machineName
+        if (!machineName) {
+          toast.error("Nama mesin wajib diisi.")
           return
         }
         if (isLkm && !isValidDowntimeSequence(values.waktuDiterima, values.waktuDikerjakan, values.waktuSelesai, values.waktuDiserahkan)) {
@@ -604,9 +748,10 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
             : await generateNumber(values.dateTime)
           const kodeDokumen = buildRecordCode(isLkm ? "lkm" : "pm", {
             dateTime: values.dateTime,
+            jamKerja: values.jamKerja,
             timKerja: values.timKerja,
             line: values.line,
-            machineCode: selectedMachine?.name ?? selectedMachine?.code ?? "",
+            machineCode: machineDisplayName,
             nomorMesin: values.nomorMesin,
             kategori: values.kategori,
           })
@@ -615,7 +760,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
             .map((item) => ({ name: item.name.trim(), quantity: item.quantity }))
           const sharedFields = {
             ...common,
-            machineId: values.machineId,
+            machineId,
             timKerja: values.timKerja,
             nomorMesin: values.nomorMesin,
             kategori: values.kategori,
@@ -649,8 +794,8 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
             dateTime: data.dateTime,
             line: data.line,
             area: data.area,
-            machineId: machine.id,
-            machineName: machine.name,
+            machineId,
+            machineName,
             description: data.description,
             action: data.action,
             technician: data.technician,
@@ -764,26 +909,39 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
 
   return (
     <div className="mx-auto w-full max-w-7xl space-y-6 px-4 pb-10 sm:px-6 lg:px-8">
-      <Button variant="outline" asChild>
+      <Button variant="outline" asChild className="transition-colors hover:bg-muted">
         <Link href="/projects/input-laporan-teknik"><ArrowLeft className="mr-2 h-4 w-4" />Kembali</Link>
       </Button>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>{isEditing ? `Edit ${TECHNICAL_RECORD_TYPE_LABELS[type]}` : TECHNICAL_RECORD_TYPE_LABELS[type]}</CardTitle>
-          <CardDescription>
-            {isEditing
-              ? "Perbarui data catatan teknik, lalu simpan perubahan."
-              : "Isi data pencatatan teknik. Catatan disimpan setelah formulir berhasil dikirim."}
-          </CardDescription>
+      <Card className="overflow-hidden shadow-sm">
+        <CardHeader className="border-b bg-gradient-to-r from-muted/60 to-transparent">
+          <div className="flex items-start gap-3">
+            <div className="rounded-lg border bg-card p-2.5 shadow-sm">
+              <FileText className="h-5 w-5 text-muted-foreground" />
+            </div>
+            <div className="space-y-1">
+              <CardTitle>{isEditing ? `Edit ${TECHNICAL_RECORD_TYPE_LABELS[type]}` : TECHNICAL_RECORD_TYPE_LABELS[type]}</CardTitle>
+              <CardDescription>
+                {isEditing
+                  ? "Perbarui data catatan teknik, lalu simpan perubahan."
+                  : "Isi data pencatatan teknik. Catatan disimpan setelah formulir berhasil dikirim."}
+              </CardDescription>
+            </div>
+          </div>
         </CardHeader>
         <CardContent>
           {draftRestored && !isEditing && (
-            <p className="mb-4 rounded-md bg-muted p-3 text-sm text-muted-foreground">
-              Draft sebelumnya dipulihkan. Foto yang sudah diambil perlu diambil kembali.
-            </p>
+            <div className="mb-6 flex items-start gap-3 rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
+              <Info className="mt-0.5 h-4 w-4 shrink-0" />
+              <p>Draft sebelumnya dipulihkan. Foto yang sudah diambil perlu diambil kembali.</p>
+            </div>
           )}
           <form onSubmit={submit} className="space-y-6">
+            <section className="space-y-4 rounded-xl border bg-muted/10 p-4">
+              <div className="flex items-center gap-2">
+                <Info className="h-4 w-4 text-muted-foreground" />
+                <h3 className="text-sm font-semibold">Informasi umum</h3>
+              </div>
             <div className="grid gap-4 md:grid-cols-2">
               {isWorkOrder ? (
                 <>
@@ -794,6 +952,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                       value={nomorLkmLoading ? "Membuat nomor otomatis..." : values.nomorLkm}
                       readOnly
                       placeholder={`Nomor ${isLkm ? "LKM" : "PM"} otomatis`}
+                      className="border-primary/20 bg-primary/5 font-mono text-sm"
                     />
                   </div>
                   <div className="space-y-2">
@@ -803,6 +962,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                       value={values.kodeDowntime}
                       readOnly
                       placeholder={`Kode ${isLkm ? "downtime" : "PM"} otomatis`}
+                      className="border-primary/20 bg-primary/5 font-mono text-xs"
                     />
                   </div>
                   <div className="space-y-2">
@@ -844,13 +1004,13 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="machineId">Nama Mesin</Label>
-                    <Select value={values.machineId} onValueChange={selectMachine} disabled={machinesLoading}>
-                      <SelectTrigger id="machineId" className="w-full"><SelectValue placeholder={machinesLoading ? "Memuat mesin..." : "Pilih mesin"} /></SelectTrigger>
-                      <SelectContent>{machines.filter((machine) => machine.active || machine.id === values.machineId).map((machine) => (
-                        <SelectItem key={machine.id} value={machine.id}>{machine.code} - {machine.name}</SelectItem>
-                      ))}</SelectContent>
-                    </Select>
-                    {machinesError && <p className="text-sm text-destructive">Gagal memuat mesin: {machinesError}</p>}
+                    <MachineNameField
+                      value={machineInputValue}
+                      onChange={selectMachine}
+                      machines={machines}
+                      machinesLoading={machinesLoading}
+                      machinesError={machinesError}
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="nomorMesin">Nomor Mesin</Label>
@@ -898,7 +1058,11 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="line">Lokasi / line</Label>
-                    <Input id="line" value={values.line} onChange={(event) => setField("line", event.target.value)} />
+                    <MeterLocationField
+                      type={type as MeterRecordType}
+                      value={values.line}
+                      onChange={(value) => setField("line", value)}
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="timKerja">Tim kerja</Label>
@@ -956,12 +1120,13 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="machineId">Nama Mesin</Label>
-                    <Select value={values.machineId} onValueChange={selectMachine} disabled={machinesLoading}>
-                      <SelectTrigger id="machineId" className="w-full"><SelectValue placeholder={machinesLoading ? "Memuat mesin..." : "Pilih mesin"} /></SelectTrigger>
-                      <SelectContent>{machines.filter((machine) => machine.active || machine.id === values.machineId).map((machine) => (
-                        <SelectItem key={machine.id} value={machine.id}>{machine.code} - {machine.name}</SelectItem>
-                      ))}</SelectContent>
-                    </Select>
+                    <MachineNameField
+                      value={machineInputValue}
+                      onChange={selectMachine}
+                      machines={machines}
+                      machinesLoading={machinesLoading}
+                      machinesError={machinesError}
+                    />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="line">Line</Label>
@@ -996,6 +1161,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                 </>
               )}
             </div>
+            </section>
 
             {isWorkOrder && (
               <>
@@ -1035,17 +1201,35 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                   </div>
                 )}
                 {isLkm && (
-                  <div className="rounded-md border bg-muted/20 p-4">
-                    <p className="text-sm font-medium">
-                      Total downtime: {calculateDowntimeMinutes(values.waktuDiterima, values.waktuDiserahkan)} menit
+                  <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-gradient-to-r from-amber-50 to-white p-4 transition-shadow hover:shadow-sm">
+                    <div className="flex items-center gap-3">
+                      <div className="rounded-md bg-amber-100 p-2">
+                        <Clock3 className="h-4 w-4 text-amber-700" />
+                      </div>
+                      <div>
+                        <p className="text-xs font-medium uppercase tracking-wide text-amber-800/80">Total downtime</p>
+                        <p className="text-sm text-muted-foreground">Dihitung dari Waktu A sampai Waktu D</p>
+                      </div>
+                    </div>
+                    <p className="text-xl font-semibold tabular-nums text-amber-900">
+                      {calculateDowntimeMinutes(values.waktuDiterima, values.waktuDiserahkan)} menit
                     </p>
                   </div>
                 )}
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <Label>Penggunaan Spare Part</Label>
-                    <Button type="button" variant="outline" size="sm" onClick={addSparePart}>
-                      <Plus className="mr-2 h-4 w-4" />
+                <div className="space-y-3 rounded-xl border bg-muted/10 p-4">
+                  <div className="flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2">
+                      <Package className="h-4 w-4 text-muted-foreground" />
+                      <Label>Penggunaan Spare Part</Label>
+                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={addSparePart}
+                      className="gap-2 transition-all hover:border-primary/50 hover:bg-primary/5"
+                    >
+                      <Plus className="h-4 w-4" />
                       Tambah spare part
                     </Button>
                   </div>
@@ -1093,7 +1277,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
                   {visibleExistingAttachments.map((attachment) => (
                     <div key={attachment.path} className="relative overflow-hidden rounded-md border">
-                      <a href={attachment.downloadUrl} target="_blank" rel="noreferrer">
+                      <a href={attachment.driveWebViewLink || attachment.downloadUrl} target="_blank" rel="noreferrer">
                         {/* eslint-disable-next-line @next/next/no-img-element */}
                         <img src={attachment.downloadUrl} alt={attachment.name} className="h-28 w-full object-cover" />
                       </a>
@@ -1113,26 +1297,36 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
               </div>
             )}
 
-            {isWorkOrder && (
-              <div className="grid gap-4 md:grid-cols-3">
-                <PhotoInput id="photosLkm" label={`Foto ${isLkm ? "LKM" : "PM"}`} files={lkmFiles} onChange={setLkmFiles} />
-                <PhotoInput id="photosBefore" label="Foto Sebelum" files={beforeFiles} onChange={setBeforeFiles} />
-                <PhotoInput id="photosAfter" label="Foto Sesudah" files={afterFiles} onChange={setAfterFiles} />
+            <section className="space-y-3 rounded-xl border bg-muted/10 p-4">
+              <div className="flex items-center gap-2">
+                <Camera className="h-4 w-4 text-muted-foreground" />
+                <h3 className="text-sm font-semibold">Dokumentasi foto</h3>
               </div>
-            )}
-            {!isMeter && !isWorkOrder && (
-              <PhotoInput id="photos" label="Foto pendukung (opsional)" files={files} onChange={setFiles} />
-            )}
-            {isMeter && (
-              <PhotoInput id="photos" label="Foto meter (opsional)" files={files} onChange={setFiles} />
-            )}
+              {isWorkOrder && (
+                <div className="grid gap-4 md:grid-cols-3">
+                  <PhotoInput id="photosLkm" label={`Foto ${isLkm ? "LKM" : "PM"}`} files={lkmFiles} onChange={setLkmFiles} />
+                  <PhotoInput id="photosBefore" label="Foto Sebelum" files={beforeFiles} onChange={setBeforeFiles} />
+                  <PhotoInput id="photosAfter" label="Foto Sesudah" files={afterFiles} onChange={setAfterFiles} />
+                </div>
+              )}
+              {!isMeter && !isWorkOrder && (
+                <PhotoInput id="photos" label="Foto pendukung (opsional)" files={files} onChange={setFiles} />
+              )}
+              {isMeter && (
+                <PhotoInput id="photos" label="Foto meter (opsional)" files={files} onChange={setFiles} />
+              )}
+            </section>
 
-            <div className="flex justify-end gap-2">
-              <Button type="button" variant="outline" asChild>
+            <div className="sticky bottom-0 -mx-6 mt-2 flex justify-end gap-2 border-t bg-card/95 px-6 py-4 backdrop-blur supports-[backdrop-filter]:bg-card/80">
+              <Button type="button" variant="outline" asChild className="transition-colors hover:bg-muted">
                 <Link href="/projects/input-laporan-teknik" onClick={() => { if (!isEditing) clearFormDraft(draftKey) }}>Batal</Link>
               </Button>
-              <Button type="submit" disabled={saving || (!isMeter && (machinesLoading || Boolean(machinesError)))}>
-                {saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+              <Button
+                type="submit"
+                disabled={saving}
+                className="min-w-40 gap-2 shadow-sm transition-all hover:shadow-md"
+              >
+                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
                 {isEditing ? "Simpan Perubahan" : "Simpan Catatan"}
               </Button>
             </div>

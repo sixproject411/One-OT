@@ -142,7 +142,6 @@ app/(dashboard)/projects/[id]/page.tsx
 | UI | `ui/report-table.tsx` | Tabel, filter, pencarian |
 | UI | `ui/capture-entry-page.tsx` | Form baru LKM/PM/gas/listrik/air (menggantikan `report-form-dialog.tsx`) |
 | UI | `ui/report-detail-sheet.tsx` | Detail dan aksi status |
-| UI | `ui/machine-master-tab.tsx` | Master mesin |
 
 ## 3.3 Alur status
 
@@ -343,8 +342,7 @@ features/input-laporan-teknik/
     ├── kpi-cards.tsx
     ├── report-table.tsx
     ├── report-form-dialog.tsx
-    ├── report-detail-sheet.tsx
-    └── machine-master-tab.tsx
+    └── report-detail-sheet.tsx
 
 lib/firebase/seed-projects.ts
 firebase/firestore.rules
@@ -879,7 +877,6 @@ import { useLaporanTeknik } from "../hooks/use-laporan-teknik"
 import { ACTIVE_STATUSES } from "../model/constants"
 import type { LaporanTeknik } from "../model/types"
 import { KpiCards } from "./kpi-cards"
-import { MachineMasterTab } from "./machine-master-tab"
 import { ReportDetailSheet } from "./report-detail-sheet"
 import { ReportFormDialog } from "./report-form-dialog"
 import { ReportTable } from "./report-table"
@@ -968,7 +965,6 @@ export function Dashboard({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <TabsList>
             <TabsTrigger value="laporan">Daftar Laporan</TabsTrigger>
-            <TabsTrigger value="mesin">Master Mesin</TabsTrigger>
             <TabsTrigger value="ringkasan">Ringkasan</TabsTrigger>
           </TabsList>
 
@@ -988,13 +984,6 @@ export function Dashboard({
           />
         </TabsContent>
 
-        <TabsContent value="mesin">
-          <MachineMasterTab
-            machines={machines}
-            loading={loading}
-            onError={(message) => toast.error(message)}
-          />
-        </TabsContent>
 
         <TabsContent value="ringkasan">
           <div className="rounded-xl border p-6 text-sm text-muted-foreground">
@@ -1885,281 +1874,13 @@ export function ReportDetailSheet({
 }
 ```
 
-## 5.12 `ui/machine-master-tab.tsx`
-
-```tsx
-"use client"
-
-import { useState } from "react"
-import { Pencil, Plus, Trash2 } from "lucide-react"
-import { toast } from "sonner"
-
-import { Button } from "@/components/ui/button"
-import {
-  Dialog,
-  DialogContent,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
-import { Input } from "@/components/ui/input"
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table"
-
-import {
-  createMachine,
-  deleteMachine,
-  updateMachine,
-} from "../data/machines-firestore"
-import type { Machine } from "../model/types"
-
-interface MachineMasterTabProps {
-  machines: Machine[]
-  loading: boolean
-  onError: (message: string) => void
-}
-
-export function MachineMasterTab({
-  machines,
-  loading,
-  onError,
-}: MachineMasterTabProps) {
-  const [open, setOpen] = useState(false)
-  const [saving, setSaving] = useState(false)
-  const [editing, setEditing] = useState<Machine | null>(null)
-  const [form, setForm] = useState({
-    code: "",
-    name: "",
-    line: "",
-    area: "",
-    active: true,
-  })
-
-  function openCreateDialog() {
-    setEditing(null)
-    setForm({ code: "", name: "", line: "", area: "", active: true })
-    setOpen(true)
-  }
-
-  function openEditDialog(machine: Machine) {
-    setEditing(machine)
-    setForm({
-      code: machine.code,
-      name: machine.name,
-      line: machine.line,
-      area: machine.area,
-      active: machine.active,
-    })
-    setOpen(true)
-  }
-
-  async function handleSave() {
-    if (!form.code.trim() || !form.name.trim() || !form.line.trim()) {
-      toast.error("Kode, nama, dan line wajib diisi.")
-      return
-    }
-
-    const payload = {
-      code: form.code.trim(),
-      name: form.name.trim(),
-      line: form.line.trim(),
-      area: form.area.trim(),
-      active: form.active,
-    }
-
-    setSaving(true)
-    try {
-      if (editing) {
-        await updateMachine(editing.id, payload)
-        toast.success("Mesin berhasil diperbarui.")
-      } else {
-        await createMachine(payload)
-        toast.success("Mesin berhasil ditambahkan.")
-      }
-      setOpen(false)
-      setEditing(null)
-      setForm({ code: "", name: "", line: "", area: "", active: true })
-    } catch (error) {
-      console.error("Save machine error:", error)
-      onError(
-        editing ? "Gagal memperbarui mesin." : "Gagal menambahkan mesin."
-      )
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  async function handleDelete(machine: Machine) {
-    const confirmed = window.confirm(
-      `Hapus mesin ${machine.code} — ${machine.name}? Laporan lama tetap menyimpan nama mesin sebagai snapshot.`
-    )
-
-    if (!confirmed) return
-
-    try {
-      await deleteMachine(machine.id)
-      toast.success("Mesin dihapus.")
-    } catch (error) {
-      console.error("Delete machine error:", error)
-      onError("Gagal menghapus mesin.")
-    }
-  }
-
-  if (loading) {
-    return (
-      <div className="rounded-xl border p-6 text-sm text-muted-foreground">
-        Memuat master mesin...
-      </div>
-    )
-  }
-
-  return (
-    <div className="space-y-4">
-      <div className="flex justify-end">
-        <Button onClick={openCreateDialog}>
-          <Plus className="mr-2 h-4 w-4" />
-          Tambah Mesin
-        </Button>
-      </div>
-
-      <div className="overflow-x-auto rounded-xl border">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Kode</TableHead>
-              <TableHead>Nama</TableHead>
-              <TableHead>Line</TableHead>
-              <TableHead>Area</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead className="text-right">Aksi</TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {machines.map((machine) => (
-              <TableRow key={machine.id}>
-                <TableCell className="font-medium">{machine.code}</TableCell>
-                <TableCell>{machine.name}</TableCell>
-                <TableCell>{machine.line}</TableCell>
-                <TableCell>{machine.area || "-"}</TableCell>
-                <TableCell>{machine.active ? "Aktif" : "Nonaktif"}</TableCell>
-                <TableCell className="text-right">
-                  <div className="flex justify-end gap-1">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Ubah mesin ${machine.code}`}
-                      onClick={() => openEditDialog(machine)}
-                    >
-                      <Pencil className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={`Hapus mesin ${machine.code}`}
-                      onClick={() => handleDelete(machine)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
-                </TableCell>
-              </TableRow>
-            ))}
-
-            {machines.length === 0 ? (
-              <TableRow>
-                <TableCell
-                  colSpan={6}
-                  className="py-8 text-center text-sm text-muted-foreground"
-                >
-                  Belum ada master mesin.
-                </TableCell>
-              </TableRow>
-            ) : null}
-          </TableBody>
-        </Table>
-      </div>
-
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>
-              {editing ? `Ubah Mesin ${editing.code}` : "Tambah Mesin"}
-            </DialogTitle>
-          </DialogHeader>
-
-          <div className="grid gap-3">
-            <Input
-              placeholder="Kode mesin, contoh COOLER-01"
-              value={form.code}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, code: event.target.value }))
-              }
-            />
-            <Input
-              placeholder="Nama mesin"
-              value={form.name}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, name: event.target.value }))
-              }
-            />
-            <Input
-              placeholder="Line"
-              value={form.line}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, line: event.target.value }))
-              }
-            />
-            <Input
-              placeholder="Area (opsional)"
-              value={form.area}
-              onChange={(event) =>
-                setForm((current) => ({ ...current, area: event.target.value }))
-              }
-            />
-            <label className="flex items-center gap-2 text-sm">
-              <input
-                type="checkbox"
-                className="h-4 w-4 rounded border-input"
-                checked={form.active}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    active: event.target.checked,
-                  }))
-                }
-              />
-              Mesin aktif dan bisa dipilih di form laporan
-            </label>
-          </div>
-
-          <DialogFooter>
-            <Button variant="outline" onClick={() => setOpen(false)}>
-              Batal
-            </Button>
-            <Button onClick={handleSave} disabled={saving}>
-              {saving ? "Menyimpan..." : "Simpan"}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-    </div>
-  )
-}
-```
-
-## 5.13 `index.ts`
+## 5.12 `index.ts`
 
 ```ts
 export { Dashboard as InputLaporanTeknikDashboard } from "./ui/dashboard"
 ```
 
-## 5.14 Integrasi dispatcher dan barrel export
+## 5.13 Integrasi dispatcher dan barrel export
 
 `components/dashboard/index.ts` sudah mengekspor dashboard ini:
 
@@ -2185,7 +1906,7 @@ Pastikan `app/(dashboard)/projects/[id]/page.tsx` masih memiliki branch berikut:
 
 Jika kamu membuat fitur dari nol, tambahkan branch di atas sebelum `else` fallback dan tambahkan export di `components/dashboard/index.ts`.
 
-## 5.15 Perbaiki seed project
+## 5.14 Perbaiki seed project
 
 `lib/firebase/seed-projects.ts` saat ini memakai nilai yang tidak valid:
 
@@ -2212,7 +1933,7 @@ accentColor: "blue",
 
 Nilai `reporting` dan `sky` sudah ada di konstanta repo.
 
-## 5.16 Hapus file lama
+## 5.15 Hapus file lama
 
 Setelah tipe dan data layer baru selesai:
 
@@ -2479,8 +2200,7 @@ features/input-laporan-teknik/
     ├── kpi-cards.tsx
     ├── report-table.tsx
     ├── report-form-dialog.tsx
-    ├── report-detail-sheet.tsx
-    └── machine-master-tab.tsx
+    └── report-detail-sheet.tsx
 ```
 
 ## 10.2 Contoh dokumen laporan

@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { format } from "date-fns"
-import { Pencil } from "lucide-react"
+import { Camera, ClipboardList, History, Info, Pencil } from "lucide-react"
 import { toast } from "sonner"
 
 import {
@@ -99,21 +99,31 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
 
   return (
     <Sheet open={Boolean(report)} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
+      <SheetContent className="w-full overflow-y-auto bg-gradient-to-b from-muted/30 to-background sm:max-w-xl">
         {report && (
           <>
             <SheetHeader>
               <div className="flex items-start justify-between gap-3 pr-8">
-                <div className="space-y-1.5">
-                  <SheetTitle>{recordNumber}</SheetTitle>
-                  <SheetDescription>
-                    {report.recordType
-                      ? TECHNICAL_RECORD_TYPE_LABELS[report.recordType]
-                      : "Laporan Kerusakan"}
-                    {isWorkflowReport ? ` - ${STATUS_LABELS[report.status]} - ${PRIORITY_LABELS[report.prioritas]}` : ""}
-                  </SheetDescription>
+                <div className="flex items-start gap-3">
+                  <div className="mt-0.5 rounded-lg border bg-card p-2 shadow-sm">
+                    <ClipboardList className="h-5 w-5 text-muted-foreground" />
+                  </div>
+                  <div className="space-y-2">
+                    <SheetTitle className="text-xl">{recordNumber}</SheetTitle>
+                    <SheetDescription>
+                      {report.recordType
+                        ? TECHNICAL_RECORD_TYPE_LABELS[report.recordType]
+                        : "Laporan Kerusakan"}
+                      {isWorkflowReport ? ` - ${STATUS_LABELS[report.status]} - ${PRIORITY_LABELS[report.prioritas]}` : ""}
+                    </SheetDescription>
+                    {recordCode && (
+                      <code className="inline-block rounded bg-muted px-2 py-1 font-mono text-[11px] text-foreground/80">
+                        {recordCode}
+                      </code>
+                    )}
+                  </div>
                 </div>
-                <Button variant="outline" size="sm" asChild className="gap-2">
+                <Button variant="outline" size="sm" asChild className="gap-2 transition-all hover:border-primary/50 hover:bg-primary/5">
                   <Link href={`/projects/input-laporan-teknik/catat/${report.recordType ?? "lkm"}?edit=${report.id}`}>
                     <Pencil className="h-4 w-4" />
                     Edit
@@ -123,7 +133,12 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
             </SheetHeader>
 
             <div className="mt-6 space-y-6">
-              <div className="grid grid-cols-2 gap-4 text-sm">
+              <section className="rounded-xl border bg-card p-4 shadow-sm">
+                <div className="mb-4 flex items-center gap-2">
+                  <Info className="h-4 w-4 text-muted-foreground" />
+                  <h3 className="text-sm font-semibold">Informasi laporan</h3>
+                </div>
+                <div className="grid grid-cols-2 gap-3 text-sm">
                 <div><p className="text-muted-foreground">{report.recordType?.endsWith("-meter") ? "Identitas meter" : "Mesin"}</p><p className="font-medium">{report.machineName}</p></div>
                 <div>
                   <p className="text-muted-foreground">{isMeterReport ? "Line" : "Line / Area"}</p>
@@ -183,8 +198,14 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
                   <p className="mt-1 whitespace-pre-wrap">{report.tindakanSementara || "-"}</p>
                 </div>
               )}
+              </section>
               {(report.attachments?.length ?? 0) > 0 && (
-                <div>
+                <section className="rounded-xl border bg-card p-4 shadow-sm">
+                  <div className="mb-4 flex items-center gap-2">
+                    <Camera className="h-4 w-4 text-muted-foreground" />
+                    <h3 className="text-sm font-semibold">Dokumentasi foto</h3>
+                    <Badge variant="outline" className="ml-auto text-[10px]">{report.attachments.length} foto</Badge>
+                  </div>
                   {isWorkOrderReport && hasCategorizedAttachments ? (
                     <div className="space-y-4">
                       {([
@@ -202,7 +223,7 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
                                 <AttachmentThumbnail
                                   key={attachment.path}
                                   attachment={attachment}
-                                  className="h-32 w-full rounded-md border object-cover"
+                                  className="h-32 w-full rounded-md border object-cover transition-transform duration-200 hover:scale-[1.03] hover:shadow-md"
                                   linked
                                 />
                               ))}
@@ -219,47 +240,62 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
                           <AttachmentThumbnail
                             key={attachment.path}
                             attachment={attachment}
-                            className="h-32 w-full rounded-md border object-cover"
+                            className="h-32 w-full rounded-md border object-cover transition-transform duration-200 hover:scale-[1.03] hover:shadow-md"
                             linked
                           />
                         ))}
                       </div>
                     </div>
                   )}
-                </div>
+                </section>
               )}
 
               {isWorkflowReport && STATUS_TRANSITIONS[report.status].length > 0 && (
-                <div className="space-y-3 rounded-lg border p-4">
-                  <p className="font-medium">Perbarui status</p>
+                <section className="space-y-3 rounded-xl border bg-card p-4 shadow-sm">
+                  <div className="flex items-center gap-2">
+                    <Info className="h-4 w-4 text-muted-foreground" />
+                    <p className="font-medium">Perbarui status</p>
+                  </div>
                   <Select value={nextStatus} onValueChange={setNextStatus}>
                     <SelectTrigger><SelectValue placeholder="Pilih status" /></SelectTrigger>
                     <SelectContent>{STATUS_TRANSITIONS[report.status].map((status) => <SelectItem key={status} value={status}>{STATUS_LABELS[status]}</SelectItem>)}</SelectContent>
                   </Select>
                   <Textarea value={note} onChange={(event) => setNote(event.target.value)} placeholder="Catatan perubahan (opsional)" />
-                  <Button onClick={changeStatus} disabled={!nextStatus}>Simpan Status</Button>
-                </div>
+                  <Button onClick={changeStatus} disabled={!nextStatus} className="transition-all hover:shadow-sm">Simpan Status</Button>
+                </section>
               )}
 
-              {isWorkflowReport && <div>
-                <p className="mb-3 font-medium">Riwayat perubahan</p>
-                <div className="space-y-3">
-                  {logs.map((log) => (
-                    <div key={log.id} className="rounded-lg border p-3 text-sm">
-                      <div className="flex items-center justify-between gap-2">
-                        <Badge variant="outline">{STATUS_LABELS[log.toStatus]}</Badge>
-                        <span className="text-xs text-muted-foreground">{log.createdAt ? format(log.createdAt.toDate(), "dd MMM yyyy HH:mm") : "-"}</span>
+              {isWorkflowReport && (
+                <section className="rounded-xl border bg-card p-4 shadow-sm">
+                  <div className="mb-4 flex items-center gap-2">
+                    <History className="h-4 w-4 text-muted-foreground" />
+                    <h3 className="text-sm font-semibold">Riwayat perubahan</h3>
+                    <Badge variant="outline" className="ml-auto text-[10px]">{logs.length}</Badge>
+                  </div>
+                  <div className="space-y-3 border-l-2 border-muted pl-4">
+                    {logs.map((log) => (
+                      <div key={log.id} className="relative rounded-lg border bg-muted/20 p-3 text-sm transition-colors hover:bg-muted/40">
+                        <span className="absolute -left-[21px] top-4 h-2.5 w-2.5 rounded-full border-2 border-background bg-primary" />
+                        <div className="flex items-center justify-between gap-2">
+                          <Badge variant="outline">{STATUS_LABELS[log.toStatus]}</Badge>
+                          <span className="text-xs text-muted-foreground">{log.createdAt ? format(log.createdAt.toDate(), "dd MMM yyyy HH:mm") : "-"}</span>
+                        </div>
+                        <p className="mt-2">{log.note || "Tanpa catatan"}</p>
+                        <p className="mt-1 text-xs text-muted-foreground">{log.byName}</p>
                       </div>
-                      <p className="mt-2">{log.note || "Tanpa catatan"}</p>
-                      <p className="mt-1 text-xs text-muted-foreground">{log.byName}</p>
-                    </div>
-                  ))}
-                </div>
-              </div>}
+                    ))}
+                    {logs.length === 0 && (
+                      <p className="text-sm text-muted-foreground">Belum ada perubahan status.</p>
+                    )}
+                  </div>
+                </section>
+              )}
 
               {isAdmin && (
                 <AlertDialog>
-                  <AlertDialogTrigger asChild><Button variant="destructive">Hapus Catatan</Button></AlertDialogTrigger>
+                  <AlertDialogTrigger asChild>
+                    <Button variant="destructive" className="transition-all hover:shadow-md">Hapus Catatan</Button>
+                  </AlertDialogTrigger>
                   <AlertDialogContent>
                     <AlertDialogHeader>
                       <AlertDialogTitle>Hapus catatan?</AlertDialogTitle>

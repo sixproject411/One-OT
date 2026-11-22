@@ -3,7 +3,20 @@
 import { useMemo, useState } from "react"
 import Link from "next/link"
 import { format } from "date-fns"
-import { Copy, FilterX, MessageCircle, Pencil, Search } from "lucide-react"
+import {
+  CalendarDays,
+  Camera,
+  CheckCircle2,
+  ClipboardList,
+  Copy,
+  FilterX,
+  Gauge,
+  Inbox,
+  MessageCircle,
+  Pencil,
+  Search,
+  Wrench,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -19,6 +32,7 @@ import {
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { cn } from "@/lib/utils"
 import { copyToClipboard } from "@/lib/utils/export-helper"
 import { isWorkflowRecordType } from "../lib/report-type"
 import { buildWhatsAppReportText } from "../lib/whatsapp-export"
@@ -37,10 +51,19 @@ const STATUS_STYLES: Record<LaporanStatus, string> = {
 }
 
 const SYNC_META = {
-  synced: { label: "✅ Tersinkron", className: "bg-emerald-100 text-emerald-800" },
-  failed: { label: "⚠️ Gagal", className: "bg-rose-100 text-rose-800" },
-  not_synced: { label: "⏳ Menunggu", className: "bg-slate-100 text-slate-600" },
+  synced: { label: "Tersinkron", className: "bg-emerald-100 text-emerald-800", dot: "bg-emerald-500" },
+  failed: { label: "Gagal", className: "bg-rose-100 text-rose-800", dot: "bg-rose-500" },
+  not_synced: { label: "Menunggu", className: "bg-slate-100 text-slate-600", dot: "bg-slate-400" },
 } as const
+
+const STATUS_DOT_STYLES: Record<LaporanStatus, string> = {
+  reported: "bg-sky-500",
+  in_progress: "bg-amber-500",
+  waiting_part: "bg-orange-500",
+  resolved: "bg-emerald-500",
+  closed: "bg-slate-400",
+  cancelled: "bg-rose-500",
+}
 
 const ALL = "all"
 
@@ -77,6 +100,15 @@ export function ReportTable({ reports, loading, onSelectReport }: {
     )).sort((a, b) => a.localeCompare(b)),
     [reports]
   )
+
+  // Ringkasan murni untuk tampilan; tidak memengaruhi filter maupun data.
+  const stats = useMemo(() => ({
+    total: reports.length,
+    lkm: reports.filter((report) => report.recordType === "lkm" || !report.recordType).length,
+    pm: reports.filter((report) => report.recordType === "pm").length,
+    meter: reports.filter((report) => report.recordType?.endsWith("-meter")).length,
+    synced: reports.filter((report) => report.syncStatus === "synced").length,
+  }), [reports])
 
   const filtered = useMemo(() => {
     const keyword = search.trim().toLowerCase()
@@ -134,87 +166,147 @@ export function ReportTable({ reports, loading, onSelectReport }: {
     setJamKerjaFilter(ALL)
   }
 
-  if (loading) return <div className="rounded-xl border p-6 text-sm text-muted-foreground">Memuat laporan...</div>
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, index) => (
+            <div key={index} className="h-24 animate-pulse rounded-xl border bg-muted/40" />
+          ))}
+        </div>
+        <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">
+          <div className="flex items-center gap-2">
+            <ClipboardList className="h-4 w-4 animate-pulse" />
+            Memuat laporan...
+          </div>
+        </div>
+      </div>
+    )
+  }
+
+  const summaryCards = [
+    { label: "Total laporan", value: stats.total, icon: ClipboardList, tone: "from-sky-50 to-white text-sky-700 border-sky-100" },
+    { label: "LKM", value: stats.lkm, icon: Wrench, tone: "from-amber-50 to-white text-amber-700 border-amber-100" },
+    { label: "PM", value: stats.pm, icon: CalendarDays, tone: "from-violet-50 to-white text-violet-700 border-violet-100" },
+    { label: "Meter", value: stats.meter, icon: Gauge, tone: "from-cyan-50 to-white text-cyan-700 border-cyan-100" },
+    { label: "Tersinkron", value: stats.synced, icon: CheckCircle2, tone: "from-emerald-50 to-white text-emerald-700 border-emerald-100" },
+  ] as const
 
   return (
-    <div className="space-y-4">
-      <div className="flex flex-col gap-3 rounded-xl border bg-card p-3 shadow-sm lg:flex-row lg:items-center">
-        <div className="relative min-w-0 flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Cari nomor, mesin, atau uraian kendala..."
-            className="pl-9"
-          />
+    <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {summaryCards.map((card) => {
+          const Icon = card.icon
+          return (
+            <div
+              key={card.label}
+              className={cn(
+                "group relative overflow-hidden rounded-xl border bg-gradient-to-br p-4 shadow-sm",
+                "transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md",
+                card.tone
+              )}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <p className="text-xs font-medium uppercase tracking-wide opacity-80">{card.label}</p>
+                <Icon className="h-4 w-4 opacity-70 transition-transform duration-200 group-hover:scale-110" />
+              </div>
+              <p className="mt-3 text-2xl font-semibold tabular-nums">{card.value}</p>
+            </div>
+          )
+        })}
+      </div>
+
+      <div className="rounded-xl border bg-card p-3 shadow-sm transition-shadow hover:shadow-md">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+          <div className="flex items-center gap-2">
+            <Search className="h-4 w-4 text-muted-foreground" />
+            <p className="text-sm font-medium">Pencarian & filter</p>
+            {hasActiveFilter && (
+              <Badge variant="secondary" className="h-5 px-2 text-[10px]">Filter aktif</Badge>
+            )}
+          </div>
+          <p className="text-xs text-muted-foreground">
+            Menampilkan <span className="font-semibold text-foreground">{filtered.length}</span> dari {reports.length}
+          </p>
         </div>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:flex-none">
-          <Input
-            type="date"
-            value={dateFilter}
-            onChange={(event) => setDateFilter(event.target.value)}
-            aria-label="Filter tanggal"
-            className="lg:w-40"
-          />
-          <Select value={teamFilter} onValueChange={setTeamFilter}>
-            <SelectTrigger aria-label="Filter tim kerja" className="lg:w-40">
-              <SelectValue placeholder="Tim kerja" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Semua tim</SelectItem>
-              {teamOptions.map((team) => (
-                <SelectItem key={team} value={team}>{team}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={jamKerjaFilter} onValueChange={setJamKerjaFilter}>
-            <SelectTrigger aria-label="Filter jam kerja" className="lg:w-36">
-              <SelectValue placeholder="Jam Kerja" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ALL}>Semua jam kerja</SelectItem>
-              {JAM_KERJA_OPTIONS.map((jamKerja) => (
-                <SelectItem key={jamKerja} value={jamKerja}>{jamKerja}</SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Button
-            type="button"
-            variant="outline"
-            onClick={resetFilters}
-            disabled={!hasActiveFilter}
-            className="gap-2"
-          >
-            <FilterX className="h-4 w-4" />
-            Reset
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={() => setWhatsappPreviewOpen(true)}
-            disabled={filtered.length === 0}
-            className="gap-2"
-          >
-            <MessageCircle className="h-4 w-4" />
-            Preview WA
-          </Button>
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Cari nomor, mesin, atau uraian kendala..."
+              className="pl-9 transition-colors focus-visible:ring-2"
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:flex-none">
+            <Input
+              type="date"
+              value={dateFilter}
+              onChange={(event) => setDateFilter(event.target.value)}
+              aria-label="Filter tanggal"
+              className={cn("lg:w-40", dateFilter && "border-sky-300 bg-sky-50/40")}
+            />
+            <Select value={teamFilter} onValueChange={setTeamFilter}>
+              <SelectTrigger aria-label="Filter tim kerja" className={cn("lg:w-40", teamFilter !== ALL && "border-sky-300 bg-sky-50/40")}>
+                <SelectValue placeholder="Tim kerja" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Semua tim</SelectItem>
+                {teamOptions.map((team) => (
+                  <SelectItem key={team} value={team}>{team}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={jamKerjaFilter} onValueChange={setJamKerjaFilter}>
+              <SelectTrigger aria-label="Filter jam kerja" className={cn("lg:w-36", jamKerjaFilter !== ALL && "border-sky-300 bg-sky-50/40")}>
+                <SelectValue placeholder="Jam Kerja" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Semua jam kerja</SelectItem>
+                {JAM_KERJA_OPTIONS.map((jamKerja) => (
+                  <SelectItem key={jamKerja} value={jamKerja}>{jamKerja}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={resetFilters}
+              disabled={!hasActiveFilter}
+              className="gap-2 transition-all hover:bg-muted"
+            >
+              <FilterX className="h-4 w-4" />
+              Reset
+            </Button>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setWhatsappPreviewOpen(true)}
+              disabled={filtered.length === 0}
+              className="gap-2 shadow-sm transition-all hover:shadow-md"
+            >
+              <MessageCircle className="h-4 w-4" />
+              Preview WA
+            </Button>
+          </div>
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border">
+      <div className="overflow-x-auto rounded-xl border bg-card shadow-sm">
         <Table>
-          <TableHeader>
-            <TableRow>
-              <TableHead>Nomor Input</TableHead>
-              <TableHead>Tanggal</TableHead>
-              <TableHead>Jenis</TableHead>
-              <TableHead>Tim / Jam Kerja</TableHead>
-              <TableHead>Kode</TableHead>
-              <TableHead className="min-w-[220px]">Uraian Kendala</TableHead>
-              <TableHead>Hasil Foto</TableHead>
-              <TableHead>Status</TableHead>
-              <TableHead>Sinkron Sheet</TableHead>
-              <TableHead className="text-right">Aksi</TableHead>
+          <TableHeader className="bg-muted/60">
+            <TableRow className="hover:bg-muted/60">
+              <TableHead className="text-xs font-semibold uppercase tracking-wide">Nomor Input</TableHead>
+              <TableHead className="text-xs font-semibold uppercase tracking-wide">Tanggal</TableHead>
+              <TableHead className="text-xs font-semibold uppercase tracking-wide">Jenis</TableHead>
+              <TableHead className="text-xs font-semibold uppercase tracking-wide">Tim / Jam Kerja</TableHead>
+              <TableHead className="text-xs font-semibold uppercase tracking-wide">Kode</TableHead>
+              <TableHead className="min-w-[220px] text-xs font-semibold uppercase tracking-wide">Uraian Kendala</TableHead>
+              <TableHead className="text-xs font-semibold uppercase tracking-wide">Hasil Foto</TableHead>
+              <TableHead className="text-xs font-semibold uppercase tracking-wide">Status</TableHead>
+              <TableHead className="text-xs font-semibold uppercase tracking-wide">Sinkron Sheet</TableHead>
+              <TableHead className="text-right text-xs font-semibold uppercase tracking-wide">Aksi</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -226,36 +318,45 @@ export function ReportTable({ reports, loading, onSelectReport }: {
               const isWorkflowReport = isWorkflowRecordType(report.recordType)
 
               return (
-                <TableRow key={report.id}>
-                  <TableCell className="whitespace-nowrap font-medium">{reportNumber(report)}</TableCell>
-                  <TableCell className="whitespace-nowrap">
+                <TableRow key={report.id} className="group transition-colors duration-150 hover:bg-muted/50">
+                  <TableCell className="whitespace-nowrap font-medium transition-colors group-hover:text-primary">
+                    {reportNumber(report)}
+                  </TableCell>
+                  <TableCell className="whitespace-nowrap text-muted-foreground">
                     {report.tanggalKejadian ? format(report.tanggalKejadian.toDate(), "dd MMM yyyy") : "-"}
                   </TableCell>
                   <TableCell>
-                    <Badge variant="outline" className="whitespace-nowrap">
+                    <Badge variant="outline" className="whitespace-nowrap transition-colors group-hover:border-primary/40">
                       {report.recordType ? TECHNICAL_RECORD_TYPE_LABELS[report.recordType] : "Laporan Kerusakan"}
                     </Badge>
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-sm">
-                    <p>{teamLabel}</p>
-                    <p className="text-muted-foreground">{jamKerja || "-"}</p>
+                    <p className="font-medium">{teamLabel}</p>
+                    <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                      <span className="h-1.5 w-1.5 rounded-full bg-slate-300" />
+                      {jamKerja || "-"}
+                    </p>
                   </TableCell>
-                  <TableCell className="whitespace-nowrap font-mono text-xs">
-                    {recordCode(report)}
+                  <TableCell className="whitespace-nowrap">
+                    <code className="rounded bg-muted px-2 py-1 font-mono text-[11px] text-foreground/80">
+                      {recordCode(report)}
+                    </code>
                   </TableCell>
                   <TableCell>
-                    <p className="line-clamp-2 max-w-xs text-sm">{report.deskripsi || "-"}</p>
+                    <p className="line-clamp-2 max-w-xs text-sm leading-relaxed">{report.deskripsi || "-"}</p>
                   </TableCell>
                   <TableCell>
                     {attachments.length === 0 ? (
-                      <span className="text-muted-foreground">-</span>
+                      <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+                        <Camera className="h-3.5 w-3.5" /> -
+                      </span>
                     ) : (
-                      <div className="flex items-center gap-1">
+                      <div className="flex items-center gap-1.5">
                         {attachments.slice(0, 2).map((attachment) => (
                           <AttachmentThumbnail
                             key={attachment.path}
                             attachment={attachment}
-                            className="h-10 w-10 rounded-md border object-cover"
+                            className="h-10 w-10 rounded-md border object-cover transition-transform duration-200 hover:scale-110"
                             linked
                             signed={false}
                           />
@@ -270,18 +371,22 @@ export function ReportTable({ reports, loading, onSelectReport }: {
                     )}
                   </TableCell>
                   <TableCell>
-                    {isWorkflowReport
-                      ? <Badge className={STATUS_STYLES[report.status]}>{STATUS_LABELS[report.status]}</Badge>
-                      : <Badge variant="outline">Tercatat</Badge>}
+                    {isWorkflowReport ? (
+                      <Badge className={cn("gap-1.5", STATUS_STYLES[report.status])}>
+                        <span className={cn("h-1.5 w-1.5 rounded-full", STATUS_DOT_STYLES[report.status])} />
+                        {STATUS_LABELS[report.status]}
+                      </Badge>
+                    ) : <Badge variant="outline">Tercatat</Badge>}
                   </TableCell>
                   <TableCell>
                     {(() => {
                       const driveError = report.attachments?.find((item) => item.driveError)?.driveError
                       const meta = driveError && report.sheetRowNumber != null
-                        ? { label: "⚠️ Drive gagal", className: "bg-amber-100 text-amber-800" }
+                        ? { label: "Drive gagal", className: "bg-amber-100 text-amber-800", dot: "bg-amber-500" }
                         : SYNC_META[report.syncStatus] ?? SYNC_META.not_synced
                       return (
-                        <Badge className={meta.className} title={driveError ?? report.sheetTab ?? undefined}>
+                        <Badge className={cn("gap-1.5", meta.className)} title={driveError ?? report.sheetTab ?? undefined}>
+                          <span className={cn("h-1.5 w-1.5 rounded-full", meta.dot)} />
                           {meta.label}
                         </Badge>
                       )
@@ -289,10 +394,21 @@ export function ReportTable({ reports, loading, onSelectReport }: {
                   </TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-1">
-                      <Button variant="outline" size="sm" onClick={() => onSelectReport(report)}>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => onSelectReport(report)}
+                        className="gap-1.5 transition-all hover:border-primary/50 hover:bg-primary/5"
+                      >
                         Detail
                       </Button>
-                      <Button variant="ghost" size="icon" asChild aria-label={`Edit ${reportNumber(report)}`}>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        asChild
+                        aria-label={`Edit ${reportNumber(report)}`}
+                        className="transition-colors hover:bg-muted"
+                      >
                         <Link href={editHref(report)}>
                           <Pencil className="h-4 w-4" />
                         </Link>
@@ -304,15 +420,31 @@ export function ReportTable({ reports, loading, onSelectReport }: {
             })}
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={10} className="py-8 text-center text-sm text-muted-foreground">
-                  Belum ada laporan yang cocok.
+                <TableCell colSpan={10} className="py-12 text-center">
+                  <div className="flex flex-col items-center gap-3">
+                    <div className="rounded-full bg-muted p-4">
+                      <Inbox className="h-6 w-6 text-muted-foreground" />
+                    </div>
+                    <div>
+                      <p className="font-medium">Belum ada laporan yang cocok</p>
+                      <p className="mt-1 text-sm text-muted-foreground">
+                        Coba ubah kata kunci atau atur ulang filter pencarian.
+                      </p>
+                    </div>
+                    {hasActiveFilter && (
+                      <Button type="button" variant="outline" size="sm" onClick={resetFilters} className="gap-2">
+                        <FilterX className="h-4 w-4" />
+                        Reset filter
+                      </Button>
+                    )}
+                  </div>
                 </TableCell>
               </TableRow>
             )}
           </TableBody>
         </Table>
       </div>
-      <p className="text-xs text-muted-foreground">
+      <p className="text-right text-xs text-muted-foreground">
         Menampilkan {filtered.length} dari {reports.length} laporan terbaru.
       </p>
 

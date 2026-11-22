@@ -78,6 +78,7 @@ test("laporan meter memuat pembacaan, pemakaian, dan link foto", () => {
         name: "foto.jpg",
         path: "path/foto.jpg",
         downloadUrl: "https://supabase.example/foto.jpg",
+        driveWebViewLink: "https://drive.example/foto",
         contentType: "image/jpeg",
         size: 100,
         createdAt: null,
@@ -89,7 +90,8 @@ test("laporan meter memuat pembacaan, pemakaian, dan link foto", () => {
   assert.match(text, /1\. \*WM-01\*/)
   assert.match(text, /Pembacaan: 12,5 m3 \| Pemakaian: 2 m3/)
   assert.match(text, /Meter: Meter Air Utama/)
-  assert.match(text, /Foto 1: https:\/\/supabase\.example\/foto\.jpg/)
+  assert.match(text, /Foto 1: https:\/\/drive\.example\/foto/)
+  assert.doesNotMatch(text, /supabase\.example/)
 })
 
 test("laporan LKM memuat status, teknisi, dan downtime", () => {

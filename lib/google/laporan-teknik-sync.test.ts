@@ -6,11 +6,11 @@ import {
   SHEET_HEADERS,
   SHEET_TITLES,
   sheetForRecordType,
+  sheetRowKey,
   toIsoString,
+  type SyncAttachment,
   type SyncReport,
 } from "./laporan-teknik-sync"
-
-const SYNCED_AT = "2026-11-22T10:00:00.000Z"
 
 function baseReport(overrides: Partial<SyncReport> = {}): SyncReport {
   return {
@@ -34,6 +34,14 @@ function baseReport(overrides: Partial<SyncReport> = {}): SyncReport {
   }
 }
 
+function photo(category: string, driveWebViewLink: string): SyncAttachment {
+  return {
+    category,
+    downloadUrl: `https://supabase.example/${category}.jpg`,
+    driveWebViewLink,
+  }
+}
+
 function testSheetForRecordType(): void {
   assert.equal(sheetForRecordType("lkm"), "LKM")
   assert.equal(sheetForRecordType("pm"), "PM")
@@ -44,9 +52,73 @@ function testSheetForRecordType(): void {
   assert.equal(sheetForRecordType("tidak-dikenal"), "LKM")
 }
 
+function testHeaderOrder(): void {
+  assert.deepEqual(SHEET_HEADERS.LKM, [
+    "Tanggal Kejadian",
+    "Nomor Dokumen",
+    "Kode Dokumen",
+    "Jam Kerja",
+    "Tim Kerja",
+    "Line",
+    "Teknisi",
+    "Mesin",
+    "Kategori",
+    "Deskripsi",
+    "Tindakan",
+    "Waktu Diterima",
+    "Waktu Dikerjakan",
+    "Waktu Selesai",
+    "Waktu Diserahkan",
+    "Downtime Menit",
+    "Spare Part",
+    "Link Foto LKM",
+    "Link Foto Sebelum",
+    "Link Foto Sesudah",
+  ])
+
+  assert.deepEqual(SHEET_HEADERS.PM, [
+    "Tanggal Kejadian",
+    "Nomor Dokumen",
+    "Kode Dokumen",
+    "Jam Kerja",
+    "Tim Kerja",
+    "Line",
+    "Teknisi",
+    "Mesin",
+    "Kategori",
+    "Deskripsi",
+    "Tindakan",
+    "Spare Part",
+    "Link Foto LKM",
+    "Link Foto Sebelum",
+    "Link Foto Sesudah",
+  ])
+
+  assert.deepEqual(SHEET_HEADERS.Gas, [
+    "Tanggal Kejadian",
+    "Jam Kerja",
+    "Nomor Meter",
+    "Nama Meter",
+    "Pembacaan",
+    "Unit",
+    "Pemakaian",
+    "Link Foto Meter",
+    "Mesin",
+    "Line",
+    "Tim Kerja",
+  ])
+
+  for (const sheet of SHEET_TITLES) {
+    const banned = ["ID Laporan", "Sync Status", "Synced At", "Catatan Drive", "Link Foto Drive"]
+    for (const header of banned) {
+      assert.ok(!SHEET_HEADERS[sheet].includes(header), `${header} tidak ditampilkan di ${sheet}`)
+    }
+  }
+}
+
 function testRowWidthMatchesHeaders(): void {
   for (const sheet of SHEET_TITLES) {
-    const row = buildSheetRow(sheet, baseReport(), [], SYNCED_AT)
+    const row = buildSheetRow(sheet, baseReport())
     assert.equal(
       row.length,
       SHEET_HEADERS[sheet].length,
@@ -60,70 +132,91 @@ function testLkmRow(): void {
     recordType: "lkm",
     recordData: {
       nomorLkm: "LKM-20261121-001",
-      kodeDowntime: "DT-01",
+      kodeDowntime: "lkm-221126-s1-18-giling gula-88-mekanik",
       jamKerja: "Shift 1",
-      timKerja: "Tim A",
-      maintenanceResult: "follow-up",
+      timKerja: "Tim 18",
       sparePartsUsed: [{ name: "Belt", quantity: 2 }],
+      waktuDiterima: "2026-11-21 03:00",
+      waktuDikerjakan: "2026-11-21 03:15",
       waktuSelesai: "2026-11-21 05:00",
+      waktuDiserahkan: "2026-11-21 05:30",
     },
   })
-  const row = buildSheetRow(
-    "LKM",
-    report,
-    ["https://drive.google.com/file/d/abc/view"],
-    SYNCED_AT
-  )
+  const row = buildSheetRow("LKM", report)
 
-  assert.equal(row[0], "report-001", "ID Laporan dipakai sebagai kunci")
+  assert.equal(row[0], "2026-11-21T02:30:00.000Z")
   assert.equal(row[1], "LKM-20261121-001")
+  assert.equal(row[2], "lkm-221126-s1-18-giling gula-88-mekanik")
   assert.equal(row[3], "Shift 1")
-  assert.equal(row[4], "Tim A")
-  assert.equal(row[14], "Dikerjakan", "status diterjemahkan")
-  assert.equal(row[15], "https://drive.google.com/file/d/abc/view")
-  assert.equal(row[17], "synced")
-  assert.equal(row[18], SYNCED_AT)
-  assert.equal(row[21], "", "laporan bukan legacy")
-  assert.equal(row[22], "")
-  assert.equal(row[23], "LKM-20261121-001")
-  assert.equal(row[24], "DT-01")
-  assert.equal(row[25], 45)
-  assert.equal(row[26], "Perlu tindak lanjut")
-  assert.equal(row[27], "Belt (2)")
-  assert.equal(row[30], "2026-11-21 05:00")
+  assert.equal(row[4], "Tim 18")
+  assert.equal(row[5], "01")
+  assert.equal(row[6], "Budi")
+  assert.equal(row[7], "Mixer A")
+  assert.equal(row[8], "mekanik")
+  assert.equal(row[9], "Belt putus")
+  assert.equal(row[10], "Mesin dihentikan")
+  assert.equal(row[11], "2026-11-21 03:00")
+  assert.equal(row[12], "2026-11-21 03:15")
+  assert.equal(row[13], "2026-11-21 05:00")
+  assert.equal(row[14], "2026-11-21 05:30")
+  assert.equal(row[15], 45, "downtime setelah Waktu Diserahkan")
+  assert.equal(row[16], "Belt (2)")
 }
 
-function testDriveNoteAndLegacy(): void {
-  const row = buildSheetRow(
-    "LKM",
-    baseReport({ recordData: { shift: "Shift 2" } }),
-    [],
-    SYNCED_AT,
-    "Gagal menyalin foto ke Drive"
-  )
+function testPhotoSplitByCategory(): void {
+  const report = baseReport({
+    recordType: "lkm",
+    recordData: { nomorLkm: "LKM-1" },
+    attachments: [
+      photo("lkm", "https://drive.example/lkm-1"),
+      photo("lkm", "https://drive.example/lkm-2"),
+      photo("before", "https://drive.example/before-1"),
+      photo("after", "https://drive.example/after-1"),
+    ],
+  })
+  const row = buildSheetRow("LKM", report)
 
-  assert.equal(row[21], "Legacy tanpa recordType")
-  assert.equal(row[22], "Gagal menyalin foto ke Drive")
+  assert.equal(row[17], "https://drive.example/lkm-1\nhttps://drive.example/lkm-2")
+  assert.equal(row[18], "https://drive.example/before-1")
+  assert.equal(row[19], "https://drive.example/after-1")
+  assert.ok(!String(row[17]).includes("supabase"), "URL Supabase tidak ditampilkan di Sheet")
 }
 
 function testLegacyRow(): void {
   const report = baseReport({ recordData: { shift: "Shift 2" } })
-  const row = buildSheetRow("LKM", report, [], SYNCED_AT)
+  const row = buildSheetRow("LKM", report)
 
   assert.equal(row[3], "Shift 2", "fallback ke field shift lama")
-  assert.equal(row[21], "Legacy tanpa recordType")
+  assert.equal(row.length, 20)
 }
 
 function testPmRow(): void {
   const report = baseReport({
     recordType: "pm",
-    recordData: { nomorPm: "PM-20261121-004", kodePm: "PM-04" },
+    recordData: {
+      nomorPm: "PM-20261121-004",
+      kodePm: "pm-221126-s2-20-giling gula-01-",
+      jamKerja: "Shift 2",
+      waktuDiterima: "2026-11-21 03:00",
+      waktuDikerjakan: "2026-11-21 03:15",
+      waktuSelesai: "2026-11-21 05:00",
+      waktuDiserahkan: "2026-11-21 05:30",
+      sparePartsUsed: [{ name: "Belt", quantity: 2 }],
+    },
   })
-  const row = buildSheetRow("PM", report, [], SYNCED_AT)
+  const row = buildSheetRow("PM", report)
 
+  assert.equal(row.length, 15)
+  assert.ok(!SHEET_HEADERS.PM.includes("Downtime Menit"))
+  for (const header of ["Waktu Diterima", "Waktu Dikerjakan", "Waktu Selesai", "Waktu Diserahkan"]) {
+    assert.ok(!SHEET_HEADERS.PM.includes(header), `${header} tidak ditampilkan di PM`)
+  }
   assert.equal(row[1], "PM-20261121-004")
-  assert.equal(row[23], "PM-20261121-004")
-  assert.equal(row[24], "PM-04")
+  assert.equal(row[2], "pm-221126-s2-20-giling gula-01-")
+  assert.equal(row[3], "Shift 2", "kolom ke-4 adalah jam kerja, bukan downtime")
+  assert.ok(!row.includes(45), "PM tidak menulis downtime")
+  assert.ok(!row.some((cell) => String(cell).startsWith("2026-11-21 0")), "PM tidak menulis waktu downtime")
+  assert.equal(row[11], "Belt (2)", "Spare Part mengikuti Tindakan pada PM")
 }
 
 function testMeterRow(): void {
@@ -135,16 +228,38 @@ function testMeterRow(): void {
       reading: 1234.5,
       unit: "m3",
       usage: 12.5,
+      jamKerja: "Shift 3",
+      timKerja: "Tim B",
     },
+    attachments: [photo("meter", "https://drive.example/meter")],
   })
-  const row = buildSheetRow("Air", report, [], SYNCED_AT)
+  const row = buildSheetRow("Air", report)
 
-  assert.equal(row[1], "WM-01")
-  assert.equal(row[23], "WM-01")
-  assert.equal(row[24], "Meter Air Utama")
-  assert.equal(row[25], 1234.5)
-  assert.equal(row[26], "m3")
-  assert.equal(row[27], 12.5)
+  assert.equal(row.length, 11)
+  assert.equal(row[0], "2026-11-21T02:30:00.000Z")
+  assert.equal(row[1], "Shift 3")
+  assert.equal(row[2], "WM-01")
+  assert.equal(row[3], "Meter Air Utama")
+  assert.equal(row[4], 1234.5)
+  assert.equal(row[5], "m3")
+  assert.equal(row[6], 12.5)
+  assert.equal(row[7], "https://drive.example/meter")
+  assert.equal(row[8], "Mixer A")
+  assert.equal(row[9], "01")
+  assert.equal(row[10], "Tim B")
+}
+
+function testSheetRowKey(): void {
+  const lkm = baseReport({ recordData: { nomorLkm: "LKM-01" } })
+  const pm = baseReport({ recordData: { nomorPm: "PM-01" } })
+  const meter = baseReport({ recordData: { nomorMeter: "WM-01" } })
+
+  assert.equal(sheetRowKey("LKM", lkm), "LKM-01")
+  assert.equal(sheetRowKey("PM", pm), "PM-01")
+  assert.equal(sheetRowKey("Air", meter), "WM-01")
+  assert.equal(buildSheetRow("LKM", lkm)[1], sheetRowKey("LKM", lkm))
+  assert.equal(buildSheetRow("Air", meter)[2], sheetRowKey("Air", meter))
+  assert.equal(sheetRowKey("LKM", baseReport()), "LT-202611-ABC123", "fallback ke nomor laporan")
 }
 
 function testDriveFileName(): void {
@@ -165,12 +280,14 @@ function testToIsoString(): void {
 }
 
 testSheetForRecordType()
+testHeaderOrder()
 testRowWidthMatchesHeaders()
 testLkmRow()
+testPhotoSplitByCategory()
 testLegacyRow()
-testDriveNoteAndLegacy()
 testPmRow()
 testMeterRow()
+testSheetRowKey()
 testDriveFileName()
 testToIsoString()
 

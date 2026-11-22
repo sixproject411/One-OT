@@ -93,8 +93,10 @@ function reportBlock(report: LaporanTeknik, index: number): string {
     if (report.recordData?.meterName?.trim()) lines.push(`   Meter: ${report.recordData.meterName.trim()}`)
   }
 
+  // Teks WA memakai link Drive. URL Supabase hanya dipakai internal untuk
+  // memuat gambar, tidak ditampilkan ke penerima WA.
   const photoLinks = (report.attachments ?? [])
-    .map((attachment) => attachment.downloadUrl?.trim())
+    .map((attachment) => attachment.driveWebViewLink?.trim())
     .filter((url): url is string => Boolean(url))
   photoLinks.forEach((url, photoIndex) => {
     lines.push(`   Foto ${photoIndex + 1}: ${url}`)

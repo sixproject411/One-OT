@@ -64,7 +64,11 @@ export function AttachmentThumbnail({
     />
   )
 
+  // Klik foto membuka salinan Drive. URL Supabase tetap dipakai sebagai
+  // sumber <img> agar thumbnail tampil, tetapi tidak dijadikan tautan.
+  const linkUrl = attachment.driveWebViewLink?.trim() || url
+
   return linked
-    ? <a href={url} target="_blank" rel="noreferrer">{image}</a>
+    ? <a href={linkUrl} target="_blank" rel="noreferrer">{image}</a>
     : image
 }

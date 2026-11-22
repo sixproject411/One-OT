@@ -33,7 +33,7 @@ const fontSizeInitScript = `
 `
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://ot-upa-insight.vercel.app"),
+  metadataBase: new URL("https://one-ot.vercel.app"),
   manifest: "/manifest.webmanifest",
   icons: {
     icon: [

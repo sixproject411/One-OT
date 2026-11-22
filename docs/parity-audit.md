@@ -3,7 +3,7 @@
 - Tanggal audit: 18 November 2026
 - Baseline upstream: `otgroup-dev/OT-UPA-Insight@9b176e31`
 - Repo hasil: `sixproject411/OT-UPA-Insight@036fc30e`
-- Production: <https://ot-upa-insight.vercel.app>
+- Production: <https://one-ot.vercel.app>
 - Prinsip: fungsional identik dengan upstream, memakai akun sendiri, tetap gratis (Firebase Spark, tanpa Blaze).
 
 ## Ringkasan

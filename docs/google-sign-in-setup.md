@@ -8,7 +8,7 @@
 2. Go to **Authentication** > **Sign-in method**.
 3. Enable **Google**, choose support email, then save.
 4. Go to **Authentication** > **Settings** > **Authorized domains**.
-5. Add `localhost` for development and `ot-upa-insight.vercel.app` for production (add a custom domain too if you use one).
+5. Add `localhost` for development and `one-ot.vercel.app` for production (add a custom domain too if you use one).
 6. Keep **one account per email address** enabled. Do not allow multiple accounts with the same email.
 
 ## Expected Account Behavior

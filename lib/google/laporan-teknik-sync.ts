@@ -26,6 +26,8 @@ const WORKFLOW_HEADERS = [
   "Waktu Dikerjakan",
   "Waktu Selesai",
   "Waktu Diserahkan",
+  "Line Stop",
+  "Line Start",
   "Spare Part",
   "Link Foto LKM",
   "Link Foto Sebelum",
@@ -52,6 +54,8 @@ const DOWNTIME_TIME_HEADERS = [
   "Waktu Dikerjakan",
   "Waktu Selesai",
   "Waktu Diserahkan",
+  "Line Stop",
+  "Line Start",
 ]
 
 function workflowHeaders(isLkm: boolean): string[] {
@@ -63,8 +67,8 @@ function workflowHeaders(isLkm: boolean): string[] {
     }
     return headers
   }
-  // Hanya LKM yang memiliki downtime, tepat setelah Waktu Diserahkan.
-  headers.splice(15, 0, "Downtime Menit")
+  // Hanya LKM yang memiliki downtime, tepat setelah Line Start.
+  headers.splice(17, 0, "Downtime Menit")
   return headers
 }
 
@@ -305,6 +309,8 @@ export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] 
             stringValue(data.waktuDikerjakan),
             stringValue(data.waktuSelesai),
             stringValue(data.waktuDiserahkan),
+            stringValue(data.lineStop),
+            stringValue(data.lineStart),
             numberValue(report.downtimeMenit),
           ]
         : []),

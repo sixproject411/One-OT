@@ -39,6 +39,24 @@ test("skema LKM menerima data lengkap dengan waktu downtime", () => {
     waktuDikerjakan: "2026-11-21T08:15",
     waktuSelesai: "2026-11-21T09:00",
     waktuDiserahkan: "2026-11-21T09:05",
+    lineStop: "2026-11-21T08:10",
+    lineStart: "2026-11-21T09:00",
+    downtime: 65,
+  })
+
+  assert.equal(result.success, true, result.success ? undefined : result.error.message)
+})
+
+test("skema LKM menerima data tanpa line stop dan line start", () => {
+  const result = lkmCaptureSchema.safeParse({
+    ...commonInput,
+    type: "lkm",
+    nomorLkm: "lkm-211126-001",
+    kodeDowntime: "lkm-211126-09-mc-01-mekanik",
+    waktuDiterima: "2026-11-21T08:00",
+    waktuDikerjakan: "2026-11-21T08:15",
+    waktuSelesai: "2026-11-21T09:00",
+    waktuDiserahkan: "2026-11-21T09:05",
     downtime: 65,
   })
 

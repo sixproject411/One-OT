@@ -70,6 +70,8 @@ interface CaptureFormState {
   waktuDikerjakan: string
   waktuSelesai: string
   waktuDiserahkan: string
+  lineStop: string
+  lineStart: string
   meterName: string
   reading: string
   unit: string
@@ -120,6 +122,8 @@ function initialValues(dateOnly = false): CaptureFormState {
     waktuDikerjakan: currentDateTime(),
     waktuSelesai: currentDateTime(),
     waktuDiserahkan: currentDateTime(),
+    lineStop: "",
+    lineStart: "",
     meterName: "",
     reading: "",
     unit: "",
@@ -368,6 +372,8 @@ function reportToFormValues(report: LaporanTeknik, type: TechnicalRecordType): C
     waktuDikerjakan: record?.waktuDikerjakan || fallbackDateTime,
     waktuSelesai: record?.waktuSelesai || fallbackDateTime,
     waktuDiserahkan: record?.waktuDiserahkan || fallbackDateTime,
+    lineStop: record?.lineStop ?? "",
+    lineStart: record?.lineStart ?? "",
     meterName: record?.meterName ?? report.machineName,
     reading: record?.reading !== undefined ? String(record.reading) : "",
     unit: record?.unit ?? "",
@@ -777,6 +783,8 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                 waktuDikerjakan: values.waktuDikerjakan,
                 waktuSelesai: values.waktuSelesai,
                 waktuDiserahkan: values.waktuDiserahkan,
+                lineStop: values.lineStop,
+                lineStart: values.lineStart,
                 downtime: calculateDowntimeMinutes(values.waktuDiterima, values.waktuDiserahkan),
               })
             : captureSchemas.pm.safeParse({
@@ -815,6 +823,8 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                     waktuDikerjakan: data.waktuDikerjakan,
                     waktuSelesai: data.waktuSelesai,
                     waktuDiserahkan: data.waktuDiserahkan,
+                    lineStop: data.lineStop,
+                    lineStart: data.lineStart,
                   }
                 : {
                     nomorPm: data.nomorPm,
@@ -1191,6 +1201,14 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                       <div className="space-y-2">
                         <Label htmlFor="waktuD">Waktu D - diserahkan</Label>
                         <Input id="waktuD" type="datetime-local" value={values.waktuDiserahkan} onChange={(event) => setField("waktuDiserahkan", event.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="lineStop">Line Stop (opsional)</Label>
+                        <Input id="lineStop" type="datetime-local" value={values.lineStop} onChange={(event) => setField("lineStop", event.target.value)} />
+                      </div>
+                      <div className="space-y-2">
+                        <Label htmlFor="lineStart">Line Start (opsional)</Label>
+                        <Input id="lineStart" type="datetime-local" value={values.lineStart} onChange={(event) => setField("lineStart", event.target.value)} />
                       </div>
                     </div>
                   </div>

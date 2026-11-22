@@ -45,6 +45,8 @@ export const lkmCaptureSchema = z.object({
   waktuDikerjakan: z.string().min(1, "Waktu dikerjakan wajib diisi"),
   waktuSelesai: z.string().min(1, "Waktu selesai wajib diisi"),
   waktuDiserahkan: z.string().min(1, "Waktu diserahkan wajib diisi"),
+  lineStop: z.string().optional(),
+  lineStart: z.string().optional(),
   downtime: z.number().int().min(0).max(10080),
 })
 

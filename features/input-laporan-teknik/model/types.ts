@@ -67,6 +67,9 @@ export interface TechnicalRecordData {
   waktuDikerjakan?: string
   waktuSelesai?: string
   waktuDiserahkan?: string
+  /** LKM saja: waktu line stop dan line start (opsional). */
+  lineStop?: string
+  lineStart?: string
   sparePartsUsed?: SparePartUsage[]
 }
 

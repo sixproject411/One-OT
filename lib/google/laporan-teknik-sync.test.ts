@@ -69,6 +69,8 @@ function testHeaderOrder(): void {
     "Waktu Dikerjakan",
     "Waktu Selesai",
     "Waktu Diserahkan",
+    "Line Stop",
+    "Line Start",
     "Downtime Menit",
     "Spare Part",
     "Link Foto LKM",
@@ -140,6 +142,8 @@ function testLkmRow(): void {
       waktuDikerjakan: "2026-11-21 03:15",
       waktuSelesai: "2026-11-21 05:00",
       waktuDiserahkan: "2026-11-21 05:30",
+      lineStop: "2026-11-21 03:05",
+      lineStart: "2026-11-21 05:20",
     },
   })
   const row = buildSheetRow("LKM", report)
@@ -159,8 +163,10 @@ function testLkmRow(): void {
   assert.equal(row[12], "2026-11-21 03:15")
   assert.equal(row[13], "2026-11-21 05:00")
   assert.equal(row[14], "2026-11-21 05:30")
-  assert.equal(row[15], 45, "downtime setelah Waktu Diserahkan")
-  assert.equal(row[16], "Belt (2)")
+  assert.equal(row[15], "2026-11-21 03:05", "Line Stop tepat setelah Waktu D")
+  assert.equal(row[16], "2026-11-21 05:20", "Line Start sebelum Downtime Menit")
+  assert.equal(row[17], 45, "downtime setelah Line Start")
+  assert.equal(row[18], "Belt (2)")
 }
 
 function testPhotoSplitByCategory(): void {
@@ -176,10 +182,10 @@ function testPhotoSplitByCategory(): void {
   })
   const row = buildSheetRow("LKM", report)
 
-  assert.equal(row[17], "https://drive.example/lkm-1\nhttps://drive.example/lkm-2")
-  assert.equal(row[18], "https://drive.example/before-1")
-  assert.equal(row[19], "https://drive.example/after-1")
-  assert.ok(!String(row[17]).includes("supabase"), "URL Supabase tidak ditampilkan di Sheet")
+  assert.equal(row[19], "https://drive.example/lkm-1\nhttps://drive.example/lkm-2")
+  assert.equal(row[20], "https://drive.example/before-1")
+  assert.equal(row[21], "https://drive.example/after-1")
+  assert.ok(!String(row[19]).includes("supabase"), "URL Supabase tidak ditampilkan di Sheet")
 }
 
 function testLegacyRow(): void {
@@ -187,7 +193,9 @@ function testLegacyRow(): void {
   const row = buildSheetRow("LKM", report)
 
   assert.equal(row[3], "Shift 2", "fallback ke field shift lama")
-  assert.equal(row.length, 20)
+  assert.equal(row.length, 22)
+  assert.equal(row[15], "", "Line Stop kosong pada data lama")
+  assert.equal(row[16], "", "Line Start kosong pada data lama")
 }
 
 function testPmRow(): void {
@@ -208,7 +216,7 @@ function testPmRow(): void {
 
   assert.equal(row.length, 15)
   assert.ok(!SHEET_HEADERS.PM.includes("Downtime Menit"))
-  for (const header of ["Waktu Diterima", "Waktu Dikerjakan", "Waktu Selesai", "Waktu Diserahkan"]) {
+  for (const header of ["Waktu Diterima", "Waktu Dikerjakan", "Waktu Selesai", "Waktu Diserahkan", "Line Stop", "Line Start"]) {
     assert.ok(!SHEET_HEADERS.PM.includes(header), `${header} tidak ditampilkan di PM`)
   }
   assert.equal(row[1], "PM-20261121-004")

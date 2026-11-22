@@ -158,6 +158,8 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
                 {report.recordType === "lkm" && report.recordData?.waktuDikerjakan && <div><p className="text-muted-foreground">Waktu B - dikerjakan</p><p className="font-medium">{format(new Date(report.recordData.waktuDikerjakan), "dd/MM/yyyy HH:mm")}</p></div>}
                 {report.recordType === "lkm" && report.recordData?.waktuSelesai && <div><p className="text-muted-foreground">Waktu C - selesai</p><p className="font-medium">{format(new Date(report.recordData.waktuSelesai), "dd/MM/yyyy HH:mm")}</p></div>}
                 {report.recordType === "lkm" && report.recordData?.waktuDiserahkan && <div><p className="text-muted-foreground">Waktu D - diserahkan</p><p className="font-medium">{format(new Date(report.recordData.waktuDiserahkan), "dd/MM/yyyy HH:mm")}</p></div>}
+                {report.recordType === "lkm" && report.recordData?.lineStop && <div><p className="text-muted-foreground">Line Stop</p><p className="font-medium">{format(new Date(report.recordData.lineStop), "dd/MM/yyyy HH:mm")}</p></div>}
+                {report.recordType === "lkm" && report.recordData?.lineStart && <div><p className="text-muted-foreground">Line Start</p><p className="font-medium">{format(new Date(report.recordData.lineStart), "dd/MM/yyyy HH:mm")}</p></div>}
                 <div><p className="text-muted-foreground">Pelapor</p><p className="font-medium">{report.pelaporNama}</p></div>
                 <div><p className="text-muted-foreground">Teknisi</p><p className="font-medium">{report.teknisiNama || "-"}</p></div>
               </div>

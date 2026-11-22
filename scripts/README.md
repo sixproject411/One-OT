@@ -18,6 +18,7 @@ Manual automation for Firestore migrations, APAR data, production-flow analysis,
 | `mpp/` | Attendance, MPP, and difference recaps | Writes local XLSX files |
 | `oee-sync/` | OEE Portal downtime sync and audit | Live sync writes external portal |
 | `python/` | Sanitizer, BSBB, BSBK, LHP, and Gmail tools | See `python/AGENTS.md` |
+| `apps-script/laporan-teknik-drive-upload.gs` | Apps Script web app that copies technical-report photos into Drive using the folder owner's quota | Secrets live in Script Properties, not in source |
 
 ## Setup
 

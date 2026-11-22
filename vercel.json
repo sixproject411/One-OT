@@ -8,6 +8,10 @@
     {
       "path": "/api/cron/cleanup-power-history",
       "schedule": "0 17 * * *"
+    },
+    {
+      "path": "/api/cron/sync-laporan-teknik",
+      "schedule": "30 18 * * *"
     }
   ]
 }

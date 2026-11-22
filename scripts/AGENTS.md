@@ -18,6 +18,7 @@ This guide covers manual automation under `scripts/`. Scripts run outside the Ne
 | `mpp/` | Attendance, MPP, and difference workbook generators | Local XLSX files |
 | `oee-sync/` | OEE Portal downtime sync, audit, and mapping checks | External portal only in live mode |
 | `python/` | Excel sanitizer, BSBB, BSBK, LHP, and Gmail tools | Local output files or Gmail read-only |
+| `apps-script/` | Apps Script web app for Drive photo copies | Drive files in configured folder; secrets in Script Properties |
 | `excel-data/`, `gla/`, `hiradc/` | Raw workbook drops | Data only; do not edit |
 
 ## Boundaries

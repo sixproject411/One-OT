@@ -25,6 +25,12 @@ const STATUS_STYLES: Record<LaporanStatus, string> = {
   cancelled: "bg-rose-100 text-rose-800",
 }
 
+const SYNC_META = {
+  synced: { label: "✅ Tersinkron", className: "bg-emerald-100 text-emerald-800" },
+  failed: { label: "⚠️ Gagal", className: "bg-rose-100 text-rose-800" },
+  not_synced: { label: "⏳ Menunggu", className: "bg-slate-100 text-slate-600" },
+} as const
+
 const ALL = "all"
 
 function reportNumber(report: LaporanTeknik) {
@@ -165,6 +171,7 @@ export function ReportTable({ reports, loading, onSelectReport }: {
               <TableHead className="min-w-[220px]">Uraian Kendala</TableHead>
               <TableHead>Hasil Foto</TableHead>
               <TableHead>Status</TableHead>
+              <TableHead>Sinkron Sheet</TableHead>
               <TableHead className="text-right">Aksi</TableHead>
             </TableRow>
           </TableHeader>
@@ -225,6 +232,19 @@ export function ReportTable({ reports, loading, onSelectReport }: {
                       ? <Badge className={STATUS_STYLES[report.status]}>{STATUS_LABELS[report.status]}</Badge>
                       : <Badge variant="outline">Tercatat</Badge>}
                   </TableCell>
+                  <TableCell>
+                    {(() => {
+                      const driveError = report.attachments?.find((item) => item.driveError)?.driveError
+                      const meta = driveError && report.sheetRowNumber != null
+                        ? { label: "⚠️ Drive gagal", className: "bg-amber-100 text-amber-800" }
+                        : SYNC_META[report.syncStatus] ?? SYNC_META.not_synced
+                      return (
+                        <Badge className={meta.className} title={driveError ?? report.sheetTab ?? undefined}>
+                          {meta.label}
+                        </Badge>
+                      )
+                    })()}
+                  </TableCell>
                   <TableCell className="text-right">
                     <div className="flex items-center justify-end gap-1">
                       <Button variant="outline" size="sm" onClick={() => onSelectReport(report)}>
@@ -242,7 +262,7 @@ export function ReportTable({ reports, loading, onSelectReport }: {
             })}
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={9} className="py-8 text-center text-sm text-muted-foreground">
+                <TableCell colSpan={10} className="py-8 text-center text-sm text-muted-foreground">
                   Belum ada laporan yang cocok.
                 </TableCell>
               </TableRow>

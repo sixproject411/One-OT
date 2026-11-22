@@ -85,6 +85,11 @@ export interface ReportAttachment {
   size: number
   createdAt: Timestamp | null
   category?: ReportAttachmentCategory
+  /** Salinan foto di Google Drive; Supabase tetap penyimpanan utama. */
+  driveFileId?: string
+  driveWebViewLink?: string
+  /** Salinan Drive gagal; Supabase tetap sumber foto dan akan dicoba lagi. */
+  driveError?: string
 }
 
 export interface LaporanTeknik {
@@ -108,6 +113,8 @@ export interface LaporanTeknik {
   attachments: ReportAttachment[]
   syncStatus: "not_synced" | "synced" | "failed"
   syncedAt: Timestamp | null
+  /** Tab Google Sheet tempat baris laporan ini ditulis. */
+  sheetTab?: string | null
   sheetRowNumber: number | null
   createdAt: Timestamp | null
   updatedAt: Timestamp | null

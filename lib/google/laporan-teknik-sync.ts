@@ -1,0 +1,654 @@
+import { Readable } from "node:stream"
+
+import { google } from "googleapis"
+import { Timestamp, type Firestore } from "firebase-admin/firestore"
+
+type SheetsClient = ReturnType<typeof google.sheets>
+type DriveClient = ReturnType<typeof google.drive>
+
+export const SHEET_TITLES = ["LKM", "PM", "Gas", "Listrik", "Air"] as const
+export type SheetTitle = (typeof SHEET_TITLES)[number]
+
+const COMMON_HEADERS = [
+  "ID Laporan",
+  "Nomor Laporan",
+  "Tanggal Kejadian",
+  "Jam Kerja",
+  "Tim Kerja",
+  "Line",
+  "Area",
+  "Mesin",
+  "Kategori",
+  "Prioritas",
+  "Deskripsi",
+  "Tindakan Sementara",
+  "Pelapor",
+  "Teknisi",
+  "Status",
+  "Link Foto Drive",
+  "Link Foto Supabase",
+  "Sync Status",
+  "Synced At",
+  "Dibuat Pada",
+  "Diperbarui Pada",
+  "Catatan Legacy",
+  "Catatan Drive",
+]
+
+const WORKFLOW_TAIL = [
+  "Nomor Dokumen",
+  "Kode Dokumen",
+  "Downtime Menit",
+  "Hasil Perawatan",
+  "Spare Part",
+  "Waktu Diterima",
+  "Waktu Dikerjakan",
+  "Waktu Selesai",
+  "Waktu Diserahkan",
+]
+
+const METER_TAIL = [
+  "Nomor Meter",
+  "Nama Meter",
+  "Pembacaan",
+  "Unit",
+  "Pemakaian",
+]
+
+export const SHEET_HEADERS: Record<SheetTitle, string[]> = {
+  LKM: [...COMMON_HEADERS, ...WORKFLOW_TAIL],
+  PM: [...COMMON_HEADERS, ...WORKFLOW_TAIL],
+  Gas: [...COMMON_HEADERS, ...METER_TAIL],
+  Listrik: [...COMMON_HEADERS, ...METER_TAIL],
+  Air: [...COMMON_HEADERS, ...METER_TAIL],
+}
+
+const STATUS_LABELS: Record<string, string> = {
+  reported: "Dilaporkan",
+  in_progress: "Dikerjakan",
+  waiting_part: "Menunggu Spare Part",
+  resolved: "Selesai Diperbaiki",
+  closed: "Ditutup",
+  cancelled: "Dibatalkan",
+}
+
+const MAINTENANCE_LABELS: Record<string, string> = {
+  completed: "Selesai",
+  "follow-up": "Perlu tindak lanjut",
+  incomplete: "Belum selesai",
+}
+
+/** Rentang ini sengaja lebih lebar dari jumlah kolom agar aman saat header bertambah. */
+const READ_RANGE = "A1:ZZ1"
+const CLEAR_RANGE_SUFFIX = "A2:ZZ10000"
+const APPEND_RANGE_SUFFIX = "A:ZZ"
+
+export interface SyncAttachment {
+  name?: string
+  path?: string
+  downloadUrl?: string
+  contentType?: string
+  category?: string
+  driveFileId?: string
+  driveWebViewLink?: string
+  /** Diisi bila salinan Drive gagal; laporan tetap masuk Sheet dan dicoba lagi. */
+  driveError?: string
+}
+
+export interface SyncReport {
+  id: string
+  nomorLaporan?: string
+  tanggalKejadian?: unknown
+  line?: string
+  area?: string
+  machineName?: string
+  kategori?: string
+  prioritas?: string
+  deskripsi?: string
+  tindakanSementara?: string
+  pelaporNama?: string
+  teknisiNama?: string
+  recordType?: string
+  recordData?: Record<string, unknown>
+  status?: string
+  downtimeMenit?: number
+  attachments?: SyncAttachment[]
+  createdAt?: unknown
+  updatedAt?: unknown
+}
+
+export interface GoogleSyncConfig {
+  spreadsheetId: string
+  driveFolderId: string
+  /** Wajib bila folder foto berada di Shared Drive (service account tidak punya kuota My Drive). */
+  sharedDriveId?: string
+  /**
+   * Web app Apps Script milik pemilik folder. Dipakai agar unggah Drive memakai
+   * kuota pemilik folder, bukan kuota service account yang bernilai 0.
+   */
+  uploadWebhookUrl?: string
+  uploadSecret?: string
+  auth: InstanceType<typeof google.auth.JWT>
+}
+
+export interface SyncSummary {
+  processed: number
+  synced: number
+  failed: number
+  errors: Array<{ id: string; message: string }>
+}
+
+export function getGoogleSyncConfig(): GoogleSyncConfig | null {
+  const raw = process.env.GOOGLE_SERVICE_ACCOUNT_JSON
+  const spreadsheetId = process.env.GOOGLE_SHEET_ID
+  const driveFolderId = process.env.GOOGLE_DRIVE_FOLDER_ID
+  if (!raw || !spreadsheetId || !driveFolderId) return null
+
+  const sharedDriveId = process.env.GOOGLE_DRIVE_SHARED_DRIVE_ID?.trim() || undefined
+  const uploadWebhookUrl = process.env.GOOGLE_DRIVE_UPLOAD_WEBHOOK_URL?.trim() || undefined
+  const uploadSecret = process.env.GOOGLE_DRIVE_UPLOAD_SECRET?.trim() || undefined
+
+  try {
+    const parsed = JSON.parse(raw) as { client_email: string; private_key: string }
+    if (!parsed.client_email || !parsed.private_key) return null
+    return {
+      spreadsheetId,
+      driveFolderId,
+      ...(sharedDriveId ? { sharedDriveId } : {}),
+      ...(uploadWebhookUrl && uploadSecret ? { uploadWebhookUrl, uploadSecret } : {}),
+      auth: new google.auth.JWT({
+        email: parsed.client_email,
+        key: parsed.private_key.replace(/\\n/g, "\n"),
+        scopes: [
+          "https://www.googleapis.com/auth/spreadsheets",
+          "https://www.googleapis.com/auth/drive",
+        ],
+      }),
+    }
+  } catch (error) {
+    console.error("GOOGLE_SERVICE_ACCOUNT_JSON tidak valid:", error)
+    return null
+  }
+}
+
+/** Laporan lama tanpa recordType mengikuti tab LKM dan diberi catatan legacy. */
+export function sheetForRecordType(recordType?: string): SheetTitle {
+  switch (recordType) {
+    case "pm":
+      return "PM"
+    case "gas-meter":
+      return "Gas"
+    case "electricity-meter":
+      return "Listrik"
+    case "water-meter":
+      return "Air"
+    case "lkm":
+    default:
+      return "LKM"
+  }
+}
+
+function stringValue(value: unknown): string {
+  if (value === null || value === undefined) return ""
+  if (typeof value === "string") return value
+  if (typeof value === "number" || typeof value === "boolean") return String(value)
+  return ""
+}
+
+function numberValue(value: unknown): number | "" {
+  if (typeof value === "number" && Number.isFinite(value)) return value
+  if (typeof value === "string" && value.trim() && Number.isFinite(Number(value))) return Number(value)
+  return ""
+}
+
+export function toIsoString(value: unknown): string {
+  if (!value) return ""
+  if (value instanceof Date) return value.toISOString()
+  if (typeof value === "object" && value !== null && "toDate" in value) {
+    try {
+      const date = (value as { toDate: () => Date }).toDate()
+      return date instanceof Date && !Number.isNaN(date.getTime()) ? date.toISOString() : ""
+    } catch {
+      return ""
+    }
+  }
+  if (typeof value === "string" || typeof value === "number") {
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? String(value) : date.toISOString()
+  }
+  return ""
+}
+
+function reportNumber(report: SyncReport): string {
+  const data = report.recordData ?? {}
+  return stringValue(data.nomorLkm)
+    || stringValue(data.nomorPm)
+    || stringValue(data.nomorMeter)
+    || stringValue(report.nomorLaporan)
+}
+
+function sparePartsLabel(value: unknown): string {
+  if (!Array.isArray(value)) return ""
+  return value
+    .map((item) => {
+      if (!item || typeof item !== "object") return ""
+      const part = item as { name?: unknown; quantity?: unknown }
+      const name = stringValue(part.name)
+      const quantity = numberValue(part.quantity)
+      return name ? `${name}${quantity !== "" ? ` (${String(quantity)})` : ""}` : ""
+    })
+    .filter(Boolean)
+    .join(", ")
+}
+
+export function buildSheetRow(
+  sheet: SheetTitle,
+  report: SyncReport,
+  driveLinks: string[],
+  syncedAt: string,
+  driveNote = ""
+): unknown[] {
+  const data = report.recordData ?? {}
+  const attachments = report.attachments ?? []
+  const jamKerja = stringValue(data.jamKerja) || stringValue(data.shift)
+  const kategori = stringValue(data.kategoriKerusakan) || stringValue(report.kategori)
+  const status = STATUS_LABELS[report.status ?? ""] ?? stringValue(report.status)
+  const base: unknown[] = [
+    report.id,
+    reportNumber(report),
+    toIsoString(report.tanggalKejadian),
+    jamKerja,
+    stringValue(data.timKerja),
+    stringValue(report.line),
+    stringValue(report.area),
+    stringValue(report.machineName) || stringValue(data.nomorMesin),
+    kategori,
+    stringValue(report.prioritas),
+    stringValue(report.deskripsi),
+    stringValue(report.tindakanSementara),
+    stringValue(report.pelaporNama),
+    stringValue(report.teknisiNama),
+    status,
+    driveLinks.filter(Boolean).join("\n"),
+    attachments.map((item) => stringValue(item.downloadUrl)).filter(Boolean).join("\n"),
+    "synced",
+    syncedAt,
+    toIsoString(report.createdAt),
+    toIsoString(report.updatedAt),
+    report.recordType ? "" : "Legacy tanpa recordType",
+    driveNote,
+  ]
+
+  if (sheet === "LKM" || sheet === "PM") {
+    const maintenance = stringValue(data.maintenanceResult)
+    return [
+      ...base,
+      sheet === "LKM" ? stringValue(data.nomorLkm) : stringValue(data.nomorPm),
+      sheet === "LKM" ? stringValue(data.kodeDowntime) : stringValue(data.kodePm),
+      numberValue(report.downtimeMenit),
+      MAINTENANCE_LABELS[maintenance] ?? maintenance,
+      sparePartsLabel(data.sparePartsUsed),
+      stringValue(data.waktuDiterima),
+      stringValue(data.waktuDikerjakan),
+      stringValue(data.waktuSelesai),
+      stringValue(data.waktuDiserahkan),
+    ]
+  }
+
+  return [
+    ...base,
+    stringValue(data.nomorMeter),
+    stringValue(data.meterName),
+    numberValue(data.reading),
+    stringValue(data.unit),
+    numberValue(data.usage),
+  ]
+}
+
+function safeFileNamePart(value: string): string {
+  return value
+    .trim()
+    .normalize("NFKD")
+    .replace(/[^a-zA-Z0-9._-]+/g, "-")
+    .replace(/-+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 80)
+}
+
+export function buildDriveFileName(
+  report: SyncReport,
+  attachment: SyncAttachment,
+  index: number
+): string {
+  const number = safeFileNamePart(reportNumber(report) || report.id) || "laporan"
+  const category = safeFileNamePart(attachment.category ?? "foto") || "foto"
+  const original = safeFileNamePart(attachment.name ?? "foto.jpg") || `foto-${index + 1}.jpg`
+  return `${number}__${category}__${index + 1}__${original}`
+}
+
+function driveQueryString(value: string): string {
+  return value.replace(/\\/g, "\\\\").replace(/'/g, "\\'")
+}
+
+async function ensureTabs(sheets: SheetsClient, spreadsheetId: string) {
+  const metadata = await sheets.spreadsheets.get({
+    spreadsheetId,
+    fields: "sheets.properties.title",
+  })
+  const existing = new Set(
+    (metadata.data.sheets ?? [])
+      .map((item) => item.properties?.title ?? "")
+      .filter(Boolean)
+  )
+  const requests = SHEET_TITLES
+    .filter((title) => !existing.has(title))
+    .map((title) => ({ addSheet: { properties: { title } } }))
+
+  if (requests.length > 0) {
+    await sheets.spreadsheets.batchUpdate({
+      spreadsheetId,
+      requestBody: { requests },
+    })
+    console.log("Sheet tab dibuat:", requests.length)
+  }
+}
+
+async function ensureHeader(sheets: SheetsClient, spreadsheetId: string, sheet: SheetTitle) {
+  const current = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `'${sheet}'!${READ_RANGE}`,
+  })
+  const existing = current.data.values?.[0] ?? []
+  const expected = SHEET_HEADERS[sheet]
+
+  if (existing.length === expected.length && existing.every((value, index) => value === expected[index])) return
+
+  await sheets.spreadsheets.values.update({
+    spreadsheetId,
+    range: `'${sheet}'!A1`,
+    valueInputOption: "RAW",
+    requestBody: { values: [expected] },
+  })
+}
+
+async function readRowMap(sheets: SheetsClient, spreadsheetId: string, sheet: SheetTitle) {
+  const response = await sheets.spreadsheets.values.get({
+    spreadsheetId,
+    range: `'${sheet}'!A:A`,
+  })
+  const rows = response.data.values ?? []
+  const map = new Map<string, number>()
+  rows.forEach((row, index) => {
+    if (index === 0) return
+    const id = stringValue(row[0]).trim()
+    if (id) map.set(id, index + 1)
+  })
+  return map
+}
+
+function rowNumberFromRange(range?: string | null): number | null {
+  if (!range) return null
+  const match = range.match(/!A(\d+)/)
+  return match ? Number(match[1]) : null
+}
+
+interface DriveCopy {
+  driveFileId?: string
+  driveWebViewLink?: string
+  driveError?: string
+}
+
+/** Unggah lewat web app Apps Script yang berjalan atas akun pemilik folder. */
+async function uploadViaAppsScript(
+  config: GoogleSyncConfig,
+  bytes: Buffer,
+  fileName: string,
+  mimeType: string
+): Promise<{ id: string; webViewLink: string }> {
+  if (!config.uploadWebhookUrl || !config.uploadSecret) {
+    throw new Error("Web hook upload Drive belum dikonfigurasi")
+  }
+
+  const response = await fetch(config.uploadWebhookUrl, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      secret: config.uploadSecret,
+      folderId: config.driveFolderId,
+      fileName,
+      mimeType,
+      base64: bytes.toString("base64"),
+    }),
+    signal: AbortSignal.timeout(120_000),
+  })
+  if (!response.ok) {
+    throw new Error(`Web hook upload Drive mengembalikan HTTP ${response.status}`)
+  }
+
+  const result = (await response.json()) as {
+    ok?: boolean
+    id?: string
+    url?: string
+    error?: string
+  }
+  if (!result.ok || !result.id) {
+    throw new Error(result.error || "Web hook upload Drive gagal")
+  }
+
+  return {
+    id: result.id,
+    webViewLink: result.url || `https://drive.google.com/file/d/${result.id}/view`,
+  }
+}
+
+async function copyAttachmentToDrive(
+  drive: DriveClient,
+  config: GoogleSyncConfig,
+  report: SyncReport,
+  attachment: SyncAttachment,
+  index: number
+): Promise<DriveCopy> {
+  if (attachment.driveFileId && attachment.driveWebViewLink) {
+    return {
+      driveFileId: attachment.driveFileId,
+      driveWebViewLink: attachment.driveWebViewLink,
+    }
+  }
+
+  const name = buildDriveFileName(report, attachment, index)
+  const label = attachment.name ?? attachment.path ?? "lampiran"
+
+  try {
+    const existing = await drive.files.list({
+      q: `'${driveQueryString(config.driveFolderId)}' in parents and name = '${driveQueryString(name)}' and trashed = false`,
+      fields: "files(id,webViewLink)",
+      pageSize: 1,
+      ...(config.sharedDriveId
+        ? {
+            corpora: "drive",
+            driveId: config.sharedDriveId,
+            includeItemsFromAllDrives: true,
+            supportsAllDrives: true,
+          }
+        : {}),
+    })
+    const found = existing.data.files?.[0]
+    if (found?.id) {
+      return {
+        driveFileId: found.id,
+        driveWebViewLink: found.webViewLink ?? `https://drive.google.com/file/d/${found.id}/view`,
+      }
+    }
+
+    if (!attachment.downloadUrl) {
+      return { driveError: `Tidak ada URL unduhan Supabase untuk ${label}` }
+    }
+
+    const response = await fetch(attachment.downloadUrl)
+    if (!response.ok) {
+      throw new Error(`Gagal mengunduh dari Supabase (HTTP ${response.status})`)
+    }
+    const bytes = Buffer.from(await response.arrayBuffer())
+    const mimeType = attachment.contentType || "image/jpeg"
+
+    if (config.uploadWebhookUrl && config.uploadSecret) {
+      const uploaded = await uploadViaAppsScript(config, bytes, name, mimeType)
+      return {
+        driveFileId: uploaded.id,
+        driveWebViewLink: uploaded.webViewLink,
+      }
+    }
+
+    const created = await drive.files.create({
+      requestBody: { name, parents: [config.driveFolderId] },
+      media: {
+        mimeType,
+        // googleapis multipart upload membutuhkan stream, bukan Buffer mentah.
+        body: Readable.from(bytes),
+      },
+      fields: "id,webViewLink",
+      supportsAllDrives: Boolean(config.sharedDriveId),
+    })
+
+    if (!created.data.id) throw new Error("Drive tidak mengembalikan ID file")
+    return {
+      driveFileId: created.data.id,
+      driveWebViewLink: created.data.webViewLink ?? `https://drive.google.com/file/d/${created.data.id}/view`,
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error)
+    // Kegagalan Drive tidak boleh menghalangi penulisan baris Sheet.
+    // Error disimpan supaya cron mencoba lagi pada putaran berikutnya.
+    return { driveError: `Gagal menyalin ${label} ke Drive: ${message}` }
+  }
+}
+
+/** Menghapus isi tiap tab kecuali header, dipakai mode rebuild oleh admin. */
+export async function clearSheetData(config: GoogleSyncConfig) {
+  const sheets = google.sheets({ version: "v4", auth: config.auth })
+  await ensureTabs(sheets, config.spreadsheetId)
+  await Promise.all(SHEET_TITLES.map(async (sheet) => {
+    await ensureHeader(sheets, config.spreadsheetId, sheet)
+    await sheets.spreadsheets.values.clear({
+      spreadsheetId: config.spreadsheetId,
+      range: `'${sheet}'!${CLEAR_RANGE_SUFFIX}`,
+    })
+  }))
+}
+
+export async function syncReports(
+  db: Firestore,
+  reports: SyncReport[],
+  config: GoogleSyncConfig
+): Promise<SyncSummary> {
+  const sheets = google.sheets({ version: "v4", auth: config.auth })
+  const drive = google.drive({ version: "v3", auth: config.auth })
+  const syncedAt = new Date().toISOString()
+  const summary: SyncSummary = { processed: 0, synced: 0, failed: 0, errors: [] }
+
+  await ensureTabs(sheets, config.spreadsheetId)
+  await Promise.all(SHEET_TITLES.map((sheet) => ensureHeader(sheets, config.spreadsheetId, sheet)))
+
+  const grouped = new Map<SheetTitle, SyncReport[]>()
+  for (const report of reports) {
+    const sheet = sheetForRecordType(report.recordType)
+    const bucket = grouped.get(sheet) ?? []
+    bucket.push(report)
+    grouped.set(sheet, bucket)
+  }
+
+  for (const [sheet, bucket] of grouped) {
+    const rowMap = await readRowMap(sheets, config.spreadsheetId, sheet)
+
+    for (const report of bucket) {
+      summary.processed += 1
+      try {
+        const attachments = [...(report.attachments ?? [])]
+        const driveCopies = await Promise.all(
+          attachments.map((attachment, index) =>
+            copyAttachmentToDrive(drive, config, report, attachment, index)
+          )
+        )
+        const updatedAttachments = attachments.map((attachment, index) => {
+          const copy = driveCopies[index] ?? {}
+          const next = { ...attachment, ...copy }
+          if (!copy.driveError) delete next.driveError
+          return next
+        })
+        const driveErrors = updatedAttachments
+          .map((item) => item.driveError)
+          .filter((message): message is string => Boolean(message))
+        const row = buildSheetRow(
+          sheet,
+          { ...report, attachments: updatedAttachments },
+          updatedAttachments.map((item) => item.driveWebViewLink ?? ""),
+          syncedAt,
+          driveErrors.join(" | ")
+        )
+
+        const existingRow = rowMap.get(report.id)
+        let sheetRowNumber: number | null = null
+        if (existingRow) {
+          await sheets.spreadsheets.values.update({
+            spreadsheetId: config.spreadsheetId,
+            range: `'${sheet}'!A${existingRow}`,
+            valueInputOption: "RAW",
+            requestBody: { values: [row] },
+          })
+          sheetRowNumber = existingRow
+        } else {
+          const appended = await sheets.spreadsheets.values.append({
+            spreadsheetId: config.spreadsheetId,
+            range: `'${sheet}'!${APPEND_RANGE_SUFFIX}`,
+            valueInputOption: "RAW",
+            insertDataOption: "INSERT_ROWS",
+            requestBody: { values: [row] },
+          })
+          sheetRowNumber = rowNumberFromRange(appended.data.updates?.updatedRange)
+          rowMap.set(report.id, sheetRowNumber ?? rowMap.size + 2)
+        }
+
+        await db
+          .collection("projects")
+          .doc("input-laporan-teknik")
+          .collection("reports")
+          .doc(report.id)
+          .update({
+            attachments: updatedAttachments,
+            syncStatus: driveErrors.length > 0 ? "failed" : "synced",
+            syncedAt: Timestamp.fromDate(new Date(syncedAt)),
+            sheetTab: sheet,
+            sheetRowNumber,
+          })
+        if (driveErrors.length > 0) {
+          summary.failed += 1
+          summary.errors.push({ id: report.id, message: driveErrors.join(" | ") })
+        } else {
+          summary.synced += 1
+        }
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error)
+        console.error("Gagal sinkron laporan:", report.id, message)
+        summary.failed += 1
+        summary.errors.push({ id: report.id, message })
+        try {
+          await db
+            .collection("projects")
+            .doc("input-laporan-teknik")
+            .collection("reports")
+            .doc(report.id)
+            .update({
+              syncStatus: "failed",
+              syncedAt: null,
+              sheetTab: null,
+              sheetRowNumber: null,
+            })
+        } catch (updateError) {
+          console.error("Gagal menandai sync failed:", report.id, updateError)
+        }
+      }
+    }
+  }
+
+  return summary
+}

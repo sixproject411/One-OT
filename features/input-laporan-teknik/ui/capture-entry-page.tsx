@@ -126,7 +126,7 @@ function initialValues(dateOnly = false): CaptureFormState {
   }
 }
 
-const TEAM_OPTIONS = ["Shift 1", "Shift 2", "Shift 3", "Repair", "Packing", "Utility", "WWTP"]
+const TEAM_OPTIONS = ["Shift Pak Rudi", "Shift Pak Imam", "Shift Pak Alvin", "Repair", "Packing", "Utility", "WWTP"]
 
 const MACHINE_NAME_OPTIONS = [
   "giling gula",

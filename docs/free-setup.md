@@ -70,8 +70,10 @@ Setup sekali:
    - `CRON_SECRET` = sama dengan `CRON_SECRET` di Vercel
 3. Extensions → Apps Script → pilih fungsi `installAutoSyncTrigger` → **Run**.
    Trigger `checkAutoSync` lalu berjalan tiap menit.
-4. Tombol "Sync sekarang" dan "Rebuild Sheet" di dashboard tetap tersedia untuk
-   admin. Vercel cron harian tetap dipertahankan sebagai fallback.
+4. Tombol "Sync sekarang" tersedia untuk semua pengguna yang login; tombol
+   "Rebuild Sheet" tetap hanya untuk admin. Endpoint inkremental menerima user
+   mana pun yang terautentikasi, sedangkan `mode=rebuild` tetap admin-only.
+   Vercel cron harian tetap dipertahankan sebagai fallback.
 
 Endpoint `/api/cron/sync-laporan-teknik` mengembalikan `deferred: true` saat masih
 dalam masa tunggu, sehingga aman dipanggil tiap menit.

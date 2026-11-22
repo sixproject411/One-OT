@@ -86,29 +86,27 @@ export function Dashboard({ projectName, projectDescription, accentColor }: Dash
         iconContainerClassName={accent.bg}
         rightContent={
           <div className="flex flex-wrap items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              className="gap-2 transition-all hover:bg-muted"
+              onClick={() => handleSync("incremental")}
+              disabled={syncMode !== null}
+            >
+              <RefreshCw className={cn("h-4 w-4", syncMode === "incremental" && "animate-spin")} />
+              Sync sekarang
+            </Button>
             {isAdmin && (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  className="gap-2 transition-all hover:bg-muted"
-                  onClick={() => handleSync("incremental")}
-                  disabled={syncMode !== null}
-                >
-                  <RefreshCw className={cn("h-4 w-4", syncMode === "incremental" && "animate-spin")} />
-                  Sync sekarang
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  className="gap-2 transition-colors hover:bg-amber-50 hover:text-amber-700"
-                  onClick={() => handleSync("rebuild")}
-                  disabled={syncMode !== null}
-                >
-                  <RotateCcw className={cn("h-4 w-4", syncMode === "rebuild" && "animate-spin")} />
-                  Rebuild Sheet
-                </Button>
-              </>
+              <Button
+                type="button"
+                variant="ghost"
+                className="gap-2 transition-colors hover:bg-amber-50 hover:text-amber-700"
+                onClick={() => handleSync("rebuild")}
+                disabled={syncMode !== null}
+              >
+                <RotateCcw className={cn("h-4 w-4", syncMode === "rebuild" && "animate-spin")} />
+                Rebuild Sheet
+              </Button>
             )}
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

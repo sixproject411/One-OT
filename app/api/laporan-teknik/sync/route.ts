@@ -43,17 +43,23 @@ export async function POST(request: NextRequest) {
     } catch {
       return NextResponse.json({ error: "Token sesi tidak valid." }, { status: 401 })
     }
+    const mode = new URL(request.url).searchParams.get("mode") === "rebuild" ? "rebuild" : "incremental"
     const db = getAdminDb()
 
     const userDoc = await db.collection("users").doc(decodedToken.uid).get()
-    if (!userDoc.exists || userDoc.data()?.role !== "admin") {
+    if (!userDoc.exists) {
       return NextResponse.json(
-        { error: "Hanya admin yang dapat menyinkronkan laporan." },
+        { error: "Profil pengguna tidak ditemukan." },
         { status: 403 }
       )
     }
-
-    const mode = new URL(request.url).searchParams.get("mode") === "rebuild" ? "rebuild" : "incremental"
+    // Sync inkremental boleh dipicu user mana pun yang login. Rebuild tetap admin.
+    if (mode === "rebuild" && userDoc.data()?.role !== "admin") {
+      return NextResponse.json(
+        { error: "Hanya admin yang dapat rebuild Sheet." },
+        { status: 403 }
+      )
+    }
     const snapshot = await db
       .collection("projects")
       .doc("input-laporan-teknik")

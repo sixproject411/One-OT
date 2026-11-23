@@ -5,7 +5,6 @@ import type { QueryDocumentSnapshot } from "firebase-admin/firestore"
 import { AUTO_SYNC_FAILED_RETRY_MS } from "@/features/input-laporan-teknik/lib/auto-sync"
 import { getAdminApp, getAdminDb } from "@/lib/firebase/admin-app"
 import {
-  clearSheetData,
   getGoogleSyncConfig,
   sheetForRecordType,
   SyncInProgressError,
@@ -111,8 +110,7 @@ export async function POST(request: NextRequest) {
       })
     }
 
-    if (mode === "rebuild") await clearSheetData(config)
-    const summary = await syncReports(db, reports, config)
+    const summary = await syncReports(db, reports, config, { clearFirst: mode === "rebuild" })
 
     const tabCounts = reports.reduce<Record<string, number>>((counts, report) => {
       const tab = sheetForRecordType(report.recordType)

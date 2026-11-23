@@ -747,10 +747,14 @@ async function acquireSyncLock(db: Firestore): Promise<() => Promise<void>> {
 export async function syncReports(
   db: Firestore,
   reports: SyncReport[],
-  config: GoogleSyncConfig
+  config: GoogleSyncConfig,
+  options?: { clearFirst?: boolean }
 ): Promise<SyncSummary> {
   const releaseLock = await acquireSyncLock(db)
   try {
+    // Rebuild juga harus berada di dalam kunci agar sync lain tidak menulis
+    // baris ketika tab sedang dikosongkan.
+    if (options?.clearFirst) await clearSheetData(config)
     return await runSyncReports(db, reports, config)
   } finally {
     await releaseLock()

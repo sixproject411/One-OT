@@ -7,7 +7,7 @@ interface WhatsAppPreviewProps {
   text: string
 }
 
-const PHOTO_LINE = /^(Foto\b[^:]*):\s+(https?:\/\/\S+)$/i
+const PHOTO_LINE = /^(?:📎\s*)?(Foto\b[^:]*):\s+(https?:\/\/\S+)$/i
 const BOLD_SEGMENT = /(\*[^*]+\*)/g
 
 function renderInline(text: string): ReactNode[] {
@@ -30,8 +30,7 @@ export function WhatsAppPreview({ text }: WhatsAppPreviewProps) {
       {text.split("\n").map((line, index) => {
         if (!line.trim()) return <div key={index} className="h-2.5" />
 
-        const indent = line.match(/^\s*/)?.[0].length ?? 0
-        const content = line.slice(indent)
+        const content = line.trimEnd()
         const photo = PHOTO_LINE.exec(content)
 
         if (photo) {
@@ -54,7 +53,8 @@ export function WhatsAppPreview({ text }: WhatsAppPreviewProps) {
           <div
             key={index}
             className={cn(
-              indent >= 2 && "pl-4 text-xs text-muted-foreground",
+              content.startsWith("•") && "pl-4 text-xs text-muted-foreground",
+              content.startsWith("↳") && "pl-7 text-xs text-muted-foreground",
               index === 0 && "text-base font-semibold tracking-wide"
             )}
           >

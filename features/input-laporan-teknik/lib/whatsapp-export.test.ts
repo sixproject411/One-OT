@@ -88,10 +88,10 @@ test("laporan meter memuat pembacaan, pemakaian, dan link foto", () => {
   })
   const text = buildWhatsAppReportText([meter], {})
 
-  assert.match(text, /1\. \*WM-01\*/)
+  assert.match(text, /\*1\. WM-01\*/)
   assert.match(text, /Pembacaan: 12,5 m3 \| Pemakaian: 2 m3/)
   assert.match(text, /Meter: Meter Air Utama/)
-  assert.match(text, /Foto Meter: https:\/\/drive\.example\/foto/)
+  assert.match(text, /📎 Foto Meter: https:\/\/drive\.example\/foto/)
   assert.doesNotMatch(text, /supabase\.example/)
 })
 
@@ -126,10 +126,25 @@ test("laporan LKM memakai Waktu A dan label foto sesuai kategori", () => {
   })], {})
 
   assert.match(text, /A 07:00 \| Shift 2/)
-  assert.match(text, /Foto LKM: https:\/\/drive\.example\/lkm/)
-  assert.match(text, /Foto Sebelum: https:\/\/drive\.example\/before/)
-  assert.match(text, /Foto Sesudah: https:\/\/drive\.example\/after/)
+  assert.match(text, /📎 Foto LKM: https:\/\/drive\.example\/lkm/)
+  assert.match(text, /📎 Foto Sebelum: https:\/\/drive\.example\/before/)
+  assert.match(text, /📎 Foto Sesudah: https:\/\/drive\.example\/after/)
   assert.doesNotMatch(text, /supabase\.example/)
+})
+
+test("field multi-baris tetap berada di blok laporan dan tiap laporan dipisah", () => {
+  const text = buildWhatsAppReportText([
+    report({
+      deskripsi: 'Spreading mati alarm "failure"\nOven trip alarm "low fire"',
+      tindakanSementara: "- cek selenoid lepas\n- repair pin koil\n- ok",
+    }),
+    report({ id: "dua", nomorLaporan: "LT-002" }),
+  ], {})
+
+  assert.match(text, /\*1\. LT-001\*/)
+  assert.match(text, /• Kendala: Spreading mati alarm "failure"\n↳ Oven trip alarm "low fire"/)
+  assert.match(text, /• Tindakan: cek selenoid lepas\n↳ repair pin koil\n↳ ok/)
+  assert.match(text, /• Downtime: 45 menit\n\n\*2\. LT-002\*/)
 })
 
 test("filter kosong dan tanpa hasil tetap menghasilkan teks yang jelas", () => {

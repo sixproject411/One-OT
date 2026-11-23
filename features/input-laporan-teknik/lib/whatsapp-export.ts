@@ -54,6 +54,21 @@ function formatNumber(value: unknown): string {
   return typeof value === "number" && Number.isFinite(value) ? NUMBER_FORMAT.format(value) : ""
 }
 
+/**
+ * Baris pertama field jadi bullet, lanjutan barisnya memakai ↳ agar tetap
+ * berada di dalam blok laporan saat ditempel di WhatsApp (spasi depan sering
+ * diabaikan WA). Tanda `-`/`•` bawaan input dibersihkan supaya tidak dobel.
+ */
+function formatField(label: string, value: string): string[] {
+  const lines = value
+    .split(/\r?\n/)
+    .map((line) => line.trim().replace(/^[-•]\s*/, ""))
+    .filter(Boolean)
+
+  if (lines.length === 0) return []
+  return [`• ${label}: ${lines[0]}`, ...lines.slice(1).map((line) => `↳ ${line}`)]
+}
+
 function filterDescription(filter: WhatsAppFilterInfo): string {
   const parts: string[] = []
 
@@ -85,25 +100,26 @@ function reportBlock(report: LaporanTeknik, index: number): string {
   ].join(" | ")
 
   const lines = [
-    `${index + 1}. *${reportNumber(report)}* | ${identity}`,
+    `*${index + 1}. ${reportNumber(report)}*`,
+    identity,
   ]
 
-  if (report.deskripsi.trim()) lines.push(`   Kendala: ${report.deskripsi.trim()}`)
-  if (report.tindakanSementara.trim()) lines.push(`   Tindakan: ${report.tindakanSementara.trim()}`)
+  if (report.deskripsi.trim()) lines.push(...formatField("Kendala", report.deskripsi))
+  if (report.tindakanSementara.trim()) lines.push(...formatField("Tindakan", report.tindakanSementara))
 
   if (isWorkflowRecordType(report.recordType)) {
     const status = STATUS_LABELS[report.status] ?? report.status ?? "-"
-    lines.push(`   Teknisi: ${report.teknisiNama.trim() || "-"} | Status: ${status}`)
-    if (report.downtimeMenit > 0) lines.push(`   Downtime: ${formatNumber(report.downtimeMenit)} menit`)
+    lines.push(`• Teknisi: ${report.teknisiNama.trim() || "-"} | Status: ${status}`)
+    if (report.downtimeMenit > 0) lines.push(`• Downtime: ${formatNumber(report.downtimeMenit)} menit`)
   } else {
     const reading = formatNumber(report.recordData?.reading)
     const usage = formatNumber(report.recordData?.usage)
     const unit = report.recordData?.unit?.trim() || ""
     if (reading || usage) {
       const suffix = unit ? ` ${unit}` : ""
-      lines.push(`   Pembacaan: ${reading || "-"}${suffix} | Pemakaian: ${usage || "-"}${suffix}`)
+      lines.push(`• Pembacaan: ${reading || "-"}${suffix} | Pemakaian: ${usage || "-"}${suffix}`)
     }
-    if (report.recordData?.meterName?.trim()) lines.push(`   Meter: ${report.recordData.meterName.trim()}`)
+    if (report.recordData?.meterName?.trim()) lines.push(`• Meter: ${report.recordData.meterName.trim()}`)
   }
 
   // Teks WA memakai link Drive. URL Supabase hanya dipakai internal untuk
@@ -115,10 +131,10 @@ function reportBlock(report: LaporanTeknik, index: number): string {
     }))
     .filter((item): item is { url: string; label: string } => Boolean(item.url))
   photoLinks.forEach(({ url, label }) => {
-    lines.push(`   ${label}: ${url}`)
+    lines.push(`📎 ${label}: ${url}`)
   })
 
-  return lines.join("\n")
+  return lines.map((line) => line.trimEnd()).join("\n")
 }
 
 /** Menyusun teks WA dari laporan yang sudah difilter UI. Urutan: tanggal/jam kejadian ascending. */
@@ -133,7 +149,7 @@ export function buildWhatsAppReportText(reports: LaporanTeknik[], filter: WhatsA
   if (ordered.length === 0) {
     sections.push("", "Belum ada laporan sesuai filter.")
   } else {
-    sections.push("", ...ordered.map(reportBlock))
+    sections.push("", ...ordered.flatMap((report, index) => [reportBlock(report, index), ""]))
   }
 
   return sections.join("\n").replace(/\n{3,}/g, "\n\n").trim()

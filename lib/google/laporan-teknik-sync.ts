@@ -205,6 +205,54 @@ function numberValue(value: unknown): number | "" {
   return ""
 }
 
+const SHEET_TIME_ZONE = "Asia/Jakarta"
+
+function toDateValue(value: unknown): Date | null {
+  if (!value) return null
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? null : value
+  if (typeof value === "object" && value !== null && "toDate" in value) {
+    try {
+      const date = (value as { toDate: () => Date }).toDate()
+      return date instanceof Date && !Number.isNaN(date.getTime()) ? date : null
+    } catch {
+      return null
+    }
+  }
+  if (typeof value === "string" || typeof value === "number") {
+    const date = new Date(value)
+    return Number.isNaN(date.getTime()) ? null : date
+  }
+  return null
+}
+
+/**
+ * Format kolom "Tanggal Kejadian" untuk petugas. Zona Asia/Jakarta:
+ * LKM/PM cukup tanggal (dd/MM/yyyy), meter perlu jam (dd/MM/yyyy HH:mm).
+ */
+export function formatSheetDate(value: unknown, withTime: boolean): string {
+  const date = toDateValue(value)
+  if (!date) return ""
+
+  const options: Intl.DateTimeFormatOptions = {
+    timeZone: SHEET_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }
+  if (withTime) {
+    options.hour = "2-digit"
+    options.minute = "2-digit"
+    options.hourCycle = "h23"
+  }
+
+  const parts = new Intl.DateTimeFormat("en-GB", options).formatToParts(date)
+  const pick = (type: Intl.DateTimeFormatPartTypes) =>
+    parts.find((part) => part.type === type)?.value ?? ""
+  const base = `${pick("day")}/${pick("month")}/${pick("year")}`
+  if (!withTime) return base
+  return `${base} ${pick("hour")}:${pick("minute")}`
+}
+
 export function toIsoString(value: unknown): string {
   if (!value) return ""
   if (value instanceof Date) return value.toISOString()
@@ -292,7 +340,7 @@ export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] 
     })
 
     return [
-      toIsoString(report.tanggalKejadian),
+      formatSheetDate(report.tanggalKejadian, false),
       sheetRowKey(sheet, report),
       sheet === "LKM" ? stringValue(data.kodeDowntime) : stringValue(data.kodePm),
       jamKerja,
@@ -326,7 +374,7 @@ export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] 
   })
 
   return [
-    toIsoString(report.tanggalKejadian),
+    formatSheetDate(report.tanggalKejadian, true),
     jamKerja,
     sheetRowKey(sheet, report),
     stringValue(data.meterName),

@@ -3,6 +3,7 @@ import { strict as assert } from "node:assert"
 import {
   buildDriveFileName,
   buildSheetRow,
+  formatSheetDate,
   SHEET_HEADERS,
   SHEET_TITLES,
   sheetForRecordType,
@@ -148,7 +149,7 @@ function testLkmRow(): void {
   })
   const row = buildSheetRow("LKM", report)
 
-  assert.equal(row[0], "2026-11-21T02:30:00.000Z")
+  assert.equal(row[0], "21/11/2026", "tanggal LKM tampil dd/MM/yyyy tanpa jam")
   assert.equal(row[1], "LKM-20261121-001")
   assert.equal(row[2], "lkm-221126-s1-18-giling gula-88-mekanik")
   assert.equal(row[3], "Shift 1")
@@ -244,7 +245,7 @@ function testMeterRow(): void {
   const row = buildSheetRow("Air", report)
 
   assert.equal(row.length, 11)
-  assert.equal(row[0], "2026-11-21T02:30:00.000Z")
+  assert.equal(row[0], "21/11/2026 09:30", "tanggal meter tampil dd/MM/yyyy HH:mm WIB")
   assert.equal(row[1], "Shift 3")
   assert.equal(row[2], "WM-01")
   assert.equal(row[3], "Meter Air Utama")
@@ -280,6 +281,16 @@ function testDriveFileName(): void {
   assert.equal(name, "LKM-2026-11-001__before__1__Foto-Belt-1.JPG")
 }
 
+function testFormatSheetDate(): void {
+  assert.equal(formatSheetDate(new Date("2026-11-21T00:00:00.000Z"), false), "21/11/2026")
+  assert.equal(formatSheetDate(new Date("2026-11-21T02:30:00.000Z"), false), "21/11/2026")
+  assert.equal(formatSheetDate(new Date("2026-11-21T02:30:00.000Z"), true), "21/11/2026 09:30")
+  assert.equal(formatSheetDate(new Date("2026-11-20T17:00:00.000Z"), true), "21/11/2026 00:00")
+  assert.equal(formatSheetDate({ toDate: () => new Date("2026-11-21T00:00:00.000Z") }, false), "21/11/2026")
+  assert.equal(formatSheetDate(null, false), "")
+  assert.equal(formatSheetDate("bukan tanggal", false), "")
+}
+
 function testToIsoString(): void {
   assert.equal(toIsoString(new Date("2026-11-21T00:00:00.000Z")), "2026-11-21T00:00:00.000Z")
   assert.equal(toIsoString({ toDate: () => new Date("2026-11-21T00:00:00.000Z") }), "2026-11-21T00:00:00.000Z")
@@ -297,6 +308,7 @@ testPmRow()
 testMeterRow()
 testSheetRowKey()
 testDriveFileName()
+testFormatSheetDate()
 testToIsoString()
 
 console.log("laporan-teknik-sync: semua test lulus")

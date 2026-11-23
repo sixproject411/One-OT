@@ -1,7 +1,7 @@
 import { format } from "date-fns"
 
 import { STATUS_LABELS } from "../model/constants"
-import type { LaporanTeknik } from "../model/types"
+import type { LaporanTeknik, ReportAttachmentCategory } from "../model/types"
 import { resolveReportJamKerja } from "./jam-kerja"
 import { isWorkflowRecordType } from "./report-type"
 
@@ -13,6 +13,14 @@ export interface WhatsAppFilterInfo {
 }
 
 const NUMBER_FORMAT = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 })
+
+const PHOTO_LABELS: Record<ReportAttachmentCategory, string> = {
+  lkm: "Foto LKM",
+  before: "Foto Sebelum",
+  after: "Foto Sesudah",
+  support: "Foto Pendukung",
+  meter: "Foto Meter",
+}
 
 function toDate(value: LaporanTeknik["tanggalKejadian"]): Date | null {
   if (!value || typeof value.toDate !== "function") return null
@@ -62,8 +70,13 @@ function filterDescription(filter: WhatsAppFilterInfo): string {
 }
 
 function reportBlock(report: LaporanTeknik, index: number): string {
-  const date = toDate(report.tanggalKejadian)
-  const timeLabel = date ? format(date, "HH:mm") : "-"
+  // LKM memakai Waktu A (diterima), bukan tanggal kejadian, agar jam di teks WA
+  // sama dengan waktu yang tercatat di form.
+  const receivedAt = report.recordData?.waktuDiterima?.trim()
+  const parsedReceived = receivedAt ? new Date(receivedAt) : null
+  const receivedDate = parsedReceived && !Number.isNaN(parsedReceived.getTime()) ? parsedReceived : null
+  const date = receivedDate ?? toDate(report.tanggalKejadian)
+  const timeLabel = date ? `${receivedDate ? "A " : ""}${format(date, "HH:mm")}` : "-"
   const jamKerja = resolveReportJamKerja(report)
   const identity = [
     `${timeLabel}${jamKerja ? ` | ${jamKerja}` : ""}`,
@@ -96,10 +109,13 @@ function reportBlock(report: LaporanTeknik, index: number): string {
   // Teks WA memakai link Drive. URL Supabase hanya dipakai internal untuk
   // memuat gambar, tidak ditampilkan ke penerima WA.
   const photoLinks = (report.attachments ?? [])
-    .map((attachment) => attachment.driveWebViewLink?.trim())
-    .filter((url): url is string => Boolean(url))
-  photoLinks.forEach((url, photoIndex) => {
-    lines.push(`   Foto ${photoIndex + 1}: ${url}`)
+    .map((attachment) => ({
+      url: attachment.driveWebViewLink?.trim(),
+      label: attachment.category ? PHOTO_LABELS[attachment.category] : "Foto",
+    }))
+    .filter((item): item is { url: string; label: string } => Boolean(item.url))
+  photoLinks.forEach(({ url, label }) => {
+    lines.push(`   ${label}: ${url}`)
   })
 
   return lines.join("\n")

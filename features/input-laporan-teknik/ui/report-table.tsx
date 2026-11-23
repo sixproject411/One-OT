@@ -40,6 +40,7 @@ import { isJamKerjaValue, JAM_KERJA_OPTIONS, resolveReportJamKerja } from "../li
 import { STATUS_LABELS, TECHNICAL_RECORD_TYPE_LABELS } from "../model/constants"
 import type { LaporanStatus, LaporanTeknik } from "../model/types"
 import { AttachmentThumbnail } from "./attachment-thumbnail"
+import { WhatsAppPreview } from "./whatsapp-preview"
 
 const STATUS_STYLES: Record<LaporanStatus, string> = {
   reported: "bg-sky-100 text-sky-800",
@@ -453,12 +454,13 @@ export function ReportTable({ reports, loading, onSelectReport }: {
           <DialogHeader>
             <DialogTitle>Preview teks WhatsApp</DialogTitle>
             <DialogDescription>
-              Teks ini dibuat dari {filtered.length} laporan yang sedang tampil. Periksa dulu sebelum disalin ke grup WA.
+              Tampilan ini sudah diformat seperti di WhatsApp dari {filtered.length} laporan yang sedang tampil.
+              Tombol Salin menyalin teks aslinya, termasuk tautan foto lengkap.
             </DialogDescription>
           </DialogHeader>
-          <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap rounded-lg border bg-muted/40 p-4 font-mono text-xs leading-relaxed">
-            {whatsappText}
-          </pre>
+          <div className="max-h-[55vh] overflow-auto rounded-lg border bg-muted/40 p-4">
+            <WhatsAppPreview text={whatsappText} />
+          </div>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setWhatsappPreviewOpen(false)}>
               Tutup

@@ -82,6 +82,7 @@ test("laporan meter memuat pembacaan, pemakaian, dan link foto", () => {
         contentType: "image/jpeg",
         size: 100,
         createdAt: null,
+        category: "meter",
       },
     ],
   })
@@ -90,7 +91,7 @@ test("laporan meter memuat pembacaan, pemakaian, dan link foto", () => {
   assert.match(text, /1\. \*WM-01\*/)
   assert.match(text, /Pembacaan: 12,5 m3 \| Pemakaian: 2 m3/)
   assert.match(text, /Meter: Meter Air Utama/)
-  assert.match(text, /Foto 1: https:\/\/drive\.example\/foto/)
+  assert.match(text, /Foto Meter: https:\/\/drive\.example\/foto/)
   assert.doesNotMatch(text, /supabase\.example/)
 })
 
@@ -101,6 +102,34 @@ test("laporan LKM memuat status, teknisi, dan downtime", () => {
   assert.match(text, /Tindakan: Mesin dihentikan/)
   assert.match(text, /Teknisi: Budi \| Status: Dikerjakan/)
   assert.match(text, /Downtime: 45 menit/)
+})
+
+test("laporan LKM memakai Waktu A dan label foto sesuai kategori", () => {
+  const photo = (category: "lkm" | "before" | "after", name: string) => ({
+    name,
+    path: `path/${name}`,
+    downloadUrl: `https://supabase.example/${name}`,
+    driveWebViewLink: `https://drive.example/${name}`,
+    contentType: "image/jpeg",
+    size: 100,
+    createdAt: null,
+    category,
+  })
+
+  const text = buildWhatsAppReportText([report({
+    recordData: {
+      jamKerja: "Shift 2",
+      timKerja: "Repair",
+      waktuDiterima: "2026-11-23T07:00",
+    },
+    attachments: [photo("lkm", "lkm"), photo("before", "before"), photo("after", "after")],
+  })], {})
+
+  assert.match(text, /A 07:00 \| Shift 2/)
+  assert.match(text, /Foto LKM: https:\/\/drive\.example\/lkm/)
+  assert.match(text, /Foto Sebelum: https:\/\/drive\.example\/before/)
+  assert.match(text, /Foto Sesudah: https:\/\/drive\.example\/after/)
+  assert.doesNotMatch(text, /supabase\.example/)
 })
 
 test("filter kosong dan tanpa hasil tetap menghasilkan teks yang jelas", () => {

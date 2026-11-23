@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto"
 import { Readable } from "node:stream"
 
 import { google } from "googleapis"
@@ -82,7 +83,6 @@ export const SHEET_HEADERS: Record<SheetTitle, string[]> = {
 
 /** Rentang ini sengaja lebih lebar dari jumlah kolom agar aman saat header bertambah. */
 const READ_RANGE = "A1:ZZ1"
-const APPEND_RANGE_SUFFIX = "A:ZZ"
 
 export interface SyncAttachment {
   name?: string
@@ -290,6 +290,62 @@ export function sheetRowKey(sheet: SheetTitle, report: SyncReport): string {
   return stringValue(data.nomorMeter) || reportNumber(report)
 }
 
+interface ParsedSheetKey {
+  dateKey: number
+  sequence: number
+}
+
+/**
+ * Nomor dokumen berformat `<jenis>-<ddMMyy>-<urutan>` (format lama bisa
+ * menyisipkan kode regu sebelum urutan). Tanggal dan urutan harus dipisah agar
+ * `...-100` benar-benar dianggap lebih besar dari `...-099`.
+ */
+function parseSheetKey(value: string): ParsedSheetKey | null {
+  const match = /^[a-z]+-(\d{6}|\d{8})-(?:[^-\s]+-)?(\d+)$/i.exec(value.trim())
+  if (!match) return null
+
+  const datePart = match[1]
+  const sequence = Number(match[2])
+  if (!Number.isSafeInteger(sequence)) return null
+
+  const year = datePart.length === 6
+    ? 2000 + Number(datePart.slice(4, 6))
+    : Number(datePart.slice(0, 4))
+  const month = datePart.length === 6
+    ? Number(datePart.slice(2, 4))
+    : Number(datePart.slice(4, 6))
+  const day = datePart.length === 6
+    ? Number(datePart.slice(0, 2))
+    : Number(datePart.slice(6, 8))
+
+  const dateKey = Date.UTC(year, month - 1, day)
+  return Number.isFinite(dateKey) ? { dateKey, sequence } : null
+}
+
+/**
+ * Urutan baris Sheet: nomor dokumen terbesar di atas. Nomor yang tidak bisa
+ * dibaca (data legacy) diletakkan paling bawah agar tidak mengacak urutan.
+ */
+export function compareSheetRowKeys(a: string, b: string): number {
+  const left = parseSheetKey(a)
+  const right = parseSheetKey(b)
+  if (left && right) {
+    if (left.dateKey !== right.dateKey) return right.dateKey - left.dateKey
+    if (left.sequence !== right.sequence) return right.sequence - left.sequence
+    return b.localeCompare(a)
+  }
+  if (left) return -1
+  if (right) return 1
+  return b.localeCompare(a)
+}
+
+function sortSheetRows(rows: unknown[][], keyColumn: number): unknown[][] {
+  const column = keyColumn >= 0 ? keyColumn : 1
+  return [...rows].sort((a, b) =>
+    compareSheetRowKeys(stringValue(a[column]), stringValue(b[column]))
+  )
+}
+
 function sparePartsLabel(value: unknown): string {
   if (!Array.isArray(value)) return ""
   return value
@@ -454,29 +510,43 @@ async function ensureHeader(sheets: SheetsClient, spreadsheetId: string, sheet: 
   })
 }
 
-async function readRowMap(sheets: SheetsClient, spreadsheetId: string, sheet: SheetTitle) {
+interface SheetRowsSnapshot {
+  rows: unknown[][]
+  rowMap: Map<string, number>
+  rowCount: number
+}
+
+async function readSheetRows(
+  sheets: SheetsClient,
+  spreadsheetId: string,
+  sheet: SheetTitle
+): Promise<SheetRowsSnapshot> {
   const response = await sheets.spreadsheets.values.get({
     spreadsheetId,
     range: `'${sheet}'!A:ZZ`,
+    // Angka dibaca sebagai angka agar penulisan ulang tidak mengubah tipe sel.
+    valueRenderOption: "UNFORMATTED_VALUE",
   })
-  const rows = response.data.values ?? []
+  const allRows = response.data.values ?? []
   const keyHeader = sheet === "LKM" || sheet === "PM" ? "Nomor Dokumen" : "Nomor Meter"
   const keyColumn = SHEET_HEADERS[sheet].indexOf(keyHeader)
   const map = new Map<string, number>()
-  if (keyColumn < 0) return map
+  const rows: unknown[][] = []
 
-  rows.forEach((row, index) => {
-    if (index === 0) return
-    const key = stringValue(row[keyColumn]).trim()
-    if (key) map.set(key, index + 1)
-  })
-  return map
-}
+  for (const row of allRows.slice(1)) {
+    // Lewati baris kosong agar tidak ikut terbawa ke urutan baru.
+    if (!row.some((cell) => stringValue(cell).trim())) continue
+    rows.push([...row])
+  }
 
-function rowNumberFromRange(range?: string | null): number | null {
-  if (!range) return null
-  const match = range.match(/!A(\d+)/)
-  return match ? Number(match[1]) : null
+  if (keyColumn >= 0) {
+    rows.forEach((row, index) => {
+      const key = stringValue(row[keyColumn]).trim()
+      if (key) map.set(key, index + 2)
+    })
+  }
+
+  return { rows, rowMap: map, rowCount: Math.max(allRows.length - 1, 0) }
 }
 
 interface DriveCopy {
@@ -625,7 +695,69 @@ export async function clearSheetData(config: GoogleSyncConfig) {
   }))
 }
 
+/** Dilempar saat sync lain masih berjalan, supaya dua user tidak saling timpa. */
+export class SyncInProgressError extends Error {
+  constructor() {
+    super("Sinkronisasi Sheet sedang berjalan. Coba lagi sebentar.")
+    this.name = "SyncInProgressError"
+  }
+}
+
+const SYNC_LOCK_TTL_MS = 3 * 60 * 1000
+
+function syncLockRef(db: Firestore) {
+  return db
+    .collection("projects")
+    .doc("input-laporan-teknik")
+    .collection("locks")
+    .doc("sheet-sync")
+}
+
+/**
+ * Kunci sederhana di Firestore. Bila proses sebelumnya mati di tengah jalan,
+ * kunci kedaluwarsa setelah 3 menit sehingga sync tidak terkunci selamanya.
+ */
+async function acquireSyncLock(db: Firestore): Promise<() => Promise<void>> {
+  const lockRef = syncLockRef(db)
+  const owner = randomUUID()
+
+  await db.runTransaction(async (transaction) => {
+    const snapshot = await transaction.get(lockRef)
+    const lockedAt = snapshot.exists ? snapshot.get("lockedAt") : null
+    const lockedMillis = lockedAt && typeof lockedAt.toMillis === "function"
+      ? (lockedAt as { toMillis: () => number }).toMillis()
+      : 0
+
+    if (lockedMillis > 0 && Date.now() - lockedMillis < SYNC_LOCK_TTL_MS) {
+      throw new SyncInProgressError()
+    }
+
+    transaction.set(lockRef, { owner, lockedAt: Timestamp.fromDate(new Date()) })
+  })
+
+  return async () => {
+    try {
+      await lockRef.delete()
+    } catch (error) {
+      console.error("Gagal melepas kunci sync:", error)
+    }
+  }
+}
+
 export async function syncReports(
+  db: Firestore,
+  reports: SyncReport[],
+  config: GoogleSyncConfig
+): Promise<SyncSummary> {
+  const releaseLock = await acquireSyncLock(db)
+  try {
+    return await runSyncReports(db, reports, config)
+  } finally {
+    await releaseLock()
+  }
+}
+
+async function runSyncReports(
   db: Firestore,
   reports: SyncReport[],
   config: GoogleSyncConfig
@@ -647,7 +779,17 @@ export async function syncReports(
   }
 
   for (const [sheet, bucket] of grouped) {
-    const rowMap = await readRowMap(sheets, config.spreadsheetId, sheet)
+    const { rows, rowMap, rowCount } = await readSheetRows(sheets, config.spreadsheetId, sheet)
+    const keyColumn = SHEET_HEADERS[sheet].indexOf(
+      sheet === "LKM" || sheet === "PM" ? "Nomor Dokumen" : "Nomor Meter"
+    )
+    const pending: Array<{
+      reportId: string
+      rowKey: string
+      attachments: SyncAttachment[]
+      syncStatus: "synced" | "failed"
+      message?: string
+    }> = []
 
     for (const report of bucket) {
       summary.processed += 1
@@ -671,45 +813,19 @@ export async function syncReports(
         const rowKey = sheetRowKey(sheet, report)
 
         const existingRow = rowMap.get(rowKey)
-        let sheetRowNumber: number | null = null
-        if (existingRow) {
-          await sheets.spreadsheets.values.update({
-            spreadsheetId: config.spreadsheetId,
-            range: `'${sheet}'!A${existingRow}`,
-            valueInputOption: "RAW",
-            requestBody: { values: [row] },
-          })
-          sheetRowNumber = existingRow
+        if (existingRow && rows[existingRow - 2]) {
+          rows[existingRow - 2] = row
         } else {
-          const appended = await sheets.spreadsheets.values.append({
-            spreadsheetId: config.spreadsheetId,
-            range: `'${sheet}'!${APPEND_RANGE_SUFFIX}`,
-            valueInputOption: "RAW",
-            insertDataOption: "INSERT_ROWS",
-            requestBody: { values: [row] },
-          })
-          sheetRowNumber = rowNumberFromRange(appended.data.updates?.updatedRange)
-          rowMap.set(rowKey, sheetRowNumber ?? rowMap.size + 2)
+          rows.push(row)
         }
 
-        await db
-          .collection("projects")
-          .doc("input-laporan-teknik")
-          .collection("reports")
-          .doc(report.id)
-          .update({
-            attachments: updatedAttachments,
-            syncStatus: driveErrors.length > 0 ? "failed" : "synced",
-            syncedAt: Timestamp.fromDate(new Date(syncedAt)),
-            sheetTab: sheet,
-            sheetRowNumber,
-          })
-        if (driveErrors.length > 0) {
-          summary.failed += 1
-          summary.errors.push({ id: report.id, message: driveErrors.join(" | ") })
-        } else {
-          summary.synced += 1
-        }
+        pending.push({
+          reportId: report.id,
+          rowKey,
+          attachments: updatedAttachments,
+          syncStatus: driveErrors.length > 0 ? "failed" : "synced",
+          ...(driveErrors.length > 0 ? { message: driveErrors.join(" | ") } : {}),
+        })
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error)
         console.error("Gagal sinkron laporan:", report.id, message)
@@ -731,6 +847,65 @@ export async function syncReports(
         } catch (updateError) {
           console.error("Gagal menandai sync failed:", report.id, updateError)
         }
+      }
+    }
+
+    // Seluruh tab ditulis sekali dalam urutan nomor dokumen terbesar di atas.
+    const sorted = sortSheetRows(rows, keyColumn)
+    const rowNumbers = new Map<string, number>()
+    sorted.forEach((row, index) => {
+      const key = stringValue(row[keyColumn >= 0 ? keyColumn : 1]).trim()
+      if (key) rowNumbers.set(key, index + 2)
+    })
+
+    let writeError: string | null = null
+    try {
+      if (sorted.length > 0) {
+        await sheets.spreadsheets.values.update({
+          spreadsheetId: config.spreadsheetId,
+          range: `'${sheet}'!A2`,
+          valueInputOption: "RAW",
+          requestBody: { values: sorted },
+        })
+      }
+      if (rowCount > sorted.length) {
+        await sheets.spreadsheets.values.clear({
+          spreadsheetId: config.spreadsheetId,
+          range: `'${sheet}'!A${sorted.length + 2}:ZZ${rowCount + 1}`,
+        })
+      }
+    } catch (error) {
+      writeError = error instanceof Error ? error.message : String(error)
+      console.error("Gagal menulis tab Sheet:", sheet, writeError)
+    }
+
+    for (const item of pending) {
+      const rowNumber = rowNumbers.get(item.rowKey) ?? null
+      try {
+        await db
+          .collection("projects")
+          .doc("input-laporan-teknik")
+          .collection("reports")
+          .doc(item.reportId)
+          .update({
+            attachments: item.attachments,
+            syncStatus: writeError ? "failed" : item.syncStatus,
+            syncedAt: Timestamp.fromDate(new Date(syncedAt)),
+            sheetTab: sheet,
+            sheetRowNumber: writeError ? null : rowNumber,
+          })
+      } catch (updateError) {
+        console.error("Gagal menyimpan status sync:", item.reportId, updateError)
+      }
+
+      if (writeError) {
+        summary.failed += 1
+        summary.errors.push({ id: item.reportId, message: writeError })
+      } else if (item.syncStatus === "failed") {
+        summary.failed += 1
+        summary.errors.push({ id: item.reportId, message: item.message ?? "Gagal menyalin foto ke Drive" })
+      } else {
+        summary.synced += 1
       }
     }
   }

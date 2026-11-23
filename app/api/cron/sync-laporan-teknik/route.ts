@@ -4,6 +4,7 @@ import { decideAutoSync } from "@/features/input-laporan-teknik/lib/auto-sync"
 import { getAdminDb } from "@/lib/firebase/admin-app"
 import {
   getGoogleSyncConfig,
+  SyncInProgressError,
   syncReports,
   type SyncReport,
 } from "@/lib/google/laporan-teknik-sync"
@@ -33,11 +34,13 @@ export async function GET(request: Request) {
     }
 
     const db = getAdminDb()
+    // Baca hanya laporan yang belum tersinkron agar kuota baca tidak tumbuh
+    // mengikuti jumlah seluruh laporan.
     const snapshot = await db
       .collection("projects")
       .doc("input-laporan-teknik")
       .collection("reports")
-      .orderBy("updatedAt", "desc")
+      .where("syncStatus", "in", ["not_synced", "failed"])
       .limit(200)
       .get()
 
@@ -70,6 +73,9 @@ export async function GET(request: Request) {
       ...summary,
     })
   } catch (error) {
+    if (error instanceof SyncInProgressError) {
+      return NextResponse.json({ ok: true, processed: 0, skipped: "busy" })
+    }
     console.error("cron sync-laporan-teknik error:", error)
     return NextResponse.json(
       { ok: false, error: error instanceof Error ? error.message : String(error) },

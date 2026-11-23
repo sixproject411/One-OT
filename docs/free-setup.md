@@ -54,29 +54,27 @@ https://domain-anda/api/cron/cleanup-power-history?secret=<CRON_SECRET>
 ```
 setiap hari pukul 00:00 WIB.
 
-## 4. Auto-sync Sheet Laporan Teknik (gratis)
+## 4. Sinkronisasi Sheet Laporan Teknik (gratis)
 
-Laporan teknik tidak langsung masuk Sheet saat dicatat. Sinkron terjadi otomatis
-**10 menit setelah laporan terakhir masuk**; jika ada laporan baru dalam 10 menit,
-hitungan mundur direset dari laporan paling akhir. Laporan yang gagal dicoba lagi
-setelah **30 menit**.
+Setiap laporan yang disimpan langsung memicu sinkronisasi Sheet di latar belakang,
+jadi baris baru muncul tanpa menekan tombol. Sinkronisasi hanya membaca laporan
+yang belum `synced`, memakai kunci di Firestore agar dua sync tidak saling
+menimpa, dan menulis ulang setiap tab dengan **nomor dokumen terbesar di baris
+paling atas**.
 
-Setup sekali:
+- Tombol **Sync sekarang** tersedia untuk semua pengguna yang login.
+- Tombol **Rebuild Sheet** hanya untuk admin; dipakai setelah perubahan layout
+  atau kolom Sheet.
+- Cron Vercel harian (`30 18 * * *` UTC) tetap dipertahankan sebagai fallback.
+- Trigger Apps Script **sengaja tidak dipasang**. Jika suatu hari dipasang,
+  logika debounce tetap berlaku: laporan baru menunggu **10 menit** sejak
+  `updatedAt` terakhir, dan laporan gagal dicoba lagi setelah **30 menit**.
+  Jangan memakai interval 1 menit pada kuota Spark.
 
-1. Buka Apps Script project untuk web app Drive
-   (`scripts/apps-script/laporan-teknik-drive-upload.gs`).
-2. Project Settings → Script Properties, tambahkan:
-   - `SYNC_ENDPOINT` = `https://one-ot.vercel.app/api/cron/sync-laporan-teknik`
-   - `CRON_SECRET` = sama dengan `CRON_SECRET` di Vercel
-3. Extensions → Apps Script → pilih fungsi `installAutoSyncTrigger` → **Run**.
-   Trigger `checkAutoSync` lalu berjalan tiap menit.
-4. Tombol "Sync sekarang" tersedia untuk semua pengguna yang login; tombol
-   "Rebuild Sheet" tetap hanya untuk admin. Endpoint inkremental menerima user
-   mana pun yang terautentikasi, sedangkan `mode=rebuild` tetap admin-only.
-   Vercel cron harian tetap dipertahankan sebagai fallback.
-
-Endpoint `/api/cron/sync-laporan-teknik` mengembalikan `deferred: true` saat masih
-dalam masa tunggu, sehingga aman dipanggil tiap menit.
+Endpoint `/api/cron/sync-laporan-teknik` mengembalikan `deferred: true` saat
+masih dalam masa tunggu, atau `skipped: "busy"` bila sync lain sedang berjalan.
+Endpoint inkremental mengembalikan `409` pada kondisi yang sama; klien otomatis
+mencoba ulang sekali.
 
 ## 5. Firmware OTA (gratis)
 - Upload web dan unduhan firmware memakai Supabase Storage bucket `firmware` (public).

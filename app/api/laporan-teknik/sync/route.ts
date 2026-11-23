@@ -2,11 +2,13 @@ import { NextRequest, NextResponse } from "next/server"
 import { getAuth } from "firebase-admin/auth"
 import type { QueryDocumentSnapshot } from "firebase-admin/firestore"
 
+import { AUTO_SYNC_FAILED_RETRY_MS } from "@/features/input-laporan-teknik/lib/auto-sync"
 import { getAdminApp, getAdminDb } from "@/lib/firebase/admin-app"
 import {
   clearSheetData,
   getGoogleSyncConfig,
   sheetForRecordType,
+  SyncInProgressError,
   syncReports,
   type SyncReport,
 } from "@/lib/google/laporan-teknik-sync"
@@ -15,6 +17,16 @@ export const maxDuration = 60
 
 function toSyncReport(document: QueryDocumentSnapshot): SyncReport {
   return { ...(document.data() as Omit<SyncReport, "id">), id: document.id }
+}
+
+function toMillis(value: unknown): number {
+  if (value instanceof Date) return value.getTime()
+  if (typeof value === "number" && Number.isFinite(value)) return value
+  if (value && typeof value === "object" && "toMillis" in value) {
+    const millis = (value as { toMillis: () => number }).toMillis()
+    return Number.isFinite(millis) ? millis : 0
+  }
+  return 0
 }
 
 export async function POST(request: NextRequest) {
@@ -44,6 +56,9 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: "Token sesi tidak valid." }, { status: 401 })
     }
     const mode = new URL(request.url).searchParams.get("mode") === "rebuild" ? "rebuild" : "incremental"
+    // Sync otomatis setelah submit memakai `auto=1` agar laporan gagal tidak
+    // dicoba ulang tiap kali ada input baru; tombol manual tetap memaksa retry.
+    const autoMode = new URL(request.url).searchParams.get("auto") === "1"
     const db = getAdminDb()
 
     const userDoc = await db.collection("users").doc(decodedToken.uid).get()
@@ -60,17 +75,41 @@ export async function POST(request: NextRequest) {
         { status: 403 }
       )
     }
-    const snapshot = await db
+
+    const reportsRef = db
       .collection("projects")
       .doc("input-laporan-teknik")
       .collection("reports")
-      .limit(1000)
-      .get()
 
+    // Hanya baca laporan yang belum sinkron supaya biaya baca tidak tumbuh
+    // mengikuti jumlah seluruh laporan.
+    const snapshot = mode === "rebuild"
+      ? await reportsRef.limit(1000).get()
+      : await reportsRef.where("syncStatus", "in", ["not_synced", "failed"]).limit(1000).get()
+
+    const now = Date.now()
     const selectedDocs = mode === "rebuild"
       ? snapshot.docs
-      : snapshot.docs.filter((document) => document.data().syncStatus !== "synced")
+      : snapshot.docs.filter((document) => {
+          const data = document.data()
+          if (!autoMode || data.syncStatus !== "failed") return true
+          return now - toMillis(data.syncedAt) >= AUTO_SYNC_FAILED_RETRY_MS
+        })
     const reports = selectedDocs.map(toSyncReport)
+
+    if (reports.length === 0) {
+      return NextResponse.json({
+        ok: true,
+        mode,
+        spreadsheetId: config.spreadsheetId,
+        tabCounts: {},
+        processed: 0,
+        synced: 0,
+        failed: 0,
+        errors: [],
+        skipped: "nothing-pending",
+      })
+    }
 
     if (mode === "rebuild") await clearSheetData(config)
     const summary = await syncReports(db, reports, config)
@@ -89,6 +128,9 @@ export async function POST(request: NextRequest) {
       ...summary,
     })
   } catch (error) {
+    if (error instanceof SyncInProgressError) {
+      return NextResponse.json({ error: error.message }, { status: 409 })
+    }
     console.error("Laporan teknik Google sync failed:", error)
     return NextResponse.json(
       { error: error instanceof Error ? error.message : "Sinkronisasi Google gagal." },

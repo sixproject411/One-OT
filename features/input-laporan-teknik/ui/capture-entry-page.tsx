@@ -45,6 +45,7 @@ import {
 } from "../lib/jam-kerja"
 import { clearFormDraft, formDraftKey, readFormDraft, writeFormDraft } from "../lib/form-draft"
 import { buildRecordCode } from "../lib/record-code"
+import { requestSheetSync } from "../lib/sheet-sync-client"
 import { PhotoInput } from "./photo-input"
 
 interface CaptureEntryPageProps {
@@ -703,6 +704,10 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
     for (const result of deletions) {
       if (result.status === "rejected") console.error("Gagal menghapus foto lama:", result.reason)
     }
+
+    // Kirim laporan ke Sheet di latar belakang agar barisnya langsung muncul
+    // di urutan paling atas tanpa perlu menekan tombol Sync.
+    void requestSheetSync(user)
 
     toast.success(isEditing ? "Perubahan berhasil disimpan." : `${TECHNICAL_RECORD_TYPE_LABELS[type]} berhasil disimpan.`)
     if (!isEditing) clearFormDraft(draftKey)

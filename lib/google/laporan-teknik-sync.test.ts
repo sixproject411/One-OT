@@ -3,6 +3,7 @@ import { strict as assert } from "node:assert"
 import {
   buildDriveFileName,
   buildSheetRow,
+  compareSheetRowKeys,
   formatSheetDate,
   SHEET_HEADERS,
   SHEET_TITLES,
@@ -291,6 +292,20 @@ function testFormatSheetDate(): void {
   assert.equal(formatSheetDate("bukan tanggal", false), "")
 }
 
+function testSheetRowOrder(): void {
+  // Nomor urut dibandingkan sebagai angka, bukan teks.
+  assert.ok(compareSheetRowKeys("lkm-221126-010", "lkm-221126-002") < 0, "urutan 010 di atas 002")
+  assert.ok(compareSheetRowKeys("lkm-221126-099", "lkm-221126-100") > 0, "urutan 099 di bawah 100")
+  // Tanggal di dalam nomor dibandingkan lintas bulan dan tahun.
+  assert.ok(compareSheetRowKeys("lkm-010127-001", "lkm-311226-001") < 0, "Januari 2027 di atas Desember 2026")
+  assert.ok(compareSheetRowKeys("gas-221126-012", "gas-211126-099") < 0, "22 Nov di atas 21 Nov")
+  // Nomor sama persis harus stabil.
+  assert.equal(compareSheetRowKeys("pm-221126-001", "pm-221126-001"), 0)
+  // Nomor tak dikenali diletakkan paling bawah.
+  assert.ok(compareSheetRowKeys("lkm-221126-001", "LT-202611-ABC123") < 0, "nomor legacy di bawah")
+  assert.ok(compareSheetRowKeys("LT-202611-ABC123", "lkm-221126-001") > 0, "nomor legacy tidak naik ke atas")
+}
+
 function testToIsoString(): void {
   assert.equal(toIsoString(new Date("2026-11-21T00:00:00.000Z")), "2026-11-21T00:00:00.000Z")
   assert.equal(toIsoString({ toDate: () => new Date("2026-11-21T00:00:00.000Z") }), "2026-11-21T00:00:00.000Z")
@@ -309,6 +324,7 @@ testMeterRow()
 testSheetRowKey()
 testDriveFileName()
 testFormatSheetDate()
+testSheetRowOrder()
 testToIsoString()
 
 console.log("laporan-teknik-sync: semua test lulus")

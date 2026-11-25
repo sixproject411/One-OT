@@ -46,6 +46,7 @@ import {
 import { clearFormDraft, formDraftKey, readFormDraft, writeFormDraft } from "../lib/form-draft"
 import { buildRecordCode } from "../lib/record-code"
 import { requestSheetSync } from "../lib/sheet-sync-client"
+import { AttachmentThumbnail } from "./attachment-thumbnail"
 import { PhotoInput } from "./photo-input"
 
 interface CaptureEntryPageProps {
@@ -145,6 +146,7 @@ const MACHINE_NAME_OPTIONS = [
   "cooler",
   "cutting",
   "packing primer",
+  "packing sekunder",
   "karton sealer",
 ] as const
 
@@ -1049,7 +1051,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="technician">Nama teknisi</Label>
-                    <Input id="technician" value={values.technician} readOnly />
+                    <Input id="technician" value={values.technician} onChange={(event) => setField("technician", event.target.value)} />
                   </div>
                 </>
               ) : isMeter ? (
@@ -1192,19 +1194,19 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                     </div>
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-2">
-                        <Label htmlFor="waktuA">Waktu A - diterima</Label>
+                        <Label htmlFor="waktuA">Waktu Dilaporkan</Label>
                         <Input id="waktuA" type="datetime-local" value={values.waktuDiterima} onChange={(event) => setField("waktuDiterima", event.target.value)} />
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor="waktuB">Waktu B - dikerjakan</Label>
+                        <Label htmlFor="waktuB">Waktu Dikerjakan</Label>
                         <Input id="waktuB" type="datetime-local" value={values.waktuDikerjakan} onChange={(event) => setField("waktuDikerjakan", event.target.value)} />
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor="waktuC">Waktu C - selesai</Label>
+                        <Label htmlFor="waktuC">Waktu Diserahkan</Label>
                         <Input id="waktuC" type="datetime-local" value={values.waktuSelesai} onChange={(event) => setField("waktuSelesai", event.target.value)} />
                       </div>
                       <div className="space-y-2">
-                        <Label htmlFor="waktuD">Waktu D - diserahkan</Label>
+                        <Label htmlFor="waktuD">Waktu Diterima</Label>
                         <Input id="waktuD" type="datetime-local" value={values.waktuDiserahkan} onChange={(event) => setField("waktuDiserahkan", event.target.value)} />
                       </div>
                       <div className="space-y-2">
@@ -1298,12 +1300,14 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
               <div className="space-y-2">
                 <Label>Foto tersimpan</Label>
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
-                  {visibleExistingAttachments.map((attachment) => (
-                    <div key={attachment.path} className="relative overflow-hidden rounded-md border">
-                      <a href={attachment.driveWebViewLink || attachment.downloadUrl} target="_blank" rel="noreferrer">
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img src={attachment.downloadUrl} alt={attachment.name} className="h-28 w-full object-cover" />
-                      </a>
+                  {visibleExistingAttachments.map((attachment, index) => (
+                    <div key={`${attachment.path ?? attachment.name}-${index}`} className="relative overflow-hidden rounded-md border">
+                      <AttachmentThumbnail
+                        attachment={attachment}
+                        size="full"
+                        linked
+                        className="h-28 w-full object-cover"
+                      />
                       <Button
                         type="button"
                         variant="destructive"

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 
 import { decideAutoSync } from "@/features/input-laporan-teknik/lib/auto-sync"
+import { runLaporanTeknikRetention } from "@/features/input-laporan-teknik/data/storage-retention"
 import { getAdminDb } from "@/lib/firebase/admin-app"
 import {
   getGoogleSyncConfig,
@@ -50,27 +51,29 @@ export async function GET(request: Request) {
     }))
 
     const decision = decideAutoSync(reports)
-    if (decision.deferred || decision.candidates.length === 0) {
-      return NextResponse.json({
-        ok: true,
-        processed: 0,
-        synced: 0,
-        failed: 0,
-        errors: [],
-        deferred: decision.deferred,
-        reason: decision.reason,
-        nextEligibleInMs: decision.nextEligibleInMs,
-      })
-    }
-
-    const batch = decision.candidates.slice(0, BATCH_SIZE)
-    const summary = await syncReports(db, batch, config)
-    return NextResponse.json({
-      ok: summary.failed === 0,
-      batchSize: BATCH_SIZE,
+    let syncResult: Record<string, unknown> = {
+      processed: 0,
+      synced: 0,
+      failed: 0,
+      errors: [],
+      deferred: decision.deferred,
       reason: decision.reason,
       nextEligibleInMs: decision.nextEligibleInMs,
-      ...summary,
+    }
+
+    if (!decision.deferred && decision.candidates.length > 0) {
+      const batch = decision.candidates.slice(0, BATCH_SIZE)
+      const summary = await syncReports(db, batch, config)
+      syncResult = { ...syncResult, ...summary, batchSize: BATCH_SIZE }
+    }
+
+    // Retensi dijalankan setelah sinkron agar salinan Drive tersedia lebih dulu.
+    const retention = await runLaporanTeknikRetention(db)
+
+    return NextResponse.json({
+      ok: syncResult.failed === 0 && retention.ok,
+      ...syncResult,
+      retention,
     })
   } catch (error) {
     if (error instanceof SyncInProgressError) {

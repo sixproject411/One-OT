@@ -132,6 +132,8 @@ flowchart TB
 | `/api/ai/provider-models` | `app/api/ai/provider-models/route.ts:1` | GET `?provider=` | none | `getProviderModelsFromApi` `Cache-Control: public, max-age=600` |
 | `/api/health` | `app/api/health/route.ts:1` | GET | none | `{ok:true}` `Cache-Control: no-store` |
 | `/api/apar/recap-template` | `app/api/apar/recap-template/route.ts:1` | GET | none | APAR recap workbook template |
+| `/api/laporan-teknik/storage-status` | `app/api/laporan-teknik/storage-status/route.ts:1` | GET | Firebase ID token | `meta/storage-usage` read-only for upload guard |
+| `/api/cron/sync-laporan-teknik` | `app/api/cron/sync-laporan-teknik/route.ts:1` | GET | `CRON_SECRET` | Google sync then capacity-based photo retention |
 
 Dispatcher `app/(dashboard)/projects/[id]/page.tsx:41` has 12 feature branches: `tray-watcher`, `mixer-automation`, `production-daily-report-form`, `production-flow`, `cooler-monitor`, `energy-monitoring`, `yield-management-system`, `technical-warehouse`, `shift-report-builder`, `quick-attendance`, `apar-management`, `power-monitoring`, fallback `DashboardPlaceholder`.
 

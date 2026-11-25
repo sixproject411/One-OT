@@ -80,6 +80,9 @@ export interface SparePartUsage {
 
 export type ReportAttachmentCategory = "lkm" | "before" | "after" | "support" | "meter"
 
+/** `hot` = file ada di Supabase; `archived` = file dihapus, gambar dibaca dari Drive. */
+export type AttachmentStorageState = "hot" | "archived"
+
 export interface ReportAttachment {
   name: string
   path: string
@@ -88,11 +91,18 @@ export interface ReportAttachment {
   size: number
   createdAt: Timestamp | null
   category?: ReportAttachmentCategory
-  /** Salinan foto di Google Drive; Supabase tetap penyimpanan utama. */
+  /** Salinan foto di Google Drive; arsip permanen. */
   driveFileId?: string
   driveWebViewLink?: string
   /** Salinan Drive gagal; Supabase tetap sumber foto dan akan dicoba lagi. */
   driveError?: string
+  /** Tidak ada field = foto lama yang masih `hot` (backward compatible). */
+  storageState?: AttachmentStorageState
+  archivedAt?: Timestamp | null
+  /** Thumbnail kecil untuk tabel; file asli tidak diubah. */
+  thumbnailPath?: string
+  thumbnailUrl?: string
+  thumbnailSize?: number
 }
 
 export interface LaporanTeknik {

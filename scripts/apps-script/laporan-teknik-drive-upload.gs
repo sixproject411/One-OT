@@ -130,7 +130,9 @@ function installAutoSyncTrigger() {
       ScriptApp.deleteTrigger(trigger)
     }
   }
-  ScriptApp.newTrigger("checkAutoSync").timeBased().everyMinutes(1).create()
+  // 10 menit cukup untuk autosync dan menjaga runtime harian Apps Script
+  // tetap di bawah kuota akun consumer/Workspace.
+  ScriptApp.newTrigger("checkAutoSync").timeBased().everyMinutes(10).create()
 }
 
 function respond(body) {

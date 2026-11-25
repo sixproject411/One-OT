@@ -1,8 +1,9 @@
 "use client"
 
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { format } from "date-fns"
+import type { Timestamp } from "firebase/firestore"
 import {
   CalendarDays,
   Camera,
@@ -34,6 +35,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
 import { copyToClipboard } from "@/lib/utils/export-helper"
+import { fetchOlderReports } from "../data/reports-firestore"
 import { isWorkflowRecordType } from "../lib/report-type"
 import { buildWhatsAppReportText } from "../lib/whatsapp-export"
 import { isJamKerjaValue, JAM_KERJA_OPTIONS, resolveReportJamKerja } from "../lib/jam-kerja"
@@ -67,6 +69,8 @@ const STATUS_DOT_STYLES: Record<LaporanStatus, string> = {
 }
 
 const ALL = "all"
+const VISIBLE_PAGE_SIZE = 25
+const HISTORY_PAGE_SIZE = 50
 
 function reportNumber(report: LaporanTeknik) {
   return report.recordData?.nomorLkm
@@ -92,29 +96,44 @@ export function ReportTable({ reports, loading, onSelectReport }: {
   const [dateFilter, setDateFilter] = useState("")
   const [teamFilter, setTeamFilter] = useState(ALL)
   const [jamKerjaFilter, setJamKerjaFilter] = useState(ALL)
+  const [olderReports, setOlderReports] = useState<LaporanTeknik[]>([])
+  const [hasMoreHistory, setHasMoreHistory] = useState(true)
+  const [loadingMore, setLoadingMore] = useState(false)
+  const [visibleCount, setVisibleCount] = useState(VISIBLE_PAGE_SIZE)
+
+  const allReports = useMemo(() => {
+    const byId = new Map<string, LaporanTeknik>()
+    for (const report of reports) byId.set(report.id, report)
+    for (const report of olderReports) if (!byId.has(report.id)) byId.set(report.id, report)
+    return [...byId.values()]
+  }, [reports, olderReports])
+
+  useEffect(() => {
+    setVisibleCount(VISIBLE_PAGE_SIZE)
+  }, [search, dateFilter, teamFilter, jamKerjaFilter])
 
   const teamOptions = useMemo(
     () => Array.from(new Set(
-      reports
+      allReports
         .map((report) => report.recordData?.timKerja?.trim())
         .filter((value): value is string => Boolean(value) && !isJamKerjaValue(value))
     )).sort((a, b) => a.localeCompare(b)),
-    [reports]
+    [allReports]
   )
 
   // Ringkasan murni untuk tampilan; tidak memengaruhi filter maupun data.
   const stats = useMemo(() => ({
-    total: reports.length,
-    lkm: reports.filter((report) => report.recordType === "lkm" || !report.recordType).length,
-    pm: reports.filter((report) => report.recordType === "pm").length,
-    meter: reports.filter((report) => report.recordType?.endsWith("-meter")).length,
-    synced: reports.filter((report) => report.syncStatus === "synced").length,
-  }), [reports])
+    total: allReports.length,
+    lkm: allReports.filter((report) => report.recordType === "lkm" || !report.recordType).length,
+    pm: allReports.filter((report) => report.recordType === "pm").length,
+    meter: allReports.filter((report) => report.recordType?.endsWith("-meter")).length,
+    synced: allReports.filter((report) => report.syncStatus === "synced").length,
+  }), [allReports])
 
   const filtered = useMemo(() => {
     const keyword = search.trim().toLowerCase()
 
-    return reports.filter((report) => {
+    return allReports.filter((report) => {
       const number = reportNumber(report).toLowerCase()
       const matchesKeyword = !keyword
         || number.includes(keyword)
@@ -135,7 +154,12 @@ export function ReportTable({ reports, loading, onSelectReport }: {
 
       return matchesKeyword && matchesDate && matchesTeam && matchesJamKerja
     })
-  }, [reports, search, dateFilter, teamFilter, jamKerjaFilter])
+  }, [allReports, search, dateFilter, teamFilter, jamKerjaFilter])
+
+  const visibleReports = useMemo(
+    () => filtered.slice(0, visibleCount),
+    [filtered, visibleCount]
+  )
 
   const hasActiveFilter = Boolean(search.trim() || dateFilter || teamFilter !== ALL || jamKerjaFilter !== ALL)
   const [whatsappPreviewOpen, setWhatsappPreviewOpen] = useState(false)
@@ -165,6 +189,31 @@ export function ReportTable({ reports, loading, onSelectReport }: {
     setDateFilter("")
     setTeamFilter(ALL)
     setJamKerjaFilter(ALL)
+  }
+
+  async function handleLoadMore() {
+    if (visibleCount < filtered.length) {
+      setVisibleCount((count) => count + VISIBLE_PAGE_SIZE)
+      return
+    }
+    if (!hasMoreHistory || loadingMore) return
+
+    const lastReport = olderReports[olderReports.length - 1] ?? reports[reports.length - 1]
+    const cursor = (lastReport?.createdAt ?? null) as Timestamp | null
+    setLoadingMore(true)
+    try {
+      const page = await fetchOlderReports(cursor, HISTORY_PAGE_SIZE)
+      const existingIds = new Set(allReports.map((report) => report.id))
+      const fresh = page.reports.filter((report) => !existingIds.has(report.id))
+      setOlderReports((current) => [...current, ...fresh])
+      setHasMoreHistory(page.hasMore && page.reports.length > 0)
+      setVisibleCount((count) => count + VISIBLE_PAGE_SIZE)
+    } catch (error) {
+      console.error("Gagal memuat riwayat laporan:", error)
+      toast.error("Gagal memuat laporan lama. Silakan coba lagi.")
+    } finally {
+      setLoadingMore(false)
+    }
   }
 
   if (loading) {
@@ -227,7 +276,7 @@ export function ReportTable({ reports, loading, onSelectReport }: {
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            Menampilkan <span className="font-semibold text-foreground">{filtered.length}</span> dari {reports.length}
+            Menampilkan <span className="font-semibold text-foreground">{visibleReports.length}</span> dari {filtered.length} laporan yang cocok
           </p>
         </div>
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
@@ -311,7 +360,7 @@ export function ReportTable({ reports, loading, onSelectReport }: {
             </TableRow>
           </TableHeader>
           <TableBody>
-            {filtered.map((report) => {
+            {visibleReports.map((report) => {
               const attachments = report.attachments ?? []
               const jamKerja = resolveReportJamKerja(report)
               const team = report.recordData?.timKerja?.trim() ?? ""
@@ -353,9 +402,9 @@ export function ReportTable({ reports, loading, onSelectReport }: {
                       </span>
                     ) : (
                       <div className="flex items-center gap-1.5">
-                        {attachments.slice(0, 2).map((attachment) => (
+                        {attachments.slice(0, 2).map((attachment, attachmentIndex) => (
                           <AttachmentThumbnail
-                            key={attachment.path}
+                            key={`${attachment.path ?? attachment.name}-${attachmentIndex}`}
                             attachment={attachment}
                             className="h-10 w-10 rounded-md border object-cover transition-transform duration-200 hover:scale-110"
                             linked
@@ -445,9 +494,24 @@ export function ReportTable({ reports, loading, onSelectReport }: {
           </TableBody>
         </Table>
       </div>
-      <p className="text-right text-xs text-muted-foreground">
-        Menampilkan {filtered.length} dari {reports.length} laporan terbaru.
-      </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-xs text-muted-foreground">
+          Menampilkan {visibleReports.length} dari {filtered.length} laporan yang cocok
+          {hasMoreHistory ? " — riwayat lama dapat dimuat lebih lanjut." : "."}
+        </p>
+        {(visibleCount < filtered.length || hasMoreHistory) && (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={handleLoadMore}
+            disabled={loadingMore}
+            className="gap-2"
+          >
+            {loadingMore ? "Memuat..." : visibleCount < filtered.length ? "Tampilkan 25 berikutnya" : "Muat riwayat lama"}
+          </Button>
+        )}
+      </div>
 
       <Dialog open={whatsappPreviewOpen} onOpenChange={setWhatsappPreviewOpen}>
         <DialogContent className="max-h-[90vh] max-w-2xl overflow-hidden">

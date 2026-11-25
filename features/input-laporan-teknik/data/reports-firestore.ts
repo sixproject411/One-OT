@@ -10,16 +10,20 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  startAfter,
   Timestamp,
   updateDoc,
   where,
   writeBatch,
+  type QueryConstraint,
   type Unsubscribe,
 } from "firebase/firestore"
 
 import { db } from "@/lib/firebase/config"
 import { requireSupabase } from "@/lib/supabase/client"
-import { compressImageFile, MAX_PHOTO_BYTES } from "../lib/image-compression"
+import { getAttachmentImageUrl } from "../lib/attachment-url"
+import { compressImageFile, createThumbnail, MAX_PHOTO_BYTES } from "../lib/image-compression"
+import { fetchLaporanStorageStatus } from "../lib/storage-status-client"
 import type { LaporanTeknikFormValues } from "../model/schema"
 import type {
   LaporanStatus,
@@ -254,11 +258,14 @@ export async function getLastMeterRecord(
   return null
 }
 
+/** Tampilan live hanya memuat laporan terbaru; riwayat diambil bertahap. */
+export const LIVE_REPORT_LIMIT = 50
+
 export function subscribeReports(
   onData: (reports: LaporanTeknik[]) => void,
   onError?: (error: Error) => void
 ): Unsubscribe {
-  const reportsQuery = query(reportsRef(), orderBy("createdAt", "desc"), limit(200))
+  const reportsQuery = query(reportsRef(), orderBy("createdAt", "desc"), limit(LIVE_REPORT_LIMIT))
   return onSnapshot(
     reportsQuery,
     (snapshot) => {
@@ -269,6 +276,37 @@ export function subscribeReports(
     },
     (error) => onError?.(error)
   )
+}
+
+export interface ReportPage {
+  reports: LaporanTeknik[]
+  nextCursor: Timestamp | null
+  hasMore: boolean
+}
+
+/** Ambil laporan lebih lama secara kursor, bukan dengan offset. */
+export async function fetchOlderReports(
+  before: Timestamp | null,
+  pageSize = 50
+): Promise<ReportPage> {
+  const constraints: QueryConstraint[] = [orderBy("createdAt", "desc"), limit(pageSize + 1)]
+  if (before) constraints.push(startAfter(before))
+
+  const snapshot = await getDocs(query(reportsRef(), ...constraints))
+  const hasMore = snapshot.docs.length > pageSize
+  const docs = snapshot.docs.slice(0, pageSize)
+  const nextCursor = docs.length > 0
+    ? (docs[docs.length - 1]!.data().createdAt as Timestamp | null)
+    : null
+
+  return {
+    reports: docs.map((item) => ({
+      ...(item.data() as Omit<LaporanTeknik, "id">),
+      id: item.id,
+    })),
+    nextCursor,
+    hasMore,
+  }
 }
 
 export function subscribeLogs(
@@ -301,6 +339,16 @@ export async function uploadReportAttachments(
 ): Promise<ReportAttachment[]> {
   const attachments: ReportAttachment[] = []
   const supabase = requireSupabase()
+
+  // Katup darurat: laporan teknik adalah penyewa yang bisa digusur dari bucket
+  // bersama. Jika pemakaian sudah di atas 95% budget, tolak upload sebelum
+  // foto baru memperparah kondisi. Kegagalan membaca status = fail open.
+  const status = await fetchLaporanStorageStatus()
+  if (status && status.totalBytes >= status.budgetBytes * 0.95) {
+    throw new Error(
+      "Penyimpanan foto laporan teknik hampir penuh. Sinkronisasi/cleanup belum sempat berjalan; silakan coba lagi beberapa saat."
+    )
+  }
 
   for (const originalFile of files) {
     if (!originalFile.type.startsWith("image/")) {
@@ -338,6 +386,26 @@ export async function uploadReportAttachments(
 
     const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(path)
 
+    // Thumbnail hanya untuk tabel. Kegagalan thumbnail tidak menggagalkan foto.
+    let thumbnailPath: string | undefined
+    let thumbnailUrl: string | undefined
+    let thumbnailSize: number | undefined
+    const thumbnail = await createThumbnail(originalFile)
+    if (thumbnail) {
+      const thumbnailName = `${safeName.replace(/\.[^.]+$/, "")}.${thumbnail.name.split(".").pop() ?? "webp"}`
+      const candidatePath = `projects/${LAPORAN_PROJECT_ID}/reports/${uploadId}/thumbnails/${thumbnailName}`
+      const thumbnailUpload = await supabase.storage
+        .from(STORAGE_BUCKET)
+        .upload(candidatePath, thumbnail, { contentType: thumbnail.type, upsert: false })
+      if (thumbnailUpload.error) {
+        console.warn("Gagal mengunggah thumbnail, tabel akan memakai foto asli:", thumbnailUpload.error.message)
+      } else {
+        thumbnailPath = candidatePath
+        thumbnailSize = thumbnail.size
+        thumbnailUrl = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(candidatePath).data.publicUrl
+      }
+    }
+
     attachments.push({
       name: originalFile.name,
       path,
@@ -346,6 +414,8 @@ export async function uploadReportAttachments(
       size: file.size,
       createdAt: Timestamp.now(),
       category,
+      storageState: "hot",
+      ...(thumbnailPath ? { thumbnailPath, thumbnailUrl, thumbnailSize } : {}),
     })
   }
 
@@ -358,6 +428,9 @@ export async function uploadReportAttachments(
  * fallback ke URL lama hanya bila pembuatan signed URL gagal.
  */
 export async function resolveAttachmentUrl(attachment: ReportAttachment): Promise<string> {
+  if (attachment.storageState === "archived") {
+    return getAttachmentImageUrl(attachment, "full") ?? attachment.driveWebViewLink ?? ""
+  }
   try {
     const { data, error } = await requireSupabase()
       .storage
@@ -371,11 +444,19 @@ export async function resolveAttachmentUrl(attachment: ReportAttachment): Promis
   }
 }
 
+/**
+ * Hapus file Supabase. Foto yang sudah diarsipkan tidak punya file di Supabase
+ * dan salinan Drive-nya sengaja dipertahankan sebagai arsip permanen.
+ */
 export async function deleteReportAttachment(attachment: ReportAttachment) {
+  if (attachment.storageState === "archived") return
+  const paths = [attachment.path, attachment.thumbnailPath].filter((path): path is string => Boolean(path))
+  if (paths.length === 0) return
+
   const { error } = await requireSupabase()
     .storage
     .from(STORAGE_BUCKET)
-    .remove([attachment.path])
+    .remove(paths)
   if (error) throw new Error(`Gagal menghapus foto ${attachment.name}: ${error.message}`)
 }
 

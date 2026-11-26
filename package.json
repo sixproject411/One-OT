@@ -17,6 +17,7 @@
     "seed:apar-august": "tsx scripts/seed-apar-august.ts",
     "migrate:apar-serials": "tsx scripts/migrate-apar-serials.ts",
     "migrate:apar-identity": "tsx scripts/migrate-apar-serials.ts",
+    "fix:laporan-teknik-counters": "tsx scripts/repair-laporan-teknik-counters.ts",
     "deploy:firebase": "firebase deploy --only firestore,database,storage --project one-ot",
     "deploy:firebase:rules": "firebase deploy --only firestore:rules,database,storage --project one-ot",
     "deploy:firebase:dry": "firebase deploy --only firestore,database,storage --project one-ot --dry-run"

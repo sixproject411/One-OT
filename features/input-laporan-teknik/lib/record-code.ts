@@ -29,7 +29,7 @@ export function jamKerjaCode(jamKerja: string, dateTime: string): string {
   }
 }
 
-export function buildRecordCode(type: "lkm" | "pm", input: {
+export function buildRecordCode(type: "lkm" | "pm" | "lkt", input: {
   dateTime: string
   jamKerja: string
   timKerja: string

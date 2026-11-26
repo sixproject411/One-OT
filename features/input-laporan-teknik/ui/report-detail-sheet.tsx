@@ -46,14 +46,19 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
   const [logs, setLogs] = useState<LaporanTeknikLog[]>([])
   const [nextStatus, setNextStatus] = useState("")
   const [note, setNote] = useState("")
-  const isWorkOrderReport = report?.recordType === "lkm" || report?.recordType === "pm"
+  const isWorkOrderReport = report?.recordType === "lkm"
+    || report?.recordType === "pm"
+    || report?.recordType === "lkt"
   const isWorkflowReport = isWorkflowRecordType(report?.recordType)
   const isMeterReport = Boolean(report?.recordType?.endsWith("-meter"))
   const recordNumber = report?.recordData?.nomorLkm
     ?? report?.recordData?.nomorPm
+    ?? report?.recordData?.nomorLkt
     ?? report?.recordData?.nomorMeter
     ?? report?.nomorLaporan
-  const recordCode = report?.recordData?.kodeDowntime ?? report?.recordData?.kodePm
+  const recordCode = report?.recordData?.kodeDowntime
+    ?? report?.recordData?.kodePm
+    ?? report?.recordData?.kodeLkt
   const hasCategorizedAttachments = report?.attachments?.some((attachment) => Boolean(attachment.category)) ?? false
 
   useEffect(() => {
@@ -147,8 +152,9 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
                 {(!report.recordType || report.recordType === "lkm") && <div><p className="text-muted-foreground">Downtime</p><p className="font-medium">{report.downtimeMenit} menit</p></div>}
                 {isWorkOrderReport && report.recordData?.nomorLkm && <div><p className="text-muted-foreground">Nomor LKM</p><p className="font-medium">{report.recordData.nomorLkm}</p></div>}
                 {isWorkOrderReport && report.recordData?.nomorPm && <div><p className="text-muted-foreground">Nomor PM</p><p className="font-medium">{report.recordData.nomorPm}</p></div>}
+                {isWorkOrderReport && report.recordData?.nomorLkt && <div><p className="text-muted-foreground">Nomor LKT</p><p className="font-medium">{report.recordData.nomorLkt}</p></div>}
                 {report.recordType?.endsWith("-meter") && report.recordData?.nomorMeter && <div><p className="text-muted-foreground">Nomor Laporan</p><p className="font-medium">{report.recordData.nomorMeter}</p></div>}
-                {isWorkOrderReport && recordCode && <div><p className="text-muted-foreground">Kode {report.recordType === "pm" ? "PM" : "Downtime"}</p><p className="font-medium">{recordCode}</p></div>}
+                {isWorkOrderReport && recordCode && <div><p className="text-muted-foreground">Kode {report.recordType === "lkm" ? "Downtime" : report.recordType?.toUpperCase()}</p><p className="font-medium">{recordCode}</p></div>}
                 {report.recordData?.timKerja && !isJamKerjaValue(report.recordData.timKerja) && <div><p className="text-muted-foreground">Tim Kerja</p><p className="font-medium">{report.recordData.timKerja}</p></div>}
                 {resolveReportJamKerja(report) && <div><p className="text-muted-foreground">Jam Kerja</p><p className="font-medium">{resolveReportJamKerja(report)}</p></div>}
                 {isWorkOrderReport && report.recordData?.nomorMesin && <div><p className="text-muted-foreground">Nomor Mesin</p><p className="font-medium">{report.recordData.nomorMesin}</p></div>}
@@ -210,7 +216,7 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
                   {isWorkOrderReport && hasCategorizedAttachments ? (
                     <div className="space-y-4">
                       {([
-                        ["lkm", "Foto LKM"],
+                        [report.recordType === "lkt" ? "lkt" : "lkm", report.recordType === "lkt" ? "Foto LKT" : "Foto LKM"],
                         ["before", "Foto Sebelum"],
                         ["after", "Foto Sesudah"],
                       ] as const).map(([category, label]) => {

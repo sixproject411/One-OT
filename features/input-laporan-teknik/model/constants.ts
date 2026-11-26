@@ -25,6 +25,7 @@ export const PRIORITY_LABELS: Record<LaporanPriority, string> = {
 export const TECHNICAL_RECORD_TYPE_LABELS: Record<TechnicalRecordType, string> = {
   lkm: "Laporan LKM",
   pm: "Laporan PM",
+  lkt: "Laporan LKT",
   "gas-meter": "Meteran gas",
   "electricity-meter": "Meteran listrik",
   "water-meter": "Meteran air",

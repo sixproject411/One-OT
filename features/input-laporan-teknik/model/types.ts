@@ -32,6 +32,7 @@ export type KerusakanCategory = (typeof KERUSAKAN_CATEGORIES)[number]
 export const TECHNICAL_RECORD_TYPES = [
   "lkm",
   "pm",
+  "lkt",
   "gas-meter",
   "electricity-meter",
   "water-meter",
@@ -55,6 +56,8 @@ export interface TechnicalRecordData {
   kodeDowntime?: string
   nomorPm?: string
   kodePm?: string
+  nomorLkt?: string
+  kodeLkt?: string
   nomorMeter?: string
   usage?: number
   timKerja?: string
@@ -78,7 +81,7 @@ export interface SparePartUsage {
   quantity: number
 }
 
-export type ReportAttachmentCategory = "lkm" | "before" | "after" | "support" | "meter"
+export type ReportAttachmentCategory = "lkm" | "lkt" | "before" | "after" | "support" | "meter"
 
 /** `hot` = file ada di Supabase; `archived` = file dihapus, gambar dibaca dari Drive. */
 export type AttachmentStorageState = "hot" | "archived"

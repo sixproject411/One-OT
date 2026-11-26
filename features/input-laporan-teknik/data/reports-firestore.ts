@@ -39,11 +39,9 @@ import type {
 import { STATUS_TRANSITIONS } from "../model/constants"
 import {
   buildRecordNumberPrefix,
-  parseRecordSequence,
+  nextSequenceFromCounter,
   RECORD_NUMBER_FIELD,
-  RECORD_NUMBER_FIELD_PATH,
   type NumberedRecordType,
-  type NumberField,
 } from "../model/numbering"
 
 export {
@@ -83,110 +81,64 @@ export function recordCountersRef() {
   return collection(db, "projects", LAPORAN_PROJECT_ID, "counters")
 }
 
-const STORED_NUMBER_SCAN_LIMIT = 1000
-
-/** Cari laporan tersimpan yang nomornya masuk prefix hari operasional ini. */
-function storedNumbersQuery(prefix: string, type: NumberedRecordType) {
-  const fieldPath = RECORD_NUMBER_FIELD_PATH[type]
-  return query(
-    reportsRef(),
-    where(fieldPath, ">=", prefix),
-    where(fieldPath, "<", `${prefix}\uf8ff`),
-    limit(STORED_NUMBER_SCAN_LIMIT)
-  )
-}
-
-async function getMaxStoredSequence(prefix: string, type: NumberedRecordType) {
-  const snapshot = await getDocs(storedNumbersQuery(prefix, type))
-  const field = RECORD_NUMBER_FIELD[type]
-  let max = 0
-  for (const item of snapshot.docs) {
-    const recordData = (item.data() as Partial<LaporanTeknik>).recordData
-    const value = recordData?.[field]
-    if (typeof value !== "string") continue
-    const sequence = parseRecordSequence(value, prefix)
-    if (sequence !== null && sequence > max) max = sequence
-  }
-  return max
-}
-
-function readCounterValue(data: Record<string, unknown> | undefined) {
-  const value = Number(data?.value ?? 0)
-  return Number.isSafeInteger(value) && value >= 0 ? value : 0
-}
-
 function formatRecordNumber(prefix: string, sequence: number) {
   return `${prefix}${String(sequence).padStart(3, "0")}`
 }
 
-/**
- * Nomor dihitung dari laporan yang benar-benar tersimpan (dan counter sebagai
- * pengaman konkurensi), bukan dari jam kerja/regu. Prefix memakai hari
- * operasional dengan cutoff 06:00.
- */
-async function getNextRecordNumber(dateTime: string, type: NumberedRecordType, field: NumberField) {
-  const prefix = buildRecordNumberPrefix(dateTime, type)
-  const counterRef = doc(recordCountersRef(), prefix)
-  const storedMax = await getMaxStoredSequence(prefix, type)
-
-  // Nomor selalu diambil dari data yang benar-benar tersimpan (storedMax + 1)
-  // agar tidak ada gap jika counter sebelumnya sudah maju karena penyimpanan gagal.
-  // Counter hanya disesuaikan ke storedMax + 1, tidak dibiarkan lebih maju.
-  const sequence = await runTransaction(db, async (transaction) => {
-    const next = storedMax + 1
-
-    // Sinkronkan counter ke storedMax + 1. Jika counter sebelumnya lebih besar
-    // (penyimpanan gagal sebelumnya), turunkan counter agar nomor berikutnya kembali urut.
-    transaction.set(counterRef, {
-      value: next,
-      prefix,
-      recordType: type,
-      field,
-      updatedAt: serverTimestamp(),
-    }, { merge: true })
-
-    return next
-  })
-
-  return formatRecordNumber(prefix, sequence)
+function isNumberedRecordType(type?: TechnicalRecordType): type is NumberedRecordType {
+  return type === "lkm"
+    || type === "pm"
+    || type === "lkt"
+    || type === "gas-meter"
+    || type === "electricity-meter"
+    || type === "water-meter"
 }
 
-/** Preview saja: tidak menulis counter agar nomor tersimpan tetap berurutan. */
-function peekNextRecordNumber(dateTime: string, type: NumberedRecordType) {
+/**
+ * Preview nomor. Nilai counter adalah nomor yang akan dipakai berikutnya
+ * (commit sebelumnya menyinkronkannya ke `storedMax + 1`), jadi preview hanya
+ * membaca. Counter ditulis di transaksi yang sama dengan pembuatan laporan.
+ */
+function getNextRecordNumber(dateTime: string, type: NumberedRecordType) {
   const prefix = buildRecordNumberPrefix(dateTime, type)
   const counterRef = doc(recordCountersRef(), prefix)
 
-  return Promise.all([
-    getDoc(counterRef),
-    getMaxStoredSequence(prefix, type),
-  ]).then(([counterSnapshot, storedMax]) => ({
-    prefix,
-    next: Math.max(readCounterValue(counterSnapshot.data()), storedMax) + 1,
-  }))
+  return getDoc(counterRef).then((snapshot) => {
+    const { sequence } = nextSequenceFromCounter(snapshot.data()?.value)
+    return formatRecordNumber(prefix, sequence)
+  })
 }
 
 export function getNextLkmNumber(dateTime: string) {
-  return getNextRecordNumber(dateTime, "lkm", "nomorLkm")
+  return getNextRecordNumber(dateTime, "lkm")
 }
 
 export function getNextPmNumber(dateTime: string) {
-  return getNextRecordNumber(dateTime, "pm", "nomorPm")
+  return getNextRecordNumber(dateTime, "pm")
+}
+
+export function getNextLktNumber(dateTime: string) {
+  return getNextRecordNumber(dateTime, "lkt")
 }
 
 export function getNextMeterNumber(dateTime: string, type: MeterRecordType) {
-  return getNextRecordNumber(dateTime, type, "nomorMeter")
+  return getNextRecordNumber(dateTime, type)
 }
 
 export function peekNextLkmNumber(dateTime: string) {
-  return peekNextRecordNumber(dateTime, "lkm").then(({ prefix, next }) => formatRecordNumber(prefix, next))
+  return getNextLkmNumber(dateTime)
 }
 
 export function peekNextPmNumber(dateTime: string) {
-  return peekNextRecordNumber(dateTime, "pm").then(({ prefix, next }) => formatRecordNumber(prefix, next))
+  return getNextPmNumber(dateTime)
+}
+
+export function peekNextLktNumber(dateTime: string) {
+  return getNextLktNumber(dateTime)
 }
 
 export function peekNextMeterNumber(dateTime: string, type: MeterRecordType) {
-  return peekNextRecordNumber(dateTime, type).then(({ prefix, next }) => formatRecordNumber(prefix, next))
+  return getNextMeterNumber(dateTime, type)
 }
 
 export interface LastMeterRecord {
@@ -488,46 +440,74 @@ export async function createReport(
 ) {
   const documentRef = doc(reportsRef())
   const logRef = doc(logsRef(documentRef.id))
-  const batch = writeBatch(db)
   const now = new Date()
+  const recordType = metadata?.recordType
+  const recordData: TechnicalRecordData | undefined = metadata?.recordData
+    ? { ...metadata.recordData }
+    : isNumberedRecordType(recordType) ? {} : undefined
+  const numbering = isNumberedRecordType(recordType)
+    ? {
+        type: recordType,
+        prefix: buildRecordNumberPrefix(values.tanggalKejadian, recordType),
+        field: RECORD_NUMBER_FIELD[recordType],
+        counterRef: doc(recordCountersRef(), buildRecordNumberPrefix(values.tanggalKejadian, recordType)),
+      }
+    : null
 
-  batch.set(documentRef, {
-    nomorLaporan: buildNomorLaporan(now, documentRef.id),
-    tanggalKejadian: Timestamp.fromDate(new Date(values.tanggalKejadian)),
-    line: values.line.trim(),
-    area: values.area?.trim() ?? "",
-    machineId: values.machineId,
-    machineName,
-    kategori: values.kategori,
-    prioritas: values.prioritas,
-    deskripsi: values.deskripsi.trim(),
-    tindakanSementara: values.tindakanSementara?.trim() ?? "",
-    ...(metadata?.recordType ? { recordType: metadata.recordType } : {}),
-    ...(metadata?.recordData ? { recordData: metadata.recordData } : {}),
-    pelaporNama: actor.name,
-    teknisiNama: values.teknisiNama?.trim() ?? "",
-    status: "reported",
-    downtimeMenit: values.downtimeMenit,
-    attachments,
-    syncStatus: "not_synced",
-    syncedAt: null,
-    sheetRowNumber: null,
-    createdAt: serverTimestamp(),
-    updatedAt: serverTimestamp(),
-    createdBy: actor.uid,
-    updatedBy: actor.uid,
+  // Counter dan laporan ditulis dalam satu transaksi. Isi counter adalah nomor
+  // berikutnya: create = 1, update = nilai lama + 1, sesuai aturan Firestore.
+  // Jika transaksi gagal, counter ikut gugur supaya tidak ada nomor hangus.
+  await runTransaction(db, async (transaction) => {
+    if (numbering && recordData) {
+      const counterSnapshot = await transaction.get(numbering.counterRef)
+      const { sequence, nextCounterValue } = nextSequenceFromCounter(counterSnapshot.data()?.value)
+      transaction.set(numbering.counterRef, {
+        value: nextCounterValue,
+        prefix: numbering.prefix,
+        recordType: numbering.type,
+        field: numbering.field,
+        updatedAt: serverTimestamp(),
+      })
+      recordData[numbering.field] = formatRecordNumber(numbering.prefix, sequence)
+    }
+
+    transaction.set(documentRef, {
+      nomorLaporan: buildNomorLaporan(now, documentRef.id),
+      tanggalKejadian: Timestamp.fromDate(new Date(values.tanggalKejadian)),
+      line: values.line.trim(),
+      area: values.area?.trim() ?? "",
+      machineId: values.machineId,
+      machineName,
+      kategori: values.kategori,
+      prioritas: values.prioritas,
+      deskripsi: values.deskripsi.trim(),
+      tindakanSementara: values.tindakanSementara?.trim() ?? "",
+      ...(recordType ? { recordType } : {}),
+      ...(recordData ? { recordData } : {}),
+      pelaporNama: actor.name,
+      teknisiNama: values.teknisiNama?.trim() ?? "",
+      status: "reported",
+      downtimeMenit: values.downtimeMenit,
+      attachments,
+      syncStatus: "not_synced",
+      syncedAt: null,
+      sheetRowNumber: null,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      createdBy: actor.uid,
+      updatedBy: actor.uid,
+    })
+
+    transaction.set(logRef, {
+      fromStatus: null,
+      toStatus: "reported",
+      note: "Laporan dibuat",
+      byUid: actor.uid,
+      byName: actor.name,
+      createdAt: serverTimestamp(),
+    })
   })
 
-  batch.set(logRef, {
-    fromStatus: null,
-    toStatus: "reported",
-    note: "Laporan dibuat",
-    byUid: actor.uid,
-    byName: actor.name,
-    createdAt: serverTimestamp(),
-  })
-
-  await batch.commit()
   return documentRef.id
 }
 

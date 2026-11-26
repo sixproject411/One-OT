@@ -20,10 +20,12 @@ import {
   getLastMeterRecord,
   getLatestMeterIdentity,
   getNextLkmNumber,
+  getNextLktNumber,
   getNextMeterNumber,
   getNextPmNumber,
   getReportById,
   peekNextLkmNumber,
+  peekNextLktNumber,
   peekNextMeterNumber,
   peekNextPmNumber,
   updateCaptureRecord,
@@ -102,7 +104,7 @@ function isValidDowntimeSequence(waktuDiterima: string, waktuDikerjakan: string,
 }
 
 function isWorkOrderType(type: TechnicalRecordType) {
-  return type === "lkm" || type === "pm"
+  return type === "lkm" || type === "pm" || type === "lkt"
 }
 
 function initialValues(dateOnly = false): CaptureFormState {
@@ -353,12 +355,16 @@ function reportToFormValues(report: LaporanTeknik, type: TechnicalRecordType): C
     ? record?.nomorLkm
     : type === "pm"
       ? record?.nomorPm
-      : record?.nomorMeter
+      : type === "lkt"
+        ? record?.nomorLkt
+        : record?.nomorMeter
   const kodeDokumen = type === "lkm"
     ? record?.kodeDowntime
     : type === "pm"
       ? record?.kodePm
-      : undefined
+      : type === "lkt"
+        ? record?.kodeLkt
+        : undefined
 
   return {
     ...base,
@@ -508,8 +514,10 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
     if (isEditing || !isWorkOrder || !values.dateTime) return
 
     let active = true
-    const previewNumber = isLkm ? peekNextLkmNumber : peekNextPmNumber
-    const label = isLkm ? "LKM" : "PM"
+    const previewNumber = type === "lkm"
+      ? peekNextLkmNumber
+      : type === "pm" ? peekNextPmNumber : peekNextLktNumber
+    const label = type === "lkm" ? "LKM" : type === "pm" ? "PM" : "LKT"
     setNomorLkmLoading(true)
     previewNumber(values.dateTime)
       .then((nomor) => {
@@ -528,12 +536,12 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
     return () => {
       active = false
     }
-  }, [isEditing, isLkm, isWorkOrder, values.dateTime])
+  }, [isEditing, isLkm, isWorkOrder, type, values.dateTime])
 
   useEffect(() => {
     if (!isWorkOrder) return
 
-    const kodeDokumen = buildRecordCode(type === "pm" ? "pm" : "lkm", {
+    const kodeDokumen = buildRecordCode(type === "lkm" ? "lkm" : type === "pm" ? "pm" : "lkt", {
       dateTime: values.dateTime,
       jamKerja: values.jamKerja,
       timKerja: values.timKerja,
@@ -746,7 +754,8 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
 
     switch (type) {
       case "lkm":
-      case "pm": {
+      case "pm":
+      case "lkt": {
         const machineName = machineDisplayName
         const machineId = selectedMachine?.id ?? machineName
         if (!machineName) {
@@ -759,11 +768,13 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
         }
         setSaving(true)
         try {
-          const generateNumber = isLkm ? getNextLkmNumber : getNextPmNumber
+          const generateNumber = type === "lkm"
+            ? getNextLkmNumber
+            : type === "pm" ? getNextPmNumber : getNextLktNumber
           const nomorDokumen = isEditing
             ? values.nomorLkm
             : await generateNumber(values.dateTime)
-          const kodeDokumen = buildRecordCode(isLkm ? "lkm" : "pm", {
+          const kodeDokumen = buildRecordCode(type === "lkm" ? "lkm" : type === "pm" ? "pm" : "lkt", {
             dateTime: values.dateTime,
             jamKerja: values.jamKerja,
             timKerja: values.timKerja,
@@ -785,7 +796,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
             action: values.action,
             sparePartsUsed,
           }
-          const parsed = isLkm
+          const parsed = type === "lkm"
             ? captureSchemas.lkm.safeParse({
                 ...sharedFields,
                 nomorLkm: nomorDokumen,
@@ -798,13 +809,19 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                 lineStart: values.lineStart,
                 downtime: calculateDowntimeMinutes(values.waktuDiterima, values.waktuDiserahkan),
               })
-            : captureSchemas.pm.safeParse({
-                ...sharedFields,
-                nomorPm: nomorDokumen,
-                kodePm: kodeDokumen,
-              })
+            : type === "pm"
+              ? captureSchemas.pm.safeParse({
+                  ...sharedFields,
+                  nomorPm: nomorDokumen,
+                  kodePm: kodeDokumen,
+                })
+              : captureSchemas.lkt.safeParse({
+                  ...sharedFields,
+                  nomorLkt: nomorDokumen,
+                  kodeLkt: kodeDokumen,
+                })
           if (!parsed.success) {
-            toast.error(parsed.error.issues[0]?.message ?? `Data ${isLkm ? "LKM" : "PM"} belum valid.`)
+            toast.error(parsed.error.issues[0]?.message ?? `Data ${type.toUpperCase()} belum valid.`)
             return
           }
           const data = parsed.data
@@ -837,20 +854,25 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                     lineStop: data.lineStop,
                     lineStart: data.lineStart,
                   }
-                : {
-                    nomorPm: data.nomorPm,
-                    kodePm: data.kodePm,
-                  }),
+                : "nomorPm" in data
+                  ? {
+                      nomorPm: data.nomorPm,
+                      kodePm: data.kodePm,
+                    }
+                  : {
+                      nomorLkt: data.nomorLkt,
+                      kodeLkt: data.kodeLkt,
+                    }),
             },
             actor,
           }, [
-            { category: "lkm", files: lkmFiles },
+            { category: type === "lkt" ? "lkt" : "lkm", files: lkmFiles },
             { category: "before", files: beforeFiles },
             { category: "after", files: afterFiles },
           ], editOptions)
         } catch (error) {
           console.error(error)
-          toast.error(error instanceof Error ? error.message : `Gagal menyimpan laporan ${isLkm ? "LKM" : "PM"}.`)
+          toast.error(error instanceof Error ? error.message : `Gagal menyimpan laporan ${type.toUpperCase()}.`)
         } finally {
           setSaving(false)
         }
@@ -967,22 +989,22 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
               {isWorkOrder ? (
                 <>
                   <div className="space-y-2">
-                    <Label htmlFor="nomorLkm">Nomor {isLkm ? "LKM" : "PM"}</Label>
+                    <Label htmlFor="nomorLkm">Nomor {type.toUpperCase()}</Label>
                     <Input
                       id="nomorLkm"
                       value={nomorLkmLoading ? "Membuat nomor otomatis..." : values.nomorLkm}
                       readOnly
-                      placeholder={`Nomor ${isLkm ? "LKM" : "PM"} otomatis`}
+                      placeholder={`Nomor ${type.toUpperCase()} otomatis`}
                       className="border-primary/20 bg-primary/5 font-mono text-sm"
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="kodeDowntime">Kode {isLkm ? "Downtime" : "PM"}</Label>
+                    <Label htmlFor="kodeDowntime">Kode {type === "lkm" ? "Downtime" : type.toUpperCase()}</Label>
                     <Input
                       id="kodeDowntime"
                       value={values.kodeDowntime}
                       readOnly
-                      placeholder={`Kode ${isLkm ? "downtime" : "PM"} otomatis`}
+                      placeholder={`Kode ${type === "lkm" ? "downtime" : type.toUpperCase()} otomatis`}
                       className="border-primary/20 bg-primary/5 font-mono text-xs"
                     />
                   </div>
@@ -1335,7 +1357,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
               </div>
               {isWorkOrder && (
                 <div className="grid gap-4 md:grid-cols-3">
-                  <PhotoInput id="photosLkm" label={`Foto ${isLkm ? "LKM" : "PM"}`} files={lkmFiles} onChange={setLkmFiles} />
+                  <PhotoInput id="photosLkm" label={`Foto ${type.toUpperCase()}`} files={lkmFiles} onChange={setLkmFiles} />
                   <PhotoInput id="photosBefore" label="Foto Sebelum" files={beforeFiles} onChange={setBeforeFiles} />
                   <PhotoInput id="photosAfter" label="Foto Sesudah" files={afterFiles} onChange={setAfterFiles} />
                 </div>

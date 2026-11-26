@@ -47,6 +47,7 @@ function photo(category: string, driveWebViewLink: string): SyncAttachment {
 function testSheetForRecordType(): void {
   assert.equal(sheetForRecordType("lkm"), "LKM")
   assert.equal(sheetForRecordType("pm"), "PM")
+  assert.equal(sheetForRecordType("lkt"), "LKT")
   assert.equal(sheetForRecordType("gas-meter"), "Gas")
   assert.equal(sheetForRecordType("electricity-meter"), "Listrik")
   assert.equal(sheetForRecordType("water-meter"), "Air")
@@ -94,6 +95,24 @@ function testHeaderOrder(): void {
     "Tindakan",
     "Spare Part",
     "Link Foto LKM",
+    "Link Foto Sebelum",
+    "Link Foto Sesudah",
+  ])
+
+  assert.deepEqual(SHEET_HEADERS.LKT, [
+    "Tanggal Kejadian",
+    "Nomor Dokumen",
+    "Kode Dokumen",
+    "Jam Kerja",
+    "Tim Kerja",
+    "Line",
+    "Teknisi",
+    "Mesin",
+    "Kategori",
+    "Deskripsi",
+    "Tindakan",
+    "Spare Part",
+    "Link Foto LKT",
     "Link Foto Sebelum",
     "Link Foto Sesudah",
   ])
@@ -229,6 +248,49 @@ function testPmRow(): void {
   assert.equal(row[11], "Belt (2)", "Spare Part mengikuti Tindakan pada PM")
 }
 
+function testLktRow(): void {
+  const report = baseReport({
+    recordType: "lkt",
+    recordData: {
+      nomorLkt: "LKT-20261121-002",
+      kodeLkt: "lkt-221126-s2-20-giling gula-01-",
+      jamKerja: "Shift 2",
+      waktuDiterima: "2026-11-21 03:00",
+      sparePartsUsed: [{ name: "Belt", quantity: 1 }],
+    },
+  })
+  const row = buildSheetRow("LKT", report)
+
+  assert.equal(row.length, 15)
+  assert.equal(row[1], "LKT-20261121-002")
+  assert.equal(row[2], "lkt-221126-s2-20-giling gula-01-")
+  assert.equal(row[3], "Shift 2", "kolom ke-4 adalah jam kerja")
+  assert.equal(row[11], "Belt (1)")
+  assert.ok(!SHEET_HEADERS.LKT.includes("Downtime Menit"))
+  for (const header of ["Waktu Diterima", "Waktu Dikerjakan", "Waktu Selesai", "Waktu Diserahkan", "Line Stop", "Line Start"]) {
+    assert.ok(!SHEET_HEADERS.LKT.includes(header), `${header} tidak ditampilkan di LKT`)
+  }
+  assert.ok(!row.some((cell) => String(cell).startsWith("2026-11-21 0")), "LKT tidak menulis waktu downtime")
+}
+
+function testLktPhotoSplitByCategory(): void {
+  const report = baseReport({
+    recordType: "lkt",
+    recordData: { nomorLkt: "LKT-1" },
+    attachments: [
+      photo("lkt", "https://drive.example/lkt-1"),
+      photo("before", "https://drive.example/before-1"),
+      photo("after", "https://drive.example/after-1"),
+    ],
+  })
+  const row = buildSheetRow("LKT", report)
+  const lktColumn = SHEET_HEADERS.LKT.indexOf("Link Foto LKT")
+
+  assert.equal(row[lktColumn], "https://drive.example/lkt-1")
+  assert.equal(row[lktColumn + 1], "https://drive.example/before-1")
+  assert.equal(row[lktColumn + 2], "https://drive.example/after-1")
+}
+
 function testMeterRow(): void {
   const report = baseReport({
     recordType: "water-meter",
@@ -262,10 +324,13 @@ function testMeterRow(): void {
 function testSheetRowKey(): void {
   const lkm = baseReport({ recordData: { nomorLkm: "LKM-01" } })
   const pm = baseReport({ recordData: { nomorPm: "PM-01" } })
+  const lkt = baseReport({ recordData: { nomorLkt: "LKT-01" } })
   const meter = baseReport({ recordData: { nomorMeter: "WM-01" } })
 
   assert.equal(sheetRowKey("LKM", lkm), "LKM-01")
   assert.equal(sheetRowKey("PM", pm), "PM-01")
+  assert.equal(sheetRowKey("LKT", lkt), "LKT-01")
+  assert.equal(buildSheetRow("LKT", lkt)[1], sheetRowKey("LKT", lkt))
   assert.equal(sheetRowKey("Air", meter), "WM-01")
   assert.equal(buildSheetRow("LKM", lkm)[1], sheetRowKey("LKM", lkm))
   assert.equal(buildSheetRow("Air", meter)[2], sheetRowKey("Air", meter))
@@ -320,6 +385,8 @@ testLkmRow()
 testPhotoSplitByCategory()
 testLegacyRow()
 testPmRow()
+testLktRow()
+testLktPhotoSplitByCategory()
 testMeterRow()
 testSheetRowKey()
 testDriveFileName()

@@ -129,6 +129,12 @@ export function Dashboard({ projectName, projectDescription, accentColor }: Dash
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
+                  <Link href="/projects/input-laporan-teknik/catat/lkt" className="flex items-center gap-2 transition-colors">
+                    <ClipboardList className="h-4 w-4 text-muted-foreground" />
+                    Input LKT
+                  </Link>
+                </DropdownMenuItem>
+                <DropdownMenuItem asChild>
                   <Link href="/projects/input-laporan-teknik/catat/gas-meter" className="flex items-center gap-2 transition-colors">
                     <Gauge className="h-4 w-4 text-muted-foreground" />
                     Input Meteran Gas

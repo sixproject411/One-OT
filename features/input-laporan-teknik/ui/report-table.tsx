@@ -10,6 +10,7 @@ import {
   CheckCircle2,
   ClipboardList,
   Copy,
+  FileText,
   FilterX,
   Gauge,
   Inbox,
@@ -75,12 +76,16 @@ const HISTORY_PAGE_SIZE = 50
 function reportNumber(report: LaporanTeknik) {
   return report.recordData?.nomorLkm
     || report.recordData?.nomorPm
+    || report.recordData?.nomorLkt
     || report.recordData?.nomorMeter
     || report.nomorLaporan
 }
 
 function recordCode(report: LaporanTeknik) {
-  return report.recordData?.kodeDowntime || report.recordData?.kodePm || "-"
+  return report.recordData?.kodeDowntime
+    || report.recordData?.kodePm
+    || report.recordData?.kodeLkt
+    || "-"
 }
 
 function editHref(report: LaporanTeknik) {
@@ -126,6 +131,7 @@ export function ReportTable({ reports, loading, onSelectReport }: {
     total: allReports.length,
     lkm: allReports.filter((report) => report.recordType === "lkm" || !report.recordType).length,
     pm: allReports.filter((report) => report.recordType === "pm").length,
+    lkt: allReports.filter((report) => report.recordType === "lkt").length,
     meter: allReports.filter((report) => report.recordType?.endsWith("-meter")).length,
     synced: allReports.filter((report) => report.syncStatus === "synced").length,
   }), [allReports])
@@ -219,8 +225,8 @@ export function ReportTable({ reports, loading, onSelectReport }: {
   if (loading) {
     return (
       <div className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {Array.from({ length: 5 }).map((_, index) => (
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+          {Array.from({ length: 6 }).map((_, index) => (
             <div key={index} className="h-24 animate-pulse rounded-xl border bg-muted/40" />
           ))}
         </div>
@@ -238,13 +244,14 @@ export function ReportTable({ reports, loading, onSelectReport }: {
     { label: "Total laporan", value: stats.total, icon: ClipboardList, tone: "from-sky-50 to-white text-sky-700 border-sky-100" },
     { label: "LKM", value: stats.lkm, icon: Wrench, tone: "from-amber-50 to-white text-amber-700 border-amber-100" },
     { label: "PM", value: stats.pm, icon: CalendarDays, tone: "from-violet-50 to-white text-violet-700 border-violet-100" },
+    { label: "LKT", value: stats.lkt, icon: FileText, tone: "from-rose-50 to-white text-rose-700 border-rose-100" },
     { label: "Meter", value: stats.meter, icon: Gauge, tone: "from-cyan-50 to-white text-cyan-700 border-cyan-100" },
     { label: "Tersinkron", value: stats.synced, icon: CheckCircle2, tone: "from-emerald-50 to-white text-emerald-700 border-emerald-100" },
   ] as const
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
         {summaryCards.map((card) => {
           const Icon = card.icon
           return (

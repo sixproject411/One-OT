@@ -3,9 +3,10 @@ import test from "node:test"
 
 import { isWorkflowRecordType } from "./report-type"
 
-test("LKM dan PM mengikuti alur status", () => {
+test("LKM, PM, dan LKT mengikuti alur status", () => {
   assert.equal(isWorkflowRecordType("lkm"), true)
   assert.equal(isWorkflowRecordType("pm"), true)
+  assert.equal(isWorkflowRecordType("lkt"), true)
 })
 
 test("meteran tidak mengikuti alur status, laporan lama tetap mengikuti", () => {

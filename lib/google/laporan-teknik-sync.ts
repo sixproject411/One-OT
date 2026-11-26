@@ -7,7 +7,7 @@ import { Timestamp, type Firestore } from "firebase-admin/firestore"
 type SheetsClient = ReturnType<typeof google.sheets>
 type DriveClient = ReturnType<typeof google.drive>
 
-export const SHEET_TITLES = ["LKM", "PM", "Gas", "Listrik", "Air"] as const
+export const SHEET_TITLES = ["LKM", "PM", "LKT", "Gas", "Listrik", "Air"] as const
 export type SheetTitle = (typeof SHEET_TITLES)[number]
 
 /** Hanya kolom yang benar-benar dibutuhkan petugas yang ditampilkan di Sheet. */
@@ -59,8 +59,10 @@ const DOWNTIME_TIME_HEADERS = [
   "Line Start",
 ]
 
-function workflowHeaders(isLkm: boolean): string[] {
+function workflowHeaders(isLkm: boolean, photoHeader = "Link Foto LKM"): string[] {
   const headers = [...WORKFLOW_HEADERS]
+  const photoIndex = headers.indexOf("Link Foto LKM")
+  if (photoIndex >= 0) headers[photoIndex] = photoHeader
   if (!isLkm) {
     for (const header of DOWNTIME_TIME_HEADERS) {
       const index = headers.indexOf(header)
@@ -76,6 +78,7 @@ function workflowHeaders(isLkm: boolean): string[] {
 export const SHEET_HEADERS: Record<SheetTitle, string[]> = {
   LKM: workflowHeaders(true),
   PM: workflowHeaders(false),
+  LKT: workflowHeaders(false, "Link Foto LKT"),
   Gas: [...METER_HEADERS],
   Listrik: [...METER_HEADERS],
   Air: [...METER_HEADERS],
@@ -180,6 +183,8 @@ export function sheetForRecordType(recordType?: string): SheetTitle {
   switch (recordType) {
     case "pm":
       return "PM"
+    case "lkt":
+      return "LKT"
     case "gas-meter":
       return "Gas"
     case "electricity-meter":
@@ -275,18 +280,20 @@ function reportNumber(report: SyncReport): string {
   const data = report.recordData ?? {}
   return stringValue(data.nomorLkm)
     || stringValue(data.nomorPm)
+    || stringValue(data.nomorLkt)
     || stringValue(data.nomorMeter)
     || stringValue(report.nomorLaporan)
 }
 
 /**
- * Kunci baris Sheet: Nomor Dokumen untuk LKM/PM, Nomor Meter untuk tab meter.
+ * Kunci baris Sheet: Nomor Dokumen untuk LKM/PM/LKT, Nomor Meter untuk tab meter.
  * ID Laporan tidak lagi ditampilkan, sehingga kecocokan baris memakai nomor ini.
  */
 export function sheetRowKey(sheet: SheetTitle, report: SyncReport): string {
   const data = report.recordData ?? {}
   if (sheet === "LKM") return stringValue(data.nomorLkm) || reportNumber(report)
   if (sheet === "PM") return stringValue(data.nomorPm) || reportNumber(report)
+  if (sheet === "LKT") return stringValue(data.nomorLkt) || reportNumber(report)
   return stringValue(data.nomorMeter) || reportNumber(report)
 }
 
@@ -387,18 +394,22 @@ export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] 
   const jamKerja = stringValue(data.jamKerja) || stringValue(data.shift)
   const kategori = stringValue(data.kategoriKerusakan) || stringValue(report.kategori)
 
-  if (sheet === "LKM" || sheet === "PM") {
-    // Foto tanpa kategori (data lama) dan foto pendukung masuk ke Link Foto LKM.
+  if (sheet === "LKM" || sheet === "PM" || sheet === "LKT") {
+    const mainPhotoColumn = sheet === "LKT" ? "lkt" : "lkm"
+    // Foto tanpa kategori (data lama) dan foto pendukung masuk ke kolom foto utama.
     const photos = photoLinksByCategory(attachments, {
-      lkm: ["lkm", "support", ""],
+      [mainPhotoColumn]: [mainPhotoColumn, "support", ""],
       before: ["before"],
       after: ["after"],
     })
+    const kodeDokumen = sheet === "LKM"
+      ? stringValue(data.kodeDowntime)
+      : sheet === "PM" ? stringValue(data.kodePm) : stringValue(data.kodeLkt)
 
     return [
       formatSheetDate(report.tanggalKejadian, false),
       sheetRowKey(sheet, report),
-      sheet === "LKM" ? stringValue(data.kodeDowntime) : stringValue(data.kodePm),
+      kodeDokumen,
       jamKerja,
       stringValue(data.timKerja),
       stringValue(report.line),
@@ -419,7 +430,7 @@ export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] 
           ]
         : []),
       sparePartsLabel(data.sparePartsUsed),
-      photos.lkm,
+      photos[mainPhotoColumn],
       photos.before,
       photos.after,
     ]
@@ -528,7 +539,9 @@ async function readSheetRows(
     valueRenderOption: "UNFORMATTED_VALUE",
   })
   const allRows = response.data.values ?? []
-  const keyHeader = sheet === "LKM" || sheet === "PM" ? "Nomor Dokumen" : "Nomor Meter"
+  const keyHeader = sheet === "LKM" || sheet === "PM" || sheet === "LKT"
+    ? "Nomor Dokumen"
+    : "Nomor Meter"
   const keyColumn = SHEET_HEADERS[sheet].indexOf(keyHeader)
   const map = new Map<string, number>()
   const rows: unknown[][] = []
@@ -785,7 +798,7 @@ async function runSyncReports(
   for (const [sheet, bucket] of grouped) {
     const { rows, rowMap, rowCount } = await readSheetRows(sheets, config.spreadsheetId, sheet)
     const keyColumn = SHEET_HEADERS[sheet].indexOf(
-      sheet === "LKM" || sheet === "PM" ? "Nomor Dokumen" : "Nomor Meter"
+      sheet === "LKM" || sheet === "PM" || sheet === "LKT" ? "Nomor Dokumen" : "Nomor Meter"
     )
     const pending: Array<{
       reportId: string

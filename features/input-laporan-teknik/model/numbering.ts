@@ -1,11 +1,12 @@
 import type { MeterRecordType } from "./types"
 
-export type NumberedRecordType = "lkm" | "pm" | MeterRecordType
-export type NumberField = "nomorLkm" | "nomorPm" | "nomorMeter"
+export type NumberedRecordType = "lkm" | "pm" | "lkt" | MeterRecordType
+export type NumberField = "nomorLkm" | "nomorPm" | "nomorLkt" | "nomorMeter"
 
 const RECORD_NUMBER_PREFIX: Record<NumberedRecordType, string> = {
   lkm: "lkm",
   pm: "pm",
+  lkt: "lkt",
   "gas-meter": "gas",
   "electricity-meter": "listrik",
   "water-meter": "air",
@@ -15,6 +16,7 @@ const RECORD_NUMBER_PREFIX: Record<NumberedRecordType, string> = {
 export const RECORD_NUMBER_FIELD: Record<NumberedRecordType, NumberField> = {
   lkm: "nomorLkm",
   pm: "nomorPm",
+  lkt: "nomorLkt",
   "gas-meter": "nomorMeter",
   "electricity-meter": "nomorMeter",
   "water-meter": "nomorMeter",
@@ -24,6 +26,7 @@ export const RECORD_NUMBER_FIELD: Record<NumberedRecordType, NumberField> = {
 export const RECORD_NUMBER_FIELD_PATH: Record<NumberedRecordType, string> = {
   lkm: "recordData.nomorLkm",
   pm: "recordData.nomorPm",
+  lkt: "recordData.nomorLkt",
   "gas-meter": "recordData.nomorMeter",
   "electricity-meter": "recordData.nomorMeter",
   "water-meter": "recordData.nomorMeter",
@@ -90,4 +93,17 @@ export function parseRecordSequence(value: string, prefix: string) {
 
   const sequence = Number(match[1])
   return Number.isSafeInteger(sequence) && sequence > 0 ? sequence : null
+}
+
+/**
+ * Counter menyimpan nomor berikutnya yang akan dipakai. Kembalikan nomor
+ * laporan dan nilai counter baru yang sesuai aturan Firestore (create = 1,
+ * update = nilai lama + 1).
+ */
+export function nextSequenceFromCounter(value: unknown): { sequence: number; nextCounterValue: number } {
+  const stored = Number(value ?? 0)
+  if (!Number.isSafeInteger(stored) || stored <= 0) {
+    return { sequence: 1, nextCounterValue: 1 }
+  }
+  return { sequence: stored, nextCounterValue: stored + 1 }
 }

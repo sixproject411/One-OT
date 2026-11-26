@@ -5,12 +5,14 @@ import {
   electricityMeterCaptureSchema,
   gasMeterCaptureSchema,
   lkmCaptureSchema,
+  lktCaptureSchema,
   pmCaptureSchema,
   waterMeterCaptureSchema,
 } from "./capture-schema"
 import {
   buildRecordNumberPrefix,
   getOperationalDateKey,
+  nextSequenceFromCounter,
   parseRecordSequence,
 } from "./numbering"
 
@@ -72,6 +74,28 @@ test("skema PM menerima data tanpa kolom waktu downtime", () => {
   })
 
   assert.equal(result.success, true, result.success ? undefined : result.error.message)
+})
+
+test("skema LKT mengikuti PM tanpa kolom waktu downtime", () => {
+  const result = lktCaptureSchema.safeParse({
+    ...commonInput,
+    type: "lkt",
+    nomorLkt: "lkt-211126-001",
+    kodeLkt: "lkt-211126-09-mc-01-mekanik",
+  })
+
+  assert.equal(result.success, true, result.success ? undefined : result.error.message)
+})
+
+test("skema LKT menolak nomor kosong", () => {
+  const result = lktCaptureSchema.safeParse({
+    ...commonInput,
+    type: "lkt",
+    nomorLkt: "",
+    kodeLkt: "lkt-211126-09-mc-01-mekanik",
+  })
+
+  assert.equal(result.success, false)
 })
 
 test("skema menerima Non Shift dan menolak jam kerja di luar daftar", () => {
@@ -183,6 +207,7 @@ test("skema listrik dan air mengikuti aturan meter yang sama", () => {
 test("prefix nomor memakai jenis dan hari operasional, bukan tim kerja", () => {
   assert.equal(buildRecordNumberPrefix("2026-11-21T08:00", "lkm"), "lkm-211126-")
   assert.equal(buildRecordNumberPrefix("2026-11-21T18:00", "pm"), "pm-211126-")
+  assert.equal(buildRecordNumberPrefix("2026-11-21T08:00", "lkt"), "lkt-211126-")
   assert.equal(buildRecordNumberPrefix("2026-11-21T08:00", "gas-meter"), "gas-211126-")
   assert.equal(buildRecordNumberPrefix("2026-11-21T08:00", "electricity-meter"), "listrik-211126-")
   assert.equal(buildRecordNumberPrefix("2026-11-21T08:00", "water-meter"), "air-211126-")
@@ -194,6 +219,14 @@ test("cutoff hari operasional pukul 06:00", () => {
   assert.equal(getOperationalDateKey("2026-11-22T06:00"), "221126")
   assert.equal(buildRecordNumberPrefix("2026-11-22T05:59", "lkm"), "lkm-211126-")
   assert.equal(buildRecordNumberPrefix("2026-11-22T06:00", "lkm"), "lkm-221126-")
+})
+
+test("counter menyimpan nomor berikutnya dan naik satu saat dipakai", () => {
+  assert.deepEqual(nextSequenceFromCounter(undefined), { sequence: 1, nextCounterValue: 1 })
+  assert.deepEqual(nextSequenceFromCounter(0), { sequence: 1, nextCounterValue: 1 })
+  assert.deepEqual(nextSequenceFromCounter(5), { sequence: 5, nextCounterValue: 6 })
+  assert.deepEqual(nextSequenceFromCounter(15), { sequence: 15, nextCounterValue: 16 })
+  assert.deepEqual(nextSequenceFromCounter("7"), { sequence: 7, nextCounterValue: 8 })
 })
 
 test("nomor lama dengan token tim tetap menjadi acuan urutan", () => {

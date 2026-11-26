@@ -28,6 +28,12 @@ test("kode PM mengikuti pola yang sama", () => {
   assert.equal(code, "pm-221126-s2-18-giling gula-88-")
 })
 
+test("kode LKT mengikuti pola PM", () => {
+  const code = buildRecordCode("lkt", input({ jamKerja: "Shift 3", kategori: "" }))
+
+  assert.equal(code, "lkt-221126-s3-18-giling gula-88-")
+})
+
 test("kode shift mengikuti jam kerja", () => {
   assert.equal(jamKerjaCode("Shift 1", "2026-11-22T07:30"), "s1")
   assert.equal(jamKerjaCode("Shift 2", "2026-11-22T15:30"), "s2")

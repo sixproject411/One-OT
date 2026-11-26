@@ -16,6 +16,7 @@ const NUMBER_FORMAT = new Intl.NumberFormat("id-ID", { maximumFractionDigits: 2 
 
 const PHOTO_LABELS: Record<ReportAttachmentCategory, string> = {
   lkm: "Foto LKM",
+  lkt: "Foto LKT",
   before: "Foto Sebelum",
   after: "Foto Sesudah",
   support: "Foto Pendukung",
@@ -45,6 +46,7 @@ function sortedReports(reports: LaporanTeknik[]): LaporanTeknik[] {
 function reportNumber(report: LaporanTeknik): string {
   return report.recordData?.nomorLkm
     || report.recordData?.nomorPm
+    || report.recordData?.nomorLkt
     || report.recordData?.nomorMeter
     || report.nomorLaporan
     || report.id

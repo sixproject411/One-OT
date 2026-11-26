@@ -105,7 +105,7 @@ test("laporan LKM memuat status, teknisi, dan downtime", () => {
 })
 
 test("laporan LKM memakai Waktu A dan label foto sesuai kategori", () => {
-  const photo = (category: "lkm" | "before" | "after", name: string) => ({
+  const photo = (category: "lkm" | "lkt" | "before" | "after", name: string) => ({
     name,
     path: `path/${name}`,
     downloadUrl: `https://supabase.example/${name}`,
@@ -130,6 +130,29 @@ test("laporan LKM memakai Waktu A dan label foto sesuai kategori", () => {
   assert.match(text, /📎 Foto Sebelum: https:\/\/drive\.example\/before/)
   assert.match(text, /📎 Foto Sesudah: https:\/\/drive\.example\/after/)
   assert.doesNotMatch(text, /supabase\.example/)
+})
+
+test("laporan LKT memakai nomor LKT dan label foto LKT", () => {
+  const lkt = report({
+    recordType: "lkt",
+    downtimeMenit: 0,
+    recordData: { nomorLkt: "LKT-221126-001", jamKerja: "Shift 1", timKerja: "Utility" },
+    attachments: [{
+      name: "foto.jpg",
+      path: "path/foto.jpg",
+      downloadUrl: "https://supabase.example/foto.jpg",
+      driveWebViewLink: "https://drive.example/lkt",
+      contentType: "image/jpeg",
+      size: 100,
+      createdAt: null,
+      category: "lkt",
+    }],
+  })
+  const text = buildWhatsAppReportText([lkt], {})
+
+  assert.match(text, /\*1\. LKT-221126-001\*/)
+  assert.match(text, /📎 Foto LKT: https:\/\/drive\.example\/lkt/)
+  assert.doesNotMatch(text, /Downtime:/)
 })
 
 test("field multi-baris tetap berada di blok laporan dan tiap laporan dipisah", () => {

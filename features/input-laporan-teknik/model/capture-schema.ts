@@ -58,6 +58,14 @@ export const pmCaptureSchema = z.object({
   kodePm: z.string().trim().max(80),
 })
 
+export const lktCaptureSchema = z.object({
+  ...commonFields,
+  ...workOrderFields,
+  type: z.literal("lkt"),
+  nomorLkt: z.string().trim().min(1, "Nomor LKT wajib diisi").max(80),
+  kodeLkt: z.string().trim().max(80),
+})
+
 const meterFields = {
   ...commonFields,
   nomorMeter: z.string().trim().min(1, "Nomor catatan meter wajib diisi").max(80),
@@ -85,6 +93,7 @@ export const waterMeterCaptureSchema = z.object({
 export const captureSchemas = {
   lkm: lkmCaptureSchema,
   pm: pmCaptureSchema,
+  lkt: lktCaptureSchema,
   "gas-meter": gasMeterCaptureSchema,
   "electricity-meter": electricityMeterCaptureSchema,
   "water-meter": waterMeterCaptureSchema,

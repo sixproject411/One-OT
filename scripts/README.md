@@ -14,6 +14,7 @@ Manual automation for Firestore migrations, APAR data, production-flow analysis,
 | `migrate-apar-serials.ts` | Migrate dotted APAR IDs to serial IDs | Dry-run unless `--apply` |
 | `check-pva-cluster.ts` | Check Plan-vs-Actual cluster fixture | Read-only |
 | `delete-item-mappings.ts` | Delete all mappings for selected projects | Dry-run first |
+| `repair-laporan-teknik-counters.ts` | Realign technical-report counters to max stored number + 1 | Dry-run unless `--apply`; Admin SDK only |
 | `analyze/` | Fourteen production-flow validators | Read-only |
 | `mpp/` | Attendance, MPP, and difference recaps | Writes local XLSX files |
 | `oee-sync/` | OEE Portal downtime sync and audit | Live sync writes external portal |
@@ -77,6 +78,13 @@ pnpm tsx scripts/delete-item-mappings.ts --dry-run --project=biscuit-counter
 ```
 
 `migrate-projects` has no dry-run and deletes all `projects` documents. `migrate-production-flow-monthly` skips existing month documents unless `--force` is present. `delete-item-mappings` deletes `productionFlowItemMappingsByLine` in batches of 450 after a three-second cancellation window.
+
+`repair-laporan-teknik-counters.ts` reads every `projects/input-laporan-teknik/reports` document, computes the highest stored sequence per canonical `jenis-ddMMyy-` prefix, and aligns the matching `counters` document to `max + 1`. Legacy counters containing a team token are left untouched. It needs `FIREBASE_SERVICE_ACCOUNT_KEY` or `GOOGLE_SERVICE_ACCOUNT_JSON` in `.env.local` because client rules only permit a counter increment of exactly one.
+
+```bash
+pnpm fix:laporan-teknik-counters
+pnpm fix:laporan-teknik-counters --apply
+```
 
 ## Analyze
 

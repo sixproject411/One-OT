@@ -23,7 +23,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { Textarea } from "@/components/ui/textarea"
 import { useRole } from "@/lib/hooks/use-role"
-import { deleteReportAttachment, deleteReport, subscribeLogs, updateReportStatus } from "../data/reports-firestore"
+import { deleteReport, subscribeLogs, updateReportStatus } from "../data/reports-firestore"
 import { isWorkflowRecordType } from "../lib/report-type"
 import { isJamKerjaValue, resolveReportJamKerja } from "../lib/jam-kerja"
 import {
@@ -85,9 +85,8 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
   async function removeReport() {
     if (!report) return
     try {
-      for (const attachment of report.attachments ?? []) {
-        await deleteReportAttachment(attachment)
-      }
+      // deleteReport sudah membersihkan file Supabase (attachment hot)
+      // dan mempertahankan salinan Drive (attachment archived) sebagai arsip.
       await deleteReport(report.id)
       toast.success("Laporan berhasil dihapus.")
       onOpenChange(false)

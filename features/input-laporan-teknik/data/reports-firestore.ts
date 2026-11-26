@@ -129,10 +129,14 @@ async function getNextRecordNumber(dateTime: string, type: NumberedRecordType, f
   const counterRef = doc(recordCountersRef(), prefix)
   const storedMax = await getMaxStoredSequence(prefix, type)
 
+  // Nomor selalu diambil dari data yang benar-benar tersimpan (storedMax + 1)
+  // agar tidak ada gap jika counter sebelumnya sudah maju karena penyimpanan gagal.
+  // Counter hanya disesuaikan ke storedMax + 1, tidak dibiarkan lebih maju.
   const sequence = await runTransaction(db, async (transaction) => {
-    const counterSnapshot = await transaction.get(counterRef)
-    const next = Math.max(readCounterValue(counterSnapshot.data()), storedMax) + 1
+    const next = storedMax + 1
 
+    // Sinkronkan counter ke storedMax + 1. Jika counter sebelumnya lebih besar
+    // (penyimpanan gagal sebelumnya), turunkan counter agar nomor berikutnya kembali urut.
     transaction.set(counterRef, {
       value: next,
       prefix,
@@ -637,5 +641,25 @@ export async function updateReportStatus(input: {
 }
 
 export async function deleteReport(reportId: string) {
+  const snapshot = await getDoc(reportRef(reportId))
+  if (!snapshot.exists()) return
+
+  const data = snapshot.data() as LaporanTeknik
+  const attachments = data.attachments ?? []
+
+  // Hapus file Supabase hanya untuk attachment yang masih hot.
+  // Attachment archived (file sudah dihapus, gambar dari Drive) diabaikan,
+  // dan salinan Drive dipertahankan sebagai arsip permanen.
+  const supabase = requireSupabase()
+  const paths: string[] = []
+  for (const attachment of attachments) {
+    if (attachment.storageState === "archived") continue
+    if (attachment.path) paths.push(attachment.path)
+    if (attachment.thumbnailPath) paths.push(attachment.thumbnailPath)
+  }
+  if (paths.length > 0) {
+    await supabase.storage.from(STORAGE_BUCKET).remove(paths)
+  }
+
   await deleteDoc(reportRef(reportId))
 }

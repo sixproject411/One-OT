@@ -147,6 +147,10 @@ const MACHINE_NAME_OPTIONS = [
   "cutting",
   "packing primer",
   "packing sekunder",
+  "mesin coding",
+  "AHU",
+  "hot water sistem",
+  "chiller",
   "karton sealer",
 ] as const
 

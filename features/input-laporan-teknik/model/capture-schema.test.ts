@@ -222,11 +222,22 @@ test("cutoff hari operasional pukul 06:00", () => {
 })
 
 test("counter menyimpan nomor berikutnya dan naik satu saat dipakai", () => {
-  assert.deepEqual(nextSequenceFromCounter(undefined), { sequence: 1, nextCounterValue: 1 })
-  assert.deepEqual(nextSequenceFromCounter(0), { sequence: 1, nextCounterValue: 1 })
+  assert.deepEqual(nextSequenceFromCounter(undefined), { sequence: 1, nextCounterValue: 2 })
+  assert.deepEqual(nextSequenceFromCounter(0), { sequence: 1, nextCounterValue: 2 })
   assert.deepEqual(nextSequenceFromCounter(5), { sequence: 5, nextCounterValue: 6 })
   assert.deepEqual(nextSequenceFromCounter(15), { sequence: 15, nextCounterValue: 16 })
   assert.deepEqual(nextSequenceFromCounter("7"), { sequence: 7, nextCounterValue: 8 })
+})
+
+test("empat laporan pertama pada prefix baru tidak boleh ada nomor dobel", () => {
+  let counter: number | undefined
+  const sequences: number[] = []
+  for (let index = 0; index < 4; index += 1) {
+    const next = nextSequenceFromCounter(counter)
+    sequences.push(next.sequence)
+    counter = next.nextCounterValue
+  }
+  assert.deepEqual(sequences, [1, 2, 3, 4])
 })
 
 test("nomor lama dengan token tim tetap menjadi acuan urutan", () => {

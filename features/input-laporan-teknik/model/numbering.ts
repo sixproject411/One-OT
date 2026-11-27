@@ -110,7 +110,9 @@ export function parseRecordSequence(value: string, prefix: string) {
 export function nextSequenceFromCounter(value: unknown): { sequence: number; nextCounterValue: number } {
   const stored = Number(value ?? 0)
   if (!Number.isSafeInteger(stored) || stored <= 0) {
-    return { sequence: 1, nextCounterValue: 1 }
+    // Prefix baru: pakai 001, lalu simpan 002 sebagai counter berikutnya.
+    // Mengembalikan 1 di sini membuat dua laporan pertama mendapat nomor sama.
+    return { sequence: 1, nextCounterValue: 2 }
   }
   return { sequence: stored, nextCounterValue: stored + 1 }
 }

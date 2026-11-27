@@ -2,7 +2,7 @@
 
 import { useState } from "react"
 import Link from "next/link"
-import { ClipboardList, Droplets, FileText, Gauge, Plus, RefreshCw, RotateCcw, Wrench, Zap } from "lucide-react"
+import { ClipboardList, Droplets, FileText, Gauge, History, Plus, RefreshCw, RotateCcw, Wrench, Zap } from "lucide-react"
 import { toast } from "sonner"
 
 import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
@@ -108,6 +108,12 @@ export function Dashboard({ projectName, projectDescription, accentColor }: Dash
                 Rebuild Sheet
               </Button>
             )}
+            <Button asChild variant="outline" className="gap-2 transition-all hover:bg-muted">
+              <Link href="/projects/input-laporan-teknik/riwayat-mesin">
+                <History className="h-4 w-4" />
+                Daftar Riwayat Mesin
+              </Link>
+            </Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button className="w-full gap-2 shadow-sm transition-all hover:shadow-md md:w-auto">
@@ -117,21 +123,30 @@ export function Dashboard({ projectName, projectDescription, accentColor }: Dash
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" className="w-56">
                 <DropdownMenuItem asChild>
-                  <Link href="/projects/input-laporan-teknik/catat/lkm" className="flex items-center gap-2 transition-colors">
-                    <FileText className="h-4 w-4 text-muted-foreground" />
-                    Input LKM
+                  <Link href="/projects/input-laporan-teknik/catat/lkm" className="flex items-start gap-2 transition-colors">
+                    <FileText className="mt-0.5 h-4 w-4 text-muted-foreground" />
+                    <span className="flex flex-col">
+                      Input LKM
+                      <span className="text-xs leading-snug text-muted-foreground">Kerusakan mesin dan downtime</span>
+                    </span>
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link href="/projects/input-laporan-teknik/catat/pm" className="flex items-center gap-2 transition-colors">
-                    <Wrench className="h-4 w-4 text-muted-foreground" />
-                    Input PM
+                  <Link href="/projects/input-laporan-teknik/catat/pm" className="flex items-start gap-2 transition-colors">
+                    <Wrench className="mt-0.5 h-4 w-4 text-muted-foreground" />
+                    <span className="flex flex-col">
+                      Input PM
+                      <span className="text-xs leading-snug text-muted-foreground">Perawatan preventif mesin</span>
+                    </span>
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>
-                  <Link href="/projects/input-laporan-teknik/catat/lkt" className="flex items-center gap-2 transition-colors">
-                    <ClipboardList className="h-4 w-4 text-muted-foreground" />
-                    Input LKT
+                  <Link href="/projects/input-laporan-teknik/catat/lkt" className="flex items-start gap-2 transition-colors">
+                    <ClipboardList className="mt-0.5 h-4 w-4 text-muted-foreground" />
+                    <span className="flex flex-col">
+                      Input LKT
+                      <span className="text-xs leading-snug text-muted-foreground">Laporan teknis tanpa downtime</span>
+                    </span>
                   </Link>
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild>

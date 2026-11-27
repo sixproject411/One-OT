@@ -37,6 +37,7 @@ app/
 │   │   ├── loading.tsx -> ProjectsPageSkeleton
 │   │   ├── [id]/page.tsx                  # dispatcher 11 branches getProjectById + ProjectAccessRoute adminOnly if archived
 │   │   ├── input-laporan-teknik/catat/[jenis]/page.tsx # technical entry forms LKM/PM/meter, project access guard
+│   │   ├── input-laporan-teknik/riwayat-mesin/page.tsx # full-page machine history dashboard, KPI, line chart, A5 print
 │   │   ├── [id]/loading.tsx -> ProjectDashboardSkeleton
 │   │   ├── [id]/error.tsx -> "Project dashboard failed" backHref=/projects
 │   │   ├── [id]/[gatewayId]/page.tsx      # TrayWatcherGatewayDetail, check tray-watcher else notFound()
@@ -115,6 +116,7 @@ flowchart TB
 | `/projects` | `app/(dashboard)/projects/page.tsx:1` | client | `ProtectedRoute` | hub, 6 per page, archived adminOnly |
 | `/projects/[id]` | `app/(dashboard)/projects/[id]/page.tsx:1` | server async | `ProtectedRoute` + `ProjectAccessRoute` | 12 branches, `getProjectById` else `notFound()` else throw |
 | `/projects/input-laporan-teknik/catat/[jenis]` | `app/(dashboard)/projects/input-laporan-teknik/catat/[jenis]/page.tsx:1` | server + client form | `ProtectedRoute` + `ProjectAccessRoute` | LKM, PM, gas/electricity/water meter capture |
+| `/projects/input-laporan-teknik/riwayat-mesin` | `app/(dashboard)/projects/input-laporan-teknik/riwayat-mesin/page.tsx:1` | server + client page | `ProtectedRoute` + `ProjectAccessRoute` | full-page machine history, KPI, line comparison, A5 landscape print |
 | `/projects/power-monitoring/device/[deviceId]` | `app/(dashboard)/projects/[id]/device/[deviceId]/page.tsx:1` | server | `ProtectedRoute` + `ProjectAccessRoute` | Power device capability detail |
 | `/projects/[id]/[gatewayId]` | `app/(dashboard)/projects/[id]/[gatewayId]/page.tsx:1` | server | `ProtectedRoute` | `TrayWatcherGatewayDetail` |
 | `/projects/[id]/[gatewayId]/[nodeId]` | `app/(dashboard)/projects/[id]/[gatewayId]/[nodeId]/page.tsx:1` | server | `ProtectedRoute` | `TrayWatcherNodeDetail` |

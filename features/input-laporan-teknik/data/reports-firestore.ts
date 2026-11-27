@@ -40,6 +40,7 @@ import { STATUS_TRANSITIONS } from "../model/constants"
 import {
   buildRecordNumberPrefix,
   nextSequenceFromCounter,
+  NUMBERING_VERSION,
   RECORD_NUMBER_FIELD,
   type NumberedRecordType,
 } from "../model/numbering"
@@ -466,6 +467,7 @@ export async function createReport(
         prefix: numbering.prefix,
         recordType: numbering.type,
         field: numbering.field,
+        numberingVersion: NUMBERING_VERSION,
         updatedAt: serverTimestamp(),
       })
       recordData[numbering.field] = formatRecordNumber(numbering.prefix, sequence)
@@ -496,6 +498,7 @@ export async function createReport(
       updatedAt: serverTimestamp(),
       createdBy: actor.uid,
       updatedBy: actor.uid,
+      numberingVersion: NUMBERING_VERSION,
     })
 
     transaction.set(logRef, {

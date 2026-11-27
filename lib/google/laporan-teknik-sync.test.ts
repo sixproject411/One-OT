@@ -5,10 +5,16 @@ import {
   buildSheetRow,
   compareSheetRowKeys,
   formatSheetDate,
+  placeSheetRow,
+  REPORT_ID_HEADER,
   SHEET_HEADERS,
   SHEET_TITLES,
-  sheetForRecordType,
+  sheetDocumentNumber,
+  sheetIdColumn,
+  sheetNumberColumn,
   sheetRowKey,
+  sheetRowNumbersById,
+  sheetForRecordType,
   toIsoString,
   type SyncAttachment,
   type SyncReport,
@@ -79,6 +85,7 @@ function testHeaderOrder(): void {
     "Link Foto LKM",
     "Link Foto Sebelum",
     "Link Foto Sesudah",
+    "ID Laporan",
   ])
 
   assert.deepEqual(SHEET_HEADERS.PM, [
@@ -97,6 +104,7 @@ function testHeaderOrder(): void {
     "Link Foto LKM",
     "Link Foto Sebelum",
     "Link Foto Sesudah",
+    "ID Laporan",
   ])
 
   assert.deepEqual(SHEET_HEADERS.LKT, [
@@ -115,6 +123,7 @@ function testHeaderOrder(): void {
     "Link Foto LKT",
     "Link Foto Sebelum",
     "Link Foto Sesudah",
+    "ID Laporan",
   ])
 
   assert.deepEqual(SHEET_HEADERS.Gas, [
@@ -129,13 +138,21 @@ function testHeaderOrder(): void {
     "Mesin",
     "Line",
     "Tim Kerja",
+    "ID Laporan",
   ])
 
   for (const sheet of SHEET_TITLES) {
-    const banned = ["ID Laporan", "Sync Status", "Synced At", "Catatan Drive", "Link Foto Drive"]
+    const banned = ["Sync Status", "Synced At", "Catatan Drive", "Link Foto Drive"]
     for (const header of banned) {
       assert.ok(!SHEET_HEADERS[sheet].includes(header), `${header} tidak ditampilkan di ${sheet}`)
     }
+    assert.equal(
+      SHEET_HEADERS[sheet][SHEET_HEADERS[sheet].length - 1],
+      REPORT_ID_HEADER,
+      "ID laporan adalah kolom terakhir agar kolom operasional tidak bergeser"
+    )
+    assert.equal(sheetIdColumn(sheet), SHEET_HEADERS[sheet].length - 1)
+    assert.ok(sheetNumberColumn(sheet) >= 0, `kolom nomor dokumen harus ada di ${sheet}`)
   }
 }
 
@@ -214,9 +231,10 @@ function testLegacyRow(): void {
   const row = buildSheetRow("LKM", report)
 
   assert.equal(row[3], "Shift 2", "fallback ke field shift lama")
-  assert.equal(row.length, 22)
+  assert.equal(row.length, 23)
   assert.equal(row[15], "", "Line Stop kosong pada data lama")
   assert.equal(row[16], "", "Line Start kosong pada data lama")
+  assert.equal(row[row.length - 1], "report-001", "ID laporan ada di kolom terakhir")
 }
 
 function testPmRow(): void {
@@ -235,7 +253,7 @@ function testPmRow(): void {
   })
   const row = buildSheetRow("PM", report)
 
-  assert.equal(row.length, 15)
+  assert.equal(row.length, 16)
   assert.ok(!SHEET_HEADERS.PM.includes("Downtime Menit"))
   for (const header of ["Waktu Diterima", "Waktu Dikerjakan", "Waktu Selesai", "Waktu Diserahkan", "Line Stop", "Line Start"]) {
     assert.ok(!SHEET_HEADERS.PM.includes(header), `${header} tidak ditampilkan di PM`)
@@ -261,7 +279,7 @@ function testLktRow(): void {
   })
   const row = buildSheetRow("LKT", report)
 
-  assert.equal(row.length, 15)
+  assert.equal(row.length, 16)
   assert.equal(row[1], "LKT-20261121-002")
   assert.equal(row[2], "lkt-221126-s2-20-giling gula-01-")
   assert.equal(row[3], "Shift 2", "kolom ke-4 adalah jam kerja")
@@ -307,7 +325,7 @@ function testMeterRow(): void {
   })
   const row = buildSheetRow("Air", report)
 
-  assert.equal(row.length, 11)
+  assert.equal(row.length, 12)
   assert.equal(row[0], "21/11/2026 09:30", "tanggal meter tampil dd/MM/yyyy HH:mm WIB")
   assert.equal(row[1], "Shift 3")
   assert.equal(row[2], "WM-01")
@@ -327,14 +345,95 @@ function testSheetRowKey(): void {
   const lkt = baseReport({ recordData: { nomorLkt: "LKT-01" } })
   const meter = baseReport({ recordData: { nomorMeter: "WM-01" } })
 
-  assert.equal(sheetRowKey("LKM", lkm), "LKM-01")
-  assert.equal(sheetRowKey("PM", pm), "PM-01")
-  assert.equal(sheetRowKey("LKT", lkt), "LKT-01")
-  assert.equal(buildSheetRow("LKT", lkt)[1], sheetRowKey("LKT", lkt))
-  assert.equal(sheetRowKey("Air", meter), "WM-01")
-  assert.equal(buildSheetRow("LKM", lkm)[1], sheetRowKey("LKM", lkm))
-  assert.equal(buildSheetRow("Air", meter)[2], sheetRowKey("Air", meter))
-  assert.equal(sheetRowKey("LKM", baseReport()), "LT-202611-ABC123", "fallback ke nomor laporan")
+  // Identitas baris = ID laporan Firestore, bukan nomor dokumen.
+  assert.equal(sheetRowKey("LKM", lkm), "report-001")
+  assert.equal(sheetDocumentNumber("LKM", lkm), "LKM-01")
+  assert.equal(sheetDocumentNumber("PM", pm), "PM-01")
+  assert.equal(sheetDocumentNumber("LKT", lkt), "LKT-01")
+  assert.equal(sheetDocumentNumber("Air", meter), "WM-01")
+  assert.equal(buildSheetRow("LKT", lkt)[1], "LKT-01", "nomor tampil di kolom Nomor Dokumen")
+  assert.equal(buildSheetRow("Air", meter)[2], "WM-01", "nomor meter tampil di kolom Nomor Meter")
+  assert.equal(
+    buildSheetRow("LKM", lkm)[SHEET_HEADERS.LKM.length - 1],
+    "report-001",
+    "ID laporan ditulis di kolom terakhir"
+  )
+  assert.equal(sheetDocumentNumber("LKM", baseReport()), "LT-202611-ABC123", "fallback ke nomor laporan")
+}
+
+function testTwoReportsSameNumberKeepTwoRows(): void {
+  // Dua laporan dengan nomor sama: aplikasi menampilkan dua, Sheet harus ikut dua.
+  const first = baseReport({ id: "report-A", recordData: { nomorLkm: "lkm-271126-001" } })
+  const second = baseReport({ id: "report-B", recordData: { nomorLkm: "lkm-271126-001" } })
+  const snapshot = {
+    rows: [] as unknown[][],
+    byId: new Map<string, number>(),
+    byNumber: new Map<string, number>(),
+  }
+
+  placeSheetRow(snapshot, "LKM", first, buildSheetRow("LKM", first))
+  placeSheetRow(snapshot, "LKM", second, buildSheetRow("LKM", second))
+
+  assert.equal(snapshot.rows.length, 2, "nomor sama tidak boleh saling menimpa")
+  assert.deepEqual(
+    snapshot.rows.map((row) => row[SHEET_HEADERS.LKM.length - 1]),
+    ["report-A", "report-B"]
+  )
+}
+
+function testSyncUpdatesOwnRowNotTwin(): void {
+  // Baris sudah punya ID: update satu laporan tidak boleh mengubah kembarannya.
+  const first = baseReport({ id: "report-A", recordData: { nomorLkm: "lkm-271126-001" } })
+  const second = baseReport({ id: "report-B", recordData: { nomorLkm: "lkm-271126-001" } })
+  const idColumn = sheetIdColumn("LKM")
+  const snapshot = {
+    rows: [
+      buildSheetRow("LKM", first),
+      buildSheetRow("LKM", second),
+    ],
+    byId: new Map([["report-A", 0], ["report-B", 1]]),
+    byNumber: new Map<string, number>(),
+  }
+
+  const updated = baseReport({
+    id: "report-B",
+    recordData: { nomorLkm: "lkm-271126-001" },
+    deskripsi: "Deskripsi baru",
+  })
+  placeSheetRow(snapshot, "LKM", updated, buildSheetRow("LKM", updated))
+
+  assert.equal(snapshot.rows.length, 2)
+  assert.equal(snapshot.rows[0]?.[9], "Belt putus", "baris pertama tidak tersentuh")
+  assert.equal(snapshot.rows[1]?.[9], "Deskripsi baru")
+  assert.equal(snapshot.rows[1]?.[idColumn], "report-B")
+  assert.deepEqual(
+    [...sheetRowNumbersById(snapshot.rows, idColumn).entries()],
+    [["report-A", 2], ["report-B", 3]]
+  )
+}
+
+function testLegacyRowMatchedOnceByNumber(): void {
+  // Baris lama belum punya ID. Dua laporan bernomor sama harus mendapat baris
+  // masing-masing, bukan berbagi satu baris lama.
+  const legacy = baseReport({ id: "report-legacy", recordData: { nomorLkm: "lkm-271126-001" } })
+  const legacyRow = buildSheetRow("LKM", legacy)
+  const idColumn = sheetIdColumn("LKM")
+  legacyRow[idColumn] = ""
+
+  const first = baseReport({ id: "report-A", recordData: { nomorLkm: "lkm-271126-001" } })
+  const second = baseReport({ id: "report-B", recordData: { nomorLkm: "lkm-271126-001" } })
+  const snapshot = {
+    rows: [legacyRow],
+    byId: new Map<string, number>(),
+    byNumber: new Map([["lkm-271126-001", 0]]),
+  }
+
+  placeSheetRow(snapshot, "LKM", first, buildSheetRow("LKM", first))
+  placeSheetRow(snapshot, "LKM", second, buildSheetRow("LKM", second))
+
+  assert.equal(snapshot.rows.length, 2)
+  assert.equal(snapshot.rows[0]?.[idColumn], "report-A", "baris lama diadopsi laporan pertama")
+  assert.equal(snapshot.rows[1]?.[idColumn], "report-B", "laporan kedua mendapat baris baru")
 }
 
 function testDriveFileName(): void {
@@ -389,6 +488,9 @@ testLktRow()
 testLktPhotoSplitByCategory()
 testMeterRow()
 testSheetRowKey()
+testTwoReportsSameNumberKeepTwoRows()
+testSyncUpdatesOwnRowNotTwin()
+testLegacyRowMatchedOnceByNumber()
 testDriveFileName()
 testFormatSheetDate()
 testSheetRowOrder()

@@ -49,6 +49,13 @@ const METER_HEADERS = [
   "Tim Kerja",
 ]
 
+/**
+ * Identitas baris Sheet. Kolom ini disembunyikan agar petugas hanya melihat
+ * kolom operasional, tetapi sync memakai ID laporan Firestore (bukan nomor
+ * dokumen) supaya dua laporan bernomor sama tidak saling menimpa.
+ */
+export const REPORT_ID_HEADER = "ID Laporan"
+
 /** PM bukan pekerjaan downtime, jadi seluruh waktu downtime tidak ditampilkan. */
 const DOWNTIME_TIME_HEADERS = [
   "Waktu Diterima",
@@ -76,12 +83,12 @@ function workflowHeaders(isLkm: boolean, photoHeader = "Link Foto LKM"): string[
 }
 
 export const SHEET_HEADERS: Record<SheetTitle, string[]> = {
-  LKM: workflowHeaders(true),
-  PM: workflowHeaders(false),
-  LKT: workflowHeaders(false, "Link Foto LKT"),
-  Gas: [...METER_HEADERS],
-  Listrik: [...METER_HEADERS],
-  Air: [...METER_HEADERS],
+  LKM: [...workflowHeaders(true), REPORT_ID_HEADER],
+  PM: [...workflowHeaders(false), REPORT_ID_HEADER],
+  LKT: [...workflowHeaders(false, "Link Foto LKT"), REPORT_ID_HEADER],
+  Gas: [...METER_HEADERS, REPORT_ID_HEADER],
+  Listrik: [...METER_HEADERS, REPORT_ID_HEADER],
+  Air: [...METER_HEADERS, REPORT_ID_HEADER],
 }
 
 /** Rentang ini sengaja lebih lebar dari jumlah kolom agar aman saat header bertambah. */
@@ -286,15 +293,35 @@ function reportNumber(report: SyncReport): string {
 }
 
 /**
- * Kunci baris Sheet: Nomor Dokumen untuk LKM/PM/LKT, Nomor Meter untuk tab meter.
- * ID Laporan tidak lagi ditampilkan, sehingga kecocokan baris memakai nomor ini.
+ * Nomor dokumen yang ditampilkan di Sheet: Nomor Dokumen untuk LKM/PM/LKT,
+ * Nomor Meter untuk tab meter. Nomor ini informatif, bukan identitas baris.
  */
-export function sheetRowKey(sheet: SheetTitle, report: SyncReport): string {
+export function sheetDocumentNumber(sheet: SheetTitle, report: SyncReport): string {
   const data = report.recordData ?? {}
   if (sheet === "LKM") return stringValue(data.nomorLkm) || reportNumber(report)
   if (sheet === "PM") return stringValue(data.nomorPm) || reportNumber(report)
   if (sheet === "LKT") return stringValue(data.nomorLkt) || reportNumber(report)
   return stringValue(data.nomorMeter) || reportNumber(report)
+}
+
+/**
+ * Kunci baris Sheet. Sejak duplikat nomor ditemukan, identitas baris memakai ID
+ * laporan Firestore sehingga satu laporan selalu punya satu baris sendiri.
+ */
+export function sheetRowKey(_sheet: SheetTitle, report: SyncReport): string {
+  return report.id
+}
+
+/** Kolom nomor dokumen pada header Sheet, dipakai untuk urutan tampilan. */
+export function sheetNumberColumn(sheet: SheetTitle): number {
+  return SHEET_HEADERS[sheet].indexOf(
+    sheet === "LKM" || sheet === "PM" || sheet === "LKT" ? "Nomor Dokumen" : "Nomor Meter"
+  )
+}
+
+/** Kolom identitas baris (ID laporan Firestore) pada header Sheet. */
+export function sheetIdColumn(sheet: SheetTitle): number {
+  return SHEET_HEADERS[sheet].indexOf(REPORT_ID_HEADER)
 }
 
 interface ParsedSheetKey {
@@ -346,11 +373,14 @@ export function compareSheetRowKeys(a: string, b: string): number {
   return b.localeCompare(a)
 }
 
-function sortSheetRows(rows: unknown[][], keyColumn: number): unknown[][] {
+function sortSheetRows(rows: unknown[][], keyColumn: number, idColumn: number): unknown[][] {
   const column = keyColumn >= 0 ? keyColumn : 1
-  return [...rows].sort((a, b) =>
-    compareSheetRowKeys(stringValue(a[column]), stringValue(b[column]))
-  )
+  return [...rows].sort((a, b) => {
+    const byNumber = compareSheetRowKeys(stringValue(a[column]), stringValue(b[column]))
+    // Nomor sama (data lama) tetap punya urutan stabil berdasarkan ID laporan.
+    if (byNumber !== 0) return byNumber
+    return stringValue(a[idColumn]).localeCompare(stringValue(b[idColumn]))
+  })
 }
 
 function sparePartsLabel(value: unknown): string {
@@ -408,7 +438,7 @@ export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] 
 
     return [
       formatSheetDate(report.tanggalKejadian, false),
-      sheetRowKey(sheet, report),
+      sheetDocumentNumber(sheet, report),
       kodeDokumen,
       jamKerja,
       stringValue(data.timKerja),
@@ -433,6 +463,7 @@ export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] 
       photos[mainPhotoColumn],
       photos.before,
       photos.after,
+      report.id,
     ]
   }
 
@@ -443,7 +474,7 @@ export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] 
   return [
     formatSheetDate(report.tanggalKejadian, true),
     jamKerja,
-    sheetRowKey(sheet, report),
+    sheetDocumentNumber(sheet, report),
     stringValue(data.meterName),
     numberValue(data.reading),
     stringValue(data.unit),
@@ -452,6 +483,7 @@ export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] 
     stringValue(report.machineName) || stringValue(data.nomorMesin),
     stringValue(report.line),
     stringValue(data.timKerja),
+    report.id,
   ]
 }
 
@@ -480,18 +512,28 @@ function driveQueryString(value: string): string {
   return value.replace(/\\/g, "\\\\").replace(/'/g, "\\'")
 }
 
-async function ensureTabs(sheets: SheetsClient, spreadsheetId: string) {
+interface SheetTabIds {
+  byTitle: Map<string, number>
+}
+
+async function readTabIds(sheets: SheetsClient, spreadsheetId: string): Promise<SheetTabIds> {
   const metadata = await sheets.spreadsheets.get({
     spreadsheetId,
-    fields: "sheets.properties.title",
+    fields: "sheets.properties(title,sheetId)",
   })
-  const existing = new Set(
-    (metadata.data.sheets ?? [])
-      .map((item) => item.properties?.title ?? "")
-      .filter(Boolean)
-  )
+  const byTitle = new Map<string, number>()
+  for (const item of metadata.data.sheets ?? []) {
+    const title = item.properties?.title
+    const sheetId = item.properties?.sheetId
+    if (title && typeof sheetId === "number") byTitle.set(title, sheetId)
+  }
+  return { byTitle }
+}
+
+async function ensureTabs(sheets: SheetsClient, spreadsheetId: string): Promise<SheetTabIds> {
+  const tabs = await readTabIds(sheets, spreadsheetId)
   const requests = SHEET_TITLES
-    .filter((title) => !existing.has(title))
+    .filter((title) => !tabs.byTitle.has(title))
     .map((title) => ({ addSheet: { properties: { title } } }))
 
   if (requests.length > 0) {
@@ -500,10 +542,47 @@ async function ensureTabs(sheets: SheetsClient, spreadsheetId: string) {
       requestBody: { requests },
     })
     console.log("Sheet tab dibuat:", requests.length)
+    return readTabIds(sheets, spreadsheetId)
   }
+
+  return tabs
 }
 
-async function ensureHeader(sheets: SheetsClient, spreadsheetId: string, sheet: SheetTitle) {
+/**
+ * Sembunyikan kolom ID laporan agar tampilan petugas tetap sama seperti
+ * sebelumnya, sementara sync masih bisa memakai identitas yang unik.
+ */
+async function hideReportIdColumn(
+  sheets: SheetsClient,
+  spreadsheetId: string,
+  sheet: SheetTitle,
+  sheetId: number | undefined
+) {
+  const index = sheetIdColumn(sheet)
+  if (index < 0 || typeof sheetId !== "number") return
+
+  await sheets.spreadsheets.batchUpdate({
+    spreadsheetId,
+    requestBody: {
+      requests: [
+        {
+          updateDimensionProperties: {
+            range: { sheetId, dimension: "COLUMNS", startIndex: index, endIndex: index + 1 },
+            properties: { hiddenByUser: true },
+            fields: "hiddenByUser",
+          },
+        },
+      ],
+    },
+  })
+}
+
+async function ensureHeader(
+  sheets: SheetsClient,
+  spreadsheetId: string,
+  sheet: SheetTitle,
+  sheetId?: number
+) {
   const current = await sheets.spreadsheets.values.get({
     spreadsheetId,
     range: `'${sheet}'!${READ_RANGE}`,
@@ -511,7 +590,9 @@ async function ensureHeader(sheets: SheetsClient, spreadsheetId: string, sheet: 
   const existing = current.data.values?.[0] ?? []
   const expected = SHEET_HEADERS[sheet]
 
-  if (existing.length === expected.length && existing.every((value, index) => value === expected[index])) return
+  if (existing.length === expected.length && existing.every((value, index) => value === expected[index])) {
+    return
+  }
 
   await sheets.spreadsheets.values.update({
     spreadsheetId,
@@ -519,11 +600,15 @@ async function ensureHeader(sheets: SheetsClient, spreadsheetId: string, sheet: 
     valueInputOption: "RAW",
     requestBody: { values: [expected] },
   })
+  await hideReportIdColumn(sheets, spreadsheetId, sheet, sheetId)
 }
 
-interface SheetRowsSnapshot {
+export interface SheetRowsSnapshot {
   rows: unknown[][]
-  rowMap: Map<string, number>
+  /** ID laporan Firestore -> indeks baris pada `rows`. */
+  byId: Map<string, number>
+  /** Nomor dokumen -> indeks baris, hanya untuk baris lama tanpa ID laporan. */
+  byNumber: Map<string, number>
   rowCount: number
 }
 
@@ -539,11 +624,10 @@ async function readSheetRows(
     valueRenderOption: "UNFORMATTED_VALUE",
   })
   const allRows = response.data.values ?? []
-  const keyHeader = sheet === "LKM" || sheet === "PM" || sheet === "LKT"
-    ? "Nomor Dokumen"
-    : "Nomor Meter"
-  const keyColumn = SHEET_HEADERS[sheet].indexOf(keyHeader)
-  const map = new Map<string, number>()
+  const numberColumn = sheetNumberColumn(sheet)
+  const idColumn = sheetIdColumn(sheet)
+  const byId = new Map<string, number>()
+  const byNumber = new Map<string, number>()
   const rows: unknown[][] = []
 
   for (const row of allRows.slice(1)) {
@@ -552,14 +636,54 @@ async function readSheetRows(
     rows.push([...row])
   }
 
-  if (keyColumn >= 0) {
-    rows.forEach((row, index) => {
-      const key = stringValue(row[keyColumn]).trim()
-      if (key) map.set(key, index + 2)
-    })
+  rows.forEach((row, index) => {
+    const id = idColumn >= 0 ? stringValue(row[idColumn]).trim() : ""
+    if (id) {
+      byId.set(id, index)
+      return
+    }
+    const number = numberColumn >= 0 ? stringValue(row[numberColumn]).trim() : ""
+    if (number) byNumber.set(number, index)
+  })
+
+  return { rows, byId, byNumber, rowCount: Math.max(allRows.length - 1, 0) }
+}
+
+/**
+ * Tempatkan satu laporan sebagai satu baris: cocokkan lewat ID laporan, lalu
+ * fallback ke nomor dokumen untuk baris lama yang belum punya ID. Nomor yang
+ * sudah terpakai dihapus dari fallback agar laporan kedua dengan nomor sama
+ * mendapat baris baru, bukan menimpa baris pertama.
+ */
+export function placeSheetRow(
+  snapshot: Pick<SheetRowsSnapshot, "rows" | "byId" | "byNumber">,
+  sheet: SheetTitle,
+  report: SyncReport,
+  row: unknown[]
+): void {
+  const number = sheetDocumentNumber(sheet, report)
+  const existingIndex = snapshot.byId.get(report.id)
+    ?? (number ? snapshot.byNumber.get(number) : undefined)
+
+  if (existingIndex !== undefined && snapshot.rows[existingIndex]) {
+    snapshot.rows[existingIndex] = row
+    snapshot.byId.set(report.id, existingIndex)
+  } else {
+    snapshot.rows.push(row)
+    snapshot.byId.set(report.id, snapshot.rows.length - 1)
   }
 
-  return { rows, rowMap: map, rowCount: Math.max(allRows.length - 1, 0) }
+  if (number) snapshot.byNumber.delete(number)
+}
+
+/** Nomor baris Sheet (1-based, header baris 1) per ID laporan setelah diurutkan. */
+export function sheetRowNumbersById(rows: unknown[][], idColumn: number): Map<string, number> {
+  const rowNumbers = new Map<string, number>()
+  rows.forEach((row, index) => {
+    const id = idColumn >= 0 ? stringValue(row[idColumn]).trim() : ""
+    if (id) rowNumbers.set(id, index + 2)
+  })
+  return rowNumbers
 }
 
 interface DriveCopy {
@@ -696,7 +820,7 @@ async function copyAttachmentToDrive(
 /** Menghapus isi tiap tab kecuali header, dipakai mode rebuild oleh admin. */
 export async function clearSheetData(config: GoogleSyncConfig) {
   const sheets = google.sheets({ version: "v4", auth: config.auth })
-  await ensureTabs(sheets, config.spreadsheetId)
+  const tabs = await ensureTabs(sheets, config.spreadsheetId)
   await Promise.all(SHEET_TITLES.map(async (sheet) => {
     // Hapus seluruh isi termasuk baris header lama. Jika hanya baris data yang
     // dihapus, kolom header yang lebih lebar dari layout baru akan tertinggal.
@@ -704,7 +828,7 @@ export async function clearSheetData(config: GoogleSyncConfig) {
       spreadsheetId: config.spreadsheetId,
       range: `'${sheet}'!A1:ZZ10000`,
     })
-    await ensureHeader(sheets, config.spreadsheetId, sheet)
+    await ensureHeader(sheets, config.spreadsheetId, sheet, tabs.byTitle.get(sheet))
   }))
 }
 
@@ -784,8 +908,10 @@ async function runSyncReports(
   const syncedAt = new Date().toISOString()
   const summary: SyncSummary = { processed: 0, synced: 0, failed: 0, errors: [] }
 
-  await ensureTabs(sheets, config.spreadsheetId)
-  await Promise.all(SHEET_TITLES.map((sheet) => ensureHeader(sheets, config.spreadsheetId, sheet)))
+  const tabs = await ensureTabs(sheets, config.spreadsheetId)
+  await Promise.all(SHEET_TITLES.map((sheet) =>
+    ensureHeader(sheets, config.spreadsheetId, sheet, tabs.byTitle.get(sheet))
+  ))
 
   const grouped = new Map<SheetTitle, SyncReport[]>()
   for (const report of reports) {
@@ -796,13 +922,11 @@ async function runSyncReports(
   }
 
   for (const [sheet, bucket] of grouped) {
-    const { rows, rowMap, rowCount } = await readSheetRows(sheets, config.spreadsheetId, sheet)
-    const keyColumn = SHEET_HEADERS[sheet].indexOf(
-      sheet === "LKM" || sheet === "PM" || sheet === "LKT" ? "Nomor Dokumen" : "Nomor Meter"
-    )
+    const snapshot = await readSheetRows(sheets, config.spreadsheetId, sheet)
+    const numberColumn = sheetNumberColumn(sheet)
+    const idColumn = sheetIdColumn(sheet)
     const pending: Array<{
       reportId: string
-      rowKey: string
       attachments: SyncAttachment[]
       syncStatus: "synced" | "failed"
       message?: string
@@ -827,18 +951,11 @@ async function runSyncReports(
           .map((item) => item.driveError)
           .filter((message): message is string => Boolean(message))
         const row = buildSheetRow(sheet, { ...report, attachments: updatedAttachments })
-        const rowKey = sheetRowKey(sheet, report)
 
-        const existingRow = rowMap.get(rowKey)
-        if (existingRow && rows[existingRow - 2]) {
-          rows[existingRow - 2] = row
-        } else {
-          rows.push(row)
-        }
+        placeSheetRow(snapshot, sheet, report, row)
 
         pending.push({
           reportId: report.id,
-          rowKey,
           attachments: updatedAttachments,
           syncStatus: driveErrors.length > 0 ? "failed" : "synced",
           ...(driveErrors.length > 0 ? { message: driveErrors.join(" | ") } : {}),
@@ -868,12 +985,8 @@ async function runSyncReports(
     }
 
     // Seluruh tab ditulis sekali dalam urutan nomor dokumen terbesar di atas.
-    const sorted = sortSheetRows(rows, keyColumn)
-    const rowNumbers = new Map<string, number>()
-    sorted.forEach((row, index) => {
-      const key = stringValue(row[keyColumn >= 0 ? keyColumn : 1]).trim()
-      if (key) rowNumbers.set(key, index + 2)
-    })
+    const sorted = sortSheetRows(snapshot.rows, numberColumn, idColumn)
+    const rowNumbers = sheetRowNumbersById(sorted, idColumn)
 
     let writeError: string | null = null
     try {
@@ -885,10 +998,10 @@ async function runSyncReports(
           requestBody: { values: sorted },
         })
       }
-      if (rowCount > sorted.length) {
+      if (snapshot.rowCount > sorted.length) {
         await sheets.spreadsheets.values.clear({
           spreadsheetId: config.spreadsheetId,
-          range: `'${sheet}'!A${sorted.length + 2}:ZZ${rowCount + 1}`,
+          range: `'${sheet}'!A${sorted.length + 2}:ZZ${snapshot.rowCount + 1}`,
         })
       }
     } catch (error) {
@@ -897,7 +1010,7 @@ async function runSyncReports(
     }
 
     for (const item of pending) {
-      const rowNumber = rowNumbers.get(item.rowKey) ?? null
+      const rowNumber = rowNumbers.get(item.reportId) ?? null
       try {
         await db
           .collection("projects")
@@ -926,6 +1039,12 @@ async function runSyncReports(
       }
     }
   }
+
+  // values.update dapat membuka kembali kolom yang tersembunyi saat baris
+  // ditulis sampai ke kolom tersebut, jadi sembunyikan lagi setelah penulisan.
+  await Promise.all(SHEET_TITLES.map((tab) =>
+    hideReportIdColumn(sheets, config.spreadsheetId, tab, tabs.byTitle.get(tab))
+  ))
 
   return summary
 }

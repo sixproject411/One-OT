@@ -113,7 +113,8 @@ service cloud.firestore {
         && request.resource.data.syncStatus == 'not_synced'
         && request.resource.data.syncedAt == null
         && request.resource.data.sheetRowNumber == null
-        && request.resource.data.nomorLaporan is string;
+        && request.resource.data.nomorLaporan is string
+        && request.resource.data.numberingVersion == 2;
 
       allow update: if canAccessLaporanTeknik()
         && request.resource.data.createdBy == resource.data.createdBy
@@ -151,11 +152,13 @@ service cloud.firestore {
       allow create: if canAccessLaporanTeknik()
         && request.resource.data.prefix == counterId
         && request.resource.data.value == 1
-        && request.resource.data.keys().hasOnly(['value', 'prefix', 'recordType', 'field', 'updatedAt']);
+        && request.resource.data.numberingVersion == 2
+        && request.resource.data.keys().hasOnly(['value', 'prefix', 'recordType', 'field', 'numberingVersion', 'updatedAt']);
       allow update: if canAccessLaporanTeknik()
         && request.resource.data.prefix == resource.data.prefix
         && request.resource.data.value == resource.data.value + 1
-        && request.resource.data.keys().hasOnly(['value', 'prefix', 'recordType', 'field', 'updatedAt']);
+        && request.resource.data.numberingVersion == 2
+        && request.resource.data.keys().hasOnly(['value', 'prefix', 'recordType', 'field', 'numberingVersion', 'updatedAt']);
       allow delete: if false;
     }
 

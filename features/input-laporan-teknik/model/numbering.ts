@@ -1,5 +1,12 @@
 import type { MeterRecordType } from "./types"
 
+/**
+ * Versi skema penomoran. Rules Firestore menolak create laporan dan tulis
+ * counter tanpa versi ini, sehingga tab lama yang masih memakai pembacaan
+ * counter non-transaksional tidak bisa membuat nomor dobel.
+ */
+export const NUMBERING_VERSION = 2
+
 export type NumberedRecordType = "lkm" | "pm" | "lkt" | MeterRecordType
 export type NumberField = "nomorLkm" | "nomorPm" | "nomorLkt" | "nomorMeter"
 

@@ -5,19 +5,23 @@ import Link from "next/link"
 import { format } from "date-fns"
 import type { Timestamp } from "firebase/firestore"
 import {
-  CalendarDays,
   Camera,
-  CheckCircle2,
   ClipboardList,
   Copy,
+  Database,
+  Droplets,
   FileText,
   FilterX,
   Gauge,
+  History,
   Inbox,
+
   MessageCircle,
   Pencil,
+  Plus,
   Search,
   Wrench,
+  Zap,
 } from "lucide-react"
 import { toast } from "sonner"
 
@@ -31,43 +35,30 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { cn } from "@/lib/utils"
 import { copyToClipboard } from "@/lib/utils/export-helper"
 import { fetchOlderReports } from "../data/reports-firestore"
-import { isWorkflowRecordType } from "../lib/report-type"
 import { buildWhatsAppReportText } from "../lib/whatsapp-export"
 import { isJamKerjaValue, JAM_KERJA_OPTIONS, resolveReportJamKerja } from "../lib/jam-kerja"
-import { STATUS_LABELS, TECHNICAL_RECORD_TYPE_LABELS } from "../model/constants"
-import type { LaporanStatus, LaporanTeknik } from "../model/types"
+import { TECHNICAL_RECORD_TYPE_LABELS } from "../model/constants"
+import type { LaporanTeknik } from "../model/types"
 import { AttachmentThumbnail } from "./attachment-thumbnail"
 import { WhatsAppPreview } from "./whatsapp-preview"
-
-const STATUS_STYLES: Record<LaporanStatus, string> = {
-  reported: "bg-sky-100 text-sky-800",
-  in_progress: "bg-amber-100 text-amber-800",
-  waiting_part: "bg-orange-100 text-orange-800",
-  resolved: "bg-emerald-100 text-emerald-800",
-  closed: "bg-slate-200 text-slate-700",
-  cancelled: "bg-rose-100 text-rose-800",
-}
 
 const SYNC_META = {
   synced: { label: "Tersinkron", className: "bg-emerald-100 text-emerald-800", dot: "bg-emerald-500" },
   failed: { label: "Gagal", className: "bg-rose-100 text-rose-800", dot: "bg-rose-500" },
   not_synced: { label: "Menunggu", className: "bg-slate-100 text-slate-600", dot: "bg-slate-400" },
 } as const
-
-const STATUS_DOT_STYLES: Record<LaporanStatus, string> = {
-  reported: "bg-sky-500",
-  in_progress: "bg-amber-500",
-  waiting_part: "bg-orange-500",
-  resolved: "bg-emerald-500",
-  closed: "bg-slate-400",
-  cancelled: "bg-rose-500",
-}
 
 const ALL = "all"
 const VISIBLE_PAGE_SIZE = 25
@@ -128,12 +119,8 @@ export function ReportTable({ reports, loading, onSelectReport }: {
 
   // Ringkasan murni untuk tampilan; tidak memengaruhi filter maupun data.
   const stats = useMemo(() => ({
-    total: allReports.length,
-    lkm: allReports.filter((report) => report.recordType === "lkm" || !report.recordType).length,
-    pm: allReports.filter((report) => report.recordType === "pm").length,
     lkt: allReports.filter((report) => report.recordType === "lkt").length,
     meter: allReports.filter((report) => report.recordType?.endsWith("-meter")).length,
-    synced: allReports.filter((report) => report.syncStatus === "synced").length,
   }), [allReports])
 
   const filtered = useMemo(() => {
@@ -240,35 +227,134 @@ export function ReportTable({ reports, loading, onSelectReport }: {
     )
   }
 
+  const newReportOptions = [
+    {
+      label: "Input LKM",
+      description: "Kerusakan mesin dan downtime",
+      icon: FileText,
+      href: "/projects/input-laporan-teknik/catat/lkm",
+    },
+    {
+      label: "Input PM",
+      description: "Perawatan preventif mesin",
+      icon: Wrench,
+      href: "/projects/input-laporan-teknik/catat/pm",
+    },
+    {
+      label: "Input LKT",
+      description: "Laporan teknis tanpa downtime",
+      icon: ClipboardList,
+      href: "/projects/input-laporan-teknik/catat/lkt",
+    },
+    {
+      label: "Input Meteran Gas",
+      description: "Pencatatan meteran gas",
+      icon: Gauge,
+      href: "/projects/input-laporan-teknik/catat/gas-meter",
+    },
+    {
+      label: "Input Meteran Listrik",
+      description: "Pencatatan meteran listrik",
+      icon: Zap,
+      href: "/projects/input-laporan-teknik/catat/electricity-meter",
+    },
+    {
+      label: "Input Meteran Air",
+      description: "Pencatatan meteran air",
+      icon: Droplets,
+      href: "/projects/input-laporan-teknik/catat/water-meter",
+    },
+  ] as const
+
+  const actionCards = [
+    {
+      label: "Daftar Riwayat Mesin",
+      subtitle: "Telusuri riwayat LKM dan PM",
+      icon: History,
+      href: "/projects/input-laporan-teknik/riwayat-mesin",
+      tone: "border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100",
+    },
+    {
+      label: "Data Mesin",
+      subtitle: "Kelola master mesin produksi",
+      icon: Database,
+      href: "/projects/input-laporan-teknik/mesin",
+      tone: "border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100",
+    },
+  ] as const
+
   const summaryCards = [
-    { label: "Total laporan", value: stats.total, icon: ClipboardList, tone: "from-sky-50 to-white text-sky-700 border-sky-100" },
-    { label: "LKM", value: stats.lkm, icon: Wrench, tone: "from-amber-50 to-white text-amber-700 border-amber-100" },
-    { label: "PM", value: stats.pm, icon: CalendarDays, tone: "from-violet-50 to-white text-violet-700 border-violet-100" },
-    { label: "LKT", value: stats.lkt, icon: FileText, tone: "from-rose-50 to-white text-rose-700 border-rose-100" },
-    { label: "Meter", value: stats.meter, icon: Gauge, tone: "from-cyan-50 to-white text-cyan-700 border-cyan-100" },
-    { label: "Tersinkron", value: stats.synced, icon: CheckCircle2, tone: "from-emerald-50 to-white text-emerald-700 border-emerald-100" },
+    { label: "LKT", value: stats.lkt, icon: FileText },
+    { label: "Meter", value: stats.meter, icon: Gauge },
   ] as const
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-        {summaryCards.map((card) => {
+      <div className="grid gap-3 sm:grid-cols-3">
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              className={cn(
+                "group flex items-center justify-between gap-3 rounded-xl border p-4 text-left shadow-sm transition-all duration-200",
+                "border-primary/25 bg-primary/5 text-primary hover:-translate-y-0.5 hover:bg-primary/10 hover:shadow-md"
+              )}
+            >
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">+ Laporan Baru</p>
+                <p className="mt-0.5 text-xs opacity-80">Pilih jenis laporan teknik</p>
+              </div>
+              <Plus className="h-5 w-5 shrink-0 opacity-70 transition-transform duration-200 group-hover:scale-110" />
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start" className="w-64">
+            {newReportOptions.map((option) => {
+              const Icon = option.icon
+              return (
+                <DropdownMenuItem key={option.label} asChild>
+                  <Link href={option.href} className="flex items-start gap-2 transition-colors">
+                    <Icon className="mt-0.5 h-4 w-4 text-muted-foreground" />
+                    <span className="flex flex-col">
+                      {option.label}
+                      <span className="text-xs leading-snug text-muted-foreground">{option.description}</span>
+                    </span>
+                  </Link>
+                </DropdownMenuItem>
+              )
+            })}
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {actionCards.map((card) => {
           const Icon = card.icon
           return (
-            <div
+            <Link
               key={card.label}
+              href={card.href}
               className={cn(
-                "group relative overflow-hidden rounded-xl border bg-gradient-to-br p-4 shadow-sm",
-                "transition-all duration-200 hover:-translate-y-0.5 hover:shadow-md",
+                "group flex items-center justify-between gap-3 rounded-xl border p-4 shadow-sm transition-all duration-200",
+                "hover:-translate-y-0.5 hover:shadow-md",
                 card.tone
               )}
             >
-              <div className="flex items-start justify-between gap-2">
-                <p className="text-xs font-medium uppercase tracking-wide opacity-80">{card.label}</p>
-                <Icon className="h-4 w-4 opacity-70 transition-transform duration-200 group-hover:scale-110" />
+              <div className="min-w-0">
+                <p className="text-sm font-semibold">{card.label}</p>
+                <p className="mt-0.5 text-xs opacity-80">{card.subtitle}</p>
               </div>
-              <p className="mt-3 text-2xl font-semibold tabular-nums">{card.value}</p>
-            </div>
+              <Icon className="h-5 w-5 shrink-0 opacity-70 transition-transform duration-200 group-hover:scale-110" />
+            </Link>
+          )
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border bg-card px-4 py-3 text-xs text-muted-foreground">
+        <span className="font-semibold uppercase tracking-wide">Ringkasan</span>
+        {summaryCards.map((card) => {
+          const Icon = card.icon
+          return (
+            <span key={card.label} className="inline-flex items-center gap-1.5">
+              <Icon className="h-3.5 w-3.5" />
+              {card.label}: <b className="font-semibold tabular-nums text-foreground">{card.value}</b>
+            </span>
           )
         })}
       </div>
@@ -361,7 +447,6 @@ export function ReportTable({ reports, loading, onSelectReport }: {
               <TableHead className="text-xs font-semibold uppercase tracking-wide">Kode</TableHead>
               <TableHead className="min-w-[220px] text-xs font-semibold uppercase tracking-wide">Uraian Kendala</TableHead>
               <TableHead className="text-xs font-semibold uppercase tracking-wide">Hasil Foto</TableHead>
-              <TableHead className="text-xs font-semibold uppercase tracking-wide">Status</TableHead>
               <TableHead className="text-xs font-semibold uppercase tracking-wide">Sinkron Sheet</TableHead>
               <TableHead className="text-right text-xs font-semibold uppercase tracking-wide">Aksi</TableHead>
             </TableRow>
@@ -372,7 +457,6 @@ export function ReportTable({ reports, loading, onSelectReport }: {
               const jamKerja = resolveReportJamKerja(report)
               const team = report.recordData?.timKerja?.trim() ?? ""
               const teamLabel = team && !isJamKerjaValue(team) ? team : "-"
-              const isWorkflowReport = isWorkflowRecordType(report.recordType)
 
               return (
                 <TableRow key={report.id} className="group transition-colors duration-150 hover:bg-muted/50">
@@ -428,14 +512,6 @@ export function ReportTable({ reports, loading, onSelectReport }: {
                     )}
                   </TableCell>
                   <TableCell>
-                    {isWorkflowReport ? (
-                      <Badge className={cn("gap-1.5", STATUS_STYLES[report.status])}>
-                        <span className={cn("h-1.5 w-1.5 rounded-full", STATUS_DOT_STYLES[report.status])} />
-                        {STATUS_LABELS[report.status]}
-                      </Badge>
-                    ) : <Badge variant="outline">Tercatat</Badge>}
-                  </TableCell>
-                  <TableCell>
                     {(() => {
                       const driveError = report.attachments?.find((item) => item.driveError)?.driveError
                       const meta = driveError && report.sheetRowNumber != null
@@ -477,7 +553,7 @@ export function ReportTable({ reports, loading, onSelectReport }: {
             })}
             {filtered.length === 0 && (
               <TableRow>
-                <TableCell colSpan={10} className="py-12 text-center">
+                <TableCell colSpan={9} className="py-12 text-center">
                   <div className="flex flex-col items-center gap-3">
                     <div className="rounded-full bg-muted p-4">
                       <Inbox className="h-6 w-6 text-muted-foreground" />

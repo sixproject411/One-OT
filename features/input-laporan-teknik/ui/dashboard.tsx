@@ -1,18 +1,11 @@
 "use client"
 
 import { useState } from "react"
-import Link from "next/link"
-import { ClipboardList, Droplets, FileText, Gauge, History, Plus, RefreshCw, RotateCcw, Wrench, Zap } from "lucide-react"
+import { ClipboardList, RefreshCw, RotateCcw } from "lucide-react"
 import { toast } from "sonner"
 
 import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
 import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { useAuth } from "@/lib/firebase/auth-context"
 import { getAccentClasses, type AccentColor } from "@/lib/constants/project-config"
 import { cn } from "@/lib/utils"
@@ -108,67 +101,6 @@ export function Dashboard({ projectName, projectDescription, accentColor }: Dash
                 Rebuild Sheet
               </Button>
             )}
-            <Button asChild variant="outline" className="gap-2 transition-all hover:bg-muted">
-              <Link href="/projects/input-laporan-teknik/riwayat-mesin">
-                <History className="h-4 w-4" />
-                Daftar Riwayat Mesin
-              </Link>
-            </Button>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild>
-                <Button className="w-full gap-2 shadow-sm transition-all hover:shadow-md md:w-auto">
-                  <Plus className="h-4 w-4" />
-                  Laporan Baru
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuItem asChild>
-                  <Link href="/projects/input-laporan-teknik/catat/lkm" className="flex items-start gap-2 transition-colors">
-                    <FileText className="mt-0.5 h-4 w-4 text-muted-foreground" />
-                    <span className="flex flex-col">
-                      Input LKM
-                      <span className="text-xs leading-snug text-muted-foreground">Kerusakan mesin dan downtime</span>
-                    </span>
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/projects/input-laporan-teknik/catat/pm" className="flex items-start gap-2 transition-colors">
-                    <Wrench className="mt-0.5 h-4 w-4 text-muted-foreground" />
-                    <span className="flex flex-col">
-                      Input PM
-                      <span className="text-xs leading-snug text-muted-foreground">Perawatan preventif mesin</span>
-                    </span>
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/projects/input-laporan-teknik/catat/lkt" className="flex items-start gap-2 transition-colors">
-                    <ClipboardList className="mt-0.5 h-4 w-4 text-muted-foreground" />
-                    <span className="flex flex-col">
-                      Input LKT
-                      <span className="text-xs leading-snug text-muted-foreground">Laporan teknis tanpa downtime</span>
-                    </span>
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/projects/input-laporan-teknik/catat/gas-meter" className="flex items-center gap-2 transition-colors">
-                    <Gauge className="h-4 w-4 text-muted-foreground" />
-                    Input Meteran Gas
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/projects/input-laporan-teknik/catat/electricity-meter" className="flex items-center gap-2 transition-colors">
-                    <Zap className="h-4 w-4 text-muted-foreground" />
-                    Input Meteran Listrik
-                  </Link>
-                </DropdownMenuItem>
-                <DropdownMenuItem asChild>
-                  <Link href="/projects/input-laporan-teknik/catat/water-meter" className="flex items-center gap-2 transition-colors">
-                    <Droplets className="h-4 w-4 text-muted-foreground" />
-                    Input Meteran Air
-                  </Link>
-                </DropdownMenuItem>
-              </DropdownMenuContent>
-            </DropdownMenu>
           </div>
         }
       />

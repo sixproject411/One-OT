@@ -11,7 +11,6 @@ export interface MachineHistoryPrintRow {
   spareParts: string
   tindakan: string
   downtime: number
-  status: string
 }
 
 export interface MachineHistoryPrintInput {
@@ -39,7 +38,7 @@ function renderKpi(label: string, value: string | number) {
 }
 
 function renderRows(rows: MachineHistoryPrintRow[]) {
-  if (rows.length === 0) return '<tr><td colspan="10" class="empty">Tidak ada laporan untuk ditampilkan.</td></tr>'
+  if (rows.length === 0) return '<tr><td colspan="9" class="empty">Tidak ada laporan untuk ditampilkan.</td></tr>'
   return rows.map((row) => `<tr>
     <td>${escapeHtml(row.nomor)}</td>
     <td>${escapeHtml(row.tanggal)}</td>
@@ -47,7 +46,6 @@ function renderRows(rows: MachineHistoryPrintRow[]) {
     <td>${escapeHtml(row.line || "-")}</td>
     <td>${escapeHtml(row.tim || "-")}</td>
     <td class="num">${escapeHtml(row.downtime)}</td>
-    <td>${escapeHtml(row.status)}</td>
     <td>${escapeHtml(row.deskripsi || "-")}</td>
     <td>${escapeHtml(row.tindakan || "-")}</td>
     <td>${escapeHtml(row.spareParts || "-")}</td>
@@ -75,9 +73,9 @@ export function buildMachineHistoryPrintHtml(input: MachineHistoryPrintInput): s
   .bar-fill{display:block;height:2.5mm;background:#334155;border-radius:1mm}
   .bar-value{text-align:right;font-variant-numeric:tabular-nums}
   table{width:100%;border-collapse:collapse;table-layout:fixed}
-  col:nth-child(1){width:20mm}col:nth-child(2){width:15mm}col:nth-child(3){width:15mm}col:nth-child(4){width:14mm}
-  col:nth-child(5){width:18mm}col:nth-child(6){width:13mm}col:nth-child(7){width:15mm}col:nth-child(8){width:24mm}
-  col:nth-child(9){width:24mm}col:nth-child(10){width:22mm}
+  col:nth-child(1){width:22mm}col:nth-child(2){width:16mm}col:nth-child(3){width:16mm}col:nth-child(4){width:15mm}
+  col:nth-child(5){width:19mm}col:nth-child(6){width:14mm}col:nth-child(7){width:27mm}
+  col:nth-child(8){width:27mm}col:nth-child(9){width:24mm}
   th,td{border:0.25mm solid #bbb;padding:0.9mm;vertical-align:top;overflow-wrap:anywhere}
   th{background:#eee;text-align:left;font-size:6.5pt}
   td.num{text-align:right;font-variant-numeric:tabular-nums}
@@ -115,8 +113,8 @@ export function buildMachineHistoryPrintHtml(input: MachineHistoryPrintInput): s
   </div>
   <div class="section-title">Detail laporan</div>
   <table>
-    <colgroup><col/><col/><col/><col/><col/><col/><col/><col/></colgroup>
-    <thead><tr><th>Nomor</th><th>Tanggal</th><th>Jenis</th><th>Line</th><th>Tim</th><th>Downtime</th><th>Status</th><th>Uraian kendala</th><th>Tindakan / Perbaikan</th><th>Spare parts</th></tr></thead>
+    <colgroup><col/><col/><col/><col/><col/><col/><col/><col/><col/></colgroup>
+    <thead><tr><th>Nomor</th><th>Tanggal</th><th>Jenis</th><th>Line</th><th>Tim</th><th>Downtime</th><th>Uraian kendala</th><th>Tindakan / Perbaikan</th><th>Spare parts</th></tr></thead>
     <tbody>${renderRows(input.rows)}</tbody>
   </table>
   <footer>Dicetak pada ${generated} · ${escapeHtml(stats.total)} laporan pada periode ini.</footer>

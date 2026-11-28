@@ -254,7 +254,6 @@ export function MachineHistoryPage() {
         : "-",
       tindakan: report.tindakanSementara || "-",
       downtime: Number(report.downtimeMenit) || 0,
-      status: STATUS_LABELS[report.status],
     }))
 
     const html = buildMachineHistoryPrintHtml({

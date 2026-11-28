@@ -226,7 +226,6 @@ test("cetak A5 landscape memakai data terpilih dan meng-escape teks", () => {
       spareParts: "Bearing 6204 (2), Seal O-ring (1)",
       tindakan: "Ganti bearing",
       downtime: 45,
-      status: "Selesai",
     }],
   })
 
@@ -242,4 +241,5 @@ test("cetak A5 landscape memakai data terpilih dan meng-escape teks", () => {
   assert.match(html, /Ganti bearing/)
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/)
   assert.doesNotMatch(html, /<script>alert\(1\)/)
+  assert.doesNotMatch(html, /<th>Status<\/th>/)
 })

@@ -139,7 +139,8 @@ test("meteran disembunyikan dan efektivitas hanya untuk LKM/PM", () => {
   assert.equal(isMeterRecordType("gas-meter"), true)
   assert.equal(isMeterRecordType("lkm"), false)
   assert.equal(isMachineHistoryReport(meter), false)
-  assert.equal(isMachineHistoryReport(lkt), true)
+  assert.equal(isMachineHistoryReport(lkt), false)
+  assert.equal(isMachineHistoryReport(lkm), true)
   assert.equal(isEffectivenessRecordType("lkm"), true)
   assert.equal(isEffectivenessRecordType("pm"), true)
   assert.equal(isEffectivenessRecordType("lkt"), false)
@@ -222,16 +223,23 @@ test("cetak A5 landscape memakai data terpilih dan meng-escape teks", () => {
       tim: "Shift 1",
       kategori: "Mekanik",
       deskripsi: "<script>alert(1)</script>",
+      spareParts: "Bearing 6204 (2), Seal O-ring (1)",
+      tindakan: "Ganti bearing",
       downtime: 45,
       status: "Selesai",
     }],
-    lineComparison: buildLineComparison([report({ id: "1", day: 15, downtimeMenit: 45 })]),
   })
 
   assert.match(html, /@page\{size:A5 landscape/)
-  assert.match(html, /Mesin: <b>Giling Gula<\/b><br\/>No\. mesin: 26<br\/>Line: Line 09/)
-  assert.match(html, /Tanggal: 15 Nov 2026/)
+  assert.match(html, /Mesin:<\/span> <b>Giling Gula<\/b>/)
+  assert.match(html, /Line:<\/span> Line 09/)
+  assert.match(html, /Periode:<\/span> November 2026/)
+  assert.match(html, /Tanggal:<\/span> 15 Nov 2026/)
+  assert.match(html, /Daftar Riwayat Mesin/)
   assert.match(html, /lkm-151126-001/)
+  assert.match(html, /Bearing 6204 \(2\)/)
+  assert.match(html, /Seal O-ring \(1\)/)
+  assert.match(html, /Ganti bearing/)
   assert.match(html, /&lt;script&gt;alert\(1\)&lt;\/script&gt;/)
   assert.doesNotMatch(html, /<script>alert\(1\)/)
 })

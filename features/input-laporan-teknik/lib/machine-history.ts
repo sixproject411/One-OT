@@ -131,7 +131,7 @@ export function isMeterRecordType(recordType?: TechnicalRecordType): boolean {
 }
 
 export function isMachineHistoryReport(report: LaporanTeknik): boolean {
-  return !isMeterRecordType(report.recordType)
+  return report.recordType === "lkm" || report.recordType === "pm"
 }
 
 /** Parameter efektivitas hanya berlaku untuk LKM dan PM. */

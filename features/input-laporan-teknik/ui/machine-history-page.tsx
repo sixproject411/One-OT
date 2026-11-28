@@ -39,7 +39,6 @@ import { subscribeMachines } from "../data/machines-firestore"
 import { fetchAllReports, fetchReportsInMonth } from "../data/machine-history-firestore"
 import {
   buildDailySeries,
-  buildLineComparison,
   buildMonthlySeries,
   currentMonthKey,
   displayMachineLabel,
@@ -64,16 +63,10 @@ const ALL_LINES = "all"
 const NO_LINE = "Tanpa line"
 type SortKey = "nomor" | "tanggal" | "mesin" | "downtime"
 type PeriodMode = "month" | "all"
-type LineMetric = "downtime" | "rataRata"
 
 const dailyChartConfig = {
   downtime: { label: "Downtime (menit)", color: "var(--chart-1)" },
   laporan: { label: "Jumlah laporan", color: "var(--chart-2)" },
-} satisfies ChartConfig
-
-const lineChartConfig = {
-  downtime: { label: "Downtime (menit)", color: "var(--chart-3)" },
-  rataRata: { label: "Rata-rata downtime/laporan", color: "var(--chart-4)" },
 } satisfies ChartConfig
 
 function sortValue(report: LaporanTeknik, key: SortKey): string | number {
@@ -81,6 +74,11 @@ function sortValue(report: LaporanTeknik, key: SortKey): string | number {
   if (key === "tanggal") return report.tanggalKejadian?.toMillis?.() ?? 0
   if (key === "mesin") return normalizeMachineLabel(reportMachineLabel(report))
   return normalizeMachineLabel(reportNumber(report))
+}
+
+function sparePartsText(report: LaporanTeknik): string {
+  if (!Array.isArray(report.recordData?.sparePartsUsed) || report.recordData.sparePartsUsed.length === 0) return "-"
+  return report.recordData.sparePartsUsed.map((part) => `${part.name} (${part.quantity})`).join(", ")
 }
 
 export function MachineHistoryPage() {
@@ -92,7 +90,6 @@ export function MachineHistoryPage() {
   const [machineNumberFilter, setMachineNumberFilter] = useState(ALL_MACHINES)
   const [date, setDate] = useState("")
   const [search, setSearch] = useState("")
-  const [lineMetric, setLineMetric] = useState<LineMetric>("downtime")
   const [sort, setSort] = useState<{ key: SortKey; direction: "asc" | "desc" }>({ key: "tanggal", direction: "desc" })
   const [reports, setReports] = useState<LaporanTeknik[]>([])
   const [loading, setLoading] = useState(false)
@@ -150,7 +147,6 @@ export function MachineHistoryPage() {
     () => periodMode === "month" ? buildDailySeries(machineReports, month) : buildMonthlySeries(machineReports),
     [machineReports, month, periodMode]
   )
-  const lineComparison = useMemo(() => buildLineComparison(lineScopedReports), [lineScopedReports])
 
   const lineOptions = useMemo(() => Array.from(new Set([
     ...machines.map((machine) => machine.line.trim()),
@@ -251,6 +247,12 @@ export function MachineHistoryPage() {
       tim: report.recordData?.timKerja || "-",
       kategori: report.kategori ? CATEGORY_LABELS[report.kategori] ?? report.kategori : "-",
       deskripsi: report.deskripsi || "-",
+      spareParts: Array.isArray(report.recordData?.sparePartsUsed)
+        ? report.recordData.sparePartsUsed
+            .map((part) => `${part.name} (${part.quantity})`)
+            .join(", ")
+        : "-",
+      tindakan: report.tindakanSementara || "-",
       downtime: Number(report.downtimeMenit) || 0,
       status: STATUS_LABELS[report.status],
     }))
@@ -264,7 +266,6 @@ export function MachineHistoryPage() {
       generatedLabel: format(new Date(), "dd MMM yyyy HH:mm"),
       stats,
       rows,
-      lineComparison,
     })
 
     printWindow.document.open()
@@ -486,77 +487,30 @@ export function MachineHistoryPage() {
             })}
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-12">
-            <Card className="lg:col-span-7">
-              <CardHeader className="pb-2">
-                <CardTitle className="text-base">Tren downtime {selectedMachineLabel}</CardTitle>
-                <CardDescription>
-                  {periodMode === "month"
-                    ? `Downtime dan jumlah laporan per hari pada ${periodLabel}`
-                    : "Downtime dan jumlah laporan per bulan pada seluruh riwayat"}
-                  {dateLabel ? ` · ${dateLabel}` : ""}.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <ChartContainer config={dailyChartConfig} className="h-[300px] w-full">
-                  <BarChart data={trendSeries} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                    <CartesianGrid vertical={false} />
-                    <XAxis dataKey="label" tickLine={false} axisLine={false} interval={4} />
-                    <YAxis tickLine={false} axisLine={false} width={36} />
-                    <ChartTooltip content={<ChartTooltipContent />} />
-                    <ChartLegend content={<ChartLegendContent />} />
-                    <Bar dataKey="downtime" fill="var(--color-downtime)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                    <Bar dataKey="laporan" fill="var(--color-laporan)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                  </BarChart>
-                </ChartContainer>
-              </CardContent>
-            </Card>
-
-            <Card className="lg:col-span-5">
-              <CardHeader className="pb-2">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <CardTitle className="text-base">Performa antar line</CardTitle>
-                    <CardDescription>Seluruh laporan pada {periodLabel}{dateLabel ? ` · ${dateLabel}` : ""}.</CardDescription>
-                  </div>
-                  <div className="flex items-center rounded-lg bg-muted p-1">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={lineMetric === "downtime" ? "secondary" : "ghost"}
-                      onClick={() => setLineMetric("downtime")}
-                    >
-                      Total
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant={lineMetric === "rataRata" ? "secondary" : "ghost"}
-                      onClick={() => setLineMetric("rataRata")}
-                    >
-                      Rata-rata
-                    </Button>
-                  </div>
-                </div>
-              </CardHeader>
-              <CardContent>
-                {lineComparison.length === 0 ? (
-                  <div className="flex h-[300px] items-center justify-center text-sm text-muted-foreground">Belum ada data line.</div>
-                ) : (
-                  <ChartContainer config={lineChartConfig} className="h-[300px] w-full">
-                    <BarChart data={lineComparison} layout="vertical" margin={{ top: 8, right: 12, left: 8, bottom: 0 }}>
-                      <CartesianGrid horizontal={false} />
-                      <XAxis type="number" tickLine={false} axisLine={false} />
-                      <YAxis type="category" dataKey="line" tickLine={false} axisLine={false} width={110} />
-                      <ChartTooltip content={<ChartTooltipContent />} />
-                      <ChartLegend content={<ChartLegendContent />} />
-                      <Bar dataKey={lineMetric} fill={`var(--color-${lineMetric})`} radius={[0, 3, 3, 0]} isAnimationActive={false} />
-                    </BarChart>
-                  </ChartContainer>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+          <Card>
+            <CardHeader className="pb-2">
+              <CardTitle className="text-base">Tren downtime {selectedMachineLabel}</CardTitle>
+              <CardDescription>
+                {periodMode === "month"
+                  ? `Downtime dan jumlah laporan per hari pada ${periodLabel}`
+                  : "Downtime dan jumlah laporan per bulan pada seluruh riwayat"}
+                {dateLabel ? ` · ${dateLabel}` : ""}.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ChartContainer config={dailyChartConfig} className="h-[300px] w-full">
+                <BarChart data={trendSeries} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+                  <CartesianGrid vertical={false} />
+                  <XAxis dataKey="label" tickLine={false} axisLine={false} interval={4} />
+                  <YAxis tickLine={false} axisLine={false} width={36} />
+                  <ChartTooltip content={<ChartTooltipContent />} />
+                  <ChartLegend content={<ChartLegendContent />} />
+                  <Bar dataKey="downtime" fill="var(--color-downtime)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                  <Bar dataKey="laporan" fill="var(--color-laporan)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
+                </BarChart>
+              </ChartContainer>
+            </CardContent>
+          </Card>
 
           <Card>
             <CardHeader className="pb-3">
@@ -596,7 +550,9 @@ export function MachineHistoryPage() {
                       <TableHead>Jenis</TableHead>
                       <TableHead>Line / Tim</TableHead>
                       <TableHead>Status</TableHead>
-                      <TableHead>Uraian</TableHead>
+                      <TableHead>Uraian kendala</TableHead>
+                      <TableHead>Tindakan / Perbaikan</TableHead>
+                      <TableHead>Spare parts</TableHead>
                       <TableHead className="text-right">Aksi</TableHead>
                     </TableRow>
                   </TableHeader>
@@ -623,6 +579,12 @@ export function MachineHistoryPage() {
                         <TableCell className="max-w-xs truncate" title={report.deskripsi}>
                           {report.deskripsi || "-"}
                         </TableCell>
+                        <TableCell className="max-w-xs truncate" title={report.tindakanSementara}>
+                          {report.tindakanSementara || "-"}
+                        </TableCell>
+                        <TableCell className="max-w-xs truncate" title={sparePartsText(report)}>
+                          {sparePartsText(report)}
+                        </TableCell>
                         <TableCell className="text-right">
                           <Button variant="ghost" size="icon" asChild>
                             <Link
@@ -637,7 +599,7 @@ export function MachineHistoryPage() {
                     ))}
                     {displayedReports.length === 0 && (
                       <TableRow>
-                        <TableCell colSpan={10} className="py-12 text-center text-sm text-muted-foreground">
+                        <TableCell colSpan={12} className="py-12 text-center text-sm text-muted-foreground">
                           Tidak ada laporan yang cocok dengan filter ini.
                         </TableCell>
                       </TableRow>

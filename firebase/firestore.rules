@@ -149,9 +149,12 @@ service cloud.firestore {
 
     match /projects/input-laporan-teknik/counters/{counterId} {
       allow read: if canAccessLaporanTeknik();
+      // Counter menyimpan nomor yang akan dipakai berikutnya. Nomor 001 untuk
+      // prefix baru langsung dikonsumsi dalam transaksi pembuatan laporan,
+      // jadi dokumen counter baru ditulis dengan nilai 2.
       allow create: if canAccessLaporanTeknik()
         && request.resource.data.prefix == counterId
-        && request.resource.data.value == 1
+        && request.resource.data.value == 2
         && request.resource.data.numberingVersion == 2
         && request.resource.data.keys().hasOnly(['value', 'prefix', 'recordType', 'field', 'numberingVersion', 'updatedAt']);
       allow update: if canAccessLaporanTeknik()

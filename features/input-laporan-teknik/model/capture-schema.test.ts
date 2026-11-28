@@ -1,4 +1,5 @@
 import assert from "node:assert/strict"
+import { readFileSync } from "node:fs"
 import test from "node:test"
 
 import {
@@ -15,6 +16,11 @@ import {
   nextSequenceFromCounter,
   parseRecordSequence,
 } from "./numbering"
+
+const firestoreRules = readFileSync(
+  new URL("../../../firebase/firestore.rules", import.meta.url),
+  "utf8"
+)
 
 const commonInput = {
   dateTime: "2026-11-21",
@@ -227,6 +233,19 @@ test("counter menyimpan nomor berikutnya dan naik satu saat dipakai", () => {
   assert.deepEqual(nextSequenceFromCounter(5), { sequence: 5, nextCounterValue: 6 })
   assert.deepEqual(nextSequenceFromCounter(15), { sequence: 15, nextCounterValue: 16 })
   assert.deepEqual(nextSequenceFromCounter("7"), { sequence: 7, nextCounterValue: 8 })
+})
+
+test("aturan Firestore mengizinkan counter baru menyimpan nomor berikutnya", () => {
+  const counterStart = firestoreRules.indexOf("match /projects/input-laporan-teknik/counters")
+  const counterEnd = firestoreRules.indexOf("match /projects/input-laporan-teknik/machines")
+  assert.notEqual(counterStart, -1)
+  assert.notEqual(counterEnd, -1)
+  const counterRules = firestoreRules.slice(counterStart, counterEnd)
+  const createRule = counterRules.slice(0, counterRules.indexOf("allow update"))
+
+  assert.equal(nextSequenceFromCounter(undefined).nextCounterValue, 2)
+  assert.match(createRule, /request\.resource\.data\.value == 2/)
+  assert.doesNotMatch(createRule, /request\.resource\.data\.value == 1/)
 })
 
 test("empat laporan pertama pada prefix baru tidak boleh ada nomor dobel", () => {

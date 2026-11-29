@@ -1,6 +1,5 @@
 import { format } from "date-fns"
 
-import { STATUS_LABELS } from "../model/constants"
 import type { LaporanTeknik, ReportAttachmentCategory } from "../model/types"
 import { resolveReportJamKerja } from "./jam-kerja"
 import { isWorkflowRecordType } from "./report-type"
@@ -110,8 +109,7 @@ function reportBlock(report: LaporanTeknik, index: number): string {
   if (report.tindakanSementara.trim()) lines.push(...formatField("Tindakan", report.tindakanSementara))
 
   if (isWorkflowRecordType(report.recordType)) {
-    const status = STATUS_LABELS[report.status] ?? report.status ?? "-"
-    lines.push(`• Teknisi: ${report.teknisiNama.trim() || "-"} | Status: ${status}`)
+    lines.push(`• Teknisi: ${report.teknisiNama.trim() || "-"}`)
     if (report.downtimeMenit > 0) lines.push(`• Downtime: ${formatNumber(report.downtimeMenit)} menit`)
   } else {
     const reading = formatNumber(report.recordData?.reading)

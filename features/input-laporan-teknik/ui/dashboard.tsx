@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { ClipboardList, RefreshCw, RotateCcw } from "lucide-react"
+import { ClipboardList, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 
 import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
@@ -27,29 +27,21 @@ export function Dashboard({ projectName, projectDescription, accentColor }: Dash
   const { user, userProfile } = useAuth()
   const { reports, loading, error } = useLaporanTeknik()
   const [selectedReport, setSelectedReport] = useState<LaporanTeknik | null>(null)
-  const [syncMode, setSyncMode] = useState<"incremental" | "rebuild" | null>(null)
+  const [syncing, setSyncing] = useState(false)
 
-  const isAdmin = userProfile?.role === "admin"
-
-  async function handleSync(mode: "incremental" | "rebuild") {
+  async function handleSync() {
     if (!user) {
       toast.error("Sesi login diperlukan untuk sinkronisasi.")
       return
     }
-    if (mode === "rebuild" && !window.confirm(
-      "Rebuild akan menghapus seluruh isi tab Sheet lalu menulis ulang semua laporan. Lanjutkan?"
-    )) return
 
-    setSyncMode(mode)
+    setSyncing(true)
     try {
       const token = await user.getIdToken()
-      const response = await fetch(
-        `/api/laporan-teknik/sync${mode === "rebuild" ? "?mode=rebuild" : ""}`,
-        {
-          method: "POST",
-          headers: { Authorization: `Bearer ${token}` },
-        }
-      )
+      const response = await fetch("/api/laporan-teknik/sync", {
+        method: "POST",
+        headers: { Authorization: `Bearer ${token}` },
+      })
       const data = await response.json()
       if (!response.ok) throw new Error(data.error ?? "Sinkronisasi gagal.")
 
@@ -60,7 +52,7 @@ export function Dashboard({ projectName, projectDescription, accentColor }: Dash
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Sinkronisasi gagal.")
     } finally {
-      setSyncMode(null)
+      setSyncing(false)
     }
   }
 
@@ -83,24 +75,12 @@ export function Dashboard({ projectName, projectDescription, accentColor }: Dash
               type="button"
               variant="outline"
               className="gap-2 transition-all hover:bg-muted"
-              onClick={() => handleSync("incremental")}
-              disabled={syncMode !== null}
+              onClick={handleSync}
+              disabled={syncing}
             >
-              <RefreshCw className={cn("h-4 w-4", syncMode === "incremental" && "animate-spin")} />
+              <RefreshCw className={cn("h-4 w-4", syncing && "animate-spin")} />
               Sync sekarang
             </Button>
-            {isAdmin && (
-              <Button
-                type="button"
-                variant="ghost"
-                className="gap-2 transition-colors hover:bg-amber-50 hover:text-amber-700"
-                onClick={() => handleSync("rebuild")}
-                disabled={syncMode !== null}
-              >
-                <RotateCcw className={cn("h-4 w-4", syncMode === "rebuild" && "animate-spin")} />
-                Rebuild Sheet
-              </Button>
-            )}
           </div>
         }
       />

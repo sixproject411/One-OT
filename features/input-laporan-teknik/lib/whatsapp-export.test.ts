@@ -95,12 +95,13 @@ test("laporan meter memuat pembacaan, pemakaian, dan link foto", () => {
   assert.doesNotMatch(text, /supabase\.example/)
 })
 
-test("laporan LKM memuat status, teknisi, dan downtime", () => {
+test("laporan LKM memuat teknisi dan downtime tanpa status", () => {
   const text = buildWhatsAppReportText([report()], {})
 
   assert.match(text, /Kendala: Belt putus/)
   assert.match(text, /Tindakan: Mesin dihentikan/)
-  assert.match(text, /Teknisi: Budi \| Status: Dikerjakan/)
+  assert.match(text, /• Teknisi: Budi\n/)
+  assert.doesNotMatch(text, /Status:/)
   assert.match(text, /Downtime: 45 menit/)
 })
 

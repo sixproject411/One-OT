@@ -63,8 +63,8 @@ menimpa, dan menulis ulang setiap tab dengan **nomor dokumen terbesar di baris
 paling atas**.
 
 - Tombol **Sync sekarang** tersedia untuk semua pengguna yang login.
-- Tombol **Rebuild Sheet** hanya untuk admin; dipakai setelah perubahan layout
-  atau kolom Sheet.
+- Rebuild penuh Sheet dilakukan lewat CLI `pnpm rebuild:laporan-teknik-sheet`
+  (setelah perubahan layout atau kolom Sheet), bukan dari tombol UI.
 - Cron Vercel harian (`30 18 * * *` UTC) tetap dipertahankan sebagai fallback.
 - Trigger Apps Script **sengaja tidak dipasang**. Jika suatu hari dipasang,
   logika debounce tetap berlaku: laporan baru menunggu **10 menit** sejak

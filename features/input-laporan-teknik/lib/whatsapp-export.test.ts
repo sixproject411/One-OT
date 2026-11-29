@@ -180,3 +180,14 @@ test("filter kosong dan tanpa hasil tetap menghasilkan teks yang jelas", () => {
   const noFilter = buildWhatsAppReportText([report()], {})
   assert.match(noFilter, /Semua laporan terbaru/)
 })
+
+test("teks WA menyertakan filter line, mesin, dan nomor mesin saat aktif", () => {
+  const text = buildWhatsAppReportText([report()], {
+    date: "2026-11-29",
+    line: "Line 18",
+    machine: "Coding",
+    machineNumber: "01",
+  })
+
+  assert.match(text, /29\/11\/2026 • Line 18 • Coding • No\. Mesin 01/)
+})

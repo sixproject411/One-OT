@@ -47,10 +47,16 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { cn } from "@/lib/utils"
 import { copyToClipboard } from "@/lib/utils/export-helper"
 import { fetchOlderReports } from "../data/reports-firestore"
+import {
+  displayMachineLabel,
+  normalizeMachineLabel,
+  reportMachineLabel,
+  reportMachineNumber,
+} from "../lib/machine-history"
 import { buildWhatsAppReportText } from "../lib/whatsapp-export"
 import { isJamKerjaValue, JAM_KERJA_OPTIONS, resolveReportJamKerja } from "../lib/jam-kerja"
 import { TECHNICAL_RECORD_TYPE_LABELS } from "../model/constants"
-import type { LaporanTeknik } from "../model/types"
+import type { LaporanTeknik, Machine } from "../model/types"
 import { AttachmentThumbnail } from "./attachment-thumbnail"
 import { WhatsAppPreview } from "./whatsapp-preview"
 
@@ -61,8 +67,27 @@ const SYNC_META = {
 } as const
 
 const ALL = "all"
+const NO_LINE = "Tanpa line"
 const VISIBLE_PAGE_SIZE = 25
 const HISTORY_PAGE_SIZE = 50
+
+function uniqueSortedOptions(values: string[]): string[] {
+  const byKey = new Map<string, string>()
+  for (const raw of values) {
+    const trimmed = raw.trim()
+    if (!trimmed) continue
+    const key = normalizeMachineLabel(trimmed)
+    if (!byKey.has(key)) byKey.set(key, trimmed)
+  }
+  return [...byKey.values()].sort((a, b) => a.localeCompare(b, "id", { numeric: true }))
+}
+
+function matchesLineValue(line: string | undefined, selectedLine: string): boolean {
+  if (selectedLine === ALL) return true
+  const trimmed = line?.trim() ?? ""
+  if (selectedLine === NO_LINE) return !trimmed
+  return normalizeMachineLabel(trimmed) === normalizeMachineLabel(selectedLine)
+}
 
 function reportNumber(report: LaporanTeknik) {
   return report.recordData?.nomorLkm
@@ -83,8 +108,9 @@ function editHref(report: LaporanTeknik) {
   return `/projects/input-laporan-teknik/catat/${report.recordType ?? "lkm"}?edit=${report.id}`
 }
 
-export function ReportTable({ reports, loading, onSelectReport }: {
+export function ReportTable({ reports, machines = [], loading, onSelectReport }: {
   reports: LaporanTeknik[]
+  machines?: Machine[]
   loading: boolean
   onSelectReport: (report: LaporanTeknik) => void
 }) {
@@ -92,6 +118,9 @@ export function ReportTable({ reports, loading, onSelectReport }: {
   const [dateFilter, setDateFilter] = useState("")
   const [teamFilter, setTeamFilter] = useState(ALL)
   const [jamKerjaFilter, setJamKerjaFilter] = useState(ALL)
+  const [lineFilter, setLineFilter] = useState(ALL)
+  const [machineFilter, setMachineFilter] = useState(ALL)
+  const [machineNumberFilter, setMachineNumberFilter] = useState(ALL)
   const [olderReports, setOlderReports] = useState<LaporanTeknik[]>([])
   const [hasMoreHistory, setHasMoreHistory] = useState(true)
   const [loadingMore, setLoadingMore] = useState(false)
@@ -106,7 +135,7 @@ export function ReportTable({ reports, loading, onSelectReport }: {
 
   useEffect(() => {
     setVisibleCount(VISIBLE_PAGE_SIZE)
-  }, [search, dateFilter, teamFilter, jamKerjaFilter])
+  }, [search, dateFilter, teamFilter, jamKerjaFilter, lineFilter, machineFilter, machineNumberFilter])
 
   const teamOptions = useMemo(
     () => Array.from(new Set(
@@ -117,21 +146,61 @@ export function ReportTable({ reports, loading, onSelectReport }: {
     [allReports]
   )
 
-  // Ringkasan murni untuk tampilan; tidak memengaruhi filter maupun data.
-  const stats = useMemo(() => ({
-    lkt: allReports.filter((report) => report.recordType === "lkt").length,
-    meter: allReports.filter((report) => report.recordType?.endsWith("-meter")).length,
-  }), [allReports])
+  const lineOptions = useMemo(() => {
+    const options = uniqueSortedOptions([
+      ...machines.map((machine) => machine.line ?? ""),
+      ...allReports.map((report) => report.line ?? ""),
+    ])
+    if (allReports.some((report) => !report.line?.trim())) {
+      options.push(NO_LINE)
+    }
+    return options
+  }, [machines, allReports])
+
+  const lineScopedReports = useMemo(
+    () => allReports.filter((report) => matchesLineValue(report.line, lineFilter)),
+    [allReports, lineFilter]
+  )
+
+  const machineOptions = useMemo(() => uniqueSortedOptions([
+    ...machines
+      .filter((machine) => matchesLineValue(machine.line, lineFilter))
+      .map((machine) => machine.name ?? ""),
+    ...lineScopedReports.map(reportMachineLabel),
+  ]), [machines, lineFilter, lineScopedReports])
+
+  const machineScopedReports = useMemo(
+    () => machineFilter === ALL
+      ? lineScopedReports
+      : lineScopedReports.filter(
+          (report) => normalizeMachineLabel(reportMachineLabel(report)) === normalizeMachineLabel(machineFilter)
+        ),
+    [lineScopedReports, machineFilter]
+  )
+
+  const machineNumberOptions = useMemo(() => uniqueSortedOptions([
+    ...machines
+      .filter((machine) => (
+        matchesLineValue(machine.line, lineFilter)
+        && (machineFilter === ALL || normalizeMachineLabel(machine.name) === normalizeMachineLabel(machineFilter))
+      ))
+      .map((machine) => machine.code ?? ""),
+    ...machineScopedReports.map(reportMachineNumber),
+  ]), [machines, lineFilter, machineFilter, machineScopedReports])
 
   const filtered = useMemo(() => {
     const keyword = search.trim().toLowerCase()
 
     return allReports.filter((report) => {
       const number = reportNumber(report).toLowerCase()
+      const machineLabel = reportMachineLabel(report)
+      const machineNumber = reportMachineNumber(report)
       const matchesKeyword = !keyword
         || number.includes(keyword)
         || report.nomorLaporan.toLowerCase().includes(keyword)
-        || report.machineName.toLowerCase().includes(keyword)
+        || (report.line?.toLowerCase().includes(keyword) ?? false)
+        || machineLabel.toLowerCase().includes(keyword)
+        || machineNumber.toLowerCase().includes(keyword)
         || report.deskripsi.toLowerCase().includes(keyword)
 
       const matchesDate = !dateFilter
@@ -145,16 +214,49 @@ export function ReportTable({ reports, loading, onSelectReport }: {
       const matchesJamKerja = jamKerjaFilter === ALL
         || resolveReportJamKerja(report) === jamKerjaFilter
 
-      return matchesKeyword && matchesDate && matchesTeam && matchesJamKerja
+      const matchesLine = matchesLineValue(report.line, lineFilter)
+
+      const matchesMachine = machineFilter === ALL
+        || normalizeMachineLabel(machineLabel) === normalizeMachineLabel(machineFilter)
+
+      const matchesMachineNumber = machineNumberFilter === ALL
+        || normalizeMachineLabel(machineNumber) === normalizeMachineLabel(machineNumberFilter)
+
+      return (
+        matchesKeyword
+        && matchesDate
+        && matchesTeam
+        && matchesJamKerja
+        && matchesLine
+        && matchesMachine
+        && matchesMachineNumber
+      )
     })
-  }, [allReports, search, dateFilter, teamFilter, jamKerjaFilter])
+  }, [
+    allReports,
+    search,
+    dateFilter,
+    teamFilter,
+    jamKerjaFilter,
+    lineFilter,
+    machineFilter,
+    machineNumberFilter,
+  ])
 
   const visibleReports = useMemo(
     () => filtered.slice(0, visibleCount),
     [filtered, visibleCount]
   )
 
-  const hasActiveFilter = Boolean(search.trim() || dateFilter || teamFilter !== ALL || jamKerjaFilter !== ALL)
+  const hasActiveFilter = Boolean(
+    search.trim()
+    || dateFilter
+    || teamFilter !== ALL
+    || jamKerjaFilter !== ALL
+    || lineFilter !== ALL
+    || machineFilter !== ALL
+    || machineNumberFilter !== ALL
+  )
   const [whatsappPreviewOpen, setWhatsappPreviewOpen] = useState(false)
 
   const whatsappText = useMemo(
@@ -162,9 +264,12 @@ export function ReportTable({ reports, loading, onSelectReport }: {
       date: dateFilter,
       jamKerja: jamKerjaFilter,
       team: teamFilter,
+      line: lineFilter,
+      machine: machineFilter === ALL ? ALL : displayMachineLabel(machineFilter),
+      machineNumber: machineNumberFilter,
       search,
     }),
-    [filtered, dateFilter, jamKerjaFilter, teamFilter, search]
+    [filtered, dateFilter, jamKerjaFilter, teamFilter, lineFilter, machineFilter, machineNumberFilter, search]
   )
 
   async function handleCopyWhatsapp() {
@@ -182,6 +287,9 @@ export function ReportTable({ reports, loading, onSelectReport }: {
     setDateFilter("")
     setTeamFilter(ALL)
     setJamKerjaFilter(ALL)
+    setLineFilter(ALL)
+    setMachineFilter(ALL)
+    setMachineNumberFilter(ALL)
   }
 
   async function handleLoadMore() {
@@ -283,11 +391,6 @@ export function ReportTable({ reports, loading, onSelectReport }: {
     },
   ] as const
 
-  const summaryCards = [
-    { label: "LKT", value: stats.lkt, icon: FileText },
-    { label: "Meter", value: stats.meter, icon: Gauge },
-  ] as const
-
   return (
     <div className="space-y-5">
       <div className="grid gap-3 sm:grid-cols-3">
@@ -346,19 +449,6 @@ export function ReportTable({ reports, loading, onSelectReport }: {
         })}
       </div>
 
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-2 rounded-xl border bg-card px-4 py-3 text-xs text-muted-foreground">
-        <span className="font-semibold uppercase tracking-wide">Ringkasan</span>
-        {summaryCards.map((card) => {
-          const Icon = card.icon
-          return (
-            <span key={card.label} className="inline-flex items-center gap-1.5">
-              <Icon className="h-3.5 w-3.5" />
-              {card.label}: <b className="font-semibold tabular-nums text-foreground">{card.value}</b>
-            </span>
-          )
-        })}
-      </div>
-
       <div className="rounded-xl border bg-card p-3 shadow-sm transition-shadow hover:shadow-md">
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
           <div className="flex items-center gap-2">
@@ -372,26 +462,50 @@ export function ReportTable({ reports, loading, onSelectReport }: {
             Menampilkan <span className="font-semibold text-foreground">{visibleReports.length}</span> dari {filtered.length} laporan yang cocok
           </p>
         </div>
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="relative min-w-0 flex-1">
-            <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Cari nomor, mesin, atau uraian kendala..."
-              className="pl-9 transition-colors focus-visible:ring-2"
-            />
+        <div className="space-y-2.5">
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Cari nomor, line, mesin, atau uraian kendala..."
+                className="pl-9 transition-colors focus-visible:ring-2"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-none">
+              <Button
+                type="button"
+                variant="outline"
+                onClick={resetFilters}
+                disabled={!hasActiveFilter}
+                className="gap-2 transition-all hover:bg-muted"
+              >
+                <FilterX className="h-4 w-4" />
+                Reset
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => setWhatsappPreviewOpen(true)}
+                disabled={filtered.length === 0}
+                className="gap-2 shadow-sm transition-all hover:shadow-md"
+              >
+                <MessageCircle className="h-4 w-4" />
+                Preview WA
+              </Button>
+            </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:flex-none">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
             <Input
               type="date"
               value={dateFilter}
               onChange={(event) => setDateFilter(event.target.value)}
               aria-label="Filter tanggal"
-              className={cn("lg:w-40", dateFilter && "border-sky-300 bg-sky-50/40")}
+              className={cn("w-full", dateFilter && "border-sky-300 bg-sky-50/40")}
             />
             <Select value={teamFilter} onValueChange={setTeamFilter}>
-              <SelectTrigger aria-label="Filter tim kerja" className={cn("lg:w-40", teamFilter !== ALL && "border-sky-300 bg-sky-50/40")}>
+              <SelectTrigger aria-label="Filter tim kerja" className={cn("w-full", teamFilter !== ALL && "border-sky-300 bg-sky-50/40")}>
                 <SelectValue placeholder="Tim kerja" />
               </SelectTrigger>
               <SelectContent>
@@ -402,7 +516,7 @@ export function ReportTable({ reports, loading, onSelectReport }: {
               </SelectContent>
             </Select>
             <Select value={jamKerjaFilter} onValueChange={setJamKerjaFilter}>
-              <SelectTrigger aria-label="Filter jam kerja" className={cn("lg:w-36", jamKerjaFilter !== ALL && "border-sky-300 bg-sky-50/40")}>
+              <SelectTrigger aria-label="Filter jam kerja" className={cn("w-full", jamKerjaFilter !== ALL && "border-sky-300 bg-sky-50/40")}>
                 <SelectValue placeholder="Jam Kerja" />
               </SelectTrigger>
               <SelectContent>
@@ -412,26 +526,52 @@ export function ReportTable({ reports, loading, onSelectReport }: {
                 ))}
               </SelectContent>
             </Select>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={resetFilters}
-              disabled={!hasActiveFilter}
-              className="gap-2 transition-all hover:bg-muted"
+            <Select
+              value={lineFilter}
+              onValueChange={(value) => {
+                setLineFilter(value)
+                setMachineFilter(ALL)
+                setMachineNumberFilter(ALL)
+              }}
             >
-              <FilterX className="h-4 w-4" />
-              Reset
-            </Button>
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => setWhatsappPreviewOpen(true)}
-              disabled={filtered.length === 0}
-              className="gap-2 shadow-sm transition-all hover:shadow-md"
+              <SelectTrigger aria-label="Filter line" className={cn("w-full", lineFilter !== ALL && "border-sky-300 bg-sky-50/40")}>
+                <SelectValue placeholder="Line" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Semua line</SelectItem>
+                {lineOptions.map((line) => (
+                  <SelectItem key={line} value={line}>{line}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select
+              value={machineFilter}
+              onValueChange={(value) => {
+                setMachineFilter(value)
+                setMachineNumberFilter(ALL)
+              }}
             >
-              <MessageCircle className="h-4 w-4" />
-              Preview WA
-            </Button>
+              <SelectTrigger aria-label="Filter mesin" className={cn("w-full", machineFilter !== ALL && "border-sky-300 bg-sky-50/40")}>
+                <SelectValue placeholder="Mesin" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Semua mesin</SelectItem>
+                {machineOptions.map((machine) => (
+                  <SelectItem key={machine} value={machine}>{displayMachineLabel(machine)}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+            <Select value={machineNumberFilter} onValueChange={setMachineNumberFilter}>
+              <SelectTrigger aria-label="Filter nomor mesin" className={cn("w-full", machineNumberFilter !== ALL && "border-sky-300 bg-sky-50/40")}>
+                <SelectValue placeholder="Nomor mesin" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value={ALL}>Semua no. mesin</SelectItem>
+                {machineNumberOptions.map((number) => (
+                  <SelectItem key={number} value={number}>{number}</SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
           </div>
         </div>
       </div>

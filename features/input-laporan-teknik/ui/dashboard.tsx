@@ -25,7 +25,7 @@ interface DashboardProps {
 export function Dashboard({ projectName, projectDescription, accentColor }: DashboardProps) {
   const accent = getAccentClasses(accentColor as AccentColor)
   const { user, userProfile } = useAuth()
-  const { reports, loading, error } = useLaporanTeknik()
+  const { reports, machines, loading, error } = useLaporanTeknik()
   const [selectedReport, setSelectedReport] = useState<LaporanTeknik | null>(null)
   const [syncing, setSyncing] = useState(false)
 
@@ -86,7 +86,7 @@ export function Dashboard({ projectName, projectDescription, accentColor }: Dash
       />
       {error && <p className="text-sm text-destructive">Gagal memuat data: {error}</p>}
 
-      <ReportTable reports={reports} loading={loading} onSelectReport={setSelectedReport} />
+      <ReportTable reports={reports} machines={machines} loading={loading} onSelectReport={setSelectedReport} />
 
       <ReportDetailSheet report={selectedReport} onOpenChange={(open) => !open && setSelectedReport(null)} actor={actor} />
     </div>

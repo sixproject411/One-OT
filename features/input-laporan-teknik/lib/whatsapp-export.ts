@@ -8,6 +8,9 @@ export interface WhatsAppFilterInfo {
   date?: string
   jamKerja?: string
   team?: string
+  line?: string
+  machine?: string
+  machineNumber?: string
   search?: string
 }
 
@@ -80,6 +83,11 @@ function filterDescription(filter: WhatsAppFilterInfo): string {
   }
   if (filter.jamKerja?.trim() && filter.jamKerja !== "all") parts.push(filter.jamKerja.trim())
   if (filter.team?.trim() && filter.team !== "all") parts.push(filter.team.trim())
+  if (filter.line?.trim() && filter.line !== "all") parts.push(filter.line.trim())
+  if (filter.machine?.trim() && filter.machine !== "all") parts.push(filter.machine.trim())
+  if (filter.machineNumber?.trim() && filter.machineNumber !== "all") {
+    parts.push(`No. Mesin ${filter.machineNumber.trim()}`)
+  }
   if (filter.search?.trim()) parts.push(`Cari: "${filter.search.trim()}"`)
 
   return parts.length > 0 ? parts.join(" • ") : "Semua laporan terbaru"

@@ -1,27 +1,41 @@
-import { FieldValue, type Firestore, type QueryDocumentSnapshot } from "firebase-admin/firestore"
+import {
+  FieldValue,
+  Timestamp,
+  type Firestore,
+  type Query,
+  type QueryDocumentSnapshot,
+} from "firebase-admin/firestore"
 
-import { requireSupabaseAdmin } from "@/lib/supabase/server"
+import {
+  getSupabaseServerKeyMode,
+  requireSupabaseAdmin,
+  type SupabaseServerKeyMode,
+} from "@/lib/supabase/server"
 
 const LAPORAN_PROJECT_ID = "input-laporan-teknik"
 const STORAGE_BUCKET = process.env.NEXT_PUBLIC_SUPABASE_STORAGE_BUCKET || "daily-reports"
 
 const SCAN_BATCH_SIZE = 400
-const MAX_SCAN_DOCS = 2000
+const MAX_SCAN_DOCS = 5000
+const REMOVE_CHUNK_SIZE = 100
 const UPDATE_CHUNK_SIZE = 20
+const DEFAULT_MIN_INTERVAL_MS = 12 * 60 * 60 * 1000
 
-interface RetentionAttachment {
+export interface RetentionAttachment {
   path?: string
   thumbnailPath?: string
   name?: string
   size?: number
+  thumbnailSize?: number
   storageState?: string
   driveFileId?: string
   driveWebViewLink?: string
 }
 
-interface HotEntry {
+export interface HotEntry {
   reportId: string
   index: number
+  createdAtMs: number | null
   attachment: RetentionAttachment
   size: number
 }
@@ -43,6 +57,8 @@ export interface RetentionSummary {
   archivedCount: number
   skippedCount: number
   skippedReason?: string
+  hotFloorCreatedAtMs?: number | null
+  supabaseKeyMode?: SupabaseServerKeyMode | null
   updatedAt: string
 }
 
@@ -63,6 +79,80 @@ export function getRetentionConfig(): RetentionConfig {
   }
 }
 
+export function attachmentHotBytes(attachment: RetentionAttachment): number {
+  const main = Number.isFinite(attachment.size) && Number(attachment.size) > 0 ? Number(attachment.size) : 0
+  const thumb = Number.isFinite(attachment.thumbnailSize) && Number(attachment.thumbnailSize) > 0
+    ? Number(attachment.thumbnailSize)
+    : 0
+  return main + thumb
+}
+
+/**
+ * Memilih lampiran hot tertua yang sudah punya salinan Drive untuk diarsipkan
+ * hingga total byte hot turun ke `lowWaterBytes` (dibatasi `maxDeletesPerRun`).
+ */
+export function selectRetentionCandidates(
+  hotEntries: HotEntry[],
+  totalHotBytes: number,
+  config: Pick<RetentionConfig, "highWaterBytes" | "lowWaterBytes" | "maxDeletesPerRun">
+): {
+  candidates: HotEntry[]
+  skippedCount: number
+  freedBytes: number
+} {
+  if (totalHotBytes <= config.highWaterBytes) {
+    return { candidates: [], skippedCount: 0, freedBytes: 0 }
+  }
+
+  const eligible: HotEntry[] = []
+  let skippedCount = 0
+  for (const entry of hotEntries) {
+    if (entry.attachment.driveFileId && entry.attachment.driveWebViewLink) {
+      eligible.push(entry)
+    } else {
+      skippedCount += 1
+    }
+  }
+
+  const candidates: HotEntry[] = []
+  let remainingBytes = totalHotBytes
+  let freedBytes = 0
+
+  for (const entry of eligible) {
+    if (candidates.length >= config.maxDeletesPerRun) break
+    if (remainingBytes <= config.lowWaterBytes) break
+    candidates.push(entry)
+    freedBytes += entry.size
+    remainingBytes = Math.max(0, remainingBytes - entry.size)
+  }
+
+  return { candidates, skippedCount, freedBytes }
+}
+
+/**
+ * Menentukan batas bawah `createdAt` untuk pemindaian retensi berikutnya agar
+ * laporan lama yang sudah diarsipkan tidak terus dipindai ulang.
+ */
+export function computeNextHotFloorMs(
+  remainingHotEntries: Pick<HotEntry, "createdAtMs">[],
+  lastScannedCreatedAtMs: number | null,
+  reachedEnd: boolean
+): number | null {
+  let oldestRemaining: number | null = null
+  for (const entry of remainingHotEntries) {
+    if (typeof entry.createdAtMs === "number" && Number.isFinite(entry.createdAtMs)) {
+      if (oldestRemaining === null || entry.createdAtMs < oldestRemaining) {
+        oldestRemaining = entry.createdAtMs
+      }
+    }
+  }
+  if (oldestRemaining !== null) return oldestRemaining
+  if (reachedEnd && typeof lastScannedCreatedAtMs === "number" && Number.isFinite(lastScannedCreatedAtMs)) {
+    return lastScannedCreatedAtMs
+  }
+  return null
+}
+
 function reportsCollection(db: Firestore) {
   return db.collection("projects").doc(LAPORAN_PROJECT_ID).collection("reports")
 }
@@ -75,21 +165,69 @@ function statusDoc(db: Firestore) {
     .doc("storage-usage")
 }
 
+function toCreatedAtMs(value: unknown): number | null {
+  if (value && typeof value === "object" && "toMillis" in value) {
+    const ms = (value as { toMillis: () => number }).toMillis()
+    return Number.isFinite(ms) ? ms : null
+  }
+  if (value instanceof Date && Number.isFinite(value.getTime())) return value.getTime()
+  if (typeof value === "number" && Number.isFinite(value)) return value
+  return null
+}
+
 async function writeStatus(db: Firestore, summary: RetentionSummary, config: RetentionConfig) {
-  await statusDoc(db).set(
-    {
-      totalBytes: summary.totalHotBytesAfter,
-      budgetBytes: config.budgetBytes,
-      highWaterBytes: config.highWaterBytes,
-      lowWaterBytes: config.lowWaterBytes,
-      archivedCount: summary.archivedCount,
-      skippedCount: summary.skippedCount,
-      scannedReports: summary.scannedReports,
-      lastRunAt: summary.updatedAt,
-      ok: summary.ok,
-    },
-    { merge: true }
-  )
+  const payload: Record<string, unknown> = {
+    totalBytes: summary.totalHotBytesAfter,
+    budgetBytes: config.budgetBytes,
+    highWaterBytes: config.highWaterBytes,
+    lowWaterBytes: config.lowWaterBytes,
+    archivedCount: summary.archivedCount,
+    skippedCount: summary.skippedCount,
+    scannedReports: summary.scannedReports,
+    lastRunAt: summary.updatedAt,
+    ok: summary.ok,
+    supabaseKeyMode: summary.supabaseKeyMode ?? null,
+  }
+  if (typeof summary.hotFloorCreatedAtMs === "number" && Number.isFinite(summary.hotFloorCreatedAtMs)) {
+    payload.hotFloorCreatedAtMs = summary.hotFloorCreatedAtMs
+  }
+  await statusDoc(db).set(payload, { merge: true })
+}
+
+async function verifyPathRemovedWhenEmpty(samplePath: string): Promise<boolean> {
+  const supabase = requireSupabaseAdmin()
+  const { data } = supabase.storage.from(STORAGE_BUCKET).getPublicUrl(samplePath)
+  if (!data?.publicUrl) return false
+  try {
+    const response = await fetch(data.publicUrl, { method: "HEAD" })
+    // Jika file sudah tidak ada (404/400), aman dianggap sudah terhapus.
+    return response.status === 404 || response.status === 400
+  } catch {
+    return false
+  }
+}
+
+async function removeSupabasePaths(paths: string[], keyMode: SupabaseServerKeyMode | null): Promise<void> {
+  const supabase = requireSupabaseAdmin()
+  for (let offset = 0; offset < paths.length; offset += REMOVE_CHUNK_SIZE) {
+    const chunk = paths.slice(offset, offset + REMOVE_CHUNK_SIZE)
+    const { data, error } = await supabase.storage.from(STORAGE_BUCKET).remove(chunk)
+    if (error) {
+      throw new Error(`Gagal menghapus file Supabase: ${error.message}`)
+    }
+    // Supabase RLS yang menolak delete kadang mengembalikan error=null dan data=[].
+    // Pastikan file sampel benar-benar tidak ada sebelum menandai arsip di Firestore.
+    if ((!data || data.length === 0) && chunk.length > 0) {
+      const alreadyGone = await verifyPathRemovedWhenEmpty(chunk[0]!)
+      if (!alreadyGone) {
+        throw new Error(
+          keyMode === "anon"
+            ? "Penghapusan file Supabase ditolak oleh RLS dengan anon key. Set SUPABASE_SERVICE_ROLE_KEY di Vercel."
+            : "Supabase tidak menghapus file yang diminta saat retensi."
+        )
+      }
+    }
+  }
 }
 
 /**
@@ -100,6 +238,7 @@ async function writeStatus(db: Firestore, summary: RetentionSummary, config: Ret
 export async function runLaporanTeknikRetention(db: Firestore): Promise<RetentionSummary> {
   const config = getRetentionConfig()
   const updatedAt = new Date().toISOString()
+  const supabaseKeyMode = getSupabaseServerKeyMode()
   const base: RetentionSummary = {
     ok: true,
     scannedReports: 0,
@@ -108,15 +247,17 @@ export async function runLaporanTeknikRetention(db: Firestore): Promise<Retentio
     thresholdBytes: config.highWaterBytes,
     archivedCount: 0,
     skippedCount: 0,
+    supabaseKeyMode,
     updatedAt,
   }
 
   try {
     // Cron dipanggil Apps Script tiap 10 menit. Batasi retensi maksimal tiap
-    // 6 jam supaya pemindaian Firestore tidak memberatkan kuota baca harian.
-    const minIntervalMs = positiveEnv("LAPORAN_RETENTION_MIN_INTERVAL_MS", 6 * 60 * 60 * 1000)
+    // 12 jam supaya pemindaian Firestore tetap ringan untuk kuota baca harian.
+    const minIntervalMs = positiveEnv("LAPORAN_RETENTION_MIN_INTERVAL_MS", DEFAULT_MIN_INTERVAL_MS)
     const previous = await statusDoc(db).get()
-    const previousRunAt = previous.data()?.lastRunAt
+    const previousData = previous.data()
+    const previousRunAt = previousData?.lastRunAt
     if (typeof previousRunAt === "string") {
       const elapsed = Date.now() - Date.parse(previousRunAt)
       if (Number.isFinite(elapsed) && elapsed >= 0 && elapsed < minIntervalMs) {
@@ -128,63 +269,83 @@ export async function runLaporanTeknikRetention(db: Firestore): Promise<Retentio
       }
     }
 
+    const previousFloorMs =
+      typeof previousData?.hotFloorCreatedAtMs === "number" && Number.isFinite(previousData.hotFloorCreatedAtMs)
+        ? previousData.hotFloorCreatedAtMs
+        : null
+
     const hotEntries: HotEntry[] = []
     let lastDoc: QueryDocumentSnapshot | null = null
+    let lastScannedCreatedAtMs: number | null = previousFloorMs
     let totalHotBytes = 0
+    let reachedEnd = false
 
     while (base.scannedReports < MAX_SCAN_DOCS) {
-      let pageQuery = reportsCollection(db).orderBy("createdAt", "asc").limit(SCAN_BATCH_SIZE)
+      let pageQuery: Query = reportsCollection(db).orderBy("createdAt", "asc")
+      if (previousFloorMs !== null) {
+        pageQuery = pageQuery.where("createdAt", ">=", Timestamp.fromMillis(previousFloorMs))
+      }
+      pageQuery = pageQuery.limit(SCAN_BATCH_SIZE)
       if (lastDoc) pageQuery = pageQuery.startAfter(lastDoc)
+
       const snapshot = await pageQuery.get()
-      if (snapshot.empty) break
+      if (snapshot.empty) {
+        reachedEnd = true
+        break
+      }
 
       for (const document of snapshot.docs) {
-        const attachments = document.data().attachments
+        const data = document.data()
+        const createdAtMs = toCreatedAtMs(data.createdAt)
+        if (createdAtMs !== null) lastScannedCreatedAtMs = createdAtMs
+
+        const attachments = data.attachments
         if (Array.isArray(attachments)) {
           attachments.forEach((raw, index) => {
             const attachment = raw as RetentionAttachment
             if (!attachment || attachment.storageState === "archived" || !attachment.path) return
-            const size = Number.isFinite(attachment.size) ? Number(attachment.size) : 0
+            const size = attachmentHotBytes(attachment)
             totalHotBytes += size
-            hotEntries.push({ reportId: document.id, index, attachment, size })
+            hotEntries.push({ reportId: document.id, index, createdAtMs, attachment, size })
           })
         }
       }
 
       base.scannedReports += snapshot.size
       lastDoc = snapshot.docs[snapshot.docs.length - 1] ?? null
-      if (totalHotBytes >= config.highWaterBytes) break
-      if (snapshot.size < SCAN_BATCH_SIZE) break
+      if (snapshot.size < SCAN_BATCH_SIZE) {
+        reachedEnd = true
+        break
+      }
     }
 
     base.totalHotBytesBefore = totalHotBytes
     base.totalHotBytesAfter = totalHotBytes
 
     if (totalHotBytes <= config.highWaterBytes) {
+      base.hotFloorCreatedAtMs = computeNextHotFloorMs(hotEntries, lastScannedCreatedAtMs, reachedEnd) ?? previousFloorMs
       await writeStatus(db, base, config)
       return base
     }
 
-    const eligible = hotEntries.filter(
-      (entry) => Boolean(entry.attachment.driveFileId && entry.attachment.driveWebViewLink)
-    )
-    base.skippedCount = hotEntries.length - eligible.length
+    const selection = selectRetentionCandidates(hotEntries, totalHotBytes, config)
+    base.skippedCount = selection.skippedCount
     if (base.skippedCount > 0) {
       base.skippedReason = "Foto belum punya salinan Drive yang terkonfirmasi; tidak dihapus."
     }
 
-    const candidates = eligible.slice(0, config.maxDeletesPerRun)
+    const { candidates, freedBytes } = selection
     if (candidates.length === 0) {
       base.ok = false
+      base.hotFloorCreatedAtMs = computeNextHotFloorMs(hotEntries, lastScannedCreatedAtMs, reachedEnd) ?? previousFloorMs
       await writeStatus(db, base, config)
       return base
     }
 
     const paths = candidates.flatMap((entry) =>
-      [entry.attachment.path, entry.attachment.thumbnailPath].filter((path): path is string => Boolean(path))
+      [entry.attachment.path, entry.attachment.thumbnailPath].filter((filePath): filePath is string => Boolean(filePath))
     )
-    const { error } = await requireSupabaseAdmin().storage.from(STORAGE_BUCKET).remove(paths)
-    if (error) throw new Error(`Gagal menghapus file Supabase: ${error.message}`)
+    await removeSupabasePaths(paths, supabaseKeyMode)
 
     const grouped = new Map<string, HotEntry[]>()
     for (const entry of candidates) {
@@ -226,8 +387,14 @@ export async function runLaporanTeknikRetention(db: Firestore): Promise<Retentio
       )
     }
 
+    const archivedKeys = new Set(candidates.map((entry) => `${entry.reportId}::${entry.index}`))
+    const remainingHotEntries = hotEntries.filter(
+      (entry) => !archivedKeys.has(`${entry.reportId}::${entry.index}`)
+    )
+
     base.archivedCount = candidates.length
-    base.totalHotBytesAfter = Math.max(0, totalHotBytes - candidates.reduce((sum, item) => sum + item.size, 0))
+    base.totalHotBytesAfter = Math.max(0, totalHotBytes - freedBytes)
+    base.hotFloorCreatedAtMs = computeNextHotFloorMs(remainingHotEntries, lastScannedCreatedAtMs, reachedEnd) ?? previousFloorMs
     await writeStatus(db, base, config)
     return base
   } catch (error) {

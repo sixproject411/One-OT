@@ -20,6 +20,7 @@
     "fix:laporan-teknik-counters": "tsx scripts/repair-laporan-teknik-counters.ts",
     "audit:laporan-teknik": "tsx scripts/audit-laporan-teknik-numbering.ts",
     "rebuild:laporan-teknik-sheet": "tsx scripts/rebuild-laporan-teknik-sheet.ts",
+    "cleanup:laporan-teknik-orphans": "tsx scripts/cleanup-laporan-teknik-orphans.ts",
     "deploy:firebase": "firebase deploy --only firestore,database,storage --project one-ot",
     "deploy:firebase:rules": "firebase deploy --only firestore:rules,database,storage --project one-ot",
     "deploy:firebase:dry": "firebase deploy --only firestore,database,storage --project one-ot --dry-run"

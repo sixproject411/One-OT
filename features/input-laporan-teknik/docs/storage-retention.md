@@ -26,13 +26,16 @@ arsip.
 | Env | Default | Fungsi |
 |---|---|---|
 | `LAPORAN_STORAGE_BUDGET_BYTES` | `800000000` | Budget hot laporan teknik |
-| `LAPORAN_RETENTION_MAX_DELETES` | `400` | Maksimum foto per run |
-| `SUPABASE_SERVICE_ROLE_KEY` | wajib | Hapus file Supabase dari server |
+| `LAPORAN_RETENTION_MAX_DELETES` | `250` | Maksimum foto per run |
+| `LAPORAN_RETENTION_MIN_INTERVAL_MS` | `43200000` (12 jam) | Interval minimum scan retensi |
+| `SUPABASE_SERVICE_ROLE_KEY` | disarankan (fallback ke `NEXT_PUBLIC_SUPABASE_ANON_KEY`) | Hapus file Supabase dari server |
 | `GOOGLE_DRIVE_FOLDER_ID` | wajib | Folder Shared Drive |
-| `GOOGLE_DRIVE_SHARED_DRIVE_ID` | wajib | ID Shared Drive |
+| `GOOGLE_DRIVE_SHARED_DRIVE_ID` | opsional | ID Shared Drive |
 | `GOOGLE_DRIVE_UPLOAD_WEBHOOK_URL` / `SECRET` | opsional | Upload via Apps Script |
 
-Ambang: high water 85% (680 MB), low water 70% (560 MB).
+Ambang: high water 85% (680 MB), low water 70% (560 MB). Scan memakai cursor
+`hotFloorCreatedAtMs` di `meta/storage-usage` agar laporan lama yang sudah
+`archived` tidak dipindai ulang.
 
 ## Operasional
 
@@ -57,7 +60,8 @@ Ambang: high water 85% (680 MB), low water 70% (560 MB).
 ## Batasan yang diketahui
 
 - File hasil unggah yang gagal membuat laporan (orphan) tidak terhitung dalam
-  `totalBytes` dan belum dibersihkan otomatis.
+  `totalBytes`. Jalankan `pnpm cleanup:laporan-teknik-orphans` (dry-run) atau
+  `pnpm cleanup:laporan-teknik-orphans -- --apply` untuk membersihkannya.
 - Bucket `daily-reports` dipakai bersama daily report. Budget 800 MB sengaja
   menyisakan ±200 MB headroom; upload ditolak bila pemakaian laporan teknik
   sudah melewati 95% budget.

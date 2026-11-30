@@ -10,14 +10,14 @@ export const faqData: FAQItem[] = [
   // General & Onboarding (3 items)
   {
     id: "faq-001",
-    question: "What is OT-UPA Insight?",
-    answer: "OT-UPA Insight is an IoT monitoring and control portal designed for PT. Ultra Prima Abadi's Pandaan Factory. It provides real-time visibility of equipment and machinery, automated alerts for anomalies, and centralized management of IoT devices across the factory. The system enables data-driven decision making and improves operational efficiency.",
+    question: "What is One OT?",
+    answer: "One OT is an IoT monitoring and control portal designed for PT. Ultra Prima Abadi's Pandaan Factory. It provides real-time visibility of equipment and machinery, automated alerts for anomalies, and centralized management of IoT devices across the factory. The system enables data-driven decision making and improves operational efficiency.",
     tags: ["general", "about", "getting-started"],
     requiredRole: "user",
   },
   {
     id: "faq-002",
-    question: "How do I get started with OT-UPA Insight?",
+    question: "How do I get started with One OT?",
     answer: "To get started, log in with your account credentials at the login page. Once logged in, you'll see your projects on the dashboard. If you don't have an account, contact your administrator. Next, familiarize yourself with the main dashboard, explore your projects, and add devices to start monitoring. Check out the Knowledge Base for detailed guides.",
     tags: ["general", "getting-started"],
     requiredRole: "user",
@@ -25,7 +25,7 @@ export const faqData: FAQItem[] = [
   {
     id: "faq-003",
     question: "What are the different user roles?",
-    answer: "OT-UPA Insight has three main user roles: Plant Workers (view status, acknowledge alerts), Supervisors (monitor performance, generate reports, manage alerts), and Engineers (configure settings, add devices, system administration). Your role determines what features and data you can access. Contact your administrator if you need role adjustments.",
+    answer: "One OT has three main user roles: Plant Workers (view status, acknowledge alerts), Supervisors (monitor performance, generate reports, manage alerts), and Engineers (configure settings, add devices, system administration). Your role determines what features and data you can access. Contact your administrator if you need role adjustments.",
     tags: ["general", "users", "account"],
     requiredRole: "user",
   },
@@ -34,7 +34,7 @@ export const faqData: FAQItem[] = [
   {
     id: "faq-004",
     question: "What devices are supported?",
-    answer: "OT-UPA Insight supports various IoT devices including Tray Watcher devices for tracking production trays, Energy Monitoring devices for power consumption analysis, Cooler Monitor devices for temperature control, and Biscuit Counter devices for production counting. All devices must be WiFi-enabled and compatible with Firebase connectivity. Check the Knowledge Base for a complete list of supported devices.",
+    answer: "One OT supports various IoT devices including Tray Watcher devices for tracking production trays, Energy Monitoring devices for power consumption analysis, Cooler Monitor devices for temperature control, and Biscuit Counter devices for production counting. All devices must be WiFi-enabled and compatible with Firebase connectivity. Check the Knowledge Base for a complete list of supported devices.",
     tags: ["devices", "hardware"],
     requiredRole: "admin",
   },

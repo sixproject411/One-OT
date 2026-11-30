@@ -45,6 +45,9 @@ export async function createMachine(input: {
   line: string
   area: string
   active: boolean
+  specifications?: string
+  notes?: string
+  components?: Machine["components"]
 }) {
   await addDoc(machinesRef(), {
     ...input,

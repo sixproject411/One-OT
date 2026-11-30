@@ -21,7 +21,7 @@ interface SidebarLayoutProps {
 export function SidebarLayout({ children }: SidebarLayoutProps) {
   const pathname = usePathname()
   const showSidebar = !pathname.startsWith("/auth")
-  const footerLabel = "Copyright © 2026 OT-UPA Insight"
+  const footerLabel = "Copyright © 2026 One OT"
   const footerEmail = "sixproject411@gmail.com"
 
   return (
@@ -36,7 +36,7 @@ export function SidebarLayout({ children }: SidebarLayoutProps) {
               <div className="flex flex-1 items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="text-sm font-semibold uppercase tracking-[0.2em] text-muted-foreground">
-                    OT-UPA Insight
+                    One OT
                   </span>
                 </div>
                 <div className="flex items-center gap-3">

@@ -27,6 +27,12 @@ import { deleteReport, subscribeLogs, updateReportStatus } from "../data/reports
 import { isWorkflowRecordType } from "../lib/report-type"
 import { isJamKerjaValue, resolveReportJamKerja } from "../lib/jam-kerja"
 import {
+  calculateLineStopIntervalMinutes,
+  normalizeLineStops,
+  parseLineStopDate,
+  resolveTotalLineStopMinutes,
+} from "../lib/line-stop"
+import {
   CATEGORY_LABELS,
   MAINTENANCE_RESULT_LABELS,
   PRIORITY_LABELS,
@@ -51,6 +57,16 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
     || report?.recordType === "lkt"
   const isWorkflowReport = isWorkflowRecordType(report?.recordType)
   const isMeterReport = Boolean(report?.recordType?.endsWith("-meter"))
+  const lineStops = report?.recordType === "lkm"
+    ? normalizeLineStops(report.recordData as Record<string, unknown> | undefined)
+    : []
+  const totalLineStopMenit = report?.recordType === "lkm"
+    ? resolveTotalLineStopMinutes(report.recordData as Record<string, unknown> | undefined)
+    : 0
+  const formatLineStopTime = (value: string) => {
+    const parsed = parseLineStopDate(value)
+    return parsed ? format(parsed, "dd/MM/yyyy HH:mm") : value
+  }
   const recordNumber = report?.recordData?.nomorLkm
     ?? report?.recordData?.nomorPm
     ?? report?.recordData?.nomorLkt
@@ -149,7 +165,10 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
                   <p className="font-medium">{isMeterReport ? report.line : `${report.line} / ${report.area || "-"}`}</p>
                 </div>
                 {isWorkflowReport && <div><p className="text-muted-foreground">Kategori</p><p className="font-medium">{CATEGORY_LABELS[report.kategori]}</p></div>}
-                {(!report.recordType || report.recordType === "lkm") && <div><p className="text-muted-foreground">Downtime</p><p className="font-medium">{report.downtimeMenit} menit</p></div>}
+                {(!report.recordType || report.recordType === "lkm") && <div><p className="text-muted-foreground">Repair Time</p><p className="font-medium">{report.downtimeMenit} menit</p></div>}
+                {report.recordType === "lkm" && (lineStops.length > 0 || totalLineStopMenit > 0) && (
+                  <div><p className="text-muted-foreground">Downtime Line Stop</p><p className="font-medium">{totalLineStopMenit} menit</p></div>
+                )}
                 {isWorkOrderReport && report.recordData?.nomorLkm && <div><p className="text-muted-foreground">Nomor LKM</p><p className="font-medium">{report.recordData.nomorLkm}</p></div>}
                 {isWorkOrderReport && report.recordData?.nomorPm && <div><p className="text-muted-foreground">Nomor PM</p><p className="font-medium">{report.recordData.nomorPm}</p></div>}
                 {isWorkOrderReport && report.recordData?.nomorLkt && <div><p className="text-muted-foreground">Nomor LKT</p><p className="font-medium">{report.recordData.nomorLkt}</p></div>}
@@ -163,11 +182,27 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
                 {report.recordType === "lkm" && report.recordData?.waktuDikerjakan && <div><p className="text-muted-foreground">Waktu Dikerjakan</p><p className="font-medium">{format(new Date(report.recordData.waktuDikerjakan), "dd/MM/yyyy HH:mm")}</p></div>}
                 {report.recordType === "lkm" && report.recordData?.waktuSelesai && <div><p className="text-muted-foreground">Waktu Diserahkan</p><p className="font-medium">{format(new Date(report.recordData.waktuSelesai), "dd/MM/yyyy HH:mm")}</p></div>}
                 {report.recordType === "lkm" && report.recordData?.waktuDiserahkan && <div><p className="text-muted-foreground">Waktu Diterima</p><p className="font-medium">{format(new Date(report.recordData.waktuDiserahkan), "dd/MM/yyyy HH:mm")}</p></div>}
-                {report.recordType === "lkm" && report.recordData?.lineStop && <div><p className="text-muted-foreground">Line Stop</p><p className="font-medium">{format(new Date(report.recordData.lineStop), "dd/MM/yyyy HH:mm")}</p></div>}
-                {report.recordType === "lkm" && report.recordData?.lineStart && <div><p className="text-muted-foreground">Line Start</p><p className="font-medium">{format(new Date(report.recordData.lineStart), "dd/MM/yyyy HH:mm")}</p></div>}
+                {report.recordType === "lkm" && lineStops.length === 1 && lineStops[0]?.lineStop && (
+                  <div><p className="text-muted-foreground">Line Stop</p><p className="font-medium">{formatLineStopTime(lineStops[0].lineStop)}</p></div>
+                )}
+                {report.recordType === "lkm" && lineStops.length === 1 && lineStops[0]?.lineStart && (
+                  <div><p className="text-muted-foreground">Line Start</p><p className="font-medium">{formatLineStopTime(lineStops[0].lineStart)}</p></div>
+                )}
                 <div><p className="text-muted-foreground">Pelapor</p><p className="font-medium">{report.pelaporNama}</p></div>
                 <div><p className="text-muted-foreground">Teknisi</p><p className="font-medium">{report.teknisiNama || "-"}</p></div>
               </div>
+              {report.recordType === "lkm" && lineStops.length > 1 && (
+                <div>
+                  <p className="text-sm text-muted-foreground">Daftar Line Stop ({lineStops.length} kejadian · Downtime {totalLineStopMenit} menit)</p>
+                  <div className="mt-2 space-y-1">
+                    {lineStops.map((entry, index) => (
+                      <p key={`${entry.lineStop}-${entry.lineStart}-${index}`} className="text-sm font-medium">
+                        #{index + 1}: {entry.lineStop ? formatLineStopTime(entry.lineStop) : "-"} – {entry.lineStart ? formatLineStopTime(entry.lineStart) : "-"} ({calculateLineStopIntervalMinutes(entry.lineStop, entry.lineStart)} menit)
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              )}
               {isWorkOrderReport && (report.recordData?.sparePartsUsed?.length ?? 0) > 0 && (
                 <div>
                   <p className="text-sm text-muted-foreground">Penggunaan Spare Part</p>
@@ -180,7 +215,24 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
                   </div>
                 </div>
               )}
-              {report.recordData?.reading !== undefined && (
+              {(report.recordData?.gasReadings?.length ?? 0) > 0 && (
+                <div>
+                  <p className="text-sm text-muted-foreground">
+                    Rekap Pembacaan Meteran Gas ({report.recordData?.gasReadings?.length} titik · Total pemakaian {report.recordData?.usage ?? 0} M3)
+                  </p>
+                  <div className="mt-2 space-y-1.5">
+                    {report.recordData?.gasReadings?.map((entry, index) => (
+                      <div key={`${entry.location}-${index}`} className="flex items-center justify-between gap-2 rounded-md border bg-muted/20 px-3 py-1.5 text-sm">
+                        <span className="font-medium">{entry.location}</span>
+                        <span className="font-mono text-xs text-muted-foreground">
+                          {entry.reading} {entry.unit || "M3"} (pemakaian {entry.usage} {entry.unit || "M3"})
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+              {report.recordData?.reading !== undefined && !(report.recordData?.gasReadings?.length) && (
                 <div className="grid grid-cols-2 gap-4 text-sm">
                   <div><p className="text-muted-foreground">Angka pembacaan</p><p className="font-medium">{report.recordData.reading} {report.recordData.unit}</p></div>
                   {report.recordData.usage !== undefined && (

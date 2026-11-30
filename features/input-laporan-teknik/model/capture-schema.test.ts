@@ -71,6 +71,29 @@ test("skema LKM menerima data tanpa line stop dan line start", () => {
   assert.equal(result.success, true, result.success ? undefined : result.error.message)
 })
 
+test("skema LKM menerima lebih dari satu kejadian line stop beserta total menit", () => {
+  const result = lkmCaptureSchema.safeParse({
+    ...commonInput,
+    type: "lkm",
+    nomorLkm: "lkm-211126-002",
+    kodeDowntime: "lkm-211126-09-mc-01-mekanik",
+    waktuDiterima: "2026-11-21T08:00",
+    waktuDikerjakan: "2026-11-21T08:15",
+    waktuSelesai: "2026-11-21T09:30",
+    waktuDiserahkan: "2026-11-21T09:35",
+    lineStop: "2026-11-21T08:10",
+    lineStart: "2026-11-21T08:25",
+    lineStops: [
+      { lineStop: "2026-11-21T08:10", lineStart: "2026-11-21T08:25" },
+      { lineStop: "2026-11-21T09:00", lineStart: "2026-11-21T09:20" },
+    ],
+    totalLineStopMenit: 35,
+    downtime: 95,
+  })
+
+  assert.equal(result.success, true, result.success ? undefined : result.error.message)
+})
+
 test("skema PM menerima data tanpa kolom waktu downtime", () => {
   const result = pmCaptureSchema.safeParse({
     ...commonInput,

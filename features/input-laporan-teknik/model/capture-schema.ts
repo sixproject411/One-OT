@@ -25,6 +25,11 @@ const sparePartsUsedSchema = z.array(z.object({
   quantity: z.number().int().min(1, "Jumlah spare part minimal 1").max(10000),
 }))
 
+const lineStopsSchema = z.array(z.object({
+  lineStop: z.string().trim().min(1, "Waktu Line Stop wajib diisi"),
+  lineStart: z.string().trim().min(1, "Waktu Line Start wajib diisi"),
+}))
+
 const workOrderFields = {
   machineId: z.string().min(1, "Pilih mesin"),
   timKerja: z.string().trim().min(1, "Tim kerja wajib diisi").max(80),
@@ -47,6 +52,8 @@ export const lkmCaptureSchema = z.object({
   waktuDiserahkan: z.string().min(1, "Waktu diserahkan wajib diisi"),
   lineStop: z.string().optional(),
   lineStart: z.string().optional(),
+  lineStops: lineStopsSchema.optional(),
+  totalLineStopMenit: z.number().int().min(0).max(10080).optional(),
   downtime: z.number().int().min(0).max(10080),
 })
 
@@ -77,6 +84,8 @@ const meterFields = {
 
 export const gasMeterCaptureSchema = z.object({
   ...meterFields,
+  meterName: z.string().trim().max(120).optional().default(""),
+  unit: z.string().trim().min(1).max(30).default("M3"),
   type: z.literal("gas-meter"),
 })
 

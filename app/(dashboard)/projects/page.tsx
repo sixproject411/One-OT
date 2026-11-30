@@ -290,7 +290,7 @@ function ProjectsContent() {
       {/* Header */}
       <div className="mb-6 flex flex-col gap-2">
         <p className="text-xs font-semibold uppercase tracking-[0.4em] text-muted-foreground">
-          OT-UPA Insight
+          One OT
         </p>
         <h1 className="text-3xl font-semibold text-foreground sm:text-4xl">
           Project Hub

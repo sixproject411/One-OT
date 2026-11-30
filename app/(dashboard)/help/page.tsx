@@ -22,7 +22,7 @@ export default function HelpPage() {
           Help Center
         </h1>
         <p className="max-w-2xl text-sm text-muted-foreground sm:text-base">
-          Find answers, explore guides, and get support for OT-UPA Insight
+          Find answers, explore guides, and get support for One OT
         </p>
       </div>
 

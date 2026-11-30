@@ -2,8 +2,8 @@ import type { MetadataRoute } from "next"
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "OT-UPA Insight - PT Ultra Prima Abadi",
-    short_name: "OT-UPA",
+    name: "One OT - PT Ultra Prima Abadi",
+    short_name: "One OT",
     description: "Portal pemantauan IoT dan manajemen produksi PT Ultra Prima Abadi (OT Group) Pandaan.",
     lang: "id-ID",
     id: "/",

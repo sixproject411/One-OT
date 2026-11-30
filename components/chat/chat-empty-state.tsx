@@ -24,7 +24,7 @@ export function ChatEmptyState({ onSuggestionClick }: ChatEmptyStateProps) {
       <h3 className="text-base font-semibold mb-1 sm:text-lg">Halo! Saya UPA-Bot 🧇</h3>
       <p className="text-xs text-muted-foreground text-center mb-4 max-w-xs sm:text-sm sm:mb-6 sm:max-w-sm">
         Asisten AI yang siap bantu kamu memahami monitoring pabrik dengan cara yang menyenangkan!
-        Tanya apa aja tentang OT-UPA Insight.
+        Tanya apa aja tentang One OT.
       </p>
       <div className="flex flex-wrap justify-center gap-1.5 max-w-sm sm:gap-2 sm:max-w-md">
         {suggestions.map((suggestion, index) => (

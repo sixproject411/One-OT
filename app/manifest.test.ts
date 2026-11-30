@@ -7,8 +7,8 @@ import manifest from "./manifest"
 test("manifest describes branded standard and maskable icons", () => {
   const result = manifest()
 
-  assert.equal(result.name, "OT-UPA Insight - PT Ultra Prima Abadi")
-  assert.equal(result.short_name, "OT-UPA")
+  assert.equal(result.name, "One OT - PT Ultra Prima Abadi")
+  assert.equal(result.short_name, "One OT")
   assert.equal(result.lang, "id-ID")
   assert.equal(result.theme_color, "#17335A")
   assert.deepEqual(result.icons, [

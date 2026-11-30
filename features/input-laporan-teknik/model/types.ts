@@ -70,10 +70,28 @@ export interface TechnicalRecordData {
   waktuDikerjakan?: string
   waktuSelesai?: string
   waktuDiserahkan?: string
-  /** LKM saja: waktu line stop dan line start (opsional). */
+  /** LKM saja: waktu line stop dan line start pertama (opsional, kompatibel data lama). */
   lineStop?: string
   lineStart?: string
+  /** LKM saja: daftar kejadian line stop dan line start (bisa lebih dari 1 kali). */
+  lineStops?: LineStopInterval[]
+  /** LKM saja: total durasi seluruh kejadian line stop (menit). */
+  totalLineStopMenit?: number
+  /** Meteran gas mode batch: daftar pembacaan seluruh titik dalam 1 rekap. */
+  gasReadings?: GasMeterReadingEntry[]
   sparePartsUsed?: SparePartUsage[]
+}
+
+export interface GasMeterReadingEntry {
+  location: string
+  reading: number
+  usage: number
+  unit: string
+}
+
+export interface LineStopInterval {
+  lineStop: string
+  lineStart: string
 }
 
 export interface SparePartUsage {
@@ -148,6 +166,12 @@ export interface LaporanTeknikLog {
   createdAt: Timestamp | null
 }
 
+export interface MachineComponentPart {
+  partArea: string
+  sparePart: string
+  maintenanceNotes?: string
+}
+
 export interface Machine {
   id: string
   code: string
@@ -155,6 +179,9 @@ export interface Machine {
   line: string
   area: string
   active: boolean
+  specifications?: string
+  notes?: string
+  components?: MachineComponentPart[]
   createdAt?: Timestamp | null
   updatedAt?: Timestamp | null
 }

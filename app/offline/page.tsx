@@ -11,7 +11,7 @@ export default function OfflinePage() {
         </div>
         <h1 className="mt-5 text-2xl font-semibold tracking-tight">Internet terputus</h1>
         <p className="mt-3 text-sm leading-6 text-muted-foreground sm:text-base">
-          OT-UPA Insight perlu koneksi internet untuk memuat data produksi dan pemantauan terbaru.
+          One OT perlu koneksi internet untuk memuat data produksi dan pemantauan terbaru.
         </p>
         <div className="mt-6">
           <OfflineReloadButton />

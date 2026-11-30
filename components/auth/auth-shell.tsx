@@ -22,7 +22,7 @@ export function AuthShell({ children, description, title }: AuthShellProps) {
             <Factory aria-hidden="true" className="size-5" />
           </div>
           <div className="min-w-0">
-            <p className="text-sm font-semibold tracking-tight">OT-UPA Insight</p>
+            <p className="text-sm font-semibold tracking-tight">One OT</p>
             <p className="text-xs text-muted-foreground">PT Ultra Prima Abadi</p>
           </div>
         </div>

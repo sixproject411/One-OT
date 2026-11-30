@@ -81,7 +81,7 @@ export default function GlobalError({
             The application shell failed
           </h1>
           <p style={{ margin: 0, color: "#475569", lineHeight: 1.7 }}>
-            A critical application error occurred while rendering OT-UPA Insight. Retry the
+            A critical application error occurred while rendering One OT. Retry the
             request or return to the projects hub.
           </p>
           {error.digest ? (

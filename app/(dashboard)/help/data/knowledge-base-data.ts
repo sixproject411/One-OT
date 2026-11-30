@@ -15,11 +15,11 @@ export const kbData: KBArticle[] = [
   {
     id: "kb-001",
     slug: "getting-started",
-    title: "Getting Started with OT-UPA Insight",
+    title: "Getting Started with One OT",
     description: "Quick introduction and initial setup guide to start using the platform",
     content: `
-      <h2>Welcome to OT-UPA Insight</h2>
-      <p>OT-UPA Insight is an IoT monitoring and control portal specifically designed for PT. Ultra Prima Abadi's Pandaan Factory. This platform allows you to monitor equipment in real-time, receive automated alerts, and manage all your IoT devices from a centralized dashboard.</p>
+      <h2>Welcome to One OT</h2>
+      <p>One OT is an IoT monitoring and control portal specifically designed for PT. Ultra Prima Abadi's Pandaan Factory. This platform allows you to monitor equipment in real-time, receive automated alerts, and manage all your IoT devices from a centralized dashboard.</p>
       
       <h3>Key Features</h3>
       <ul>
@@ -52,10 +52,10 @@ export const kbData: KBArticle[] = [
     id: "kb-002",
     slug: "creating-your-first-project",
     title: "Creating Your First Project",
-    description: "Step-by-step guide to create and set up a new project in OT-UPA Insight",
+    description: "Step-by-step guide to create and set up a new project in One OT",
     content: `
       <h2>Creating a New Project</h2>
-      <p>Projects are the main organizational unit in OT-UPA Insight. Each project contains multiple devices and associated data. Follow these steps to create your first project.</p>
+      <p>Projects are the main organizational unit in One OT. Each project contains multiple devices and associated data. Follow these steps to create your first project.</p>
 
       <h3>Step 1: Access Project Management</h3>
       <p>Click on <strong>Admin → Manage Projects</strong> in the sidebar (admin users only). You'll see a list of existing projects with options to create a new one.</p>
@@ -95,8 +95,8 @@ export const kbData: KBArticle[] = [
     title: "Understanding User Roles and Permissions",
     description: "Comprehensive overview of different user roles and what they can do",
     content: `
-      <h2>User Roles in OT-UPA Insight</h2>
-      <p>OT-UPA Insight has three main user roles, each with specific permissions designed for different job functions.</p>
+      <h2>User Roles in One OT</h2>
+      <p>One OT has three main user roles, each with specific permissions designed for different job functions.</p>
 
       <h3>Plant Worker</h3>
       <p><strong>Primary Responsibility:</strong> Monitor equipment status and respond to alerts</p>
@@ -149,11 +149,11 @@ export const kbData: KBArticle[] = [
     description: "Complete guide to add IoT devices to your project",
     content: `
       <h2>Adding Devices to Your Project</h2>
-      <p>Devices are the IoT sensors and controllers that send data to OT-UPA Insight. This guide walks you through adding a device to your project.</p>
+      <p>Devices are the IoT sensors and controllers that send data to One OT. This guide walks you through adding a device to your project.</p>
 
       <h3>Prerequisites</h3>
       <ul>
-        <li>A device that is compatible with OT-UPA Insight</li>
+        <li>A device that is compatible with One OT</li>
         <li>Device is powered on and ready for configuration</li>
         <li>Your factory WiFi network name (SSID) and password</li>
         <li>Access to the project (Engineer or Supervisor role)</li>
@@ -181,7 +181,7 @@ export const kbData: KBArticle[] = [
       </ol>
 
       <h3>Step 4: Connect the Device</h3>
-      <p>Back in OT-UPA Insight, click <strong>Connect Device</strong>. The system will search for the device on your network. This may take 30-60 seconds.</p>
+      <p>Back in One OT, click <strong>Connect Device</strong>. The system will search for the device on your network. This may take 30-60 seconds.</p>
 
       <h3>Step 5: Verify Connection</h3>
       <p>Once connected, you should see:</p>
@@ -222,7 +222,7 @@ export const kbData: KBArticle[] = [
     description: "Learn about network setup and troubleshooting connectivity",
     content: `
       <h2>Device Connectivity Requirements</h2>
-      <p>OT-UPA Insight devices require stable network connectivity to function properly. This guide covers network requirements and troubleshooting.</p>
+      <p>One OT devices require stable network connectivity to function properly. This guide covers network requirements and troubleshooting.</p>
 
       <h3>Network Requirements</h3>
       <ul>
@@ -291,7 +291,7 @@ export const kbData: KBArticle[] = [
     description: "Complete list of compatible devices and specifications",
     content: `
       <h2>Supported Devices</h2>
-      <p>OT-UPA Insight supports the following IoT devices. Each device has specific capabilities and requirements.</p>
+      <p>One OT supports the following IoT devices. Each device has specific capabilities and requirements.</p>
 
       <h3>Tray Watcher</h3>
       <p><strong>Purpose:</strong> Track production trays and detect tray loss/damage</p>
@@ -370,7 +370,7 @@ export const kbData: KBArticle[] = [
     description: "Guide to configure monitoring rules and alert notifications",
     content: `
       <h2>Monitoring and Alerts</h2>
-      <p>OT-UPA Insight can automatically monitor device data and alert you when conditions exceed configured thresholds. This guide explains how to set up monitoring and alerts.</p>
+      <p>One OT can automatically monitor device data and alert you when conditions exceed configured thresholds. This guide explains how to set up monitoring and alerts.</p>
 
       <h3>Understanding Alerts</h3>
       <p>An alert is a notification triggered when a device reading exceeds a configured threshold. Alert types include:</p>
@@ -441,7 +441,7 @@ export const kbData: KBArticle[] = [
     description: "Learn how to read and interpret the main dashboard",
     content: `
       <h2>Dashboard Overview</h2>
-      <p>The main dashboard in OT-UPA Insight provides a centralized view of all your projects and devices. This guide explains each component.</p>
+      <p>The main dashboard in One OT provides a centralized view of all your projects and devices. This guide explains each component.</p>
 
       <h3>Dashboard Layout</h3>
       <p>The dashboard is organized into several sections:</p>
@@ -530,7 +530,7 @@ export const kbData: KBArticle[] = [
     description: "Learn how to review and interpret activity logs",
     content: `
       <h2>Activity Logs</h2>
-      <p>The Activity Log records every action and event in OT-UPA Insight. This provides a complete audit trail of system usage and device behavior.</p>
+      <p>The Activity Log records every action and event in One OT. This provides a complete audit trail of system usage and device behavior.</p>
 
       <h3>Accessing Activity Logs</h3>
       <p>Click <strong>Activity</strong> in the sidebar to view the activity log. You'll see a table with recent activities, paginated 10 entries per page.</p>
@@ -755,7 +755,7 @@ export const kbData: KBArticle[] = [
     description: "Guide to export project data in various formats",
     content: `
       <h2>Data Export</h2>
-      <p>OT-UPA Insight allows you to export your data for further analysis, reporting, or archival purposes. This guide explains how to export your data.</p>
+      <p>One OT allows you to export your data for further analysis, reporting, or archival purposes. This guide explains how to export your data.</p>
 
       <h3>What Can Be Exported</h3>
       <ul>
@@ -866,8 +866,8 @@ export const kbData: KBArticle[] = [
     title: "Best Practices for Device Management",
     description: "Tips and recommendations for optimal system usage",
     content: `
-      <h2>Best Practices for OT-UPA Insight</h2>
-      <p>Follow these recommendations to get the most out of OT-UPA Insight and ensure reliable operation of your monitoring system.</p>
+      <h2>Best Practices for One OT</h2>
+      <p>Follow these recommendations to get the most out of One OT and ensure reliable operation of your monitoring system.</p>
 
       <h3>Device Placement and Installation</h3>
       <ul>

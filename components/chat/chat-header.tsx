@@ -65,7 +65,7 @@ export function ChatHeader({
           <div className="hidden md:block">
             <h2 className="text-sm font-semibold">UPA-Bot</h2>
             <p className="text-xs text-muted-foreground">
-              Asisten Manis OT-UPA Insight 🧇
+              Asisten Manis One OT 🧇
             </p>
           </div>
         </div>

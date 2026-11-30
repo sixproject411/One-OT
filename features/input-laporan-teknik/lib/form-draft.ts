@@ -1,8 +1,9 @@
-import type { SparePartUsage } from "../model/types"
+import type { LineStopInterval, SparePartUsage } from "../model/types"
 
 export interface FormDraft<T> {
   values: T
   spareParts: SparePartUsage[]
+  lineStops?: LineStopInterval[]
   savedAt: number
 }
 
@@ -27,10 +28,15 @@ export function readFormDraft<T>(key: string): FormDraft<T> | null {
   }
 }
 
-export function writeFormDraft<T>(key: string, values: T, spareParts: SparePartUsage[]) {
+export function writeFormDraft<T>(
+  key: string,
+  values: T,
+  spareParts: SparePartUsage[],
+  lineStops?: LineStopInterval[]
+) {
   if (typeof window === "undefined") return
   try {
-    const draft: FormDraft<T> = { values, spareParts, savedAt: Date.now() }
+    const draft: FormDraft<T> = { values, spareParts, lineStops, savedAt: Date.now() }
     window.sessionStorage.setItem(key, JSON.stringify(draft))
   } catch (error) {
     console.error("Gagal menyimpan draft formulir:", error)

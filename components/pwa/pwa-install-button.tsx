@@ -36,8 +36,8 @@ export function PwaInstallButton() {
         variant="ghost"
         size="icon"
         className="size-9"
-        aria-label="Pasang OT-UPA Insight"
-        title="Pasang OT-UPA Insight"
+        aria-label="Pasang One OT"
+        title="Pasang One OT"
         disabled={installing}
         onClick={onInstall}
       >
@@ -46,7 +46,7 @@ export function PwaInstallButton() {
       <Dialog open={iosGuideOpen} onOpenChange={setIosGuideOpen}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Pasang OT-UPA Insight</DialogTitle>
+            <DialogTitle>Pasang One OT</DialogTitle>
             <DialogDescription>Tambahkan aplikasi ke layar utama iPhone atau iPad.</DialogDescription>
           </DialogHeader>
           <ol className="space-y-3 text-sm text-muted-foreground">

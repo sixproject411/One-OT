@@ -37,7 +37,7 @@ import { CATEGORY_LABELS, TECHNICAL_RECORD_TYPE_LABELS } from "../model/constant
 import {
   captureSchemas,
 } from "../model/capture-schema"
-import type { KerusakanCategory, LaporanTeknik, MeterRecordType, ReportAttachment, ReportAttachmentCategory, SparePartUsage, TechnicalRecordType } from "../model/types"
+import type { KerusakanCategory, LaporanTeknik, LineStopInterval, MeterRecordType, ReportAttachment, ReportAttachmentCategory, SparePartUsage, TechnicalRecordType } from "../model/types"
 import type { Machine } from "../model/types"
 import {
   getJamKerjaFromTime,
@@ -45,10 +45,17 @@ import {
   normalizeJamKerja,
   resolveReportJamKerja,
 } from "../lib/jam-kerja"
+import {
+  calculateLineStopIntervalMinutes,
+  calculateTotalLineStopMinutes,
+  normalizeLineStops,
+  validateLineStopEntry,
+} from "../lib/line-stop"
 import { clearFormDraft, formDraftKey, readFormDraft, writeFormDraft } from "../lib/form-draft"
 import { buildRecordCode } from "../lib/record-code"
 import { requestSheetSync } from "../lib/sheet-sync-client"
 import { AttachmentThumbnail } from "./attachment-thumbnail"
+import { GasMeterBatchForm } from "./gas-meter-batch-form"
 import { PhotoInput } from "./photo-input"
 
 interface CaptureEntryPageProps {
@@ -394,6 +401,13 @@ function reportToFormValues(report: LaporanTeknik, type: TechnicalRecordType): C
 }
 
 export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) {
+  if (type === "gas-meter" && !editReportId) {
+    return <GasMeterBatchForm />
+  }
+  return <StandardCaptureEntryPage type={type} editReportId={editReportId} />
+}
+
+function StandardCaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) {
   const isEditing = Boolean(editReportId)
   const draftKey = formDraftKey(type, editReportId)
   const router = useRouter()
@@ -409,6 +423,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
   const [beforeFiles, setBeforeFiles] = useState<File[]>([])
   const [afterFiles, setAfterFiles] = useState<File[]>([])
   const [spareParts, setSpareParts] = useState<SparePartUsage[]>([{ name: "", quantity: 1 }])
+  const [lineStops, setLineStops] = useState<LineStopInterval[]>([{ lineStop: "", lineStart: "" }])
   const [saving, setSaving] = useState(false)
   const [nomorLkmLoading, setNomorLkmLoading] = useState(false)
   const [lastMeterReading, setLastMeterReading] = useState<number | null>(null)
@@ -431,17 +446,26 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
         || getJamKerjaFromTime(saved.dateTime || currentDateTime()),
     } as CaptureFormState)
     setSpareParts(draft.spareParts.length ? draft.spareParts : [{ name: "", quantity: 1 }])
+    const restoredLineStops = Array.isArray(draft.lineStops) && draft.lineStops.length > 0
+      ? draft.lineStops
+      : saved.lineStop || saved.lineStart
+        ? [{ lineStop: saved.lineStop ?? "", lineStart: saved.lineStart ?? "" }]
+        : [{ lineStop: "", lineStart: "" }]
+    setLineStops(restoredLineStops)
     setDraftRestored(true)
   }, [draftKey, isEditing, type])
 
   useEffect(() => {
     if (isEditing || !draftLoadedRef.current) return
-    writeFormDraft(draftKey, values, spareParts)
-  }, [draftKey, isEditing, values, spareParts])
+    writeFormDraft(draftKey, values, spareParts, lineStops)
+  }, [draftKey, isEditing, values, spareParts, lineStops])
 
   const isMeter = type.endsWith("-meter")
+  const isGasMeter = type === "gas-meter"
   const isLkm = type === "lkm"
   const isWorkOrder = isWorkOrderType(type)
+  const effectiveMeterName = isGasMeter ? values.line.trim() : values.meterName.trim()
+  const effectiveMeterUnit = isGasMeter ? "M3" : values.unit.trim()
   const selectedMachine = findMachineByInput(machines, values.machineId)
   const machineInputValue = selectedMachine && values.machineId === selectedMachine.id
     ? selectedMachine.name
@@ -489,6 +513,8 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
             ? report.recordData.sparePartsUsed
             : [{ name: "", quantity: 1 }]
         )
+        const loadedLineStops = normalizeLineStops(report.recordData as Record<string, unknown> | undefined)
+        setLineStops(loadedLineStops.length > 0 ? loadedLineStops : [{ lineStop: "", lineStart: "" }])
       })
       .catch((error) => {
         console.error(error)
@@ -575,14 +601,14 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
       : peekNextMeterNumber(values.dateTime, meterType)
 
     setNomorLkmLoading(true)
-    Promise.all([numberRequest, getLatestMeterIdentity(meterType, editReportId)])
+    Promise.all([numberRequest, isGasMeter ? Promise.resolve(null) : getLatestMeterIdentity(meterType, editReportId)])
       .then(([nomor, identity]) => {
         if (!active) return
         setValues((current) => ({
           ...current,
           nomorLkm: nomor ?? current.nomorLkm,
-          meterName: current.meterName || identity?.meterName || "",
-          unit: current.unit || identity?.unit || "",
+          meterName: isGasMeter ? "" : (current.meterName || identity?.meterName || ""),
+          unit: isGasMeter ? "M3" : (current.unit || identity?.unit || ""),
         }))
       })
       .catch((error) => {
@@ -598,10 +624,10 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
     return () => {
       active = false
     }
-  }, [editReportId, isEditing, isMeter, type, values.dateTime])
+  }, [editReportId, isEditing, isGasMeter, isMeter, type, values.dateTime])
 
   useEffect(() => {
-    if (!isMeter || !values.dateTime || !values.meterName.trim()) {
+    if (!isMeter || !values.dateTime || !effectiveMeterName) {
       setLastMeterReading(null)
       return
     }
@@ -609,7 +635,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
     let active = true
     getLastMeterRecord(
       type as MeterRecordType,
-      values.meterName,
+      effectiveMeterName,
       values.dateTime,
       editReportId
     )
@@ -627,7 +653,7 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
     return () => {
       active = false
     }
-  }, [editReportId, isMeter, type, values.dateTime, values.meterName])
+  }, [editReportId, isMeter, type, values.dateTime, effectiveMeterName])
 
   const actor = {
     uid: user?.uid ?? "",
@@ -662,6 +688,29 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
   function removeSparePart(index: number) {
     setSpareParts((current) => current.length === 1 ? [{ name: "", quantity: 1 }] : current.filter((_, itemIndex) => itemIndex !== index))
   }
+
+  function updateLineStop(index: number, field: keyof LineStopInterval, value: string) {
+    setLineStops((current) => current.map((item, itemIndex) => (
+      itemIndex === index ? { ...item, [field]: value } : item
+    )))
+  }
+
+  function addLineStop() {
+    setLineStops((current) => [...current, { lineStop: "", lineStart: "" }])
+  }
+
+  function removeLineStop(index: number) {
+    setLineStops((current) =>
+      current.length === 1
+        ? [{ lineStop: "", lineStart: "" }]
+        : current.filter((_, itemIndex) => itemIndex !== index)
+    )
+  }
+
+  const totalLineStopMinutes = calculateTotalLineStopMinutes(lineStops)
+  const completedLineStopCount = lineStops.filter(
+    (item) => item.lineStop.trim() && item.lineStart.trim()
+  ).length
 
   const visibleExistingAttachments = existingAttachments.filter(
     (attachment) => !removedAttachmentPaths.includes(attachment.path)
@@ -766,6 +815,22 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
           toast.error("Urutan waktu downtime harus A, B, C, lalu D dan tidak boleh mundur.")
           return
         }
+        if (isLkm) {
+          for (let index = 0; index < lineStops.length; index += 1) {
+            const check = validateLineStopEntry(lineStops[index]!)
+            if (!check.valid) {
+              const prefix = lineStops.length > 1 ? `Line Stop #${index + 1}: ` : ""
+              toast.error(`${prefix}${check.message}`)
+              return
+            }
+          }
+        }
+        const filledLineStops = isLkm
+          ? lineStops
+              .map((item) => ({ lineStop: item.lineStop.trim(), lineStart: item.lineStart.trim() }))
+              .filter((item) => item.lineStop && item.lineStart)
+          : []
+        const totalLineStopMenit = calculateTotalLineStopMinutes(filledLineStops)
         setSaving(true)
         try {
           const generateNumber = type === "lkm"
@@ -805,8 +870,10 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                 waktuDikerjakan: values.waktuDikerjakan,
                 waktuSelesai: values.waktuSelesai,
                 waktuDiserahkan: values.waktuDiserahkan,
-                lineStop: values.lineStop,
-                lineStart: values.lineStart,
+                lineStop: filledLineStops[0]?.lineStop ?? "",
+                lineStart: filledLineStops[0]?.lineStart ?? "",
+                lineStops: filledLineStops,
+                totalLineStopMenit,
                 downtime: calculateDowntimeMinutes(values.waktuDiterima, values.waktuDiserahkan),
               })
             : type === "pm"
@@ -853,6 +920,8 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                     waktuDiserahkan: data.waktuDiserahkan,
                     lineStop: data.lineStop,
                     lineStart: data.lineStart,
+                    lineStops: data.lineStops ?? [],
+                    totalLineStopMenit: data.totalLineStopMenit ?? 0,
                   }
                 : "nomorPm" in data
                   ? {
@@ -889,16 +958,18 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
           const reading = values.reading === "" ? Number.NaN : Number(values.reading)
           // Ambil ulang pembacaan terakhir saat submit supaya selisih tidak
           // memakai state yang sudah usang saat form dibuka lama.
-          const last = await getLastMeterRecord(type, values.meterName, values.dateTime, editReportId)
+          const meterIdentity = type === "gas-meter" ? values.line.trim() : values.meterName.trim()
+          const meterUnit = type === "gas-meter" ? "M3" : values.unit
+          const last = await getLastMeterRecord(type, meterIdentity, values.dateTime, editReportId)
           setLastMeterReading(last?.reading ?? null)
           const usage = last ? reading - last.reading : 0
           const parsed = captureSchemas[type].safeParse({
             ...common,
             nomorMeter,
-            meterName: values.meterName,
+            meterName: meterIdentity,
             reading,
             usage,
-            unit: values.unit,
+            unit: meterUnit,
           })
           if (!parsed.success) {
             toast.error(parsed.error.issues[0]?.message ?? "Data meteran belum valid.")
@@ -1129,27 +1200,31 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                       </SelectContent>
                     </Select>
                   </div>
+                  {!isGasMeter && (
+                    <div className="space-y-2">
+                      <Label htmlFor="meterName">Identitas meter</Label>
+                      <Input id="meterName" value={values.meterName} onChange={(event) => setField("meterName", event.target.value)} placeholder="Diisi otomatis dari pencatatan terakhir" />
+                    </div>
+                  )}
                   <div className="space-y-2">
-                    <Label htmlFor="meterName">Identitas meter</Label>
-                    <Input id="meterName" value={values.meterName} onChange={(event) => setField("meterName", event.target.value)} placeholder="Diisi otomatis dari pencatatan terakhir" />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="reading">Angka pembacaan</Label>
+                    <Label htmlFor="reading">Angka pembacaan{isGasMeter ? " (M3)" : ""}</Label>
                     <Input id="reading" type="number" min="0" step="any" value={values.reading} onChange={(event) => setField("reading", event.target.value)} />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="meterUsage">Pemakaian / Selisih</Label>
                     <Input
                       id="meterUsage"
-                      value={meterUsage === null ? "-" : `${meterUsage} ${values.unit}`.trim()}
+                      value={meterUsage === null ? "-" : `${meterUsage} ${effectiveMeterUnit}`.trim()}
                       readOnly
                       placeholder="Otomatis dari pencatatan terakhir"
                     />
                   </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="unit">Satuan</Label>
-                    <Input id="unit" value={values.unit} onChange={(event) => setField("unit", event.target.value)} placeholder="Isi sesuai satuan pada meter" />
-                  </div>
+                  {!isGasMeter && (
+                    <div className="space-y-2">
+                      <Label htmlFor="unit">Satuan</Label>
+                      <Input id="unit" value={values.unit} onChange={(event) => setField("unit", event.target.value)} placeholder="Isi sesuai satuan pada meter" />
+                    </div>
+                  )}
                 </>
               ) : (
                 <>
@@ -1235,14 +1310,6 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                         <Label htmlFor="waktuD">Waktu Diterima</Label>
                         <Input id="waktuD" type="datetime-local" value={values.waktuDiserahkan} onChange={(event) => setField("waktuDiserahkan", event.target.value)} />
                       </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="lineStop">Line Stop (opsional)</Label>
-                        <Input id="lineStop" type="datetime-local" value={values.lineStop} onChange={(event) => setField("lineStop", event.target.value)} />
-                      </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="lineStart">Line Start (opsional)</Label>
-                        <Input id="lineStart" type="datetime-local" value={values.lineStart} onChange={(event) => setField("lineStart", event.target.value)} />
-                      </div>
                     </div>
                   </div>
                 ) : (
@@ -1252,19 +1319,104 @@ export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) 
                   </div>
                 )}
                 {isLkm && (
-                  <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-gradient-to-r from-amber-50 to-white p-4 transition-shadow hover:shadow-sm">
-                    <div className="flex items-center gap-3">
-                      <div className="rounded-md bg-amber-100 p-2">
-                        <Clock3 className="h-4 w-4 text-amber-700" />
+                  <div className="space-y-3 rounded-xl border bg-muted/10 p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2">
+                        <Clock3 className="h-4 w-4 text-muted-foreground" />
+                        <Label>Line Stop &amp; Line Start (opsional)</Label>
                       </div>
-                      <div>
-                        <p className="text-xs font-medium uppercase tracking-wide text-amber-800/80">Total downtime</p>
-                        <p className="text-sm text-muted-foreground">Dihitung dari Waktu A sampai Waktu D</p>
-                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={addLineStop}
+                        className="gap-2 transition-all hover:border-primary/50 hover:bg-primary/5"
+                      >
+                        <Plus className="h-4 w-4" />
+                        Tambah line stop
+                      </Button>
                     </div>
-                    <p className="text-xl font-semibold tabular-nums text-amber-900">
-                      {calculateDowntimeMinutes(values.waktuDiterima, values.waktuDiserahkan)} menit
-                    </p>
+                    {lineStops.map((item, index) => {
+                      const entryMinutes = calculateLineStopIntervalMinutes(item.lineStop, item.lineStart)
+                      const hasEntryTimes = Boolean(item.lineStop.trim() && item.lineStart.trim())
+                      return (
+                        <div key={index} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
+                          <div className="space-y-2">
+                            <Label htmlFor={`lineStop-${index}`}>
+                              {lineStops.length > 1 ? `Line Stop #${index + 1}` : "Line Stop (opsional)"}
+                              {lineStops.length > 1 && hasEntryTimes && (
+                                <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                  ({entryMinutes} menit)
+                                </span>
+                              )}
+                            </Label>
+                            <Input
+                              id={`lineStop-${index}`}
+                              type="datetime-local"
+                              value={item.lineStop}
+                              onChange={(event) => updateLineStop(index, "lineStop", event.target.value)}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label htmlFor={`lineStart-${index}`}>
+                              {lineStops.length > 1 ? `Line Start #${index + 1}` : "Line Start (opsional)"}
+                            </Label>
+                            <Input
+                              id={`lineStart-${index}`}
+                              type="datetime-local"
+                              value={item.lineStart}
+                              onChange={(event) => updateLineStop(index, "lineStart", event.target.value)}
+                            />
+                          </div>
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="icon"
+                            className="sm:mt-6"
+                            onClick={() => removeLineStop(index)}
+                            aria-label={`Hapus line stop ${index + 1}`}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
+                {isLkm && (
+                  <div className="grid gap-3 md:grid-cols-2">
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-gradient-to-r from-amber-50 to-white p-4 transition-shadow hover:shadow-sm">
+                      <div className="flex items-center gap-3">
+                        <div className="rounded-md bg-amber-100 p-2">
+                          <Clock3 className="h-4 w-4 text-amber-700" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-medium uppercase tracking-wide text-amber-800/80">Repair Time</p>
+                          <p className="text-sm text-muted-foreground">Dihitung dari Waktu A sampai Waktu D</p>
+                        </div>
+                      </div>
+                      <p className="shrink-0 whitespace-nowrap text-xl font-semibold tabular-nums text-amber-900">
+                        {calculateDowntimeMinutes(values.waktuDiterima, values.waktuDiserahkan)} menit
+                      </p>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 rounded-lg border border-rose-200 bg-gradient-to-r from-rose-50 to-white p-4 transition-shadow hover:shadow-sm">
+                      <div className="flex items-center gap-3">
+                        <div className="rounded-md bg-rose-100 p-2">
+                          <Clock3 className="h-4 w-4 text-rose-700" />
+                        </div>
+                        <div>
+                          <p className="text-xs font-medium uppercase tracking-wide text-rose-800/80">Downtime Line Stop</p>
+                          <p className="text-sm text-muted-foreground">
+                            {completedLineStopCount > 1
+                              ? `Dihitung dari ${completedLineStopCount} kejadian Line Stop`
+                              : "Dihitung dari Line Stop sampai Line Start"}
+                          </p>
+                        </div>
+                      </div>
+                      <p className="shrink-0 whitespace-nowrap text-xl font-semibold tabular-nums text-rose-900">
+                        {totalLineStopMinutes} menit
+                      </p>
+                    </div>
                   </div>
                 )}
                 <div className="space-y-3 rounded-xl border bg-muted/10 p-4">

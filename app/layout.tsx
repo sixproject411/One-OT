@@ -44,16 +44,16 @@ export const metadata: Metadata = {
     apple: [{ url: "/icons/apple-touch-icon-180.png", sizes: "180x180", type: "image/png" }],
   },
   title: {
-    default: "OT-UPA Insight",
-    template: "%s | OT-UPA Insight",
+    default: "One OT",
+    template: "%s | One OT",
   },
   description:
     "Portal pemantauan IoT dan manajemen produksi PT Ultra Prima Abadi (OT Group) Pandaan.",
   openGraph: {
     type: "website",
     locale: "id_ID",
-    siteName: "OT-UPA Insight",
-    title: "OT-UPA Insight",
+    siteName: "One OT",
+    title: "One OT",
     description:
       "Portal pemantauan IoT dan manajemen produksi PT Ultra Prima Abadi (OT Group) Pandaan.",
     url: "/",

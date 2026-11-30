@@ -215,6 +215,50 @@ export async function getLastMeterRecord(
   return null
 }
 
+/**
+ * Mengambil pembacaan terakhir untuk seluruh titik meteran gas dalam 1 query
+ * (dipakai form batch agar tidak melakukan 14+ query terpisah per titik).
+ */
+export async function getLatestGasReadingsBefore(
+  dateTime: string
+): Promise<Record<string, number>> {
+  const readingDate = new Date(dateTime)
+  if (Number.isNaN(readingDate.getTime())) return {}
+
+  const reportsQuery = query(
+    reportsRef(),
+    where("recordType", "==", "gas-meter"),
+    where("tanggalKejadian", "<", Timestamp.fromDate(readingDate)),
+    orderBy("tanggalKejadian", "desc"),
+    limit(120)
+  )
+  const snapshot = await getDocs(reportsQuery)
+  const byLocation: Record<string, number> = {}
+
+  for (const item of snapshot.docs) {
+    const data = item.data() as Partial<LaporanTeknik>
+    const batchReadings = data.recordData?.gasReadings
+    if (Array.isArray(batchReadings) && batchReadings.length > 0) {
+      for (const entry of batchReadings) {
+        const key = entry?.location?.trim().toLowerCase()
+        if (!key || key in byLocation) continue
+        if (typeof entry.reading === "number" && Number.isFinite(entry.reading)) {
+          byLocation[key] = entry.reading
+        }
+      }
+      continue
+    }
+
+    const reading = data.recordData?.reading
+    if (typeof reading !== "number" || !Number.isFinite(reading)) continue
+    const key = (data.line?.trim() || data.recordData?.meterName?.trim() || data.machineName?.trim() || "").toLowerCase()
+    if (!key || key in byLocation) continue
+    byLocation[key] = reading
+  }
+
+  return byLocation
+}
+
 /** Tampilan live hanya memuat laporan terbaru; riwayat diambil bertahap. */
 export const LIVE_REPORT_LIMIT = 50
 

@@ -130,7 +130,7 @@ export function AppSidebar() {
             <LayoutGrid className="h-5 w-5" />
           </div>
           <div className="group-data-[collapsible=icon]:hidden">
-            <p className="text-sm font-semibold">OT-UPA Insight</p>
+            <p className="text-sm font-semibold">One OT</p>
             <p className="text-xs text-muted-foreground">Project console</p>
           </div>
         </Link>

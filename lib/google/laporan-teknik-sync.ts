@@ -4,6 +4,13 @@ import { Readable } from "node:stream"
 import { google } from "googleapis"
 import { Timestamp, type Firestore } from "firebase-admin/firestore"
 
+import {
+  calculateLineStopMinutesFromSheetCells,
+  formatLineStopColumn,
+  normalizeLineStops,
+  resolveTotalLineStopMinutes,
+} from "../../features/input-laporan-teknik/lib/line-stop"
+
 type SheetsClient = ReturnType<typeof google.sheets>
 type DriveClient = ReturnType<typeof google.drive>
 
@@ -77,16 +84,18 @@ function workflowHeaders(isLkm: boolean, photoHeader = "Link Foto LKM"): string[
     }
     return headers
   }
-  // Hanya LKM yang memiliki downtime, tepat setelah Line Start.
-  headers.splice(17, 0, "Downtime Menit")
+  // Hanya LKM yang memiliki repair time & downtime line stop, tepat setelah Line Start.
+  headers.splice(17, 0, "Repair Time Menit", "Downtime Line Stop Menit")
   return headers
 }
+
+const GAS_METER_HEADERS = METER_HEADERS.filter((header) => header !== "Nama Meter")
 
 export const SHEET_HEADERS: Record<SheetTitle, string[]> = {
   LKM: [...workflowHeaders(true), REPORT_ID_HEADER],
   PM: [...workflowHeaders(false), REPORT_ID_HEADER],
   LKT: [...workflowHeaders(false, "Link Foto LKT"), REPORT_ID_HEADER],
-  Gas: [...METER_HEADERS, REPORT_ID_HEADER],
+  Gas: [...GAS_METER_HEADERS, REPORT_ID_HEADER],
   Listrik: [...METER_HEADERS, REPORT_ID_HEADER],
   Air: [...METER_HEADERS, REPORT_ID_HEADER],
 }
@@ -436,6 +445,9 @@ export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] 
       ? stringValue(data.kodeDowntime)
       : sheet === "PM" ? stringValue(data.kodePm) : stringValue(data.kodeLkt)
 
+    const lineStops = sheet === "LKM" ? normalizeLineStops(data) : []
+    const totalLineStopMenit = sheet === "LKM" ? resolveTotalLineStopMinutes(data) : 0
+
     return [
       formatSheetDate(report.tanggalKejadian, false),
       sheetDocumentNumber(sheet, report),
@@ -454,9 +466,10 @@ export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] 
             stringValue(data.waktuDikerjakan),
             stringValue(data.waktuSelesai),
             stringValue(data.waktuDiserahkan),
-            stringValue(data.lineStop),
-            stringValue(data.lineStart),
+            formatLineStopColumn(lineStops, "lineStop"),
+            formatLineStopColumn(lineStops, "lineStart"),
             numberValue(report.downtimeMenit),
+            totalLineStopMenit,
           ]
         : []),
       sparePartsLabel(data.sparePartsUsed),
@@ -471,13 +484,44 @@ export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] 
     meter: ["meter", "lkm", "support", ""],
   })
 
+  if (sheet === "Gas") {
+    const gasReadings = Array.isArray(data.gasReadings)
+      ? data.gasReadings.filter((item): item is { location?: unknown; reading?: unknown; usage?: unknown; unit?: unknown } =>
+          Boolean(item && typeof item === "object")
+        )
+      : []
+
+    if (gasReadings.length > 0) {
+      const readingSummary = gasReadings
+        .map((item) => `${stringValue(item.location)}: ${String(numberValue(item.reading))} M3`)
+        .join("\n")
+      const locationList = gasReadings
+        .map((item) => stringValue(item.location))
+        .filter(Boolean)
+        .join("\n")
+      return [
+        formatSheetDate(report.tanggalKejadian, true),
+        jamKerja,
+        sheetDocumentNumber(sheet, report),
+        readingSummary,
+        "M3",
+        numberValue(data.usage),
+        photos.meter,
+        stringValue(report.machineName) || "Rekap Meteran Gas",
+        locationList || stringValue(report.line),
+        stringValue(data.timKerja),
+        report.id,
+      ]
+    }
+  }
+
   return [
     formatSheetDate(report.tanggalKejadian, true),
     jamKerja,
     sheetDocumentNumber(sheet, report),
-    stringValue(data.meterName),
+    ...(sheet === "Gas" ? [] : [stringValue(data.meterName)]),
     numberValue(data.reading),
-    stringValue(data.unit),
+    sheet === "Gas" ? (stringValue(data.unit) || "M3") : stringValue(data.unit),
     numberValue(data.usage),
     photos.meter,
     stringValue(report.machineName) || stringValue(data.nomorMesin),
@@ -548,9 +592,59 @@ async function ensureTabs(sheets: SheetsClient, spreadsheetId: string): Promise<
   return tabs
 }
 
+const SHEET_HEADER_ALIASES: Record<string, string[]> = {
+  "Repair Time Menit": ["Downtime Menit"],
+  "Downtime Line Stop Menit": ["Total Line Stop Menit"],
+}
+
+/**
+ * Memetakan ulang baris Sheet lama ke susunan header baru berdasarkan nama kolom
+ * agar penambahan atau perubahan nama kolom (mis. Repair Time Menit & Downtime
+ * Line Stop Menit) tidak menggeser atau merusak data yang sudah ada di Sheet.
+ */
+export function remapSheetRowsForHeaders(
+  existingHeaders: string[],
+  expectedHeaders: string[],
+  rows: unknown[][]
+): unknown[][] {
+  const existingIndex = new Map<string, number>()
+  existingHeaders.forEach((header, index) => {
+    const key = stringValue(header).trim()
+    if (key && !existingIndex.has(key)) existingIndex.set(key, index)
+  })
+
+  const lineStopIndex = existingIndex.get("Line Stop")
+  const lineStartIndex = existingIndex.get("Line Start")
+
+  return rows.map((row) =>
+    expectedHeaders.map((header) => {
+      const directIndex = existingIndex.get(header)
+      if (directIndex !== undefined) {
+        return row[directIndex] ?? ""
+      }
+      const aliasIndex = SHEET_HEADER_ALIASES[header]
+        ?.map((alias) => existingIndex.get(alias))
+        .find((index) => index !== undefined)
+      if (aliasIndex !== undefined) {
+        return row[aliasIndex] ?? ""
+      }
+      if (
+        header === "Downtime Line Stop Menit"
+        && lineStopIndex !== undefined
+        && lineStartIndex !== undefined
+      ) {
+        return calculateLineStopMinutesFromSheetCells(row[lineStopIndex], row[lineStartIndex])
+      }
+      return ""
+    })
+  )
+}
+
 /**
  * Sembunyikan kolom ID laporan agar tampilan petugas tetap sama seperti
  * sebelumnya, sementara sync masih bisa memakai identitas yang unik.
+ * Kolom operasional di sebelah kirinya ikut dipastikan terlihat bila jumlah
+ * kolom bertambah dari layout lama.
  */
 async function hideReportIdColumn(
   sheets: SheetsClient,
@@ -561,19 +655,27 @@ async function hideReportIdColumn(
   const index = sheetIdColumn(sheet)
   if (index < 0 || typeof sheetId !== "number") return
 
+  const requests = []
+  if (index > 0) {
+    requests.push({
+      updateDimensionProperties: {
+        range: { sheetId, dimension: "COLUMNS", startIndex: 0, endIndex: index },
+        properties: { hiddenByUser: false },
+        fields: "hiddenByUser",
+      },
+    })
+  }
+  requests.push({
+    updateDimensionProperties: {
+      range: { sheetId, dimension: "COLUMNS", startIndex: index, endIndex: index + 1 },
+      properties: { hiddenByUser: true },
+      fields: "hiddenByUser",
+    },
+  })
+
   await sheets.spreadsheets.batchUpdate({
     spreadsheetId,
-    requestBody: {
-      requests: [
-        {
-          updateDimensionProperties: {
-            range: { sheetId, dimension: "COLUMNS", startIndex: index, endIndex: index + 1 },
-            properties: { hiddenByUser: true },
-            fields: "hiddenByUser",
-          },
-        },
-      ],
-    },
+    requestBody: { requests },
   })
 }
 
@@ -587,11 +689,35 @@ async function ensureHeader(
     spreadsheetId,
     range: `'${sheet}'!${READ_RANGE}`,
   })
-  const existing = current.data.values?.[0] ?? []
+  const existing = (current.data.values?.[0] ?? []).map((value) => stringValue(value))
   const expected = SHEET_HEADERS[sheet]
 
   if (existing.length === expected.length && existing.every((value, index) => value === expected[index])) {
     return
+  }
+
+  const hasMatchingHeaders = existing.some((header) => expected.includes(header))
+  if (hasMatchingHeaders) {
+    const full = await sheets.spreadsheets.values.get({
+      spreadsheetId,
+      range: `'${sheet}'!A:ZZ`,
+      valueRenderOption: "UNFORMATTED_VALUE",
+    })
+    const existingRows = (full.data.values ?? [])
+      .slice(1)
+      .filter((row) => row.some((cell) => stringValue(cell).trim()))
+
+    if (existingRows.length > 0) {
+      const remapped = remapSheetRowsForHeaders(existing, expected, existingRows)
+      await sheets.spreadsheets.values.update({
+        spreadsheetId,
+        range: `'${sheet}'!A1`,
+        valueInputOption: "RAW",
+        requestBody: { values: [expected, ...remapped] },
+      })
+      await hideReportIdColumn(sheets, spreadsheetId, sheet, sheetId)
+      return
+    }
   }
 
   await sheets.spreadsheets.values.update({

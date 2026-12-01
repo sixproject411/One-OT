@@ -20,6 +20,8 @@ export type SheetTitle = (typeof SHEET_TITLES)[number]
 /** Hanya kolom yang benar-benar dibutuhkan petugas yang ditampilkan di Sheet. */
 const WORKFLOW_HEADERS = [
   "Tanggal Kejadian",
+  "Bulan Kejadian",
+  "Tahun Kejadian",
   "Nomor Dokumen",
   "Kode Dokumen",
   "Jam Kerja",
@@ -85,11 +87,18 @@ function workflowHeaders(isLkm: boolean, photoHeader = "Link Foto LKM"): string[
     return headers
   }
   // Hanya LKM yang memiliki repair time & downtime line stop, tepat setelah Line Start.
-  headers.splice(17, 0, "Repair Time Menit", "Downtime Line Stop Menit")
+  const lineStartIndex = headers.indexOf("Line Start")
+  headers.splice(lineStartIndex >= 0 ? lineStartIndex + 1 : headers.length, 0, "Repair Time Menit", "Downtime Line Stop Menit")
   return headers
 }
 
 const GAS_METER_HEADERS = METER_HEADERS.filter((header) => header !== "Nama Meter")
+const WATER_METER_HEADERS = [
+  ...METER_HEADERS.slice(0, 7),
+  "pH",
+  "Debit",
+  ...METER_HEADERS.slice(7),
+]
 
 export const SHEET_HEADERS: Record<SheetTitle, string[]> = {
   LKM: [...workflowHeaders(true), REPORT_ID_HEADER],
@@ -97,7 +106,7 @@ export const SHEET_HEADERS: Record<SheetTitle, string[]> = {
   LKT: [...workflowHeaders(false, "Link Foto LKT"), REPORT_ID_HEADER],
   Gas: [...GAS_METER_HEADERS, REPORT_ID_HEADER],
   Listrik: [...METER_HEADERS, REPORT_ID_HEADER],
-  Air: [...METER_HEADERS, REPORT_ID_HEADER],
+  Air: [...WATER_METER_HEADERS, REPORT_ID_HEADER],
 }
 
 /** Rentang ini sengaja lebih lebar dari jumlah kolom agar aman saat header bertambah. */
@@ -227,6 +236,59 @@ function numberValue(value: unknown): number | "" {
 }
 
 const SHEET_TIME_ZONE = "Asia/Jakarta"
+
+const MONTH_NAMES_ID = [
+  "Januari",
+  "Februari",
+  "Maret",
+  "April",
+  "Mei",
+  "Juni",
+  "Juli",
+  "Agustus",
+  "September",
+  "Oktober",
+  "November",
+  "Desember",
+] as const
+
+const SHEET_DATE_CELL = /^(\d{1,2})\/(\d{1,2})\/(\d{4})/
+
+export function formatSheetDateParts(value: unknown): {
+  date: string
+  month: string
+  year: number | ""
+} {
+  const date = toDateValue(value)
+  if (!date) return { date: "", month: "", year: "" }
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: SHEET_TIME_ZONE,
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+  }).formatToParts(date)
+  const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? ""
+  const day = get("day")
+  const monthNum = Number(get("month"))
+  const yearNum = Number(get("year"))
+  return {
+    date: `${day}/${get("month")}/${get("year")}`,
+    month: MONTH_NAMES_ID[monthNum - 1] ?? "",
+    year: Number.isFinite(yearNum) && yearNum > 0 ? yearNum : "",
+  }
+}
+
+function parseDatePartsFromSheetCell(value: unknown): { month: string; year: number | "" } {
+  const text = stringValue(value).trim()
+  const match = SHEET_DATE_CELL.exec(text)
+  if (!match) return { month: "", year: "" }
+  const monthNum = Number(match[2])
+  const yearNum = Number(match[3])
+  return {
+    month: MONTH_NAMES_ID[monthNum - 1] ?? "",
+    year: Number.isFinite(yearNum) && yearNum > 0 ? yearNum : "",
+  }
+}
 
 function toDateValue(value: unknown): Date | null {
   if (!value) return null
@@ -447,9 +509,12 @@ export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] 
 
     const lineStops = sheet === "LKM" ? normalizeLineStops(data) : []
     const totalLineStopMenit = sheet === "LKM" ? resolveTotalLineStopMinutes(data) : 0
+    const dateParts = formatSheetDateParts(report.tanggalKejadian)
 
     return [
-      formatSheetDate(report.tanggalKejadian, false),
+      dateParts.date,
+      dateParts.month,
+      dateParts.year,
       sheetDocumentNumber(sheet, report),
       kodeDokumen,
       jamKerja,
@@ -523,6 +588,7 @@ export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] 
     numberValue(data.reading),
     sheet === "Gas" ? (stringValue(data.unit) || "M3") : stringValue(data.unit),
     numberValue(data.usage),
+    ...(sheet === "Air" ? [numberValue(data.ph), numberValue(data.debit)] : []),
     photos.meter,
     stringValue(report.machineName) || stringValue(data.nomorMesin),
     stringValue(report.line),
@@ -613,6 +679,7 @@ export function remapSheetRowsForHeaders(
     if (key && !existingIndex.has(key)) existingIndex.set(key, index)
   })
 
+  const dateIndex = existingIndex.get("Tanggal Kejadian")
   const lineStopIndex = existingIndex.get("Line Stop")
   const lineStartIndex = existingIndex.get("Line Start")
 
@@ -627,6 +694,10 @@ export function remapSheetRowsForHeaders(
         .find((index) => index !== undefined)
       if (aliasIndex !== undefined) {
         return row[aliasIndex] ?? ""
+      }
+      if ((header === "Bulan Kejadian" || header === "Tahun Kejadian") && dateIndex !== undefined) {
+        const parsed = parseDatePartsFromSheetCell(row[dateIndex])
+        return header === "Bulan Kejadian" ? parsed.month : parsed.year
       }
       if (
         header === "Downtime Line Stop Menit"

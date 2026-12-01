@@ -55,7 +55,7 @@ import { clearFormDraft, formDraftKey, readFormDraft, writeFormDraft } from "../
 import { buildRecordCode } from "../lib/record-code"
 import { requestSheetSync } from "../lib/sheet-sync-client"
 import { AttachmentThumbnail } from "./attachment-thumbnail"
-import { GasMeterBatchForm } from "./gas-meter-batch-form"
+import { MeterBatchForm } from "./gas-meter-batch-form"
 import { PhotoInput } from "./photo-input"
 
 interface CaptureEntryPageProps {
@@ -401,8 +401,8 @@ function reportToFormValues(report: LaporanTeknik, type: TechnicalRecordType): C
 }
 
 export function CaptureEntryPage({ type, editReportId }: CaptureEntryPageProps) {
-  if (type === "gas-meter" && !editReportId) {
-    return <GasMeterBatchForm />
+  if ((type === "gas-meter" || type === "electricity-meter" || type === "water-meter") && !editReportId) {
+    return <MeterBatchForm type={type} />
   }
   return <StandardCaptureEntryPage type={type} editReportId={editReportId} />
 }

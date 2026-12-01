@@ -91,11 +91,17 @@ export const gasMeterCaptureSchema = z.object({
 
 export const electricityMeterCaptureSchema = z.object({
   ...meterFields,
+  meterName: z.string().trim().max(120).optional().default(""),
+  unit: z.string().trim().min(1).max(30).default("kWh"),
   type: z.literal("electricity-meter"),
 })
 
 export const waterMeterCaptureSchema = z.object({
   ...meterFields,
+  meterName: z.string().trim().max(120).optional().default(""),
+  unit: z.string().trim().min(1).max(30).default("M3"),
+  ph: z.number().finite().min(0, "Nilai pH minimal 0").max(14, "Nilai pH maksimal 14").optional(),
+  debit: z.number().finite().min(0, "Nilai debit minimal 0").optional(),
   type: z.literal("water-meter"),
 })
 

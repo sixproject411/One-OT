@@ -60,6 +60,9 @@ export interface TechnicalRecordData {
   kodeLkt?: string
   nomorMeter?: string
   usage?: number
+  /** Meteran air saja: nilai pH dan debit (opsional). */
+  ph?: number
+  debit?: number
   timKerja?: string
   jamKerja?: JamKerja
   /** Legacy: laporan lama masih menyimpan nilai di field `shift`. */

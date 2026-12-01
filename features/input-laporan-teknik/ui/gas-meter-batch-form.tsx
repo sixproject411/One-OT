@@ -3,7 +3,21 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, BookmarkCheck, Camera, Gauge, Info, Loader2, Plus, RotateCcw, Save, Trash2, X } from "lucide-react"
+import {
+  ArrowLeft,
+  BookmarkCheck,
+  Camera,
+  Droplets,
+  Gauge,
+  Info,
+  Loader2,
+  Plus,
+  RotateCcw,
+  Save,
+  Trash2,
+  X,
+  Zap,
+} from "lucide-react"
 import { toast } from "sonner"
 
 import { Badge } from "@/components/ui/badge"
@@ -15,13 +29,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useAuth } from "@/lib/firebase/auth-context"
 import {
   createCaptureRecord,
-  getLatestGasReadingsBefore,
+  getLatestMeterReadingsBefore,
   getNextMeterNumber,
   uploadReportAttachments,
 } from "../data/reports-firestore"
 import { getJamKerjaFromTime, JAM_KERJA_OPTIONS } from "../lib/jam-kerja"
 import { requestSheetSync } from "../lib/sheet-sync-client"
 import { captureSchemas } from "../model/capture-schema"
+import type { MeterRecordType } from "../model/types"
 
 const TEAM_OPTIONS = ["Shift Pak Rudi", "Shift Pak Imam", "Shift Pak Alvin", "Repair", "Packing", "Utility", "WWTP"]
 
@@ -42,52 +57,128 @@ export const GAS_LOCATION_OPTIONS = [
   "Gas B Line 24",
 ] as const
 
-interface GasBatchRow {
+export const ELECTRICITY_LOCATION_OPTIONS = [
+  "Meteran gardu pln LWBP 1",
+  "Meteran gardu pln LWBP 2",
+  "Meteran gardu pln WBP",
+  "Meteran mdp LWBP",
+  "Meteran mdp WBP",
+  "SDP L 9 tarif 1",
+  "SDP L 9 tarif 2",
+  "SDP L 18 tarif 1",
+  "SDP L 18 tarif 2",
+  "SDP L 19 tarif 1",
+  "SDP L 20 tarif 1",
+  "SDP L 20 tarif 2",
+  "SDP L 21–22 tarif 1",
+  "SDP L 21–22 tarif 2",
+  "SDP L 23–24 tarif 1",
+  "SDP L 23–24 tarif 2",
+  "SDP Utility tarif 1",
+  "SDP Utility tarif 2",
+  "SDP BM-ATM L 19–24 tarif 1",
+  "SDP BM-ATM L 19–24 tarif 2",
+  "Panel AHU 2 tarif 1",
+  "Panel AHU 2 tarif 2",
+  "Panel AHU 3 tarif 1",
+  "Panel AHU 3 tarif 2",
+  "SDP Gudang baru",
+] as const
+
+export const WATER_LOCATION_OPTIONS = [
+  "Flow Meter Air Umum",
+  "Flow Meter Air Sumur 1",
+  "Flow Meter Air Sumur 2",
+  "Flow Meter Air Tandon",
+  "Flow Meter Influent",
+  "Flow Meter Efluent",
+  "Flow Meter STP Inlet",
+  "Flow Meter STP Outlet",
+] as const
+
+const METER_BATCH_CONFIG: Record<
+  MeterRecordType,
+  {
+    title: string
+    label: string
+    unit: string
+    draftKey: string
+    locations: readonly string[]
+    icon: typeof Gauge
+  }
+> = {
+  "gas-meter": {
+    title: "Input Meteran Gas (Batch / Ronde)",
+    label: "meteran gas",
+    unit: "M3",
+    draftKey: "laporan-teknik-gas-batch-draft:v1",
+    locations: GAS_LOCATION_OPTIONS,
+    icon: Gauge,
+  },
+  "electricity-meter": {
+    title: "Input Meteran Listrik (Batch / Ronde)",
+    label: "meteran listrik",
+    unit: "kWh",
+    draftKey: "laporan-teknik-electricity-batch-draft:v1",
+    locations: ELECTRICITY_LOCATION_OPTIONS,
+    icon: Zap,
+  },
+  "water-meter": {
+    title: "Input Meteran Air (Batch / Ronde)",
+    label: "meteran air",
+    unit: "M3",
+    draftKey: "laporan-teknik-water-batch-draft:v1",
+    locations: WATER_LOCATION_OPTIONS,
+    icon: Droplets,
+  },
+}
+
+interface MeterBatchRow {
   id: string
   location: string
   custom: boolean
   reading: string
+  ph: string
+  debit: string
   photo: File | null
 }
 
-const GAS_BATCH_DRAFT_KEY = "laporan-teknik-gas-batch-draft:v1"
-
-interface GasBatchDraft {
+interface MeterBatchDraft {
   dateTime: string
   technician: string
   timKerja: string
   jamKerja: string
-  rows: Array<Omit<GasBatchRow, "photo">>
+  rows: Array<Omit<MeterBatchRow, "photo">>
   savedAt: string
 }
 
-function readGasBatchDraft(): GasBatchDraft | null {
+function readMeterBatchDraft(key: string): MeterBatchDraft | null {
   if (typeof window === "undefined") return null
   try {
-    const raw = window.localStorage.getItem(GAS_BATCH_DRAFT_KEY)
+    const raw = window.localStorage.getItem(key)
     if (!raw) return null
-    const parsed = JSON.parse(raw) as Partial<GasBatchDraft>
+    const parsed = JSON.parse(raw) as Partial<MeterBatchDraft>
     if (!parsed || !Array.isArray(parsed.rows)) return null
-    return parsed as GasBatchDraft
+    return parsed as MeterBatchDraft
   } catch {
     return null
   }
 }
 
-function writeGasBatchDraft(draft: GasBatchDraft): boolean {
+function writeMeterBatchDraft(key: string, draft: MeterBatchDraft): boolean {
   if (typeof window === "undefined") return false
   try {
-    window.localStorage.setItem(GAS_BATCH_DRAFT_KEY, JSON.stringify(draft))
+    window.localStorage.setItem(key, JSON.stringify(draft))
     return true
   } catch {
     return false
   }
 }
 
-function clearGasBatchDraft(): void {
+function clearMeterBatchDraft(key: string): void {
   if (typeof window === "undefined") return
   try {
-    window.localStorage.removeItem(GAS_BATCH_DRAFT_KEY)
+    window.localStorage.removeItem(key)
   } catch {
     // ignore storage errors
   }
@@ -99,24 +190,30 @@ function currentDateTime() {
   return now.toISOString().slice(0, 16)
 }
 
-function initialRows(): GasBatchRow[] {
-  return GAS_LOCATION_OPTIONS.map((location, index) => ({
-    id: `gas-default-${index}`,
+function initialRows(type: MeterRecordType): MeterBatchRow[] {
+  return METER_BATCH_CONFIG[type].locations.map((location, index) => ({
+    id: `${type}-default-${index}`,
     location,
     custom: false,
     reading: "",
+    ph: "",
+    debit: "",
     photo: null,
   }))
 }
 
-export function GasMeterBatchForm() {
+export function MeterBatchForm({ type }: { type: MeterRecordType }) {
+  const config = METER_BATCH_CONFIG[type]
+  const isWater = type === "water-meter"
+  const Icon = config.icon
+
   const router = useRouter()
   const { user, userProfile } = useAuth()
   const [dateTime, setDateTime] = useState(currentDateTime)
   const [technician, setTechnician] = useState("")
   const [timKerja, setTimKerja] = useState("")
   const [jamKerja, setJamKerja] = useState<string>(() => getJamKerjaFromTime(currentDateTime()))
-  const [rows, setRows] = useState<GasBatchRow[]>(initialRows)
+  const [rows, setRows] = useState<MeterBatchRow[]>(() => initialRows(type))
   const [lastReadings, setLastReadings] = useState<Record<string, number>>({})
   const [loadingLast, setLoadingLast] = useState(false)
   const [saving, setSaving] = useState(false)
@@ -128,47 +225,22 @@ export function GasMeterBatchForm() {
   useEffect(() => {
     if (draftLoadedRef.current) return
     draftLoadedRef.current = true
-    const draft = readGasBatchDraft()
+    const draft = readMeterBatchDraft(config.draftKey)
     if (!draft) return
     if (draft.dateTime) setDateTime(draft.dateTime)
     if (draft.technician) setTechnician(draft.technician)
     if (draft.timKerja) setTimKerja(draft.timKerja)
     if (draft.jamKerja) setJamKerja(draft.jamKerja)
     if (draft.rows.length > 0) {
-      setRows(draft.rows.map((row) => ({ ...row, photo: null })))
+      setRows(draft.rows.map((row) => ({
+        ...row,
+        ph: row.ph ?? "",
+        debit: row.debit ?? "",
+        photo: null,
+      })))
     }
     setDraftSavedAt(draft.savedAt || new Date().toISOString())
-  }, [])
-
-  function handleSaveTemporary() {
-    const savedAt = new Date().toISOString()
-    const ok = writeGasBatchDraft({
-      dateTime,
-      technician,
-      timKerja,
-      jamKerja,
-      rows: rows.map(({ photo: _photo, ...rest }) => rest),
-      savedAt,
-    })
-    if (!ok) {
-      toast.error("Gagal menyimpan draft sementara di browser.")
-      return
-    }
-    setDraftSavedAt(savedAt)
-    toast.success(
-      `Tersimpan sementara (${filledRows.length} titik terisi). Data aman saat pindah antar meteran dan belum dikirim ke Google Sheet.`
-    )
-  }
-
-  function handleResetDraft() {
-    clearGasBatchDraft()
-    setDraftSavedAt(null)
-    const now = currentDateTime()
-    setDateTime(now)
-    setJamKerja(getJamKerjaFromTime(now))
-    setRows(initialRows())
-    toast.success("Draft sementara dihapus.")
-  }
+  }, [config.draftKey])
 
   useEffect(() => {
     const defaultName = userProfile?.fullName ?? user?.email ?? ""
@@ -181,12 +253,12 @@ export function GasMeterBatchForm() {
     if (!dateTime) return
     let active = true
     setLoadingLast(true)
-    getLatestGasReadingsBefore(dateTime)
+    getLatestMeterReadingsBefore(type, dateTime)
       .then((map) => {
         if (active) setLastReadings(map)
       })
       .catch((error) => {
-        console.error("Gagal memuat pembacaan gas terakhir:", error)
+        console.error(`Gagal memuat pembacaan ${config.label} terakhir:`, error)
       })
       .finally(() => {
         if (active) setLoadingLast(false)
@@ -194,9 +266,9 @@ export function GasMeterBatchForm() {
     return () => {
       active = false
     }
-  }, [dateTime])
+  }, [config.label, dateTime, type])
 
-  function updateRow(id: string, patch: Partial<GasBatchRow>) {
+  function updateRow(id: string, patch: Partial<MeterBatchRow>) {
     setRows((current) => current.map((row) => (row.id === id ? { ...row, ...patch } : row)))
   }
 
@@ -204,10 +276,12 @@ export function GasMeterBatchForm() {
     setRows((current) => [
       ...current,
       {
-        id: `gas-custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        id: `${type}-custom-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         location: "",
         custom: true,
         reading: "",
+        ph: "",
+        debit: "",
         photo: null,
       },
     ])
@@ -235,6 +309,36 @@ export function GasMeterBatchForm() {
     return Math.round(sum * 100) / 100
   }, [filledRows, lastReadings])
 
+  function handleSaveTemporary() {
+    const savedAt = new Date().toISOString()
+    const ok = writeMeterBatchDraft(config.draftKey, {
+      dateTime,
+      technician,
+      timKerja,
+      jamKerja,
+      rows: rows.map(({ photo: _photo, ...rest }) => rest),
+      savedAt,
+    })
+    if (!ok) {
+      toast.error("Gagal menyimpan draft sementara di browser.")
+      return
+    }
+    setDraftSavedAt(savedAt)
+    toast.success(
+      `Tersimpan sementara (${filledRows.length} titik terisi). Data aman saat pindah antar meteran dan belum dikirim ke Google Sheet.`
+    )
+  }
+
+  function handleResetDraft() {
+    clearMeterBatchDraft(config.draftKey)
+    setDraftSavedAt(null)
+    const now = currentDateTime()
+    setDateTime(now)
+    setJamKerja(getJamKerjaFromTime(now))
+    setRows(initialRows(type))
+    toast.success("Draft sementara dihapus.")
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
 
@@ -247,14 +351,14 @@ export function GasMeterBatchForm() {
       return
     }
     if (filledRows.length === 0) {
-      toast.error("Isi minimal 1 angka pembacaan meteran gas sebelum menyimpan.")
+      toast.error(`Isi minimal 1 angka pembacaan ${config.label} sebelum menyimpan.`)
       return
     }
 
     for (const row of filledRows) {
       const loc = row.location.trim()
       if (!loc) {
-        toast.error("Nama lokasi/titik meteran gas wajib diisi untuk baris yang ada angkanya.")
+        toast.error(`Nama lokasi/titik ${config.label} wajib diisi untuk baris yang ada angkanya.`)
         return
       }
       const reading = Number(row.reading)
@@ -264,8 +368,22 @@ export function GasMeterBatchForm() {
       }
       const prev = lastReadings[loc.toLowerCase()]
       if (typeof prev === "number" && reading < prev) {
-        toast.error(`${loc}: angka pembacaan (${reading}) lebih kecil dari pencatatan terakhir (${prev} M3).`)
+        toast.error(`${loc}: angka pembacaan (${reading}) lebih kecil dari pencatatan terakhir (${prev} ${config.unit}).`)
         return
+      }
+      if (isWater && row.ph.trim() !== "") {
+        const phVal = Number(row.ph)
+        if (!Number.isFinite(phVal) || phVal < 0 || phVal > 14) {
+          toast.error(`${loc}: nilai pH harus antara 0 sampai 14.`)
+          return
+        }
+      }
+      if (isWater && row.debit.trim() !== "") {
+        const debitVal = Number(row.debit)
+        if (!Number.isFinite(debitVal) || debitVal < 0) {
+          toast.error(`${loc}: nilai debit tidak boleh negatif.`)
+          return
+        }
       }
     }
 
@@ -279,17 +397,19 @@ export function GasMeterBatchForm() {
     let savedCount = 0
 
     try {
-      const latestMap = await getLatestGasReadingsBefore(dateTime)
+      const latestMap = await getLatestMeterReadingsBefore(type, dateTime)
 
       for (const row of filledRows) {
         const location = row.location.trim()
         const reading = Number(row.reading)
         const prev = latestMap[location.toLowerCase()]
         const usage = typeof prev === "number" ? Math.round((reading - prev) * 1000) / 1000 : 0
-        const nomorMeter = await getNextMeterNumber(dateTime, "gas-meter")
+        const nomorMeter = await getNextMeterNumber(dateTime, type)
+        const ph = isWater && row.ph.trim() !== "" ? Number(row.ph) : undefined
+        const debit = isWater && row.debit.trim() !== "" ? Number(row.debit) : undefined
 
-        const parsed = captureSchemas["gas-meter"].safeParse({
-          type: "gas-meter",
+        const parsed = captureSchemas[type].safeParse({
+          type,
           dateTime,
           line: location,
           area: "",
@@ -300,7 +420,8 @@ export function GasMeterBatchForm() {
           meterName: location,
           reading,
           usage,
-          unit: "M3",
+          unit: config.unit,
+          ...(isWater ? { ph, debit } : {}),
         })
 
         if (!parsed.success) {
@@ -316,22 +437,32 @@ export function GasMeterBatchForm() {
           attachments = await uploadReportAttachments(uploadId, [row.photo], "meter")
         }
 
+        const waterExtras = [
+          ph !== undefined ? `pH ${ph}` : "",
+          debit !== undefined ? `Debit ${debit}` : "",
+        ].filter(Boolean)
+        const description = `Pembacaan meter: ${parsed.data.reading} ${config.unit} (pemakaian ${parsed.data.usage} ${config.unit})${
+          waterExtras.length > 0 ? ` | ${waterExtras.join(" | ")}` : ""
+        }`
+
         await createCaptureRecord(
           {
-            type: "gas-meter",
+            type,
             dateTime: parsed.data.dateTime,
             line: parsed.data.line,
             area: "",
             machineId: location,
             machineName: location,
-            description: `Pembacaan meter: ${parsed.data.reading} M3 (pemakaian ${parsed.data.usage} M3)`,
+            description,
             technician: parsed.data.technician,
             recordData: {
               nomorMeter: parsed.data.nomorMeter,
               meterName: location,
               reading: parsed.data.reading,
               usage: parsed.data.usage,
-              unit: "M3",
+              unit: config.unit,
+              ...(ph !== undefined ? { ph } : {}),
+              ...(debit !== undefined ? { debit } : {}),
               timKerja: parsed.data.timKerja,
               jamKerja: parsed.data.jamKerja,
             },
@@ -344,18 +475,17 @@ export function GasMeterBatchForm() {
         setSaveProgress({ done: savedCount, total: filledRows.length })
       }
 
-      // Sinkron ke Google Sheet cukup sekali setelah seluruh titik tersimpan permanen.
-      clearGasBatchDraft()
+      clearMeterBatchDraft(config.draftKey)
       setDraftSavedAt(null)
       void requestSheetSync(user)
-      toast.success(`${savedCount} pencatatan meteran gas berhasil disimpan permanen & disinkronkan.`)
+      toast.success(`${savedCount} pencatatan ${config.label} berhasil disimpan permanen & disinkronkan.`)
       router.push("/projects/input-laporan-teknik")
     } catch (error) {
       console.error(error)
       toast.error(
         error instanceof Error
           ? error.message
-          : `Gagal menyimpan pencatatan gas (${savedCount}/${filledRows.length} tersimpan).`
+          : `Gagal menyimpan pencatatan ${config.label} (${savedCount}/${filledRows.length} tersimpan).`
       )
     } finally {
       setSaving(false)
@@ -364,7 +494,7 @@ export function GasMeterBatchForm() {
   }
 
   return (
-    <div className="mx-auto max-w-5xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Button variant="outline" size="sm" asChild className="gap-2">
           <Link href="/projects/input-laporan-teknik">
@@ -373,14 +503,14 @@ export function GasMeterBatchForm() {
           </Link>
         </Button>
         <Badge variant="outline" className="gap-1.5 text-xs">
-          <Gauge className="h-3.5 w-3.5" />
-          Mode Ronde / Batch · Satuan M3
+          <Icon className="h-3.5 w-3.5" />
+          Mode Ronde / Batch · Satuan {config.unit}
         </Badge>
       </div>
 
       <Card className="shadow-sm">
         <CardHeader className="border-b bg-muted/20">
-          <CardTitle className="text-xl">Input Meteran Gas (Batch / Ronde)</CardTitle>
+          <CardTitle className="text-xl">{config.title}</CardTitle>
           <CardDescription>
             Isi informasi ronde sekali di atas, lalu masukkan angka pembacaan pada titik meteran yang dicek. Titik yang dikosongkan tidak ikut disimpan; foto bersifat opsional.
           </CardDescription>
@@ -412,6 +542,7 @@ export function GasMeterBatchForm() {
               </Button>
             </div>
           )}
+
           <form onSubmit={handleSubmit} className="space-y-6">
             <section className="space-y-4 rounded-xl border bg-muted/10 p-4">
               <div className="flex items-center gap-2">
@@ -474,11 +605,11 @@ export function GasMeterBatchForm() {
             <section className="space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-semibold">Daftar Titik Meteran Gas</h3>
+                  <h3 className="text-sm font-semibold">Daftar Titik {config.label}</h3>
                   <p className="text-xs text-muted-foreground">
                     {loadingLast
                       ? "Memuat pembacaan terakhir..."
-                      : "Pemakaian (M3) dihitung otomatis dari pencatatan terakhir tiap titik."}
+                      : `Pemakaian (${config.unit}) dihitung otomatis dari pencatatan terakhir tiap titik.`}
                   </p>
                 </div>
                 <Button type="button" variant="outline" size="sm" onClick={addCustomRow} className="gap-1.5">
@@ -498,7 +629,11 @@ export function GasMeterBatchForm() {
                   return (
                     <div
                       key={row.id}
-                      className={`grid items-center gap-3 rounded-lg border p-3 transition-colors sm:grid-cols-[minmax(180px,1.4fr)_110px_140px_110px_auto] ${
+                      className={`grid items-center gap-3 rounded-lg border p-3 transition-colors ${
+                        isWater
+                          ? "sm:grid-cols-[minmax(160px,1.2fr)_100px_125px_90px_90px_100px_auto]"
+                          : "sm:grid-cols-[minmax(180px,1.4fr)_110px_140px_110px_auto]"
+                      } ${
                         isLower
                           ? "border-destructive/50 bg-destructive/5"
                           : row.reading.trim()
@@ -511,7 +646,7 @@ export function GasMeterBatchForm() {
                           <Input
                             value={row.location}
                             onChange={(event) => updateRow(row.id, { location: event.target.value })}
-                            placeholder="Nama titik meteran gas"
+                            placeholder={`Nama titik ${config.label}`}
                             className="h-9"
                           />
                         ) : (
@@ -522,7 +657,7 @@ export function GasMeterBatchForm() {
                       <div className="text-xs text-muted-foreground">
                         <span className="sm:hidden">Terakhir: </span>
                         <span className="font-mono font-medium text-foreground">
-                          {hasPrev ? `${prev} M3` : "-"}
+                          {hasPrev ? `${prev} ${config.unit}` : "-"}
                         </span>
                       </div>
 
@@ -533,20 +668,50 @@ export function GasMeterBatchForm() {
                           step="any"
                           value={row.reading}
                           onChange={(event) => updateRow(row.id, { reading: event.target.value })}
-                          placeholder="Angka (M3)"
+                          placeholder={`Angka (${config.unit})`}
                           aria-label={`Pembacaan ${row.location || "titik baru"}`}
                           className="h-9 font-mono"
                         />
                       </div>
+
+                      {isWater && (
+                        <>
+                          <div>
+                            <Input
+                              type="number"
+                              min="0"
+                              max="14"
+                              step="0.1"
+                              value={row.ph}
+                              onChange={(event) => updateRow(row.id, { ph: event.target.value })}
+                              placeholder="pH"
+                              aria-label={`pH ${row.location || "titik baru"}`}
+                              className="h-9 font-mono"
+                            />
+                          </div>
+                          <div>
+                            <Input
+                              type="number"
+                              min="0"
+                              step="any"
+                              value={row.debit}
+                              onChange={(event) => updateRow(row.id, { debit: event.target.value })}
+                              placeholder="Debit"
+                              aria-label={`Debit ${row.location || "titik baru"}`}
+                              className="h-9 font-mono"
+                            />
+                          </div>
+                        </>
+                      )}
 
                       <div className="text-xs">
                         <span className="sm:hidden text-muted-foreground">Pemakaian: </span>
                         {usage === null ? (
                           <span className="text-muted-foreground">-</span>
                         ) : isLower ? (
-                          <span className="font-semibold text-destructive">{usage} M3</span>
+                          <span className="font-semibold text-destructive">{usage} {config.unit}</span>
                         ) : (
-                          <span className="font-semibold text-emerald-700">+{usage} M3</span>
+                          <span className="font-semibold text-emerald-700">+{usage} {config.unit}</span>
                         )}
                       </div>
 
@@ -617,7 +782,7 @@ export function GasMeterBatchForm() {
                   <>
                     <span className="mx-2 text-muted-foreground">·</span>
                     <span className="text-muted-foreground">Total pemakaian: </span>
-                    <span className="font-semibold text-emerald-700">{totalUsage} M3</span>
+                    <span className="font-semibold text-emerald-700">{totalUsage} {config.unit}</span>
                   </>
                 )}
               </div>
@@ -655,4 +820,8 @@ export function GasMeterBatchForm() {
       </Card>
     </div>
   )
+}
+
+export function GasMeterBatchForm() {
+  return <MeterBatchForm type="gas-meter" />
 }

@@ -65,6 +65,8 @@ function testSheetForRecordType(): void {
 function testHeaderOrder(): void {
   assert.deepEqual(SHEET_HEADERS.LKM, [
     "Tanggal Kejadian",
+    "Bulan Kejadian",
+    "Tahun Kejadian",
     "Nomor Dokumen",
     "Kode Dokumen",
     "Jam Kerja",
@@ -92,6 +94,8 @@ function testHeaderOrder(): void {
 
   assert.deepEqual(SHEET_HEADERS.PM, [
     "Tanggal Kejadian",
+    "Bulan Kejadian",
+    "Tahun Kejadian",
     "Nomor Dokumen",
     "Kode Dokumen",
     "Jam Kerja",
@@ -111,6 +115,8 @@ function testHeaderOrder(): void {
 
   assert.deepEqual(SHEET_HEADERS.LKT, [
     "Tanggal Kejadian",
+    "Bulan Kejadian",
+    "Tahun Kejadian",
     "Nomor Dokumen",
     "Kode Dokumen",
     "Jam Kerja",
@@ -188,25 +194,27 @@ function testLkmRow(): void {
   const row = buildSheetRow("LKM", report)
 
   assert.equal(row[0], "21/11/2026", "tanggal LKM tampil dd/MM/yyyy tanpa jam")
-  assert.equal(row[1], "LKM-20261121-001")
-  assert.equal(row[2], "lkm-221126-s1-18-giling gula-88-mekanik")
-  assert.equal(row[3], "Shift 1")
-  assert.equal(row[4], "Tim 18")
-  assert.equal(row[5], "01")
-  assert.equal(row[6], "Budi")
-  assert.equal(row[7], "Mixer A")
-  assert.equal(row[8], "mekanik")
-  assert.equal(row[9], "Belt putus")
-  assert.equal(row[10], "Mesin dihentikan")
-  assert.equal(row[11], "2026-11-21 03:00")
-  assert.equal(row[12], "2026-11-21 03:15")
-  assert.equal(row[13], "2026-11-21 05:00")
-  assert.equal(row[14], "2026-11-21 05:30")
-  assert.equal(row[15], "2026-11-21 03:05", "Line Stop tepat setelah Waktu D")
-  assert.equal(row[16], "2026-11-21 05:20", "Line Start sebelum Downtime Menit")
-  assert.equal(row[17], 45, "downtime setelah Line Start")
-  assert.equal(row[18], 135, "total line stop tepat di samping downtime")
-  assert.equal(row[19], "Belt (2)")
+  assert.equal(row[1], "November", "bulan kejadian terpisah")
+  assert.equal(row[2], 2026, "tahun kejadian terpisah")
+  assert.equal(row[3], "LKM-20261121-001")
+  assert.equal(row[4], "lkm-221126-s1-18-giling gula-88-mekanik")
+  assert.equal(row[5], "Shift 1")
+  assert.equal(row[6], "Tim 18")
+  assert.equal(row[7], "01")
+  assert.equal(row[8], "Budi")
+  assert.equal(row[9], "Mixer A")
+  assert.equal(row[10], "mekanik")
+  assert.equal(row[11], "Belt putus")
+  assert.equal(row[12], "Mesin dihentikan")
+  assert.equal(row[13], "2026-11-21 03:00")
+  assert.equal(row[14], "2026-11-21 03:15")
+  assert.equal(row[15], "2026-11-21 05:00")
+  assert.equal(row[16], "2026-11-21 05:30")
+  assert.equal(row[17], "2026-11-21 03:05", "Line Stop tepat setelah Waktu D")
+  assert.equal(row[18], "2026-11-21 05:20", "Line Start sebelum Repair Time Menit")
+  assert.equal(row[19], 45, "repair time setelah Line Start")
+  assert.equal(row[20], 135, "downtime line stop tepat di samping repair time")
+  assert.equal(row[21], "Belt (2)")
 }
 
 function testLkmMultipleLineStopsRow(): void {
@@ -223,15 +231,15 @@ function testLkmMultipleLineStopsRow(): void {
   })
   const row = buildSheetRow("LKM", report)
 
-  assert.equal(row[15], "2026-11-21T08:00\n2026-11-21T09:00")
-  assert.equal(row[16], "2026-11-21T08:15\n2026-11-21T09:20")
-  assert.equal(row[17], 45)
-  assert.equal(row[18], 35, "total line stop menjumlahkan seluruh kejadian")
+  assert.equal(row[17], "2026-11-21T08:00\n2026-11-21T09:00")
+  assert.equal(row[18], "2026-11-21T08:15\n2026-11-21T09:20")
+  assert.equal(row[19], 45)
+  assert.equal(row[20], 35, "total line stop menjumlahkan seluruh kejadian")
 }
 
 function testRemapSheetRowsInsertsTotalLineStopColumn(): void {
   const oldHeaders = SHEET_HEADERS.LKM
-    .filter((header) => header !== "Downtime Line Stop Menit")
+    .filter((header) => header !== "Bulan Kejadian" && header !== "Tahun Kejadian" && header !== "Downtime Line Stop Menit")
     .map((header) => (header === "Repair Time Menit" ? "Downtime Menit" : header))
   const oldRow = [
     "21/11/2026", "LKM-1", "kode", "Shift 1", "Tim 1", "Line 18", "Budi", "Mixer", "mekanik",
@@ -241,10 +249,13 @@ function testRemapSheetRowsInsertsTotalLineStopColumn(): void {
   const [remapped] = remapSheetRowsForHeaders(oldHeaders, SHEET_HEADERS.LKM, [oldRow])
   assert.ok(remapped)
   assert.equal(remapped.length, SHEET_HEADERS.LKM.length)
-  assert.equal(remapped[17], 35, "Downtime Menit lama dipetakan ke Repair Time Menit")
-  assert.equal(remapped[18], 15, "Downtime Line Stop Menit otomatis dihitung dari baris lama")
-  assert.equal(remapped[19], "Belt (1)", "Spare Part bergeser rapi ke kolom 19")
-  assert.equal(remapped[23], "rep-1", "ID Laporan bergeser rapi ke kolom terakhir")
+  assert.equal(remapped[0], "21/11/2026")
+  assert.equal(remapped[1], "November", "Bulan Kejadian otomatis diekstrak dari Tanggal Kejadian")
+  assert.equal(remapped[2], 2026, "Tahun Kejadian otomatis diekstrak dari Tanggal Kejadian")
+  assert.equal(remapped[19], 35, "Downtime Menit lama dipetakan ke Repair Time Menit")
+  assert.equal(remapped[20], 15, "Downtime Line Stop Menit otomatis dihitung dari baris lama")
+  assert.equal(remapped[21], "Belt (1)", "Spare Part bergeser rapi ke kolom 21")
+  assert.equal(remapped[25], "rep-1", "ID Laporan bergeser rapi ke kolom terakhir")
 }
 
 function testPhotoSplitByCategory(): void {
@@ -260,21 +271,21 @@ function testPhotoSplitByCategory(): void {
   })
   const row = buildSheetRow("LKM", report)
 
-  assert.equal(row[20], "https://drive.example/lkm-1\nhttps://drive.example/lkm-2")
-  assert.equal(row[21], "https://drive.example/before-1")
-  assert.equal(row[22], "https://drive.example/after-1")
-  assert.ok(!String(row[20]).includes("supabase"), "URL Supabase tidak ditampilkan di Sheet")
+  assert.equal(row[22], "https://drive.example/lkm-1\nhttps://drive.example/lkm-2")
+  assert.equal(row[23], "https://drive.example/before-1")
+  assert.equal(row[24], "https://drive.example/after-1")
+  assert.ok(!String(row[22]).includes("supabase"), "URL Supabase tidak ditampilkan di Sheet")
 }
 
 function testLegacyRow(): void {
   const report = baseReport({ recordData: { shift: "Shift 2" } })
   const row = buildSheetRow("LKM", report)
 
-  assert.equal(row[3], "Shift 2", "fallback ke field shift lama")
-  assert.equal(row.length, 24)
-  assert.equal(row[15], "", "Line Stop kosong pada data lama")
-  assert.equal(row[16], "", "Line Start kosong pada data lama")
-  assert.equal(row[18], 0, "Total Line Stop 0 pada data lama tanpa line stop")
+  assert.equal(row[5], "Shift 2", "fallback ke field shift lama")
+  assert.equal(row.length, 26)
+  assert.equal(row[17], "", "Line Stop kosong pada data lama")
+  assert.equal(row[18], "", "Line Start kosong pada data lama")
+  assert.equal(row[20], 0, "Total Line Stop 0 pada data lama tanpa line stop")
   assert.equal(row[row.length - 1], "report-001", "ID laporan ada di kolom terakhir")
 }
 
@@ -294,18 +305,20 @@ function testPmRow(): void {
   })
   const row = buildSheetRow("PM", report)
 
-  assert.equal(row.length, 16)
+  assert.equal(row.length, 18)
   assert.ok(!SHEET_HEADERS.PM.includes("Repair Time Menit"))
   assert.ok(!SHEET_HEADERS.PM.includes("Downtime Line Stop Menit"))
   for (const header of ["Waktu Diterima", "Waktu Dikerjakan", "Waktu Selesai", "Waktu Diserahkan", "Line Stop", "Line Start"]) {
     assert.ok(!SHEET_HEADERS.PM.includes(header), `${header} tidak ditampilkan di PM`)
   }
-  assert.equal(row[1], "PM-20261121-004")
-  assert.equal(row[2], "pm-221126-s2-20-giling gula-01-")
-  assert.equal(row[3], "Shift 2", "kolom ke-4 adalah jam kerja, bukan downtime")
+  assert.equal(row[1], "November")
+  assert.equal(row[2], 2026)
+  assert.equal(row[3], "PM-20261121-004")
+  assert.equal(row[4], "pm-221126-s2-20-giling gula-01-")
+  assert.equal(row[5], "Shift 2", "kolom ke-6 adalah jam kerja, bukan downtime")
   assert.ok(!row.includes(45), "PM tidak menulis downtime")
   assert.ok(!row.some((cell) => String(cell).startsWith("2026-11-21 0")), "PM tidak menulis waktu downtime")
-  assert.equal(row[11], "Belt (2)", "Spare Part mengikuti Tindakan pada PM")
+  assert.equal(row[13], "Belt (2)", "Spare Part mengikuti Tindakan pada PM")
 }
 
 function testLktRow(): void {
@@ -321,11 +334,13 @@ function testLktRow(): void {
   })
   const row = buildSheetRow("LKT", report)
 
-  assert.equal(row.length, 16)
-  assert.equal(row[1], "LKT-20261121-002")
-  assert.equal(row[2], "lkt-221126-s2-20-giling gula-01-")
-  assert.equal(row[3], "Shift 2", "kolom ke-4 adalah jam kerja")
-  assert.equal(row[11], "Belt (1)")
+  assert.equal(row.length, 18)
+  assert.equal(row[1], "November")
+  assert.equal(row[2], 2026)
+  assert.equal(row[3], "LKT-20261121-002")
+  assert.equal(row[4], "lkt-221126-s2-20-giling gula-01-")
+  assert.equal(row[5], "Shift 2", "kolom ke-6 adalah jam kerja")
+  assert.equal(row[13], "Belt (1)")
   assert.ok(!SHEET_HEADERS.LKT.includes("Repair Time Menit"))
   assert.ok(!SHEET_HEADERS.LKT.includes("Downtime Line Stop Menit"))
   for (const header of ["Waktu Diterima", "Waktu Dikerjakan", "Waktu Selesai", "Waktu Diserahkan", "Line Stop", "Line Start"]) {
@@ -359,8 +374,10 @@ function testMeterRow(): void {
       nomorMeter: "WM-01",
       meterName: "Meter Air Utama",
       reading: 1234.5,
-      unit: "m3",
+      unit: "M3",
       usage: 12.5,
+      ph: 7.2,
+      debit: 15.4,
       jamKerja: "Shift 3",
       timKerja: "Tim B",
     },
@@ -368,18 +385,20 @@ function testMeterRow(): void {
   })
   const row = buildSheetRow("Air", report)
 
-  assert.equal(row.length, 12)
+  assert.equal(row.length, 14)
   assert.equal(row[0], "21/11/2026 09:30", "tanggal meter tampil dd/MM/yyyy HH:mm WIB")
   assert.equal(row[1], "Shift 3")
   assert.equal(row[2], "WM-01")
   assert.equal(row[3], "Meter Air Utama")
   assert.equal(row[4], 1234.5)
-  assert.equal(row[5], "m3")
+  assert.equal(row[5], "M3")
   assert.equal(row[6], 12.5)
-  assert.equal(row[7], "https://drive.example/meter")
-  assert.equal(row[8], "Mixer A")
-  assert.equal(row[9], "01")
-  assert.equal(row[10], "Tim B")
+  assert.equal(row[7], 7.2, "pH tercatat di tab Air")
+  assert.equal(row[8], 15.4, "Debit tercatat di tab Air")
+  assert.equal(row[9], "https://drive.example/meter")
+  assert.equal(row[10], "Mixer A")
+  assert.equal(row[11], "01")
+  assert.equal(row[12], "Tim B")
 }
 
 function testSheetRowKey(): void {
@@ -394,7 +413,7 @@ function testSheetRowKey(): void {
   assert.equal(sheetDocumentNumber("PM", pm), "PM-01")
   assert.equal(sheetDocumentNumber("LKT", lkt), "LKT-01")
   assert.equal(sheetDocumentNumber("Air", meter), "WM-01")
-  assert.equal(buildSheetRow("LKT", lkt)[1], "LKT-01", "nomor tampil di kolom Nomor Dokumen")
+  assert.equal(buildSheetRow("LKT", lkt)[sheetNumberColumn("LKT")], "LKT-01", "nomor tampil di kolom Nomor Dokumen")
   assert.equal(buildSheetRow("Air", meter)[2], "WM-01", "nomor meter tampil di kolom Nomor Meter")
   assert.equal(
     buildSheetRow("LKM", lkm)[SHEET_HEADERS.LKM.length - 1],
@@ -445,9 +464,10 @@ function testSyncUpdatesOwnRowNotTwin(): void {
   })
   placeSheetRow(snapshot, "LKM", updated, buildSheetRow("LKM", updated))
 
+  const deskripsiCol = SHEET_HEADERS.LKM.indexOf("Deskripsi")
   assert.equal(snapshot.rows.length, 2)
-  assert.equal(snapshot.rows[0]?.[9], "Belt putus", "baris pertama tidak tersentuh")
-  assert.equal(snapshot.rows[1]?.[9], "Deskripsi baru")
+  assert.equal(snapshot.rows[0]?.[deskripsiCol], "Belt putus", "baris pertama tidak tersentuh")
+  assert.equal(snapshot.rows[1]?.[deskripsiCol], "Deskripsi baru")
   assert.equal(snapshot.rows[1]?.[idColumn], "report-B")
   assert.deepEqual(
     [...sheetRowNumbersById(snapshot.rows, idColumn).entries()],

@@ -216,10 +216,11 @@ export async function getLastMeterRecord(
 }
 
 /**
- * Mengambil pembacaan terakhir untuk seluruh titik meteran gas dalam 1 query
- * (dipakai form batch agar tidak melakukan 14+ query terpisah per titik).
+ * Mengambil pembacaan terakhir untuk seluruh titik meteran (gas, listrik, atau air)
+ * dalam 1 query agar form batch tidak melakukan banyak query terpisah per titik.
  */
-export async function getLatestGasReadingsBefore(
+export async function getLatestMeterReadingsBefore(
+  type: MeterRecordType,
   dateTime: string
 ): Promise<Record<string, number>> {
   const readingDate = new Date(dateTime)
@@ -227,10 +228,10 @@ export async function getLatestGasReadingsBefore(
 
   const reportsQuery = query(
     reportsRef(),
-    where("recordType", "==", "gas-meter"),
+    where("recordType", "==", type),
     where("tanggalKejadian", "<", Timestamp.fromDate(readingDate)),
     orderBy("tanggalKejadian", "desc"),
-    limit(120)
+    limit(150)
   )
   const snapshot = await getDocs(reportsQuery)
   const byLocation: Record<string, number> = {}
@@ -257,6 +258,12 @@ export async function getLatestGasReadingsBefore(
   }
 
   return byLocation
+}
+
+export async function getLatestGasReadingsBefore(
+  dateTime: string
+): Promise<Record<string, number>> {
+  return getLatestMeterReadingsBefore("gas-meter", dateTime)
 }
 
 /** Tampilan live hanya memuat laporan terbaru; riwayat diambil bertahap. */

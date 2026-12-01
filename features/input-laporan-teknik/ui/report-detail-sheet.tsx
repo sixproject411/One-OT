@@ -238,6 +238,12 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
                   {report.recordData.usage !== undefined && (
                     <div><p className="text-muted-foreground">Pemakaian / Selisih</p><p className="font-medium">{report.recordData.usage} {report.recordData.unit}</p></div>
                   )}
+                  {report.recordData.ph !== undefined && (
+                    <div><p className="text-muted-foreground">pH</p><p className="font-medium">{report.recordData.ph}</p></div>
+                  )}
+                  {report.recordData.debit !== undefined && (
+                    <div><p className="text-muted-foreground">Debit</p><p className="font-medium">{report.recordData.debit}</p></div>
+                  )}
                 </div>
               )}
               {report.recordData?.maintenanceResult && (

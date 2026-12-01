@@ -10,8 +10,10 @@ import {
   Copy,
   Database,
   Droplets,
+  FileSpreadsheet,
   FileText,
   FilterX,
+  FolderOpen,
   Gauge,
   History,
   Inbox,
@@ -44,6 +46,8 @@ import {
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { useAuth } from "@/lib/firebase/auth-context"
+import { useRole } from "@/lib/hooks/use-role"
 import { cn } from "@/lib/utils"
 import { copyToClipboard } from "@/lib/utils/export-helper"
 import { fetchOlderReports } from "../data/reports-firestore"
@@ -114,6 +118,12 @@ export function ReportTable({ reports, machines = [], loading, onSelectReport }:
   loading: boolean
   onSelectReport: (report: LaporanTeknik) => void
 }) {
+  const { user } = useAuth()
+  const { isAdmin } = useRole()
+  const [googleLinks, setGoogleLinks] = useState<{ sheetUrl: string | null; driveUrl: string | null }>({
+    sheetUrl: null,
+    driveUrl: null,
+  })
   const [search, setSearch] = useState("")
   const [dateFilter, setDateFilter] = useState("")
   const [teamFilter, setTeamFilter] = useState(ALL)
@@ -136,6 +146,38 @@ export function ReportTable({ reports, machines = [], loading, onSelectReport }:
   useEffect(() => {
     setVisibleCount(VISIBLE_PAGE_SIZE)
   }, [search, dateFilter, teamFilter, jamKerjaFilter, lineFilter, machineFilter, machineNumberFilter])
+
+  useEffect(() => {
+    if (!isAdmin || !user) {
+      setGoogleLinks({ sheetUrl: null, driveUrl: null })
+      return
+    }
+    let active = true
+    user
+      .getIdToken()
+      .then((token) =>
+        fetch("/api/laporan-teknik/google-links", {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+      )
+      .then(async (response) => {
+        if (!response.ok || !active) return
+        const data = (await response.json()) as { sheetUrl?: string | null; driveUrl?: string | null }
+        if (active) {
+          setGoogleLinks({
+            sheetUrl: data.sheetUrl ?? null,
+            driveUrl: data.driveUrl ?? null,
+          })
+        }
+      })
+      .catch((error) => {
+        console.error("Gagal memuat tautan Google Sheet/Drive:", error)
+      })
+
+    return () => {
+      active = false
+    }
+  }, [isAdmin, user])
 
   const teamOptions = useMemo(
     () => Array.from(new Set(
@@ -484,6 +526,32 @@ export function ReportTable({ reports, machines = [], loading, onSelectReport }:
                 <FilterX className="h-4 w-4" />
                 Reset
               </Button>
+              {isAdmin && googleLinks.sheetUrl && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  asChild
+                  className="gap-2 transition-all hover:border-emerald-300 hover:bg-emerald-50/60"
+                >
+                  <a href={googleLinks.sheetUrl} target="_blank" rel="noopener noreferrer">
+                    <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
+                    Google Sheet
+                  </a>
+                </Button>
+              )}
+              {isAdmin && googleLinks.driveUrl && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  asChild
+                  className="gap-2 transition-all hover:border-amber-300 hover:bg-amber-50/60"
+                >
+                  <a href={googleLinks.driveUrl} target="_blank" rel="noopener noreferrer">
+                    <FolderOpen className="h-4 w-4 text-amber-600" />
+                    Google Drive
+                  </a>
+                </Button>
+              )}
               <Button
                 type="button"
                 variant="secondary"

@@ -48,6 +48,7 @@ import {
 import {
   calculateLineStopIntervalMinutes,
   calculateTotalLineStopMinutes,
+  formatLineStopDowntimeDisplay,
   normalizeLineStops,
   validateLineStopEntry,
 } from "../lib/line-stop"
@@ -708,7 +709,6 @@ function StandardCaptureEntryPage({ type, editReportId }: CaptureEntryPageProps)
     )
   }
 
-  const totalLineStopMinutes = calculateTotalLineStopMinutes(lineStops)
   const completedLineStopCount = lineStops.filter(
     (item) => item.lineStop.trim() && item.lineStart.trim()
   ).length
@@ -1413,7 +1413,7 @@ function StandardCaptureEntryPage({ type, editReportId }: CaptureEntryPageProps)
                         </div>
                       </div>
                       <p className="shrink-0 whitespace-nowrap text-xl font-semibold tabular-nums text-rose-900">
-                        {totalLineStopMinutes} menit
+                        {formatLineStopDowntimeDisplay(lineStops)}
                       </p>
                     </div>
                   </div>

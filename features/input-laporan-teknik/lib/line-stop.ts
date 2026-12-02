@@ -80,6 +80,78 @@ export function calculateTotalLineStopMinutes(entries: LineStopInterval[]): numb
   )
 }
 
+const SHIFT_CUTOFF_HOURS = [5, 13, 21] as const
+
+function getShiftWindowStart(date: Date): Date {
+  const start = new Date(date.getTime())
+  start.setMinutes(0, 0, 0)
+  const hour = date.getHours()
+  if (hour < 5) {
+    start.setDate(start.getDate() - 1)
+    start.setHours(21)
+  } else if (hour < 13) {
+    start.setHours(5)
+  } else if (hour < 21) {
+    start.setHours(13)
+  } else {
+    start.setHours(21)
+  }
+  return start
+}
+
+function getNextShiftCutoff(date: Date): Date {
+  const next = new Date(date.getTime())
+  next.setMinutes(0, 0, 0)
+  const hour = date.getHours()
+  for (const cutoff of SHIFT_CUTOFF_HOURS) {
+    if (hour < cutoff) {
+      next.setHours(cutoff)
+      return next
+    }
+  }
+  next.setDate(next.getDate() + 1)
+  next.setHours(SHIFT_CUTOFF_HOURS[0])
+  return next
+}
+
+/**
+ * Memecah total menit Line Stop berdasarkan batas peralihan shift (05:00, 13:00, 21:00).
+ * Jika seluruh kejadian berada dalam 1 shift, mengembalikan 1 nilai saja.
+ */
+export function calculateLineStopShiftSegments(entries: LineStopInterval[]): number[] {
+  const buckets = new Map<number, number>()
+
+  for (const item of entries) {
+    const start = parseLineStopDate(item.lineStop)
+    const end = parseLineStopDate(item.lineStart)
+    if (!start || !end || end.getTime() <= start.getTime()) continue
+
+    let cursor = start
+    while (cursor.getTime() < end.getTime()) {
+      const nextCutoff = getNextShiftCutoff(cursor)
+      const segmentEnd = nextCutoff.getTime() < end.getTime() ? nextCutoff : end
+      const minutes = Math.floor((segmentEnd.getTime() - cursor.getTime()) / 60000)
+      if (minutes > 0) {
+        const key = getShiftWindowStart(cursor).getTime()
+        buckets.set(key, (buckets.get(key) ?? 0) + minutes)
+      }
+      cursor = segmentEnd
+    }
+  }
+
+  return Array.from(buckets.entries())
+    .sort((a, b) => a[0] - b[0])
+    .map(([, minutes]) => minutes)
+}
+
+export function formatLineStopDowntimeDisplay(entries: LineStopInterval[]): string {
+  const segments = calculateLineStopShiftSegments(entries)
+  if (segments.length === 0) return "0 menit"
+  if (segments.length === 1) return `${segments[0]} menit`
+  if (segments.length === 2) return `${segments[0]} dan ${segments[1]} menit`
+  return `${segments.slice(0, -1).join(", ")} dan ${segments[segments.length - 1]} menit`
+}
+
 export function resolveTotalLineStopMinutes(recordData?: Record<string, unknown> | null): number {
   if (!recordData) return 0
   const entries = normalizeLineStops(recordData)

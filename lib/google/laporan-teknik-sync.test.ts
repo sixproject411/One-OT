@@ -195,7 +195,7 @@ function testLkmRow(): void {
   })
   const row = buildSheetRow("LKM", report)
 
-  assert.equal(row[0], "21/11/2026", "tanggal LKM tampil dd/MM/yyyy tanpa jam")
+  assert.equal(row[0], "21", "tanggal LKM tampil dd saja")
   assert.equal(row[1], "November", "bulan kejadian terpisah")
   assert.equal(row[2], 2026, "tahun kejadian terpisah")
   assert.equal(row[3], "LKM-20261121-001")
@@ -257,7 +257,7 @@ function testRemapSheetRowsInsertsTotalLineStopColumn(): void {
   const [remapped] = remapSheetRowsForHeaders(oldHeaders, SHEET_HEADERS.LKM, [oldRow])
   assert.ok(remapped)
   assert.equal(remapped.length, SHEET_HEADERS.LKM.length)
-  assert.equal(remapped[0], "21/11/2026")
+  assert.equal(remapped[0], "21")
   assert.equal(remapped[1], "November", "Bulan Kejadian otomatis diekstrak dari Tanggal Kejadian")
   assert.equal(remapped[2], 2026, "Tahun Kejadian otomatis diekstrak dari Tanggal Kejadian")
   assert.equal(remapped[10], "", "Nomor Mesin kosong pada baris lama")

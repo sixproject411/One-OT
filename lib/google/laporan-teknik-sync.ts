@@ -274,19 +274,20 @@ export function formatSheetDateParts(value: unknown): {
   const monthNum = Number(get("month"))
   const yearNum = Number(get("year"))
   return {
-    date: `${day}/${get("month")}/${get("year")}`,
+    date: day,
     month: MONTH_NAMES_ID[monthNum - 1] ?? "",
     year: Number.isFinite(yearNum) && yearNum > 0 ? yearNum : "",
   }
 }
 
-function parseDatePartsFromSheetCell(value: unknown): { month: string; year: number | "" } {
+function parseDatePartsFromSheetCell(value: unknown): { day: string; month: string; year: number | "" } {
   const text = stringValue(value).trim()
   const match = SHEET_DATE_CELL.exec(text)
-  if (!match) return { month: "", year: "" }
+  if (!match) return { day: text, month: "", year: "" }
   const monthNum = Number(match[2])
   const yearNum = Number(match[3])
   return {
+    day: match[1].padStart(2, "0"),
     month: MONTH_NAMES_ID[monthNum - 1] ?? "",
     year: Number.isFinite(yearNum) && yearNum > 0 ? yearNum : "",
   }
@@ -724,6 +725,9 @@ export function remapSheetRowsForHeaders(
     expectedHeaders.map((header) => {
       const directIndex = existingIndex.get(header)
       if (directIndex !== undefined) {
+        if (header === "Tanggal Kejadian" && expectedHeaders.includes("Bulan Kejadian")) {
+          return parseDatePartsFromSheetCell(row[directIndex]).day
+        }
         return row[directIndex] ?? ""
       }
       const aliasIndex = SHEET_HEADER_ALIASES[header]

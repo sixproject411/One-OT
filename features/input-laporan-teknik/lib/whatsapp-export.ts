@@ -35,14 +35,50 @@ function toDate(value: LaporanTeknik["tanggalKejadian"]): Date | null {
   }
 }
 
+function recordTypePriority(recordType?: string): number {
+  if (!recordType || recordType === "lkm") return 0
+  if (recordType === "pm") return 1
+  if (recordType === "lkt") return 2
+  return 3
+}
+
 function sortedReports(reports: LaporanTeknik[]): LaporanTeknik[] {
   return [...reports].sort((left, right) => {
+    const typeDiff = recordTypePriority(left.recordType) - recordTypePriority(right.recordType)
+    if (typeDiff !== 0) return typeDiff
     const leftDate = toDate(left.tanggalKejadian) ?? toDate(left.createdAt)
     const rightDate = toDate(right.tanggalKejadian) ?? toDate(right.createdAt)
     const leftTime = leftDate?.getTime() ?? 0
     const rightTime = rightDate?.getTime() ?? 0
     return leftTime - rightTime
   })
+}
+
+const NO_LINE_LABEL = "Tanpa Line"
+
+function groupReportsByLine(reports: LaporanTeknik[]): Array<{ line: string; items: LaporanTeknik[] }> {
+  const byKey = new Map<string, { line: string; items: LaporanTeknik[] }>()
+  for (const report of reports) {
+    const rawLine = report.line?.trim() || NO_LINE_LABEL
+    const key = rawLine.toLowerCase()
+    const group = byKey.get(key)
+    if (group) {
+      group.items.push(report)
+    } else {
+      byKey.set(key, { line: rawLine, items: [report] })
+    }
+  }
+
+  return [...byKey.values()]
+    .sort((a, b) => {
+      if (a.line === NO_LINE_LABEL && b.line !== NO_LINE_LABEL) return 1
+      if (b.line === NO_LINE_LABEL && a.line !== NO_LINE_LABEL) return -1
+      return a.line.localeCompare(b.line, "id", { numeric: true })
+    })
+    .map((group) => ({
+      line: group.line,
+      items: sortedReports(group.items),
+    }))
 }
 
 function reportNumber(report: LaporanTeknik): string {
@@ -145,7 +181,7 @@ function reportBlock(report: LaporanTeknik, index: number): string {
   return lines.map((line) => line.trimEnd()).join("\n")
 }
 
-/** Menyusun teks WA dari laporan yang sudah difilter UI. Urutan: tanggal/jam kejadian ascending. */
+/** Menyusun teks WA dikelompokkan per Line dengan urutan LKM -> PM -> LKT (lalu jam kejadian ascending). */
 export function buildWhatsAppReportText(reports: LaporanTeknik[], filter: WhatsAppFilterInfo): string {
   const sections = [
     "*LAPORAN TEKNIK*",
@@ -153,11 +189,17 @@ export function buildWhatsAppReportText(reports: LaporanTeknik[], filter: WhatsA
     `Jumlah: ${reports.length} laporan`,
   ]
 
-  const ordered = sortedReports(reports)
-  if (ordered.length === 0) {
+  if (reports.length === 0) {
     sections.push("", "Belum ada laporan sesuai filter.")
   } else {
-    sections.push("", ...ordered.flatMap((report, index) => [reportBlock(report, index), ""]))
+    const groups = groupReportsByLine(reports)
+    for (const group of groups) {
+      sections.push(
+        "",
+        `> *${group.line}*`,
+        ...group.items.flatMap((report, index) => [reportBlock(report, index), ""])
+      )
+    }
   }
 
   return sections.join("\n").replace(/\n{3,}/g, "\n\n").trim()

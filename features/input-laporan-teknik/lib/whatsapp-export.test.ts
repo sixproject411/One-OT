@@ -191,3 +191,23 @@ test("teks WA menyertakan filter line, mesin, dan nomor mesin saat aktif", () =>
 
   assert.match(text, /29\/11\/2026 • Line 18 • Coding • No\. Mesin 01/)
 })
+
+test("teks WA dikelompokkan per line dan diurutkan LKM -> PM -> LKT di dalam tiap line", () => {
+  const text = buildWhatsAppReportText([
+    report({ id: "lkt-09", line: "Line 09", recordType: "lkt", recordData: { nomorLkt: "LKT-09-1" }, tanggalKejadian: timestamp("2026-12-02T01:00:00.000Z") }),
+    report({ id: "lkm-18", line: "Line 18", recordType: "lkm", recordData: { nomorLkm: "LKM-18-1" }, tanggalKejadian: timestamp("2026-12-02T02:00:00.000Z") }),
+    report({ id: "pm-09", line: "Line 09", recordType: "pm", recordData: { nomorPm: "PM-09-1" }, tanggalKejadian: timestamp("2026-12-02T03:00:00.000Z") }),
+    report({ id: "lkm-09", line: "Line 09", recordType: "lkm", recordData: { nomorLkm: "LKM-09-1" }, tanggalKejadian: timestamp("2026-12-02T04:00:00.000Z") }),
+  ], {})
+
+  const idxLine09 = text.indexOf("> *Line 09*")
+  const idxLkm09 = text.indexOf("*1. LKM-09-1*")
+  const idxPm09 = text.indexOf("*2. PM-09-1*")
+  const idxLkt09 = text.indexOf("*3. LKT-09-1*")
+  const idxLine18 = text.indexOf("> *Line 18*")
+  const idxLkm18 = text.indexOf("*1. LKM-18-1*")
+
+  assert.ok(idxLine09 >= 0 && idxLine09 < idxLkm09)
+  assert.ok(idxLkm09 < idxPm09 && idxPm09 < idxLkt09)
+  assert.ok(idxLkt09 < idxLine18 && idxLine18 < idxLkm18)
+})

@@ -772,11 +772,27 @@ export function ReportTable({ reports, machines = [], loading, onSelectReport }:
                         Coba ubah kata kunci atau atur ulang filter pencarian.
                       </p>
                     </div>
-                    {hasActiveFilter && (
-                      <Button type="button" variant="outline" size="sm" onClick={resetFilters} className="gap-2">
-                        <FilterX className="h-4 w-4" />
-                        Reset filter
-                      </Button>
+                    {(hasActiveFilter || hasMoreHistory) && (
+                      <div className="flex flex-col items-center gap-2">
+                        {hasActiveFilter && (
+                          <Button type="button" variant="outline" size="sm" onClick={resetFilters} className="gap-2">
+                            <FilterX className="h-4 w-4" />
+                            Reset filter
+                          </Button>
+                        )}
+                        {hasMoreHistory && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={handleLoadMore}
+                            disabled={loadingMore}
+                            className="gap-2"
+                          >
+                            {loadingMore ? "Memuat..." : "Muat riwayat lama"}
+                          </Button>
+                        )}
+                      </div>
                     )}
                   </div>
                 </TableCell>

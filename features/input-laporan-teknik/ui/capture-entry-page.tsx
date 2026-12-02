@@ -55,6 +55,7 @@ import { clearFormDraft, formDraftKey, readFormDraft, writeFormDraft } from "../
 import { buildRecordCode } from "../lib/record-code"
 import { requestSheetSync } from "../lib/sheet-sync-client"
 import { AttachmentThumbnail } from "./attachment-thumbnail"
+import { DateTime24Input } from "./datetime-24-input"
 import { MeterBatchForm } from "./gas-meter-batch-form"
 import { PhotoInput } from "./photo-input"
 
@@ -1164,7 +1165,7 @@ function StandardCaptureEntryPage({ type, editReportId }: CaptureEntryPageProps)
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="dateTime">Tanggal dan jam</Label>
-                    <Input id="dateTime" type="datetime-local" value={values.dateTime} onChange={(event) => setField("dateTime", event.target.value)} />
+                    <DateTime24Input id="dateTime" value={values.dateTime} onChange={(value) => setField("dateTime", value)} />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="technician">Petugas pencatat</Label>
@@ -1230,7 +1231,7 @@ function StandardCaptureEntryPage({ type, editReportId }: CaptureEntryPageProps)
                 <>
                   <div className="space-y-2">
                     <Label htmlFor="dateTime">Tanggal dan jam</Label>
-                    <Input id="dateTime" type="datetime-local" value={values.dateTime} onChange={(event) => setField("dateTime", event.target.value)} />
+                    <DateTime24Input id="dateTime" value={values.dateTime} onChange={(value) => setField("dateTime", value)} />
                   </div>
                   <div className="space-y-2">
                     <Label htmlFor="technician">Teknisi</Label>
@@ -1296,19 +1297,19 @@ function StandardCaptureEntryPage({ type, editReportId }: CaptureEntryPageProps)
                     <div className="grid gap-3 sm:grid-cols-2">
                       <div className="space-y-2">
                         <Label htmlFor="waktuA">Waktu Dilaporkan</Label>
-                        <Input id="waktuA" type="datetime-local" value={values.waktuDiterima} onChange={(event) => setField("waktuDiterima", event.target.value)} />
+                        <DateTime24Input id="waktuA" value={values.waktuDiterima} onChange={(value) => setField("waktuDiterima", value)} />
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="waktuB">Waktu Dikerjakan</Label>
-                        <Input id="waktuB" type="datetime-local" value={values.waktuDikerjakan} onChange={(event) => setField("waktuDikerjakan", event.target.value)} />
+                        <DateTime24Input id="waktuB" value={values.waktuDikerjakan} onChange={(value) => setField("waktuDikerjakan", value)} />
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="waktuC">Waktu Diserahkan</Label>
-                        <Input id="waktuC" type="datetime-local" value={values.waktuSelesai} onChange={(event) => setField("waktuSelesai", event.target.value)} />
+                        <DateTime24Input id="waktuC" value={values.waktuSelesai} onChange={(value) => setField("waktuSelesai", value)} />
                       </div>
                       <div className="space-y-2">
                         <Label htmlFor="waktuD">Waktu Diterima</Label>
-                        <Input id="waktuD" type="datetime-local" value={values.waktuDiserahkan} onChange={(event) => setField("waktuDiserahkan", event.target.value)} />
+                        <DateTime24Input id="waktuD" value={values.waktuDiserahkan} onChange={(value) => setField("waktuDiserahkan", value)} />
                       </div>
                     </div>
                   </div>
@@ -1350,22 +1351,20 @@ function StandardCaptureEntryPage({ type, editReportId }: CaptureEntryPageProps)
                                 </span>
                               )}
                             </Label>
-                            <Input
+                            <DateTime24Input
                               id={`lineStop-${index}`}
-                              type="datetime-local"
                               value={item.lineStop}
-                              onChange={(event) => updateLineStop(index, "lineStop", event.target.value)}
+                              onChange={(value) => updateLineStop(index, "lineStop", value)}
                             />
                           </div>
                           <div className="space-y-2">
                             <Label htmlFor={`lineStart-${index}`}>
                               {lineStops.length > 1 ? `Line Start #${index + 1}` : "Line Start (opsional)"}
                             </Label>
-                            <Input
+                            <DateTime24Input
                               id={`lineStart-${index}`}
-                              type="datetime-local"
                               value={item.lineStart}
-                              onChange={(event) => updateLineStop(index, "lineStart", event.target.value)}
+                              onChange={(value) => updateLineStop(index, "lineStart", value)}
                             />
                           </div>
                           <Button

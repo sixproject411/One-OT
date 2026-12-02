@@ -86,7 +86,9 @@ function workflowHeaders(isLkm: boolean, photoHeader = "Link Foto LKM"): string[
     }
     return headers
   }
-  // Hanya LKM yang memiliki repair time & downtime line stop, tepat setelah Line Start.
+  // Hanya LKM yang memiliki nomor mesin (setelah Mesin) serta repair time & downtime line stop (setelah Line Start).
+  const machineIndex = headers.indexOf("Mesin")
+  if (machineIndex >= 0) headers.splice(machineIndex + 1, 0, "Nomor Mesin")
   const lineStartIndex = headers.indexOf("Line Start")
   headers.splice(lineStartIndex >= 0 ? lineStartIndex + 1 : headers.length, 0, "Repair Time Menit", "Downtime Line Stop Menit")
   return headers
@@ -288,6 +290,40 @@ function parseDatePartsFromSheetCell(value: unknown): { month: string; year: num
     month: MONTH_NAMES_ID[monthNum - 1] ?? "",
     year: Number.isFinite(yearNum) && yearNum > 0 ? yearNum : "",
   }
+}
+
+const ISO_LOCAL_DATETIME = /^(\d{4}-\d{2}-\d{2})[T\s](\d{2}):(\d{2})(?::\d{2})?/
+
+/**
+ * Memastikan format jam yang ditulis ke Google Sheet selalu 24 jam (`YYYY-MM-DD HH:mm`),
+ * tanpa `T` maupun AM/PM. Mendukung teks multi-baris (mis. multi Line Stop).
+ */
+export function formatSheetDateTime24(value: unknown): string {
+  const raw = stringValue(value).trim()
+  if (!raw) return ""
+  return raw
+    .split(/\r?\n/)
+    .map((line) => {
+      const trimmed = line.trim()
+      if (!trimmed) return ""
+      const direct = ISO_LOCAL_DATETIME.exec(trimmed)
+      if (direct) return `${direct[1]} ${direct[2]}:${direct[3]}`
+      const parsed = toDateValue(trimmed)
+      if (!parsed) return trimmed
+      const parts = new Intl.DateTimeFormat("en-CA", {
+        timeZone: SHEET_TIME_ZONE,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hourCycle: "h23",
+      }).formatToParts(parsed)
+      const get = (type: Intl.DateTimeFormatPartTypes) => parts.find((item) => item.type === type)?.value ?? ""
+      return `${get("year")}-${get("month")}-${get("day")} ${get("hour")}:${get("minute")}`
+    })
+    .filter(Boolean)
+    .join("\n")
 }
 
 function toDateValue(value: unknown): Date | null {
@@ -522,17 +558,18 @@ export function buildSheetRow(sheet: SheetTitle, report: SyncReport): unknown[] 
       stringValue(report.line),
       stringValue(report.teknisiNama),
       stringValue(report.machineName) || stringValue(data.nomorMesin),
+      ...(sheet === "LKM" ? [stringValue(data.nomorMesin)] : []),
       kategori,
       stringValue(report.deskripsi),
       stringValue(report.tindakanSementara),
       ...(sheet === "LKM"
         ? [
-            stringValue(data.waktuDiterima),
-            stringValue(data.waktuDikerjakan),
-            stringValue(data.waktuSelesai),
-            stringValue(data.waktuDiserahkan),
-            formatLineStopColumn(lineStops, "lineStop"),
-            formatLineStopColumn(lineStops, "lineStart"),
+            formatSheetDateTime24(data.waktuDiterima),
+            formatSheetDateTime24(data.waktuDikerjakan),
+            formatSheetDateTime24(data.waktuSelesai),
+            formatSheetDateTime24(data.waktuDiserahkan),
+            formatSheetDateTime24(formatLineStopColumn(lineStops, "lineStop")),
+            formatSheetDateTime24(formatLineStopColumn(lineStops, "lineStart")),
             numberValue(report.downtimeMenit),
             totalLineStopMenit,
           ]

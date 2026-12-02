@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react"
 import Link from "next/link"
 import { format } from "date-fns"
-import { Bar, BarChart, CartesianGrid, XAxis, YAxis } from "recharts"
+import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts"
 import {
   ArrowLeft,
   ArrowUpDown,
@@ -147,6 +147,16 @@ export function MachineHistoryPage() {
     () => periodMode === "month" ? buildDailySeries(machineReports, month) : buildMonthlySeries(machineReports),
     [machineReports, month, periodMode]
   )
+  const peakPoint = useMemo(() => {
+    let best: (typeof trendSeries)[number] | null = null
+    for (const point of trendSeries) {
+      if (point.downtime <= 0 && point.laporan <= 0) continue
+      if (!best || point.downtime > best.downtime || (point.downtime === best.downtime && point.laporan > best.laporan)) {
+        best = point
+      }
+    }
+    return best
+  }, [trendSeries])
 
   const lineOptions = useMemo(() => Array.from(new Set([
     ...machines.map((machine) => machine.line.trim()),
@@ -488,26 +498,96 @@ export function MachineHistoryPage() {
 
           <Card>
             <CardHeader className="pb-2">
-              <CardTitle className="text-base">Tren downtime {selectedMachineLabel}</CardTitle>
-              <CardDescription>
-                {periodMode === "month"
-                  ? `Downtime dan jumlah laporan per hari pada ${periodLabel}`
-                  : "Downtime dan jumlah laporan per bulan pada seluruh riwayat"}
-                {dateLabel ? ` · ${dateLabel}` : ""}.
-              </CardDescription>
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div>
+                  <CardTitle className="text-base">Tren downtime {selectedMachineLabel}</CardTitle>
+                  <CardDescription>
+                    {periodMode === "month"
+                      ? `Batang = downtime (menit, sumbu kiri) · Garis = jumlah laporan (sumbu kanan) per hari pada ${periodLabel}`
+                      : "Batang = downtime (menit, sumbu kiri) · Garis = jumlah laporan (sumbu kanan) per bulan"}
+                    {dateLabel ? ` · ${dateLabel}` : ""}.
+                  </CardDescription>
+                </div>
+                {peakPoint && (
+                  <Badge variant="secondary" className="text-xs font-medium">
+                    Puncak: {periodMode === "month" ? `Tgl ${peakPoint.label}` : peakPoint.label} ({peakPoint.downtime} mnt · {peakPoint.laporan} laporan)
+                  </Badge>
+                )}
+              </div>
             </CardHeader>
             <CardContent>
-              <ChartContainer config={dailyChartConfig} className="h-[300px] w-full">
-                <BarChart data={trendSeries} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
-                  <CartesianGrid vertical={false} />
-                  <XAxis dataKey="label" tickLine={false} axisLine={false} interval={4} />
-                  <YAxis tickLine={false} axisLine={false} width={36} />
-                  <ChartTooltip content={<ChartTooltipContent />} />
-                  <ChartLegend content={<ChartLegendContent />} />
-                  <Bar dataKey="downtime" fill="var(--color-downtime)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                  <Bar dataKey="laporan" fill="var(--color-laporan)" radius={[3, 3, 0, 0]} isAnimationActive={false} />
-                </BarChart>
-              </ChartContainer>
+              {machineReports.length === 0 ? (
+                <div className="flex h-[260px] items-center justify-center rounded-lg border border-dashed text-sm text-muted-foreground">
+                  Belum ada data downtime pada filter dan periode ini.
+                </div>
+              ) : (
+                <ChartContainer config={dailyChartConfig} className="h-[320px] w-full">
+                  <ComposedChart data={trendSeries} margin={{ top: 12, right: 12, left: 4, bottom: 4 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} />
+                    <XAxis
+                      dataKey="label"
+                      tickLine={false}
+                      axisLine={false}
+                      minTickGap={16}
+                      tickMargin={8}
+                    />
+                    <YAxis
+                      yAxisId="downtime"
+                      tickLine={false}
+                      axisLine={false}
+                      allowDecimals={false}
+                      width={56}
+                      tickFormatter={(value) => `${value} mnt`}
+                    />
+                    <YAxis
+                      yAxisId="laporan"
+                      orientation="right"
+                      tickLine={false}
+                      axisLine={false}
+                      allowDecimals={false}
+                      width={40}
+                    />
+                    <ChartTooltip
+                      content={
+                        <ChartTooltipContent
+                          labelFormatter={(label) =>
+                            periodMode === "month" ? `Tanggal ${label} ${periodLabel}` : `Bulan ${label}`
+                          }
+                          formatter={(value, name) => (
+                            <div className="flex w-full items-center justify-between gap-4">
+                              <span className="text-muted-foreground">
+                                {name === "downtime" ? "Downtime" : "Jumlah laporan"}
+                              </span>
+                              <span className="font-mono font-semibold tabular-nums text-foreground">
+                                {value} {name === "downtime" ? "menit" : "laporan"}
+                              </span>
+                            </div>
+                          )}
+                        />
+                      }
+                    />
+                    <ChartLegend content={<ChartLegendContent />} />
+                    <Bar
+                      yAxisId="downtime"
+                      dataKey="downtime"
+                      fill="var(--color-downtime)"
+                      radius={[4, 4, 0, 0]}
+                      maxBarSize={24}
+                      isAnimationActive={false}
+                    />
+                    <Line
+                      yAxisId="laporan"
+                      type="monotone"
+                      dataKey="laporan"
+                      stroke="var(--color-laporan)"
+                      strokeWidth={2.5}
+                      dot={{ r: 3, fill: "var(--color-laporan)", strokeWidth: 0 }}
+                      activeDot={{ r: 5 }}
+                      isAnimationActive={false}
+                    />
+                  </ComposedChart>
+                </ChartContainer>
+              )}
             </CardContent>
           </Card>
 

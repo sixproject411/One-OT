@@ -37,6 +37,7 @@ import { getJamKerjaFromTime, JAM_KERJA_OPTIONS } from "../lib/jam-kerja"
 import { requestSheetSync } from "../lib/sheet-sync-client"
 import { captureSchemas } from "../model/capture-schema"
 import type { MeterRecordType } from "../model/types"
+import { DateTime24Input } from "./datetime-24-input"
 
 const TEAM_OPTIONS = ["Shift Pak Rudi", "Shift Pak Imam", "Shift Pak Alvin", "Repair", "Packing", "Utility", "WWTP"]
 
@@ -522,7 +523,7 @@ export function MeterBatchForm({ type }: { type: MeterRecordType }) {
                 <BookmarkCheck className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" />
                 <div>
                   <p className="font-medium">
-                    Draft tersimpan sementara ({new Date(draftSavedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit" })})
+                    Draft tersimpan sementara ({new Date(draftSavedAt).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", hour12: false })})
                   </p>
                   <p className="text-xs text-sky-800/80">
                     Belum tersimpan permanen &amp; belum disinkron ke Google Sheet. Lanjutkan pengisian titik berikutnya, lalu klik Simpan Permanen setelah selesai.
@@ -552,13 +553,12 @@ export function MeterBatchForm({ type }: { type: MeterRecordType }) {
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="space-y-2">
                   <Label htmlFor="batch-dateTime">Tanggal dan jam</Label>
-                  <Input
+                  <DateTime24Input
                     id="batch-dateTime"
-                    type="datetime-local"
                     value={dateTime}
-                    onChange={(event) => {
-                      setDateTime(event.target.value)
-                      setJamKerja(getJamKerjaFromTime(event.target.value))
+                    onChange={(nextValue) => {
+                      setDateTime(nextValue)
+                      if (nextValue) setJamKerja(getJamKerjaFromTime(nextValue))
                     }}
                     required
                   />

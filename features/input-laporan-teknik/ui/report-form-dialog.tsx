@@ -15,6 +15,7 @@ import { LAPORAN_PRIORITIES, KERUSAKAN_CATEGORIES } from "../model/types"
 import { laporanTeknikFormSchema, type LaporanTeknikFormValues } from "../model/schema"
 import { CATEGORY_LABELS, PRIORITY_LABELS } from "../model/constants"
 import type { Machine } from "../model/types"
+import { DateTime24Input } from "./datetime-24-input"
 
 interface Props {
   open: boolean
@@ -111,7 +112,7 @@ export function ReportFormDialog({ open, onOpenChange, machines, actor }: Props)
         <div className="grid gap-4 md:grid-cols-2">
           <div className="space-y-2">
             <Label>Tanggal dan jam kejadian</Label>
-            <Input type="datetime-local" value={values.tanggalKejadian} onChange={(event) => setValues({ ...values, tanggalKejadian: event.target.value })} />
+            <DateTime24Input value={values.tanggalKejadian} onChange={(value) => setValues({ ...values, tanggalKejadian: value })} />
           </div>
           <div className="space-y-2">
             <Label>Mesin</Label>

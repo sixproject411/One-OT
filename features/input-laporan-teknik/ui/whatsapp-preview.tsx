@@ -49,6 +49,17 @@ export function WhatsAppPreview({ text }: WhatsAppPreviewProps) {
           )
         }
 
+        if (content.startsWith("> ")) {
+          return (
+            <div
+              key={index}
+              className="mt-2 border-l-2 border-primary/60 pl-2.5 text-sm font-semibold text-foreground"
+            >
+              {renderInline(content.slice(2))}
+            </div>
+          )
+        }
+
         return (
           <div
             key={index}

@@ -3,8 +3,10 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { format } from "date-fns"
-import { Camera, ClipboardList, History, Info, Pencil } from "lucide-react"
+import { Camera, ClipboardList, Clock3, History, Info, Pencil } from "lucide-react"
 import { toast } from "sonner"
+
+import { cn } from "@/lib/utils"
 
 import {
   AlertDialog,
@@ -42,6 +44,15 @@ import {
 } from "../model/constants"
 import type { LaporanStatus, LaporanTeknik, LaporanTeknikLog } from "../model/types"
 import { AttachmentThumbnail } from "./attachment-thumbnail"
+
+const RECORD_TYPE_BADGE: Record<string, string> = {
+  lkm: "border-rose-200 bg-rose-50 text-rose-700",
+  pm: "border-emerald-200 bg-emerald-50 text-emerald-700",
+  lkt: "border-sky-200 bg-sky-50 text-sky-700",
+  "gas-meter": "border-orange-200 bg-orange-50 text-orange-700",
+  "electricity-meter": "border-amber-200 bg-amber-50 text-amber-800",
+  "water-meter": "border-cyan-200 bg-cyan-50 text-cyan-700",
+}
 
 export function ReportDetailSheet({ report, onOpenChange, actor }: {
   report: LaporanTeknik | null
@@ -122,28 +133,46 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
       <SheetContent className="w-full overflow-y-auto bg-gradient-to-b from-muted/30 to-background sm:max-w-xl">
         {report && (
           <>
-            <SheetHeader>
+            <SheetHeader className="border-b pb-4">
               <div className="flex items-start justify-between gap-3 pr-8">
                 <div className="flex items-start gap-3">
-                  <div className="mt-0.5 rounded-lg border bg-card p-2 shadow-sm">
-                    <ClipboardList className="h-5 w-5 text-muted-foreground" />
+                  <div className={cn(
+                    "mt-0.5 rounded-xl border p-2.5 shadow-2xs",
+                    RECORD_TYPE_BADGE[report.recordType ?? "lkm"] ?? "bg-card text-muted-foreground"
+                  )}>
+                    <ClipboardList className="h-5 w-5" />
                   </div>
                   <div className="space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge
+                        variant="outline"
+                        className={cn(
+                          "text-[10px] font-semibold",
+                          RECORD_TYPE_BADGE[report.recordType ?? "lkm"] ?? ""
+                        )}
+                      >
+                        {report.recordType ? TECHNICAL_RECORD_TYPE_LABELS[report.recordType] : "Laporan Kerusakan"}
+                      </Badge>
+                      {isWorkflowReport && (
+                        <Badge variant="secondary" className="text-[10px]">
+                          {STATUS_LABELS[report.status]} · {PRIORITY_LABELS[report.prioritas]}
+                        </Badge>
+                      )}
+                    </div>
                     <SheetTitle className="text-xl">{recordNumber}</SheetTitle>
-                    <SheetDescription>
+                    <SheetDescription className="sr-only">
                       {report.recordType
                         ? TECHNICAL_RECORD_TYPE_LABELS[report.recordType]
                         : "Laporan Kerusakan"}
-                      {isWorkflowReport ? ` - ${STATUS_LABELS[report.status]} - ${PRIORITY_LABELS[report.prioritas]}` : ""}
                     </SheetDescription>
                     {recordCode && (
-                      <code className="inline-block rounded bg-muted px-2 py-1 font-mono text-[11px] text-foreground/80">
+                      <code className="inline-block rounded-md bg-muted px-2 py-1 font-mono text-[11px] text-foreground/80">
                         {recordCode}
                       </code>
                     )}
                   </div>
                 </div>
-                <Button variant="outline" size="sm" asChild className="gap-2 transition-all hover:border-primary/50 hover:bg-primary/5">
+                <Button variant="outline" size="sm" asChild className="gap-2 rounded-xl transition-all hover:border-primary/50 hover:bg-primary/5">
                   <Link href={`/projects/input-laporan-teknik/catat/${report.recordType ?? "lkm"}?edit=${report.id}`}>
                     <Pencil className="h-4 w-4" />
                     Edit
@@ -152,45 +181,161 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
               </div>
             </SheetHeader>
 
-            <div className="mt-6 space-y-6">
-              <section className="rounded-xl border bg-card p-4 shadow-sm">
-                <div className="mb-4 flex items-center gap-2">
+            <div className="mt-5 space-y-5">
+              {(!report.recordType || report.recordType === "lkm") && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 to-white p-3.5 shadow-2xs">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-amber-800/80">Repair Time</p>
+                      <p className="mt-0.5 text-lg font-bold tabular-nums text-amber-900">{report.downtimeMenit} menit</p>
+                    </div>
+                    <div className="rounded-lg bg-amber-100 p-2">
+                      <Clock3 className="h-4 w-4 text-amber-700" />
+                    </div>
+                  </div>
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50 to-white p-3.5 shadow-2xs">
+                    <div>
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-rose-800/80">Downtime Line Stop</p>
+                      <p className="mt-0.5 text-lg font-bold tabular-nums text-rose-900">{totalLineStopMenit} menit</p>
+                    </div>
+                    <div className="rounded-lg bg-rose-100 p-2">
+                      <Clock3 className="h-4 w-4 text-rose-700" />
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              <section className="space-y-4 rounded-2xl border bg-card p-4 shadow-sm">
+                <div className="flex items-center gap-2">
                   <Info className="h-4 w-4 text-muted-foreground" />
                   <h3 className="text-sm font-semibold">Informasi laporan</h3>
                 </div>
-                <div className="grid grid-cols-2 gap-3 text-sm">
-                <div><p className="text-muted-foreground">{report.recordType?.endsWith("-meter") ? "Identitas meter" : "Mesin"}</p><p className="font-medium">{report.machineName}</p></div>
-                <div>
-                  <p className="text-muted-foreground">{isMeterReport ? "Line" : "Line / Area"}</p>
-                  <p className="font-medium">{isMeterReport ? report.line : `${report.line} / ${report.area || "-"}`}</p>
+                <div className="grid grid-cols-2 gap-2.5 text-sm">
+                  <div className="rounded-lg bg-muted/40 px-3 py-2">
+                    <p className="text-[11px] text-muted-foreground">{report.recordType?.endsWith("-meter") ? "Identitas meter" : "Mesin"}</p>
+                    <p className="mt-0.5 font-medium">{report.machineName}</p>
+                  </div>
+                  <div className="rounded-lg bg-muted/40 px-3 py-2">
+                    <p className="text-[11px] text-muted-foreground">{isMeterReport ? "Line" : "Line / Area"}</p>
+                    <p className="mt-0.5 font-medium">{isMeterReport ? report.line : `${report.line} / ${report.area || "-"}`}</p>
+                  </div>
+                  {isWorkflowReport && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Kategori</p>
+                      <p className="mt-0.5 font-medium">{CATEGORY_LABELS[report.kategori]}</p>
+                    </div>
+                  )}
+                  {(!report.recordType || report.recordType === "lkm") && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Repair Time</p>
+                      <p className="mt-0.5 font-medium">{report.downtimeMenit} menit</p>
+                    </div>
+                  )}
+                  {report.recordType === "lkm" && (lineStops.length > 0 || totalLineStopMenit > 0) && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Downtime Line Stop</p>
+                      <p className="mt-0.5 font-medium">{totalLineStopMenit} menit</p>
+                    </div>
+                  )}
+                  {isWorkOrderReport && report.recordData?.nomorLkm && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Nomor LKM</p>
+                      <p className="mt-0.5 font-mono font-medium">{report.recordData.nomorLkm}</p>
+                    </div>
+                  )}
+                  {isWorkOrderReport && report.recordData?.nomorPm && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Nomor PM</p>
+                      <p className="mt-0.5 font-mono font-medium">{report.recordData.nomorPm}</p>
+                    </div>
+                  )}
+                  {isWorkOrderReport && report.recordData?.nomorLkt && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Nomor LKT</p>
+                      <p className="mt-0.5 font-mono font-medium">{report.recordData.nomorLkt}</p>
+                    </div>
+                  )}
+                  {report.recordType?.endsWith("-meter") && report.recordData?.nomorMeter && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Nomor Laporan</p>
+                      <p className="mt-0.5 font-mono font-medium">{report.recordData.nomorMeter}</p>
+                    </div>
+                  )}
+                  {isWorkOrderReport && recordCode && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Kode {report.recordType === "lkm" ? "Downtime" : report.recordType?.toUpperCase()}</p>
+                      <p className="mt-0.5 break-all font-mono text-xs font-medium">{recordCode}</p>
+                    </div>
+                  )}
+                  {report.recordData?.timKerja && !isJamKerjaValue(report.recordData.timKerja) && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Tim Kerja</p>
+                      <p className="mt-0.5 font-medium">{report.recordData.timKerja}</p>
+                    </div>
+                  )}
+                  {resolveReportJamKerja(report) && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Jam Kerja</p>
+                      <p className="mt-0.5 font-medium">{resolveReportJamKerja(report)}</p>
+                    </div>
+                  )}
+                  {isWorkOrderReport && report.recordData?.nomorMesin && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Nomor Mesin</p>
+                      <p className="mt-0.5 font-medium">{report.recordData.nomorMesin}</p>
+                    </div>
+                  )}
+                  {isWorkOrderReport && report.recordData?.kategoriKerusakan && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Kategori Kerusakan</p>
+                      <p className="mt-0.5 font-medium">{CATEGORY_LABELS[report.recordData.kategoriKerusakan]}</p>
+                    </div>
+                  )}
+                  {report.recordType === "lkm" && report.recordData?.waktuDiterima && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Waktu Dilaporkan</p>
+                      <p className="mt-0.5 font-mono text-xs font-medium">{format(new Date(report.recordData.waktuDiterima), "dd/MM/yyyy HH:mm")}</p>
+                    </div>
+                  )}
+                  {report.recordType === "lkm" && report.recordData?.waktuDikerjakan && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Waktu Dikerjakan</p>
+                      <p className="mt-0.5 font-mono text-xs font-medium">{format(new Date(report.recordData.waktuDikerjakan), "dd/MM/yyyy HH:mm")}</p>
+                    </div>
+                  )}
+                  {report.recordType === "lkm" && report.recordData?.waktuSelesai && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Waktu Diserahkan</p>
+                      <p className="mt-0.5 font-mono text-xs font-medium">{format(new Date(report.recordData.waktuSelesai), "dd/MM/yyyy HH:mm")}</p>
+                    </div>
+                  )}
+                  {report.recordType === "lkm" && report.recordData?.waktuDiserahkan && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Waktu Diterima</p>
+                      <p className="mt-0.5 font-mono text-xs font-medium">{format(new Date(report.recordData.waktuDiserahkan), "dd/MM/yyyy HH:mm")}</p>
+                    </div>
+                  )}
+                  {report.recordType === "lkm" && lineStops.length === 1 && lineStops[0]?.lineStop && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Line Stop</p>
+                      <p className="mt-0.5 font-mono text-xs font-medium">{formatLineStopTime(lineStops[0].lineStop)}</p>
+                    </div>
+                  )}
+                  {report.recordType === "lkm" && lineStops.length === 1 && lineStops[0]?.lineStart && (
+                    <div className="rounded-lg bg-muted/40 px-3 py-2">
+                      <p className="text-[11px] text-muted-foreground">Line Start</p>
+                      <p className="mt-0.5 font-mono text-xs font-medium">{formatLineStopTime(lineStops[0].lineStart)}</p>
+                    </div>
+                  )}
+                  <div className="rounded-lg bg-muted/40 px-3 py-2">
+                    <p className="text-[11px] text-muted-foreground">Pelapor</p>
+                    <p className="mt-0.5 font-medium">{report.pelaporNama}</p>
+                  </div>
+                  <div className="rounded-lg bg-muted/40 px-3 py-2">
+                    <p className="text-[11px] text-muted-foreground">Teknisi</p>
+                    <p className="mt-0.5 font-medium">{report.teknisiNama || "-"}</p>
+                  </div>
                 </div>
-                {isWorkflowReport && <div><p className="text-muted-foreground">Kategori</p><p className="font-medium">{CATEGORY_LABELS[report.kategori]}</p></div>}
-                {(!report.recordType || report.recordType === "lkm") && <div><p className="text-muted-foreground">Repair Time</p><p className="font-medium">{report.downtimeMenit} menit</p></div>}
-                {report.recordType === "lkm" && (lineStops.length > 0 || totalLineStopMenit > 0) && (
-                  <div><p className="text-muted-foreground">Downtime Line Stop</p><p className="font-medium">{totalLineStopMenit} menit</p></div>
-                )}
-                {isWorkOrderReport && report.recordData?.nomorLkm && <div><p className="text-muted-foreground">Nomor LKM</p><p className="font-medium">{report.recordData.nomorLkm}</p></div>}
-                {isWorkOrderReport && report.recordData?.nomorPm && <div><p className="text-muted-foreground">Nomor PM</p><p className="font-medium">{report.recordData.nomorPm}</p></div>}
-                {isWorkOrderReport && report.recordData?.nomorLkt && <div><p className="text-muted-foreground">Nomor LKT</p><p className="font-medium">{report.recordData.nomorLkt}</p></div>}
-                {report.recordType?.endsWith("-meter") && report.recordData?.nomorMeter && <div><p className="text-muted-foreground">Nomor Laporan</p><p className="font-medium">{report.recordData.nomorMeter}</p></div>}
-                {isWorkOrderReport && recordCode && <div><p className="text-muted-foreground">Kode {report.recordType === "lkm" ? "Downtime" : report.recordType?.toUpperCase()}</p><p className="font-medium">{recordCode}</p></div>}
-                {report.recordData?.timKerja && !isJamKerjaValue(report.recordData.timKerja) && <div><p className="text-muted-foreground">Tim Kerja</p><p className="font-medium">{report.recordData.timKerja}</p></div>}
-                {resolveReportJamKerja(report) && <div><p className="text-muted-foreground">Jam Kerja</p><p className="font-medium">{resolveReportJamKerja(report)}</p></div>}
-                {isWorkOrderReport && report.recordData?.nomorMesin && <div><p className="text-muted-foreground">Nomor Mesin</p><p className="font-medium">{report.recordData.nomorMesin}</p></div>}
-                {isWorkOrderReport && report.recordData?.kategoriKerusakan && <div><p className="text-muted-foreground">Kategori Kerusakan</p><p className="font-medium">{CATEGORY_LABELS[report.recordData.kategoriKerusakan]}</p></div>}
-                {report.recordType === "lkm" && report.recordData?.waktuDiterima && <div><p className="text-muted-foreground">Waktu Dilaporkan</p><p className="font-medium">{format(new Date(report.recordData.waktuDiterima), "dd/MM/yyyy HH:mm")}</p></div>}
-                {report.recordType === "lkm" && report.recordData?.waktuDikerjakan && <div><p className="text-muted-foreground">Waktu Dikerjakan</p><p className="font-medium">{format(new Date(report.recordData.waktuDikerjakan), "dd/MM/yyyy HH:mm")}</p></div>}
-                {report.recordType === "lkm" && report.recordData?.waktuSelesai && <div><p className="text-muted-foreground">Waktu Diserahkan</p><p className="font-medium">{format(new Date(report.recordData.waktuSelesai), "dd/MM/yyyy HH:mm")}</p></div>}
-                {report.recordType === "lkm" && report.recordData?.waktuDiserahkan && <div><p className="text-muted-foreground">Waktu Diterima</p><p className="font-medium">{format(new Date(report.recordData.waktuDiserahkan), "dd/MM/yyyy HH:mm")}</p></div>}
-                {report.recordType === "lkm" && lineStops.length === 1 && lineStops[0]?.lineStop && (
-                  <div><p className="text-muted-foreground">Line Stop</p><p className="font-medium">{formatLineStopTime(lineStops[0].lineStop)}</p></div>
-                )}
-                {report.recordType === "lkm" && lineStops.length === 1 && lineStops[0]?.lineStart && (
-                  <div><p className="text-muted-foreground">Line Start</p><p className="font-medium">{formatLineStopTime(lineStops[0].lineStart)}</p></div>
-                )}
-                <div><p className="text-muted-foreground">Pelapor</p><p className="font-medium">{report.pelaporNama}</p></div>
-                <div><p className="text-muted-foreground">Teknisi</p><p className="font-medium">{report.teknisiNama || "-"}</p></div>
-              </div>
               {report.recordType === "lkm" && lineStops.length > 1 && (
                 <div>
                   <p className="text-sm text-muted-foreground">Daftar Line Stop ({lineStops.length} kejadian · Downtime {totalLineStopMenit} menit)</p>
@@ -249,18 +394,18 @@ export function ReportDetailSheet({ report, onOpenChange, actor }: {
               {report.recordData?.maintenanceResult && (
                 <div><p className="text-sm text-muted-foreground">Hasil perawatan</p><p className="mt-1 font-medium">{MAINTENANCE_RESULT_LABELS[report.recordData.maintenanceResult]}</p></div>
               )}
-              <div>
-                <p className="text-sm text-muted-foreground">
+              <div className="rounded-xl border bg-muted/20 p-3.5">
+                <p className="text-xs font-medium text-muted-foreground">
                   {report.recordType?.endsWith("-meter")
                     ? "Pembacaan"
                     : "Uraian pekerjaan / kendala"}
                 </p>
-                <p className="mt-1 whitespace-pre-wrap">{report.deskripsi}</p>
+                <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed">{report.deskripsi}</p>
               </div>
               {(!report.recordType || isWorkOrderReport) && (
-                <div>
-                  <p className="text-sm text-muted-foreground">Tindakan / perbaikan</p>
-                  <p className="mt-1 whitespace-pre-wrap">{report.tindakanSementara || "-"}</p>
+                <div className="rounded-xl border bg-muted/20 p-3.5">
+                  <p className="text-xs font-medium text-muted-foreground">Tindakan / perbaikan</p>
+                  <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed">{report.tindakanSementara || "-"}</p>
                 </div>
               )}
               </section>

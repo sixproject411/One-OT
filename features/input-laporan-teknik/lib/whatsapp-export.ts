@@ -138,10 +138,15 @@ function reportBlock(report: LaporanTeknik, index: number): string {
   const date = receivedDate ?? toDate(report.tanggalKejadian)
   const timeLabel = date ? `${receivedDate ? "A " : ""}${format(date, "HH:mm")}` : "-"
   const jamKerja = resolveReportJamKerja(report)
+  const machineName = report.machineName.trim()
+  const machineNumber = report.recordData?.nomorMesin?.trim() ?? ""
+  const machineLabel = machineName
+    ? (machineNumber ? `${machineName} ${machineNumber}` : machineName)
+    : (machineNumber || "-")
   const identity = [
     `${timeLabel}${jamKerja ? ` | ${jamKerja}` : ""}`,
     report.line.trim() || "-",
-    report.machineName.trim() || "-",
+    machineLabel,
   ].join(" | ")
 
   const lines = [

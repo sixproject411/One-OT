@@ -1,7 +1,7 @@
 "use client"
 
 import { useState } from "react"
-import { ClipboardList, RefreshCw } from "lucide-react"
+import { AlertCircle, ClipboardList, RefreshCw } from "lucide-react"
 import { toast } from "sonner"
 
 import { ProjectDashboardHeader } from "@/components/dashboard/shared/project-dashboard-header"
@@ -63,28 +63,35 @@ export function Dashboard({ projectName, projectDescription, accentColor }: Dash
 
   return (
     <div className="space-y-6">
-      <ProjectDashboardHeader
-        projectName={projectName}
-        projectDescription={projectDescription}
-        eyebrow="Input Laporan Teknik"
-        iconElement={<ClipboardList className={cn("h-6 w-6", accent.text)} />}
-        iconContainerClassName={accent.bg}
-        rightContent={
-          <div className="flex flex-wrap items-center gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              className="gap-2 transition-all hover:bg-muted"
-              onClick={handleSync}
-              disabled={syncing}
-            >
-              <RefreshCw className={cn("h-4 w-4", syncing && "animate-spin")} />
-              Sync sekarang
-            </Button>
-          </div>
-        }
-      />
-      {error && <p className="text-sm text-destructive">Gagal memuat data: {error}</p>}
+      <div className="rounded-2xl border bg-gradient-to-br from-card via-card to-primary/[0.04] p-5 shadow-sm sm:p-6">
+        <ProjectDashboardHeader
+          projectName={projectName}
+          projectDescription={projectDescription}
+          eyebrow="Input Laporan Teknik"
+          iconElement={<ClipboardList className={cn("h-6 w-6", accent.text)} />}
+          iconContainerClassName={cn(accent.bg, "ring-1 ring-black/5")}
+          rightContent={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                className="gap-2 rounded-xl border-primary/25 bg-card shadow-xs transition-all hover:border-primary/40 hover:bg-primary/5"
+                onClick={handleSync}
+                disabled={syncing}
+              >
+                <RefreshCw className={cn("h-4 w-4 text-primary", syncing && "animate-spin")} />
+                {syncing ? "Menyinkronkan..." : "Sync sekarang"}
+              </Button>
+            </div>
+          }
+        />
+      </div>
+      {error && (
+        <div className="flex items-center gap-2 rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+          <AlertCircle className="h-4 w-4 shrink-0" />
+          <span>Gagal memuat data: {error}</span>
+        </div>
+      )}
 
       <ReportTable reports={reports} machines={machines} loading={loading} onSelectReport={setSelectedReport} />
 

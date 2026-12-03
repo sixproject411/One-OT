@@ -3,10 +3,27 @@
 import { useEffect, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useRouter } from "next/navigation"
-import { ArrowLeft, Camera, ChevronDown, Clock3, FileText, Info, Loader2, Package, Plus, Save, Trash2 } from "lucide-react"
+import {
+  ArrowLeft,
+  ChevronDown,
+  ClipboardList,
+  Clock3,
+  Droplets,
+  FileText,
+  Gauge,
+  Info,
+  Loader2,
+  Package,
+  Plus,
+  Save,
+  Trash2,
+  Wrench,
+  Zap,
+} from "lucide-react"
 import { toast } from "sonner"
 import type { Timestamp } from "firebase/firestore"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
@@ -14,6 +31,7 @@ import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Textarea } from "@/components/ui/textarea"
 import { useAuth } from "@/lib/firebase/auth-context"
+import { cn } from "@/lib/utils"
 import {
   createCaptureRecord,
   deleteReportAttachment,
@@ -59,6 +77,60 @@ import { AttachmentThumbnail } from "./attachment-thumbnail"
 import { DateTime24Input } from "./datetime-24-input"
 import { MeterBatchForm } from "./gas-meter-batch-form"
 import { PhotoInput } from "./photo-input"
+
+const TYPE_ACCENT: Record<
+  TechnicalRecordType,
+  {
+    bar: string
+    iconWrap: string
+    badge: string
+    shortLabel: string
+    icon: typeof FileText
+  }
+> = {
+  lkm: {
+    bar: "from-rose-500 to-orange-500",
+    iconWrap: "border-rose-200 bg-rose-50 text-rose-700",
+    badge: "border-rose-200 bg-rose-50 text-rose-700",
+    shortLabel: "LKM · Kerusakan Mesin",
+    icon: FileText,
+  },
+  pm: {
+    bar: "from-emerald-500 to-teal-500",
+    iconWrap: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    badge: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    shortLabel: "PM · Preventif",
+    icon: Wrench,
+  },
+  lkt: {
+    bar: "from-sky-500 to-blue-500",
+    iconWrap: "border-sky-200 bg-sky-50 text-sky-700",
+    badge: "border-sky-200 bg-sky-50 text-sky-700",
+    shortLabel: "LKT · Laporan Teknis",
+    icon: ClipboardList,
+  },
+  "gas-meter": {
+    bar: "from-orange-500 to-amber-500",
+    iconWrap: "border-orange-200 bg-orange-50 text-orange-700",
+    badge: "border-orange-200 bg-orange-50 text-orange-700",
+    shortLabel: "Meteran Gas",
+    icon: Gauge,
+  },
+  "electricity-meter": {
+    bar: "from-amber-500 to-yellow-500",
+    iconWrap: "border-amber-200 bg-amber-50 text-amber-800",
+    badge: "border-amber-200 bg-amber-50 text-amber-800",
+    shortLabel: "Meteran Listrik",
+    icon: Zap,
+  },
+  "water-meter": {
+    bar: "from-cyan-500 to-sky-500",
+    iconWrap: "border-cyan-200 bg-cyan-50 text-cyan-700",
+    badge: "border-cyan-200 bg-cyan-50 text-cyan-700",
+    shortLabel: "Meteran Air",
+    icon: Droplets,
+  },
+}
 
 interface CaptureEntryPageProps {
   type: TechnicalRecordType
@@ -1006,13 +1078,16 @@ function StandardCaptureEntryPage({ type, editReportId }: CaptureEntryPageProps)
     }
   }
 
+  const typeAccent = TYPE_ACCENT[type]
+  const HeaderIcon = typeAccent.icon
+
   if (loadingReport) {
     return (
       <div className="mx-auto w-full max-w-7xl space-y-6 px-4 pb-10 sm:px-6 lg:px-8">
-        <Button variant="outline" asChild>
-          <Link href="/projects/input-laporan-teknik"><ArrowLeft className="mr-2 h-4 w-4" />Kembali</Link>
+        <Button variant="outline" size="sm" asChild className="gap-2 rounded-xl">
+          <Link href="/projects/input-laporan-teknik"><ArrowLeft className="h-4 w-4" />Kembali</Link>
         </Button>
-        <Card>
+        <Card className="rounded-2xl shadow-sm">
           <CardContent className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
             <Loader2 className="h-4 w-4 animate-spin" />
             Memuat catatan...
@@ -1023,39 +1098,77 @@ function StandardCaptureEntryPage({ type, editReportId }: CaptureEntryPageProps)
   }
 
   return (
-    <div className="mx-auto w-full max-w-7xl space-y-6 px-4 pb-10 sm:px-6 lg:px-8">
-      <Button variant="outline" asChild className="transition-colors hover:bg-muted">
-        <Link href="/projects/input-laporan-teknik"><ArrowLeft className="mr-2 h-4 w-4" />Kembali</Link>
-      </Button>
+    <div className="mx-auto w-full max-w-7xl space-y-5 px-4 pb-12 sm:px-6 lg:px-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button variant="outline" size="sm" asChild className="gap-2 rounded-xl transition-colors hover:bg-muted">
+          <Link href="/projects/input-laporan-teknik"><ArrowLeft className="h-4 w-4" />Kembali</Link>
+        </Button>
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className={cn("rounded-lg text-xs font-medium", typeAccent.badge)}>
+            {typeAccent.shortLabel}
+          </Badge>
+          <Badge
+            variant="outline"
+            className={cn(
+              "rounded-lg text-xs font-medium",
+              isEditing
+                ? "border-amber-200 bg-amber-50 text-amber-800"
+                : "border-primary/25 bg-primary/5 text-primary"
+            )}
+          >
+            {isEditing ? "Mode Edit" : "Input Baru"}
+          </Badge>
+        </div>
+      </div>
 
-      <Card className="overflow-hidden shadow-sm">
-        <CardHeader className="border-b bg-gradient-to-r from-muted/60 to-transparent">
-          <div className="flex items-start gap-3">
-            <div className="rounded-lg border bg-card p-2.5 shadow-sm">
-              <FileText className="h-5 w-5 text-muted-foreground" />
+      <Card className="overflow-hidden rounded-2xl shadow-sm">
+        <div className={cn("h-1.5 w-full bg-gradient-to-r", typeAccent.bar)} />
+        <CardHeader className="border-b bg-gradient-to-r from-muted/50 to-transparent py-5">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3.5">
+              <div className={cn("rounded-xl border p-2.5 shadow-2xs", typeAccent.iconWrap)}>
+                <HeaderIcon className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <CardTitle className="text-xl">{isEditing ? `Edit ${TECHNICAL_RECORD_TYPE_LABELS[type]}` : TECHNICAL_RECORD_TYPE_LABELS[type]}</CardTitle>
+                <CardDescription>
+                  {isEditing
+                    ? "Perbarui data catatan teknik, lalu simpan perubahan."
+                    : "Isi data pencatatan teknik sesuai tahapan di bawah. Draft otomatis tersimpan di perangkat."}
+                </CardDescription>
+              </div>
             </div>
-            <div className="space-y-1">
-              <CardTitle>{isEditing ? `Edit ${TECHNICAL_RECORD_TYPE_LABELS[type]}` : TECHNICAL_RECORD_TYPE_LABELS[type]}</CardTitle>
-              <CardDescription>
-                {isEditing
-                  ? "Perbarui data catatan teknik, lalu simpan perubahan."
-                  : "Isi data pencatatan teknik. Catatan disimpan setelah formulir berhasil dikirim."}
-              </CardDescription>
-            </div>
+            {isWorkOrder && (values.nomorLkm || values.kodeDowntime) && (
+              <div className="rounded-xl border bg-card px-3.5 py-2 text-xs shadow-2xs sm:text-right">
+                {values.nomorLkm && (
+                  <p className="font-mono font-semibold text-foreground">{values.nomorLkm}</p>
+                )}
+                {values.kodeDowntime && (
+                  <p className="mt-0.5 truncate max-w-[260px] font-mono text-[11px] text-muted-foreground">
+                    {values.kodeDowntime}
+                  </p>
+                )}
+              </div>
+            )}
           </div>
         </CardHeader>
-        <CardContent>
+        <CardContent className="pt-6">
           {draftRestored && !isEditing && (
-            <div className="mb-6 flex items-start gap-3 rounded-lg border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
-              <Info className="mt-0.5 h-4 w-4 shrink-0" />
+            <div className="mb-6 flex items-start gap-3 rounded-xl border border-sky-200 bg-sky-50 p-4 text-sm text-sky-900">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" />
               <p>Draft sebelumnya dipulihkan. Foto yang sudah diambil perlu diambil kembali.</p>
             </div>
           )}
           <form onSubmit={submit} className="space-y-6">
-            <section className="space-y-4 rounded-xl border bg-muted/10 p-4">
-              <div className="flex items-center gap-2">
-                <Info className="h-4 w-4 text-muted-foreground" />
-                <h3 className="text-sm font-semibold">Informasi umum</h3>
+            <section className="space-y-4 rounded-2xl border bg-muted/10 p-4 sm:p-5">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                  1
+                </span>
+                <div>
+                  <h3 className="text-sm font-semibold">Informasi Umum &amp; Identitas</h3>
+                  <p className="text-xs text-muted-foreground">Nomor dokumen, waktu kejadian, tim, line, dan mesin</p>
+                </div>
               </div>
             <div className="grid gap-4 md:grid-cols-2">
               {isWorkOrder ? (
@@ -1284,145 +1397,194 @@ function StandardCaptureEntryPage({ type, editReportId }: CaptureEntryPageProps)
 
             {isWorkOrder && (
               <>
-                <div className="space-y-2">
-                  <Label htmlFor="description">Uraian pekerjaan / kendala</Label>
-                  <Textarea id="description" rows={4} value={values.description} onChange={(event) => setField("description", event.target.value)} />
-                </div>
-                {isLkm ? (
+                <section className="space-y-4 rounded-2xl border bg-muted/10 p-4 sm:p-5">
+                  <div className="flex items-center gap-2.5">
+                    <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                      2
+                    </span>
+                    <div>
+                      <h3 className="text-sm font-semibold">Uraian Kendala &amp; Tindakan</h3>
+                      <p className="text-xs text-muted-foreground">Jelaskan masalah yang terjadi beserta tindakan perbaikan</p>
+                    </div>
+                  </div>
                   <div className="grid gap-4 md:grid-cols-2">
                     <div className="space-y-2">
-                      <Label htmlFor="action">Tindakan / perbaikan</Label>
-                      <Textarea id="action" rows={3} value={values.action} onChange={(event) => setField("action", event.target.value)} />
+                      <Label htmlFor="description">Uraian pekerjaan / kendala</Label>
+                      <Textarea
+                        id="description"
+                        rows={4}
+                        value={values.description}
+                        onChange={(event) => setField("description", event.target.value)}
+                        placeholder="Tuliskan keluhan, gejala kerusakan, atau temuan di lapangan..."
+                        className="bg-card"
+                      />
                     </div>
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div className="space-y-2">
-                        <Label htmlFor="waktuA">Waktu Dilaporkan</Label>
+                    <div className="space-y-2">
+                      <Label htmlFor="action">Tindakan / perbaikan</Label>
+                      <Textarea
+                        id="action"
+                        rows={4}
+                        value={values.action}
+                        onChange={(event) => setField("action", event.target.value)}
+                        placeholder="Tuliskan langkah perbaikan atau penanganan yang dilakukan..."
+                        className="bg-card"
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                {isLkm && (
+                  <section className="space-y-4 rounded-2xl border bg-muted/10 p-4 sm:p-5">
+                    <div className="flex items-center gap-2.5">
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                        3
+                      </span>
+                      <div>
+                        <h3 className="text-sm font-semibold">Waktu Penanganan &amp; Downtime</h3>
+                        <p className="text-xs text-muted-foreground">Catat urutan waktu A–D (format 24 jam) serta Line Stop / Start bila ada</p>
+                      </div>
+                    </div>
+
+                    <div className="grid gap-3.5 sm:grid-cols-2 lg:grid-cols-4">
+                      <div className="space-y-2 rounded-xl border bg-card p-3">
+                        <Label htmlFor="waktuA" className="flex items-center gap-1.5 text-xs font-semibold">
+                          <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-primary/10 font-mono text-[10px] text-primary">A</span>
+                          Waktu Dilaporkan
+                        </Label>
                         <DateTime24Input id="waktuA" value={values.waktuDiterima} onChange={(value) => setField("waktuDiterima", value)} />
                       </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="waktuB">Waktu Dikerjakan</Label>
+                      <div className="space-y-2 rounded-xl border bg-card p-3">
+                        <Label htmlFor="waktuB" className="flex items-center gap-1.5 text-xs font-semibold">
+                          <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-primary/10 font-mono text-[10px] text-primary">B</span>
+                          Waktu Dikerjakan
+                        </Label>
                         <DateTime24Input id="waktuB" value={values.waktuDikerjakan} onChange={(value) => setField("waktuDikerjakan", value)} />
                       </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="waktuC">Waktu Diserahkan</Label>
+                      <div className="space-y-2 rounded-xl border bg-card p-3">
+                        <Label htmlFor="waktuC" className="flex items-center gap-1.5 text-xs font-semibold">
+                          <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-primary/10 font-mono text-[10px] text-primary">C</span>
+                          Waktu Diserahkan
+                        </Label>
                         <DateTime24Input id="waktuC" value={values.waktuSelesai} onChange={(value) => setField("waktuSelesai", value)} />
                       </div>
-                      <div className="space-y-2">
-                        <Label htmlFor="waktuD">Waktu Diterima</Label>
+                      <div className="space-y-2 rounded-xl border bg-card p-3">
+                        <Label htmlFor="waktuD" className="flex items-center gap-1.5 text-xs font-semibold">
+                          <span className="inline-flex h-4 w-4 items-center justify-center rounded bg-primary/10 font-mono text-[10px] text-primary">D</span>
+                          Waktu Diterima
+                        </Label>
                         <DateTime24Input id="waktuD" value={values.waktuDiserahkan} onChange={(value) => setField("waktuDiserahkan", value)} />
                       </div>
                     </div>
-                  </div>
-                ) : (
-                  <div className="space-y-2">
-                    <Label htmlFor="action">Tindakan / perbaikan</Label>
-                    <Textarea id="action" rows={3} value={values.action} onChange={(event) => setField("action", event.target.value)} />
-                  </div>
+
+                    <div className="space-y-3 rounded-xl border bg-card p-4">
+                      <div className="flex flex-wrap items-center justify-between gap-3">
+                        <div className="flex items-center gap-2">
+                          <Clock3 className="h-4 w-4 text-muted-foreground" />
+                          <Label>Line Stop &amp; Line Start (opsional)</Label>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={addLineStop}
+                          className="gap-2 transition-all hover:border-primary/50 hover:bg-primary/5"
+                        >
+                          <Plus className="h-4 w-4" />
+                          Tambah line stop
+                        </Button>
+                      </div>
+                      {lineStops.map((item, index) => {
+                        const entryMinutes = calculateLineStopIntervalMinutes(item.lineStop, item.lineStart)
+                        const hasEntryTimes = Boolean(item.lineStop.trim() && item.lineStart.trim())
+                        return (
+                          <div key={index} className="grid gap-3 rounded-lg border bg-muted/15 p-3 sm:grid-cols-[1fr_1fr_auto]">
+                            <div className="space-y-2">
+                              <Label htmlFor={`lineStop-${index}`}>
+                                {lineStops.length > 1 ? `Line Stop #${index + 1}` : "Line Stop (opsional)"}
+                                {lineStops.length > 1 && hasEntryTimes && (
+                                  <span className="ml-2 text-xs font-normal text-muted-foreground">
+                                    ({entryMinutes} menit)
+                                  </span>
+                                )}
+                              </Label>
+                              <DateTime24Input
+                                id={`lineStop-${index}`}
+                                value={item.lineStop}
+                                onChange={(value) => updateLineStop(index, "lineStop", value)}
+                              />
+                            </div>
+                            <div className="space-y-2">
+                              <Label htmlFor={`lineStart-${index}`}>
+                                {lineStops.length > 1 ? `Line Start #${index + 1}` : "Line Start (opsional)"}
+                              </Label>
+                              <DateTime24Input
+                                id={`lineStart-${index}`}
+                                value={item.lineStart}
+                                onChange={(value) => updateLineStop(index, "lineStart", value)}
+                              />
+                            </div>
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="icon"
+                              className="sm:mt-6"
+                              onClick={() => removeLineStop(index)}
+                              aria-label={`Hapus line stop ${index + 1}`}
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </Button>
+                          </div>
+                        )
+                      })}
+                    </div>
+
+                    <div className="grid gap-3 md:grid-cols-2">
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 to-white p-4 shadow-2xs transition-shadow hover:shadow-sm">
+                        <div className="flex items-center gap-3">
+                          <div className="rounded-lg bg-amber-100 p-2.5">
+                            <Clock3 className="h-4 w-4 text-amber-700" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-semibold uppercase tracking-wide text-amber-800/80">Repair Time</p>
+                            <p className="text-xs text-muted-foreground">Dihitung dari Waktu A sampai Waktu D</p>
+                          </div>
+                        </div>
+                        <p className="shrink-0 whitespace-nowrap text-xl font-bold tabular-nums text-amber-900">
+                          {calculateDowntimeMinutes(values.waktuDiterima, values.waktuDiserahkan)} menit
+                        </p>
+                      </div>
+                      <div className="flex items-center justify-between gap-3 rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50 to-white p-4 shadow-2xs transition-shadow hover:shadow-sm">
+                        <div className="flex items-center gap-3">
+                          <div className="rounded-lg bg-rose-100 p-2.5">
+                            <Clock3 className="h-4 w-4 text-rose-700" />
+                          </div>
+                          <div>
+                            <p className="text-xs font-semibold uppercase tracking-wide text-rose-800/80">Downtime Line Stop</p>
+                            <p className="text-xs text-muted-foreground">
+                              {completedLineStopCount > 1
+                                ? `Dihitung dari ${completedLineStopCount} kejadian Line Stop`
+                                : "Dihitung dari Line Stop sampai Line Start"}
+                            </p>
+                          </div>
+                        </div>
+                        <p className="shrink-0 whitespace-nowrap text-xl font-bold tabular-nums text-rose-900">
+                          {formatLineStopDowntimeDisplay(lineStops)}
+                        </p>
+                      </div>
+                    </div>
+                  </section>
                 )}
-                {isLkm && (
-                  <div className="space-y-3 rounded-xl border bg-muted/10 p-4">
-                    <div className="flex items-center justify-between gap-3">
+
+                <section className="space-y-3 rounded-2xl border bg-muted/10 p-4 sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5">
+                      <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                        {isLkm ? "4" : "3"}
+                      </span>
                       <div className="flex items-center gap-2">
-                        <Clock3 className="h-4 w-4 text-muted-foreground" />
-                        <Label>Line Stop &amp; Line Start (opsional)</Label>
+                        <Package className="h-4 w-4 text-muted-foreground" />
+                        <h3 className="text-sm font-semibold">Penggunaan Spare Part</h3>
                       </div>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={addLineStop}
-                        className="gap-2 transition-all hover:border-primary/50 hover:bg-primary/5"
-                      >
-                        <Plus className="h-4 w-4" />
-                        Tambah line stop
-                      </Button>
-                    </div>
-                    {lineStops.map((item, index) => {
-                      const entryMinutes = calculateLineStopIntervalMinutes(item.lineStop, item.lineStart)
-                      const hasEntryTimes = Boolean(item.lineStop.trim() && item.lineStart.trim())
-                      return (
-                        <div key={index} className="grid gap-3 sm:grid-cols-[1fr_1fr_auto]">
-                          <div className="space-y-2">
-                            <Label htmlFor={`lineStop-${index}`}>
-                              {lineStops.length > 1 ? `Line Stop #${index + 1}` : "Line Stop (opsional)"}
-                              {lineStops.length > 1 && hasEntryTimes && (
-                                <span className="ml-2 text-xs font-normal text-muted-foreground">
-                                  ({entryMinutes} menit)
-                                </span>
-                              )}
-                            </Label>
-                            <DateTime24Input
-                              id={`lineStop-${index}`}
-                              value={item.lineStop}
-                              onChange={(value) => updateLineStop(index, "lineStop", value)}
-                            />
-                          </div>
-                          <div className="space-y-2">
-                            <Label htmlFor={`lineStart-${index}`}>
-                              {lineStops.length > 1 ? `Line Start #${index + 1}` : "Line Start (opsional)"}
-                            </Label>
-                            <DateTime24Input
-                              id={`lineStart-${index}`}
-                              value={item.lineStart}
-                              onChange={(value) => updateLineStop(index, "lineStart", value)}
-                            />
-                          </div>
-                          <Button
-                            type="button"
-                            variant="outline"
-                            size="icon"
-                            className="sm:mt-6"
-                            onClick={() => removeLineStop(index)}
-                            aria-label={`Hapus line stop ${index + 1}`}
-                          >
-                            <Trash2 className="h-4 w-4" />
-                          </Button>
-                        </div>
-                      )
-                    })}
-                  </div>
-                )}
-                {isLkm && (
-                  <div className="grid gap-3 md:grid-cols-2">
-                    <div className="flex items-center justify-between gap-3 rounded-lg border border-amber-200 bg-gradient-to-r from-amber-50 to-white p-4 transition-shadow hover:shadow-sm">
-                      <div className="flex items-center gap-3">
-                        <div className="rounded-md bg-amber-100 p-2">
-                          <Clock3 className="h-4 w-4 text-amber-700" />
-                        </div>
-                        <div>
-                          <p className="text-xs font-medium uppercase tracking-wide text-amber-800/80">Repair Time</p>
-                          <p className="text-sm text-muted-foreground">Dihitung dari Waktu A sampai Waktu D</p>
-                        </div>
-                      </div>
-                      <p className="shrink-0 whitespace-nowrap text-xl font-semibold tabular-nums text-amber-900">
-                        {calculateDowntimeMinutes(values.waktuDiterima, values.waktuDiserahkan)} menit
-                      </p>
-                    </div>
-                    <div className="flex items-center justify-between gap-3 rounded-lg border border-rose-200 bg-gradient-to-r from-rose-50 to-white p-4 transition-shadow hover:shadow-sm">
-                      <div className="flex items-center gap-3">
-                        <div className="rounded-md bg-rose-100 p-2">
-                          <Clock3 className="h-4 w-4 text-rose-700" />
-                        </div>
-                        <div>
-                          <p className="text-xs font-medium uppercase tracking-wide text-rose-800/80">Downtime Line Stop</p>
-                          <p className="text-sm text-muted-foreground">
-                            {completedLineStopCount > 1
-                              ? `Dihitung dari ${completedLineStopCount} kejadian Line Stop`
-                              : "Dihitung dari Line Stop sampai Line Start"}
-                          </p>
-                        </div>
-                      </div>
-                      <p className="shrink-0 whitespace-nowrap text-xl font-semibold tabular-nums text-rose-900">
-                        {formatLineStopDowntimeDisplay(lineStops)}
-                      </p>
-                    </div>
-                  </div>
-                )}
-                <div className="space-y-3 rounded-xl border bg-muted/10 p-4">
-                  <div className="flex items-center justify-between gap-3">
-                    <div className="flex items-center gap-2">
-                      <Package className="h-4 w-4 text-muted-foreground" />
-                      <Label>Penggunaan Spare Part</Label>
                     </div>
                     <Button
                       type="button"
@@ -1436,7 +1598,7 @@ function StandardCaptureEntryPage({ type, editReportId }: CaptureEntryPageProps)
                     </Button>
                   </div>
                   {spareParts.map((item, index) => (
-                    <div key={index} className="grid gap-3 sm:grid-cols-[1fr_140px_auto]">
+                    <div key={index} className="grid gap-3 rounded-xl border bg-card p-3 sm:grid-cols-[1fr_140px_auto]">
                       <div className="space-y-2">
                         {index === 0 && <Label htmlFor={`sparePartName-${index}`}>Nama part</Label>}
                         <Input
@@ -1461,7 +1623,7 @@ function StandardCaptureEntryPage({ type, editReportId }: CaptureEntryPageProps)
                         type="button"
                         variant="outline"
                         size="icon"
-                        className={index === 0 ? "mt-6" : "mt-0"}
+                        className={index === 0 ? "sm:mt-6" : "mt-0"}
                         onClick={() => removeSparePart(index)}
                         aria-label={`Hapus spare part ${index + 1}`}
                       >
@@ -1469,43 +1631,49 @@ function StandardCaptureEntryPage({ type, editReportId }: CaptureEntryPageProps)
                       </Button>
                     </div>
                   ))}
-                </div>
+                </section>
               </>
             )}
 
-            {isEditing && visibleExistingAttachments.length > 0 && (
-              <div className="space-y-2">
-                <Label>Foto tersimpan</Label>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4">
-                  {visibleExistingAttachments.map((attachment, index) => (
-                    <div key={`${attachment.path ?? attachment.name}-${index}`} className="relative overflow-hidden rounded-md border">
-                      <AttachmentThumbnail
-                        attachment={attachment}
-                        size="full"
-                        linked
-                        className="h-28 w-full object-cover"
-                      />
-                      <Button
-                        type="button"
-                        variant="destructive"
-                        size="icon"
-                        className="absolute right-2 top-2 h-7 w-7"
-                        onClick={() => removeExistingAttachment(attachment.path)}
-                        aria-label={`Hapus ${attachment.name}`}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                    </div>
-                  ))}
+            <section className="space-y-4 rounded-2xl border bg-muted/10 p-4 sm:p-5">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-bold text-primary">
+                  {isWorkOrder ? (isLkm ? "5" : "4") : "2"}
+                </span>
+                <div>
+                  <h3 className="text-sm font-semibold">Dokumentasi Foto</h3>
+                  <p className="text-xs text-muted-foreground">Ambil langsung lewat kamera atau pilih dari galeri (opsional)</p>
                 </div>
               </div>
-            )}
 
-            <section className="space-y-3 rounded-xl border bg-muted/10 p-4">
-              <div className="flex items-center gap-2">
-                <Camera className="h-4 w-4 text-muted-foreground" />
-                <h3 className="text-sm font-semibold">Dokumentasi foto</h3>
-              </div>
+              {isEditing && visibleExistingAttachments.length > 0 && (
+                <div className="space-y-2">
+                  <Label>Foto tersimpan</Label>
+                  <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 md:grid-cols-4">
+                    {visibleExistingAttachments.map((attachment, index) => (
+                      <div key={`${attachment.path ?? attachment.name}-${index}`} className="relative overflow-hidden rounded-lg border bg-card shadow-xs">
+                        <AttachmentThumbnail
+                          attachment={attachment}
+                          size="full"
+                          linked
+                          className="h-28 w-full object-cover"
+                        />
+                        <Button
+                          type="button"
+                          variant="destructive"
+                          size="icon"
+                          className="absolute right-2 top-2 h-7 w-7 rounded-full shadow-sm"
+                          onClick={() => removeExistingAttachment(attachment.path)}
+                          aria-label={`Hapus ${attachment.name}`}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {isWorkOrder && (
                 <div className="grid gap-4 md:grid-cols-3">
                   <PhotoInput id="photosLkm" label={`Foto ${type.toUpperCase()}`} files={lkmFiles} onChange={setLkmFiles} />
@@ -1521,18 +1689,25 @@ function StandardCaptureEntryPage({ type, editReportId }: CaptureEntryPageProps)
               )}
             </section>
 
-            <div className="sticky bottom-0 -mx-6 mt-2 flex justify-end gap-2 border-t bg-card/95 px-6 py-4 backdrop-blur supports-[backdrop-filter]:bg-card/80">
-              <Button type="button" variant="outline" asChild className="transition-colors hover:bg-muted">
-                <Link href="/projects/input-laporan-teknik" onClick={() => { if (!isEditing) clearFormDraft(draftKey) }}>Batal</Link>
-              </Button>
-              <Button
-                type="submit"
-                disabled={saving}
-                className="min-w-40 gap-2 shadow-sm transition-all hover:shadow-md"
-              >
-                {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-                {isEditing ? "Simpan Perubahan" : "Simpan Catatan"}
-              </Button>
+            <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card/95 px-5 py-3.5 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-card/85">
+              <p className="text-xs text-muted-foreground">
+                {isEditing
+                  ? "Perubahan yang disimpan akan otomatis disinkronkan ke Google Sheet."
+                  : "Draft otomatis tersimpan di perangkat sampai laporan dikirim."}
+              </p>
+              <div className="flex flex-1 justify-end gap-2 sm:flex-none">
+                <Button type="button" variant="outline" asChild className="rounded-xl transition-colors hover:bg-muted">
+                  <Link href="/projects/input-laporan-teknik" onClick={() => { if (!isEditing) clearFormDraft(draftKey) }}>Batal</Link>
+                </Button>
+                <Button
+                  type="submit"
+                  disabled={saving}
+                  className="min-w-40 gap-2 rounded-xl shadow-sm transition-all hover:shadow-md"
+                >
+                  {saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+                  {isEditing ? "Simpan Perubahan" : "Simpan Catatan"}
+                </Button>
+              </div>
             </div>
           </form>
         </CardContent>

@@ -27,6 +27,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { useAuth } from "@/lib/firebase/auth-context"
+import { cn } from "@/lib/utils"
 import {
   createCaptureRecord,
   getLatestMeterReadingsBefore,
@@ -106,6 +107,9 @@ const METER_BATCH_CONFIG: Record<
     draftKey: string
     locations: readonly string[]
     icon: typeof Gauge
+    bar: string
+    iconWrap: string
+    progressBar: string
   }
 > = {
   "gas-meter": {
@@ -115,6 +119,9 @@ const METER_BATCH_CONFIG: Record<
     draftKey: "laporan-teknik-gas-batch-draft:v1",
     locations: GAS_LOCATION_OPTIONS,
     icon: Gauge,
+    bar: "from-orange-500 to-amber-500",
+    iconWrap: "border-orange-200 bg-orange-50 text-orange-700",
+    progressBar: "bg-orange-500",
   },
   "electricity-meter": {
     title: "Input Meteran Listrik (Batch / Ronde)",
@@ -123,6 +130,9 @@ const METER_BATCH_CONFIG: Record<
     draftKey: "laporan-teknik-electricity-batch-draft:v1",
     locations: ELECTRICITY_LOCATION_OPTIONS,
     icon: Zap,
+    bar: "from-amber-500 to-yellow-500",
+    iconWrap: "border-amber-200 bg-amber-50 text-amber-800",
+    progressBar: "bg-amber-500",
   },
   "water-meter": {
     title: "Input Meteran Air (Batch / Ronde)",
@@ -131,6 +141,9 @@ const METER_BATCH_CONFIG: Record<
     draftKey: "laporan-teknik-water-batch-draft:v1",
     locations: WATER_LOCATION_OPTIONS,
     icon: Droplets,
+    bar: "from-cyan-500 to-sky-500",
+    iconWrap: "border-cyan-200 bg-cyan-50 text-cyan-700",
+    progressBar: "bg-cyan-500",
   },
 }
 
@@ -494,31 +507,55 @@ export function MeterBatchForm({ type }: { type: MeterRecordType }) {
     }
   }
 
+  const completionPct = rows.length > 0 ? Math.round((filledRows.length / rows.length) * 100) : 0
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
+    <div className="mx-auto max-w-6xl space-y-5 pb-10">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Button variant="outline" size="sm" asChild className="gap-2">
+        <Button variant="outline" size="sm" asChild className="gap-2 rounded-xl">
           <Link href="/projects/input-laporan-teknik">
             <ArrowLeft className="h-4 w-4" />
             Kembali ke daftar laporan
           </Link>
         </Button>
-        <Badge variant="outline" className="gap-1.5 text-xs">
+        <Badge variant="outline" className="gap-1.5 rounded-lg text-xs font-medium">
           <Icon className="h-3.5 w-3.5" />
           Mode Ronde / Batch · Satuan {config.unit}
         </Badge>
       </div>
 
-      <Card className="shadow-sm">
-        <CardHeader className="border-b bg-muted/20">
-          <CardTitle className="text-xl">{config.title}</CardTitle>
-          <CardDescription>
-            Isi informasi ronde sekali di atas, lalu masukkan angka pembacaan pada titik meteran yang dicek. Titik yang dikosongkan tidak ikut disimpan; foto bersifat opsional.
-          </CardDescription>
+      <Card className="overflow-hidden rounded-2xl shadow-sm">
+        <div className={cn("h-1.5 w-full bg-gradient-to-r", config.bar)} />
+        <CardHeader className="border-b bg-gradient-to-r from-muted/40 to-transparent py-5">
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="flex items-start gap-3.5">
+              <div className={cn("rounded-xl border p-2.5 shadow-2xs", config.iconWrap)}>
+                <Icon className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <CardTitle className="text-xl">{config.title}</CardTitle>
+                <CardDescription>
+                  Isi informasi ronde sekali di atas, lalu masukkan angka pembacaan pada titik meteran yang dicek. Titik yang dikosongkan tidak ikut disimpan; foto bersifat opsional.
+                </CardDescription>
+              </div>
+            </div>
+            <div className="shrink-0 rounded-xl border bg-card px-3.5 py-2.5 shadow-2xs sm:min-w-48">
+              <div className="flex items-center justify-between gap-3 text-xs">
+                <span className="text-muted-foreground">Progres ronde</span>
+                <span className="font-semibold text-foreground">{filledRows.length}/{rows.length} titik</span>
+              </div>
+              <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className={cn("h-full transition-all duration-300", config.progressBar)}
+                  style={{ width: `${completionPct}%` }}
+                />
+              </div>
+            </div>
+          </div>
         </CardHeader>
         <CardContent className="pt-6">
           {draftSavedAt && (
-            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
+            <div className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
               <div className="flex items-start gap-2.5">
                 <BookmarkCheck className="mt-0.5 h-4 w-4 shrink-0 text-sky-700" />
                 <div>
@@ -536,7 +573,7 @@ export function MeterBatchForm({ type }: { type: MeterRecordType }) {
                 size="sm"
                 onClick={handleResetDraft}
                 disabled={saving}
-                className="gap-1.5 border-sky-300 bg-white text-xs text-sky-900 hover:bg-sky-100"
+                className="gap-1.5 rounded-lg border-sky-300 bg-white text-xs text-sky-900 hover:bg-sky-100"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Hapus draft
@@ -545,7 +582,7 @@ export function MeterBatchForm({ type }: { type: MeterRecordType }) {
           )}
 
           <form onSubmit={handleSubmit} className="space-y-6">
-            <section className="space-y-4 rounded-xl border bg-muted/10 p-4">
+            <section className="space-y-4 rounded-2xl border bg-muted/10 p-4 sm:p-5">
               <div className="flex items-center gap-2">
                 <Info className="h-4 w-4 text-muted-foreground" />
                 <h3 className="text-sm font-semibold">Informasi ronde pencatatan</h3>
@@ -612,10 +649,31 @@ export function MeterBatchForm({ type }: { type: MeterRecordType }) {
                       : `Pemakaian (${config.unit}) dihitung otomatis dari pencatatan terakhir tiap titik.`}
                   </p>
                 </div>
-                <Button type="button" variant="outline" size="sm" onClick={addCustomRow} className="gap-1.5">
+                <Button type="button" variant="outline" size="sm" onClick={addCustomRow} className="gap-1.5 rounded-lg">
                   <Plus className="h-3.5 w-3.5" />
                   Tambah titik lain
                 </Button>
+              </div>
+
+              <div
+                className={cn(
+                  "hidden rounded-xl border bg-muted/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground sm:grid sm:items-center sm:gap-3",
+                  isWater
+                    ? "sm:grid-cols-[minmax(160px,1.2fr)_100px_125px_90px_90px_100px_auto]"
+                    : "sm:grid-cols-[minmax(180px,1.4fr)_110px_140px_110px_auto]"
+                )}
+              >
+                <span>Titik Lokasi</span>
+                <span>Terakhir</span>
+                <span>Pembacaan</span>
+                {isWater && (
+                  <>
+                    <span>pH</span>
+                    <span>Debit</span>
+                  </>
+                )}
+                <span>Pemakaian</span>
+                <span className="text-right">Foto</span>
               </div>
 
               <div className="space-y-2">
@@ -629,17 +687,17 @@ export function MeterBatchForm({ type }: { type: MeterRecordType }) {
                   return (
                     <div
                       key={row.id}
-                      className={`grid items-center gap-3 rounded-lg border p-3 transition-colors ${
+                      className={cn(
+                        "grid items-center gap-3 rounded-xl border border-l-4 p-3 shadow-2xs transition-colors",
                         isWater
                           ? "sm:grid-cols-[minmax(160px,1.2fr)_100px_125px_90px_90px_100px_auto]"
-                          : "sm:grid-cols-[minmax(180px,1.4fr)_110px_140px_110px_auto]"
-                      } ${
+                          : "sm:grid-cols-[minmax(180px,1.4fr)_110px_140px_110px_auto]",
                         isLower
-                          ? "border-destructive/50 bg-destructive/5"
+                          ? "border-destructive/40 border-l-destructive bg-destructive/5"
                           : row.reading.trim()
-                            ? "border-primary/30 bg-primary/[0.03]"
-                            : "bg-card"
-                      }`}
+                            ? "border-emerald-200/80 border-l-emerald-500 bg-emerald-50/30"
+                            : "border-l-transparent bg-card"
+                      )}
                     >
                       <div className="min-w-0">
                         {row.custom ? (
@@ -773,7 +831,7 @@ export function MeterBatchForm({ type }: { type: MeterRecordType }) {
               </div>
             </section>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-muted/20 p-4">
+            <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border bg-card/95 p-4 shadow-lg backdrop-blur supports-[backdrop-filter]:bg-card/85">
               <div className="text-sm">
                 <span className="text-muted-foreground">Terisi: </span>
                 <span className="font-semibold text-foreground">{filledRows.length}</span>
@@ -787,7 +845,7 @@ export function MeterBatchForm({ type }: { type: MeterRecordType }) {
                 )}
               </div>
               <div className="flex flex-wrap items-center gap-2">
-                <Button type="button" variant="outline" asChild disabled={saving}>
+                <Button type="button" variant="outline" asChild disabled={saving} className="rounded-xl">
                   <Link href="/projects/input-laporan-teknik">Batal</Link>
                 </Button>
                 <Button
@@ -795,12 +853,12 @@ export function MeterBatchForm({ type }: { type: MeterRecordType }) {
                   variant="secondary"
                   onClick={handleSaveTemporary}
                   disabled={saving}
-                  className="gap-2"
+                  className="gap-2 rounded-xl"
                 >
                   <BookmarkCheck className="h-4 w-4" />
                   Simpan Sementara
                 </Button>
-                <Button type="submit" disabled={saving || filledRows.length === 0} className="gap-2">
+                <Button type="submit" disabled={saving || filledRows.length === 0} className="gap-2 rounded-xl shadow-sm">
                   {saving ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />

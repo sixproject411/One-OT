@@ -5,8 +5,10 @@ import Image from "next/image"
 import { Camera, Upload, X } from "lucide-react"
 import { toast } from "sonner"
 
+import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import { cn } from "@/lib/utils"
 import { MAX_SOURCE_PHOTO_BYTES } from "../lib/image-compression"
 import { CameraCaptureDialog } from "./camera-capture-dialog"
 
@@ -52,16 +54,27 @@ export function PhotoInput({ id, label, files, onChange }: PhotoInputProps) {
   }
 
   return (
-    <div className="space-y-2">
-      <Label htmlFor={`${id}-storage`}>{label}</Label>
-      <div className="flex flex-col gap-2">
-        <Button type="button" onClick={() => setCameraOpen(true)}>
-          <Camera className="mr-2 h-4 w-4" />
-          Ambil dari Kamera
+    <div className={cn(
+      "space-y-3 rounded-xl border border-dashed p-3.5 transition-colors",
+      files.length > 0 ? "border-primary/35 bg-primary/[0.02]" : "border-border bg-card hover:border-primary/35"
+    )}>
+      <div className="flex items-center justify-between gap-2">
+        <Label htmlFor={`${id}-storage`} className="text-sm font-medium">{label}</Label>
+        <Badge
+          variant={files.length > 0 ? "secondary" : "outline"}
+          className="text-[10px] font-medium"
+        >
+          {files.length > 0 ? `${files.length} foto` : "Opsional"}
+        </Badge>
+      </div>
+      <div className="grid grid-cols-2 gap-2">
+        <Button type="button" size="sm" onClick={() => setCameraOpen(true)} className="h-9 gap-1.5 rounded-lg">
+          <Camera className="h-4 w-4" />
+          Kamera
         </Button>
-        <Button type="button" variant="outline" onClick={() => storageRef.current?.click()}>
-          <Upload className="mr-2 h-4 w-4" />
-          Unggah dari Penyimpanan
+        <Button type="button" size="sm" variant="outline" onClick={() => storageRef.current?.click()} className="h-9 gap-1.5 rounded-lg">
+          <Upload className="h-4 w-4" />
+          Galeri
         </Button>
         <input
           ref={storageRef}
@@ -77,26 +90,26 @@ export function PhotoInput({ id, label, files, onChange }: PhotoInputProps) {
         />
       </div>
       {previews.length > 0 && (
-        <div className="grid grid-cols-2 gap-2">
+        <div className="grid grid-cols-2 gap-2 pt-1">
           {previews.map((preview, index) => (
-            <div key={preview} className="relative overflow-hidden rounded-md border">
+            <div key={preview} className="group relative overflow-hidden rounded-lg border bg-muted/20 shadow-xs">
               <Image
                 src={preview}
                 alt={`${label} ${index + 1}`}
                 width={300}
                 height={128}
                 unoptimized
-                className="h-32 w-full object-cover"
+                className="h-28 w-full object-cover transition-transform duration-200 group-hover:scale-105"
               />
               <Button
                 type="button"
                 variant="destructive"
                 size="icon"
-                className="absolute right-2 top-2 h-7 w-7"
+                className="absolute right-1.5 top-1.5 h-6 w-6 rounded-full shadow-sm"
                 onClick={() => remove(index)}
                 aria-label={`Hapus ${label} ${index + 1}`}
               >
-                <X className="h-4 w-4" />
+                <X className="h-3.5 w-3.5" />
               </Button>
             </div>
           ))}

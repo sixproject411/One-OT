@@ -6,6 +6,7 @@ import { format } from "date-fns"
 import type { Timestamp } from "firebase/firestore"
 import {
   Camera,
+  ChevronRight,
   ClipboardList,
   Copy,
   Database,
@@ -17,12 +18,12 @@ import {
   Gauge,
   History,
   Inbox,
-
   MessageCircle,
   Pencil,
-  Plus,
   Search,
+  SlidersHorizontal,
   Wrench,
+  X,
   Zap,
 } from "lucide-react"
 import { toast } from "sonner"
@@ -37,12 +38,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
@@ -69,6 +64,55 @@ const SYNC_META = {
   failed: { label: "Gagal", className: "bg-rose-100 text-rose-800", dot: "bg-rose-500" },
   not_synced: { label: "Menunggu", className: "bg-slate-100 text-slate-600", dot: "bg-slate-400" },
 } as const
+
+const RECORD_TYPE_META: Record<
+  string,
+  { badgeClass: string; tileClass: string; iconWrapClass: string; shortLabel: string }
+> = {
+  lkm: {
+    badgeClass: "border-rose-200 bg-rose-50 text-rose-700",
+    tileClass: "border-rose-200/80 bg-gradient-to-br from-rose-50/90 to-white text-rose-900 hover:border-rose-300",
+    iconWrapClass: "bg-rose-100 text-rose-700",
+    shortLabel: "LKM",
+  },
+  pm: {
+    badgeClass: "border-emerald-200 bg-emerald-50 text-emerald-700",
+    tileClass: "border-emerald-200/80 bg-gradient-to-br from-emerald-50/90 to-white text-emerald-900 hover:border-emerald-300",
+    iconWrapClass: "bg-emerald-100 text-emerald-700",
+    shortLabel: "PM",
+  },
+  lkt: {
+    badgeClass: "border-sky-200 bg-sky-50 text-sky-700",
+    tileClass: "border-sky-200/80 bg-gradient-to-br from-sky-50/90 to-white text-sky-900 hover:border-sky-300",
+    iconWrapClass: "bg-sky-100 text-sky-700",
+    shortLabel: "LKT",
+  },
+  "gas-meter": {
+    badgeClass: "border-orange-200 bg-orange-50 text-orange-700",
+    tileClass: "border-orange-200/80 bg-gradient-to-br from-orange-50/90 to-white text-orange-900 hover:border-orange-300",
+    iconWrapClass: "bg-orange-100 text-orange-700",
+    shortLabel: "Meter Gas",
+  },
+  "electricity-meter": {
+    badgeClass: "border-amber-200 bg-amber-50 text-amber-800",
+    tileClass: "border-amber-200/80 bg-gradient-to-br from-amber-50/90 to-white text-amber-900 hover:border-amber-300",
+    iconWrapClass: "bg-amber-100 text-amber-800",
+    shortLabel: "Meter Listrik",
+  },
+  "water-meter": {
+    badgeClass: "border-cyan-200 bg-cyan-50 text-cyan-700",
+    tileClass: "border-cyan-200/80 bg-gradient-to-br from-cyan-50/90 to-white text-cyan-900 hover:border-cyan-300",
+    iconWrapClass: "bg-cyan-100 text-cyan-700",
+    shortLabel: "Meter Air",
+  },
+}
+
+const DEFAULT_TYPE_META = {
+  badgeClass: "border-slate-200 bg-slate-50 text-slate-700",
+  tileClass: "border-border bg-card text-foreground",
+  iconWrapClass: "bg-muted text-muted-foreground",
+  shortLabel: "Laporan",
+}
 
 const ALL = "all"
 const NO_LINE = "Tanpa line"
@@ -290,15 +334,16 @@ export function ReportTable({ reports, machines = [], loading, onSelectReport }:
     [filtered, visibleCount]
   )
 
-  const hasActiveFilter = Boolean(
-    search.trim()
-    || dateFilter
-    || teamFilter !== ALL
-    || jamKerjaFilter !== ALL
-    || lineFilter !== ALL
-    || machineFilter !== ALL
-    || machineNumberFilter !== ALL
-  )
+  const activeFilterCount = [
+    Boolean(search.trim()),
+    Boolean(dateFilter),
+    teamFilter !== ALL,
+    jamKerjaFilter !== ALL,
+    lineFilter !== ALL,
+    machineFilter !== ALL,
+    machineNumberFilter !== ALL,
+  ].filter(Boolean).length
+  const hasActiveFilter = activeFilterCount > 0
   const [whatsappPreviewOpen, setWhatsappPreviewOpen] = useState(false)
 
   const whatsappText = useMemo(
@@ -361,13 +406,30 @@ export function ReportTable({ reports, machines = [], loading, onSelectReport }:
 
   if (loading) {
     return (
-      <div className="space-y-4">
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
-          {Array.from({ length: 6 }).map((_, index) => (
-            <div key={index} className="h-24 animate-pulse rounded-xl border bg-muted/40" />
-          ))}
+      <div className="space-y-5">
+        <div className="rounded-2xl border bg-card p-4 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="h-5 w-48 animate-pulse rounded bg-muted/60" />
+            <div className="flex gap-2">
+              <div className="h-9 w-36 animate-pulse rounded-xl bg-muted/50" />
+              <div className="h-9 w-32 animate-pulse rounded-xl bg-muted/50" />
+            </div>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div key={index} className="h-24 animate-pulse rounded-xl border bg-muted/40" />
+            ))}
+          </div>
         </div>
-        <div className="rounded-xl border bg-card p-6 text-sm text-muted-foreground">
+        <div className="rounded-2xl border bg-card p-4 shadow-sm space-y-3">
+          <div className="h-10 animate-pulse rounded-xl bg-muted/40" />
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+            {Array.from({ length: 6 }).map((_, index) => (
+              <div key={index} className="h-9 animate-pulse rounded-lg bg-muted/40" />
+            ))}
+          </div>
+        </div>
+        <div className="rounded-2xl border bg-card p-6 text-sm text-muted-foreground shadow-sm">
           <div className="flex items-center gap-2">
             <ClipboardList className="h-4 w-4 animate-pulse" />
             Memuat laporan...
@@ -379,38 +441,44 @@ export function ReportTable({ reports, machines = [], loading, onSelectReport }:
 
   const newReportOptions = [
     {
+      type: "lkm",
       label: "Input LKM",
-      description: "Kerusakan mesin dan downtime",
+      description: "Kerusakan mesin & downtime",
       icon: FileText,
       href: "/projects/input-laporan-teknik/catat/lkm",
     },
     {
+      type: "pm",
       label: "Input PM",
       description: "Perawatan preventif mesin",
       icon: Wrench,
       href: "/projects/input-laporan-teknik/catat/pm",
     },
     {
+      type: "lkt",
       label: "Input LKT",
-      description: "Laporan teknis tanpa downtime",
+      description: "Temuan / teknis non-downtime",
       icon: ClipboardList,
       href: "/projects/input-laporan-teknik/catat/lkt",
     },
     {
-      label: "Input Meteran Gas",
-      description: "Pencatatan meteran gas",
+      type: "gas-meter",
+      label: "Meteran Gas",
+      description: "Pencatatan ronde meter gas",
       icon: Gauge,
       href: "/projects/input-laporan-teknik/catat/gas-meter",
     },
     {
-      label: "Input Meteran Listrik",
-      description: "Pencatatan meteran listrik",
+      type: "electricity-meter",
+      label: "Meteran Listrik",
+      description: "Pencatatan ronde KWH/SDP",
       icon: Zap,
       href: "/projects/input-laporan-teknik/catat/electricity-meter",
     },
     {
-      label: "Input Meteran Air",
-      description: "Pencatatan meteran air",
+      type: "water-meter",
+      label: "Meteran Air",
+      description: "Pencatatan air, pH & debit",
       icon: Droplets,
       href: "/projects/input-laporan-teknik/catat/water-meter",
     },
@@ -418,120 +486,142 @@ export function ReportTable({ reports, machines = [], loading, onSelectReport }:
 
   const actionCards = [
     {
-      label: "Daftar Riwayat Mesin",
-      subtitle: "Telusuri riwayat LKM dan PM",
+      label: "Riwayat Mesin",
+      subtitle: "LKM & PM per mesin",
       icon: History,
       href: "/projects/input-laporan-teknik/riwayat-mesin",
-      tone: "border-sky-200 bg-sky-50 text-sky-700 hover:bg-sky-100",
+      tone: "border-sky-200 bg-sky-50/70 text-sky-800 hover:border-sky-300 hover:bg-sky-100/80",
     },
     {
       label: "Data Mesin",
-      subtitle: "Kelola master mesin produksi",
+      subtitle: "Master mesin produksi",
       icon: Database,
       href: "/projects/input-laporan-teknik/mesin",
-      tone: "border-violet-200 bg-violet-50 text-violet-700 hover:bg-violet-100",
+      tone: "border-violet-200 bg-violet-50/70 text-violet-800 hover:border-violet-300 hover:bg-violet-100/80",
     },
   ] as const
 
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <button
-              type="button"
-              className={cn(
-                "group flex items-center justify-between gap-3 rounded-xl border p-4 text-left shadow-sm transition-all duration-200",
-                "border-primary/25 bg-primary/5 text-primary hover:-translate-y-0.5 hover:bg-primary/10 hover:shadow-md"
-              )}
-            >
-              <div className="min-w-0">
-                <p className="text-sm font-semibold">+ Laporan Baru</p>
-                <p className="mt-0.5 text-xs opacity-80">Pilih jenis laporan teknik</p>
-              </div>
-              <Plus className="h-5 w-5 shrink-0 opacity-70 transition-transform duration-200 group-hover:scale-110" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-64">
-            {newReportOptions.map((option) => {
-              const Icon = option.icon
+      <section className="space-y-4 rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="text-base font-semibold tracking-tight text-foreground">Input Cepat Laporan</h2>
+            <p className="text-xs text-muted-foreground">
+              Pilih jenis catatan untuk langsung mulai mengisi formulir lapangan
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2 sm:flex sm:items-center">
+            {actionCards.map((card) => {
+              const Icon = card.icon
               return (
-                <DropdownMenuItem key={option.label} asChild>
-                  <Link href={option.href} className="flex items-start gap-2 transition-colors">
-                    <Icon className="mt-0.5 h-4 w-4 text-muted-foreground" />
-                    <span className="flex flex-col">
-                      {option.label}
-                      <span className="text-xs leading-snug text-muted-foreground">{option.description}</span>
-                    </span>
-                  </Link>
-                </DropdownMenuItem>
+                <Link
+                  key={card.label}
+                  href={card.href}
+                  className={cn(
+                    "group flex items-center justify-between gap-2.5 rounded-xl border px-3 py-2 shadow-2xs transition-all duration-150",
+                    "hover:-translate-y-0.5 hover:shadow-sm",
+                    card.tone
+                  )}
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold">{card.label}</p>
+                      <p className="hidden truncate text-[10px] opacity-80 xl:block">{card.subtitle}</p>
+                    </div>
+                  </div>
+                  <ChevronRight className="h-3.5 w-3.5 shrink-0 opacity-60 transition-transform group-hover:translate-x-0.5" />
+                </Link>
               )
             })}
-          </DropdownMenuContent>
-        </DropdownMenu>
-        {actionCards.map((card) => {
-          const Icon = card.icon
-          return (
-            <Link
-              key={card.label}
-              href={card.href}
-              className={cn(
-                "group flex items-center justify-between gap-3 rounded-xl border p-4 shadow-sm transition-all duration-200",
-                "hover:-translate-y-0.5 hover:shadow-md",
-                card.tone
-              )}
-            >
-              <div className="min-w-0">
-                <p className="text-sm font-semibold">{card.label}</p>
-                <p className="mt-0.5 text-xs opacity-80">{card.subtitle}</p>
-              </div>
-              <Icon className="h-5 w-5 shrink-0 opacity-70 transition-transform duration-200 group-hover:scale-110" />
-            </Link>
-          )
-        })}
-      </div>
+          </div>
+        </div>
 
-      <div className="rounded-xl border bg-card p-3 shadow-sm transition-shadow hover:shadow-md">
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 px-1">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+          {newReportOptions.map((option) => {
+            const Icon = option.icon
+            const meta = RECORD_TYPE_META[option.type] ?? DEFAULT_TYPE_META
+            return (
+              <Link
+                key={option.label}
+                href={option.href}
+                className={cn(
+                  "group relative flex flex-col justify-between gap-2.5 rounded-xl border p-3.5 shadow-2xs transition-all duration-200",
+                  "hover:-translate-y-0.5 hover:shadow-md",
+                  meta.tileClass
+                )}
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className={cn("inline-flex h-8 w-8 items-center justify-center rounded-lg", meta.iconWrapClass)}>
+                    <Icon className="h-4 w-4" />
+                  </span>
+                  <ChevronRight className="h-4 w-4 opacity-40 transition-all group-hover:translate-x-0.5 group-hover:opacity-80" />
+                </div>
+                <div className="min-w-0">
+                  <p className="truncate text-sm font-semibold leading-tight">{option.label}</p>
+                  <p className="mt-1 line-clamp-1 text-[11px] opacity-75">{option.description}</p>
+                </div>
+              </Link>
+            )
+          })}
+        </div>
+      </section>
+
+      <div className="space-y-3.5 rounded-2xl border bg-card p-4 shadow-sm sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Search className="h-4 w-4 text-muted-foreground" />
-            <p className="text-sm font-medium">Pencarian & filter</p>
+            <SlidersHorizontal className="h-4 w-4 text-muted-foreground" />
+            <h2 className="text-sm font-semibold">Daftar &amp; Filter Laporan</h2>
             {hasActiveFilter && (
-              <Badge variant="secondary" className="h-5 px-2 text-[10px]">Filter aktif</Badge>
+              <Badge variant="secondary" className="h-5 px-2 text-[10px]">
+                {activeFilterCount} aktif
+              </Badge>
             )}
           </div>
-          <p className="text-xs text-muted-foreground">
-            Menampilkan <span className="font-semibold text-foreground">{visibleReports.length}</span> dari {filtered.length} laporan yang cocok
-          </p>
+          <Badge variant="outline" className="font-normal text-xs text-muted-foreground">
+            Menampilkan <span className="mx-1 font-semibold text-foreground">{visibleReports.length}</span> dari{" "}
+            <span className="ml-1 font-semibold text-foreground">{filtered.length}</span> laporan
+          </Badge>
         </div>
-        <div className="space-y-2.5">
-          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+
+        <div className="space-y-3">
+          <div className="flex flex-col gap-2 lg:flex-row lg:items-center">
             <div className="relative min-w-0 flex-1">
               <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
                 placeholder="Cari nomor, line, mesin, atau uraian kendala..."
-                className="pl-9 transition-colors focus-visible:ring-2"
+                className="h-10 rounded-xl pl-9 pr-9 transition-colors focus-visible:ring-2"
               />
+              {search && (
+                <button
+                  type="button"
+                  onClick={() => setSearch("")}
+                  aria-label="Hapus kata kunci pencarian"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              )}
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-none">
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap sm:flex-none">
               <Button
                 type="button"
-                variant="outline"
-                onClick={resetFilters}
-                disabled={!hasActiveFilter}
-                className="gap-2 transition-all hover:bg-muted"
+                onClick={() => setWhatsappPreviewOpen(true)}
+                disabled={filtered.length === 0}
+                className="h-10 gap-2 rounded-xl bg-emerald-600 text-white shadow-xs transition-all hover:bg-emerald-700 hover:shadow-sm"
               >
-                <FilterX className="h-4 w-4" />
-                Reset
+                <MessageCircle className="h-4 w-4" />
+                Preview WA
               </Button>
               {isAdmin && googleLinks.sheetUrl && (
                 <Button
                   type="button"
                   variant="outline"
                   asChild
-                  className="gap-2 transition-all hover:border-emerald-300 hover:bg-emerald-50/60"
+                  className="h-10 gap-2 rounded-xl transition-all hover:border-emerald-300 hover:bg-emerald-50/60"
                 >
                   <a href={googleLinks.sheetUrl} target="_blank" rel="noopener noreferrer">
                     <FileSpreadsheet className="h-4 w-4 text-emerald-600" />
@@ -544,7 +634,7 @@ export function ReportTable({ reports, machines = [], loading, onSelectReport }:
                   type="button"
                   variant="outline"
                   asChild
-                  className="gap-2 transition-all hover:border-amber-300 hover:bg-amber-50/60"
+                  className="h-10 gap-2 rounded-xl transition-all hover:border-amber-300 hover:bg-amber-50/60"
                 >
                   <a href={googleLinks.driveUrl} target="_blank" rel="noopener noreferrer">
                     <FolderOpen className="h-4 w-4 text-amber-600" />
@@ -554,100 +644,289 @@ export function ReportTable({ reports, machines = [], loading, onSelectReport }:
               )}
               <Button
                 type="button"
-                variant="secondary"
-                onClick={() => setWhatsappPreviewOpen(true)}
-                disabled={filtered.length === 0}
-                className="gap-2 shadow-sm transition-all hover:shadow-md"
+                variant="outline"
+                onClick={resetFilters}
+                disabled={!hasActiveFilter}
+                className="h-10 gap-2 rounded-xl transition-all hover:bg-muted"
               >
-                <MessageCircle className="h-4 w-4" />
-                Preview WA
+                <FilterX className="h-4 w-4" />
+                Reset
               </Button>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            <Input
-              type="date"
-              value={dateFilter}
-              onChange={(event) => setDateFilter(event.target.value)}
-              aria-label="Filter tanggal"
-              className={cn("w-full", dateFilter && "border-sky-300 bg-sky-50/40")}
-            />
-            <Select value={teamFilter} onValueChange={setTeamFilter}>
-              <SelectTrigger aria-label="Filter tim kerja" className={cn("w-full", teamFilter !== ALL && "border-sky-300 bg-sky-50/40")}>
-                <SelectValue placeholder="Tim kerja" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Semua tim</SelectItem>
-                {teamOptions.map((team) => (
-                  <SelectItem key={team} value={team}>{team}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={jamKerjaFilter} onValueChange={setJamKerjaFilter}>
-              <SelectTrigger aria-label="Filter jam kerja" className={cn("w-full", jamKerjaFilter !== ALL && "border-sky-300 bg-sky-50/40")}>
-                <SelectValue placeholder="Jam Kerja" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Semua jam kerja</SelectItem>
-                {JAM_KERJA_OPTIONS.map((jamKerja) => (
-                  <SelectItem key={jamKerja} value={jamKerja}>{jamKerja}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={lineFilter}
-              onValueChange={(value) => {
-                setLineFilter(value)
-                setMachineFilter(ALL)
-                setMachineNumberFilter(ALL)
-              }}
-            >
-              <SelectTrigger aria-label="Filter line" className={cn("w-full", lineFilter !== ALL && "border-sky-300 bg-sky-50/40")}>
-                <SelectValue placeholder="Line" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Semua line</SelectItem>
-                {lineOptions.map((line) => (
-                  <SelectItem key={line} value={line}>{line}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              value={machineFilter}
-              onValueChange={(value) => {
-                setMachineFilter(value)
-                setMachineNumberFilter(ALL)
-              }}
-            >
-              <SelectTrigger aria-label="Filter mesin" className={cn("w-full", machineFilter !== ALL && "border-sky-300 bg-sky-50/40")}>
-                <SelectValue placeholder="Mesin" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Semua mesin</SelectItem>
-                {machineOptions.map((machine) => (
-                  <SelectItem key={machine} value={machine}>{displayMachineLabel(machine)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select value={machineNumberFilter} onValueChange={setMachineNumberFilter}>
-              <SelectTrigger aria-label="Filter nomor mesin" className={cn("w-full", machineNumberFilter !== ALL && "border-sky-300 bg-sky-50/40")}>
-                <SelectValue placeholder="Nomor mesin" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>Semua no. mesin</SelectItem>
-                {machineNumberOptions.map((number) => (
-                  <SelectItem key={number} value={number}>{number}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-6">
+            <div>
+              <span className="mb-1 block text-[11px] font-medium text-muted-foreground">Tanggal</span>
+              <Input
+                type="date"
+                value={dateFilter}
+                onChange={(event) => setDateFilter(event.target.value)}
+                aria-label="Filter tanggal"
+                className={cn(
+                  "h-9 w-full rounded-lg",
+                  dateFilter && "border-primary/40 bg-primary/[0.04] ring-1 ring-primary/15"
+                )}
+              />
+            </div>
+            <div>
+              <span className="mb-1 block text-[11px] font-medium text-muted-foreground">Tim Kerja</span>
+              <Select value={teamFilter} onValueChange={setTeamFilter}>
+                <SelectTrigger
+                  aria-label="Filter tim kerja"
+                  className={cn(
+                    "h-9 w-full rounded-lg",
+                    teamFilter !== ALL && "border-primary/40 bg-primary/[0.04] ring-1 ring-primary/15"
+                  )}
+                >
+                  <SelectValue placeholder="Tim kerja" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Semua tim</SelectItem>
+                  {teamOptions.map((team) => (
+                    <SelectItem key={team} value={team}>{team}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <span className="mb-1 block text-[11px] font-medium text-muted-foreground">Jam Kerja</span>
+              <Select value={jamKerjaFilter} onValueChange={setJamKerjaFilter}>
+                <SelectTrigger
+                  aria-label="Filter jam kerja"
+                  className={cn(
+                    "h-9 w-full rounded-lg",
+                    jamKerjaFilter !== ALL && "border-primary/40 bg-primary/[0.04] ring-1 ring-primary/15"
+                  )}
+                >
+                  <SelectValue placeholder="Jam Kerja" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Semua jam kerja</SelectItem>
+                  {JAM_KERJA_OPTIONS.map((jamKerja) => (
+                    <SelectItem key={jamKerja} value={jamKerja}>{jamKerja}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <span className="mb-1 block text-[11px] font-medium text-muted-foreground">Line</span>
+              <Select
+                value={lineFilter}
+                onValueChange={(value) => {
+                  setLineFilter(value)
+                  setMachineFilter(ALL)
+                  setMachineNumberFilter(ALL)
+                }}
+              >
+                <SelectTrigger
+                  aria-label="Filter line"
+                  className={cn(
+                    "h-9 w-full rounded-lg",
+                    lineFilter !== ALL && "border-primary/40 bg-primary/[0.04] ring-1 ring-primary/15"
+                  )}
+                >
+                  <SelectValue placeholder="Line" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Semua line</SelectItem>
+                  {lineOptions.map((line) => (
+                    <SelectItem key={line} value={line}>{line}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <span className="mb-1 block text-[11px] font-medium text-muted-foreground">Mesin</span>
+              <Select
+                value={machineFilter}
+                onValueChange={(value) => {
+                  setMachineFilter(value)
+                  setMachineNumberFilter(ALL)
+                }}
+              >
+                <SelectTrigger
+                  aria-label="Filter mesin"
+                  className={cn(
+                    "h-9 w-full rounded-lg",
+                    machineFilter !== ALL && "border-primary/40 bg-primary/[0.04] ring-1 ring-primary/15"
+                  )}
+                >
+                  <SelectValue placeholder="Mesin" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Semua mesin</SelectItem>
+                  {machineOptions.map((machine) => (
+                    <SelectItem key={machine} value={machine}>{displayMachineLabel(machine)}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <span className="mb-1 block text-[11px] font-medium text-muted-foreground">No. Mesin</span>
+              <Select value={machineNumberFilter} onValueChange={setMachineNumberFilter}>
+                <SelectTrigger
+                  aria-label="Filter nomor mesin"
+                  className={cn(
+                    "h-9 w-full rounded-lg",
+                    machineNumberFilter !== ALL && "border-primary/40 bg-primary/[0.04] ring-1 ring-primary/15"
+                  )}
+                >
+                  <SelectValue placeholder="Nomor mesin" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={ALL}>Semua no. mesin</SelectItem>
+                  {machineNumberOptions.map((number) => (
+                    <SelectItem key={number} value={number}>{number}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </div>
       </div>
 
-      <div className="overflow-x-auto rounded-xl border bg-card shadow-sm">
+      <div className="space-y-3 lg:hidden">
+        {visibleReports.map((report) => {
+          const attachments = report.attachments ?? []
+          const jamKerja = resolveReportJamKerja(report)
+          const team = report.recordData?.timKerja?.trim() ?? ""
+          const teamLabel = team && !isJamKerjaValue(team) ? team : "-"
+          const typeMeta = RECORD_TYPE_META[report.recordType ?? "lkm"] ?? DEFAULT_TYPE_META
+          const machineSummary = [
+            report.line?.trim(),
+            reportMachineLabel(report),
+            reportMachineNumber(report),
+          ]
+            .filter(Boolean)
+            .join(" · ")
+          const driveError = report.attachments?.find((item) => item.driveError)?.driveError
+          const syncMeta = driveError && report.sheetRowNumber != null
+            ? { label: "Drive gagal", className: "bg-amber-100 text-amber-800", dot: "bg-amber-500" }
+            : SYNC_META[report.syncStatus] ?? SYNC_META.not_synced
+
+          return (
+            <div key={report.id} className="space-y-3 rounded-2xl border bg-card p-4 shadow-sm">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0 space-y-1">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Badge variant="outline" className={cn("text-[10px] font-semibold", typeMeta.badgeClass)}>
+                      {report.recordType ? TECHNICAL_RECORD_TYPE_LABELS[report.recordType] : "Laporan Kerusakan"}
+                    </Badge>
+                    <span className="text-xs text-muted-foreground">
+                      {report.tanggalKejadian ? format(report.tanggalKejadian.toDate(), "dd MMM yyyy") : "-"}
+                    </span>
+                  </div>
+                  <p className="truncate text-sm font-semibold text-foreground">{reportNumber(report)}</p>
+                </div>
+                <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => onSelectReport(report)}
+                    className="h-7 px-2.5 text-xs"
+                  >
+                    Detail
+                  </Button>
+                  <Button variant="outline" size="sm" asChild className="h-7 gap-1 px-2.5 text-xs">
+                    <Link href={editHref(report)}>
+                      <Pencil className="h-3 w-3" />
+                      Edit
+                    </Link>
+                  </Button>
+                  <Badge className={cn("shrink-0 gap-1.5", syncMeta.className)} title={driveError ?? report.sheetTab ?? undefined}>
+                    <span className={cn("h-1.5 w-1.5 rounded-full", syncMeta.dot)} />
+                    {syncMeta.label}
+                  </Badge>
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                {machineSummary && (
+                  <span className="rounded-md bg-muted px-2 py-0.5 font-medium text-foreground">
+                    {machineSummary}
+                  </span>
+                )}
+                <span className="rounded-md bg-muted/60 px-2 py-0.5 text-muted-foreground">
+                  {teamLabel}{jamKerja ? ` · ${jamKerja}` : ""}
+                </span>
+                {recordCode(report) !== "-" && (
+                  <code className="rounded-md bg-muted px-2 py-0.5 font-mono text-[11px] text-foreground/80">
+                    {recordCode(report)}
+                  </code>
+                )}
+              </div>
+
+              {report.deskripsi && (
+                <p className="line-clamp-2 text-sm leading-relaxed text-foreground/90">{report.deskripsi}</p>
+              )}
+
+              {attachments.length > 0 && (
+                <div className="flex items-center gap-1.5">
+                  {attachments.slice(0, 3).map((attachment, attachmentIndex) => (
+                    <AttachmentThumbnail
+                      key={`${attachment.path ?? attachment.name}-${attachmentIndex}`}
+                      attachment={attachment}
+                      className="h-10 w-10 rounded-md border object-cover"
+                      linked
+                      signed={false}
+                    />
+                  ))}
+                  {attachments.length > 3 && (
+                    <span className="text-xs text-muted-foreground">+{attachments.length - 3}</span>
+                  )}
+                  <Badge variant="outline" className="ml-auto text-[10px]">
+                    {attachments.length} foto
+                  </Badge>
+                </div>
+              )}
+            </div>
+          )
+        })}
+
+        {filtered.length === 0 && (
+          <div className="rounded-2xl border bg-card px-4 py-12 text-center shadow-sm">
+            <div className="flex flex-col items-center gap-3">
+              <div className="rounded-full bg-muted p-4">
+                <Inbox className="h-6 w-6 text-muted-foreground" />
+              </div>
+              <div>
+                <p className="font-medium">Belum ada laporan yang cocok</p>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Coba ubah kata kunci atau atur ulang filter pencarian.
+                </p>
+              </div>
+              {(hasActiveFilter || hasMoreHistory) && (
+                <div className="flex flex-col items-center gap-2">
+                  {hasActiveFilter && (
+                    <Button type="button" variant="outline" size="sm" onClick={resetFilters} className="gap-2">
+                      <FilterX className="h-4 w-4" />
+                      Reset filter
+                    </Button>
+                  )}
+                  {hasMoreHistory && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={handleLoadMore}
+                      disabled={loadingMore}
+                      className="gap-2"
+                    >
+                      {loadingMore ? "Memuat..." : "Muat riwayat lama"}
+                    </Button>
+                  )}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="hidden overflow-x-auto rounded-2xl border bg-card shadow-sm lg:block">
         <Table>
-          <TableHeader className="bg-muted/60">
-            <TableRow className="hover:bg-muted/60">
+          <TableHeader className="bg-muted/50">
+            <TableRow className="hover:bg-muted/50">
               <TableHead className="text-xs font-semibold uppercase tracking-wide">Nomor Input</TableHead>
               <TableHead className="text-xs font-semibold uppercase tracking-wide">Tanggal</TableHead>
               <TableHead className="text-xs font-semibold uppercase tracking-wide">Jenis</TableHead>
@@ -665,17 +944,32 @@ export function ReportTable({ reports, machines = [], loading, onSelectReport }:
               const jamKerja = resolveReportJamKerja(report)
               const team = report.recordData?.timKerja?.trim() ?? ""
               const teamLabel = team && !isJamKerjaValue(team) ? team : "-"
+              const typeMeta = RECORD_TYPE_META[report.recordType ?? "lkm"] ?? DEFAULT_TYPE_META
+              const locationSubtitle = [
+                report.line?.trim(),
+                reportMachineLabel(report),
+                reportMachineNumber(report),
+              ]
+                .filter(Boolean)
+                .join(" · ")
 
               return (
-                <TableRow key={report.id} className="group transition-colors duration-150 hover:bg-muted/50">
-                  <TableCell className="whitespace-nowrap font-medium transition-colors group-hover:text-primary">
-                    {reportNumber(report)}
+                <TableRow key={report.id} className="group transition-colors duration-150 hover:bg-muted/40">
+                  <TableCell className="whitespace-nowrap transition-colors">
+                    <p className="font-semibold text-foreground transition-colors group-hover:text-primary">
+                      {reportNumber(report)}
+                    </p>
+                    {locationSubtitle && (
+                      <p className="mt-0.5 max-w-[220px] truncate text-xs text-muted-foreground">
+                        {locationSubtitle}
+                      </p>
+                    )}
                   </TableCell>
                   <TableCell className="whitespace-nowrap text-muted-foreground">
                     {report.tanggalKejadian ? format(report.tanggalKejadian.toDate(), "dd MMM yyyy") : "-"}
                   </TableCell>
                   <TableCell>
-                    <Badge variant="outline" className="whitespace-nowrap transition-colors group-hover:border-primary/40">
+                    <Badge variant="outline" className={cn("whitespace-nowrap font-medium", typeMeta.badgeClass)}>
                       {report.recordType ? TECHNICAL_RECORD_TYPE_LABELS[report.recordType] : "Laporan Kerusakan"}
                     </Badge>
                   </TableCell>

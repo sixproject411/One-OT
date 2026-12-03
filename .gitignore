@@ -51,3 +51,5 @@ next-env.d.ts
 /.opencode/index
 /.playwright-mcp
 *.yml
+/firmware/backups/
+/firmware/UPAPowerMonitoring/UPAPowerMonitorV1/LocalPilotSecrets.h

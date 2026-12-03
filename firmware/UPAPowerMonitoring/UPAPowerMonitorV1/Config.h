@@ -146,8 +146,11 @@ constexpr char CONFIG_NAMESPACE[] = "power-cfg";
 constexpr char DEFAULT_STATION_SSID[] = "TEKNIK_SHIFT_1";
 constexpr char DEFAULT_STATION_PASSWORD[] = "teknikshift1";
 constexpr char DEVICE_ID[] = "UPA-PWR-001";
-constexpr char FIREBASE_PROJECT_ID[] = "six-project-ot-integrate-8b707";
-// Set pilot credentials at build time. Never commit real credentials.
+constexpr char FIREBASE_PROJECT_ID[] = "one-ot";
+// Set pilot credentials at build time or via gitignored LocalPilotSecrets.h. Never commit real credentials.
+#if __has_include("LocalPilotSecrets.h")
+#include "LocalPilotSecrets.h"
+#endif
 #ifndef UPA_PM_PILOT_EMAIL
 #define UPA_PM_PILOT_EMAIL "CHANGE_ME@example.com"
 #endif
@@ -156,8 +159,8 @@ constexpr char FIREBASE_PROJECT_ID[] = "six-project-ot-integrate-8b707";
 #endif
 constexpr char FIREBASE_PILOT_EMAIL[] = UPA_PM_PILOT_EMAIL;
 constexpr char FIREBASE_PILOT_PASSWORD[] = UPA_PM_PILOT_PASSWORD;
-constexpr char FIREBASE_API_KEY[] = "AIzaSyCVZ8CKL4BwupFpdoSVVGX_2Y8qocU2fKQ";
-constexpr char FIREBASE_DATABASE_URL[] = "https://six-project-ot-integrate-8b707-default-rtdb.asia-southeast1.firebasedatabase.app/";
+constexpr char FIREBASE_API_KEY[] = "AIzaSyBseuhhwZR7RpR4VJ238dmpI_0G5BxsgOM";
+constexpr char FIREBASE_DATABASE_URL[] = "https://one-ot-default-rtdb.asia-southeast1.firebasedatabase.app/";
 constexpr char CONFIG_PORTAL_AP_SSID_PREFIX[] = "UPA-Config-Power";
 
 constexpr int CONFIG_BUTTON_PIN = 4;

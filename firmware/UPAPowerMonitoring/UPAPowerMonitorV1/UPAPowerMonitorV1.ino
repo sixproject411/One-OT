@@ -199,9 +199,11 @@ void loop() {
   const uint32_t now = millis();
   if (pollRequested || static_cast<int32_t>(now - nextPollAt) >= 0) {
     pollRequested = false;
-    nextPollAt = now + runtimePowerConfig.pollIntervalMs;
     diagnosticsCheckpoint("poll");
     pollPowerMeter();
     diagnosticsCheckpoint("poll-done");
+    // Schedule next poll AFTER pollPowerMeter() finishes so Modbus timeouts
+    // never starve WiFi, NTP, Firebase RTDB, Remote Config, or OTA tasks.
+    nextPollAt = millis() + runtimePowerConfig.pollIntervalMs;
   }
 }

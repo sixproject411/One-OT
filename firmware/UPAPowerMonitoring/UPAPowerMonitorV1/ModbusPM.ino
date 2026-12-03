@@ -81,6 +81,23 @@ void pollPowerMeter() {
   if (!fieldGood) firstInstantaneousError = status;
   allInstantaneousGood &= fieldGood;
   reading.voltage = fieldGood ? value : NAN;
+  if (!fieldGood && status == ModbusMaster::ku8MBResponseTimedOut) {
+    // Meter did not respond on RS485; skip remaining 5 timeouts this cycle
+    // so WiFi/Firebase/OTA tasks stay responsive (~2s instead of ~12s).
+    reading.current = NAN;
+    reading.power = NAN;
+    reading.powerFactor = NAN;
+    reading.frequency = NAN;
+    reading.energy = NAN;
+    reading.energyAvailable = false;
+    reading.hasGoodReading = false;
+    reading.quality = "error";
+    reading.error = String("Instantaneous read failed, Modbus status 0x") + String(firstInstantaneousError, HEX);
+    setPollResult(reading);
+    Serial.printf("PM poll: quality=%s V=nan A=nan kW=nan PF=nan Hz=nan energy=N/A (timeout skip)\n",
+                  reading.quality.c_str());
+    return;
+  }
   fieldGood = readFloat32(profile.currentDocAddress, value, status);
   if (!fieldGood && allInstantaneousGood) firstInstantaneousError = status;
   allInstantaneousGood &= fieldGood;

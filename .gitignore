@@ -53,3 +53,4 @@ next-env.d.ts
 *.yml
 /firmware/backups/
 /firmware/UPAPowerMonitoring/UPAPowerMonitorV1/LocalPilotSecrets.h
+/firmware/UPAPowerMonitoring/UPAPowerMonitorV1/LocalUnitConfig.h

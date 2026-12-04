@@ -1,3 +1,10 @@
+static unsigned long latestInFlightStartedAt = 0;
+static unsigned long reportedInFlightStartedAt = 0;
+static unsigned long lastDeliveryActivityAt = 0;
+static uint8_t consecutiveStallRecoveries = 0;
+static constexpr unsigned long FIREBASE_INFLIGHT_TIMEOUT_MS = 45000UL;
+static constexpr unsigned long FIREBASE_STALL_RECOVERY_MS = 120000UL;
+
 static bool hasStationConfig() {
   return stationSsid.length() > 0;
 }
@@ -16,6 +23,8 @@ static void shutdownFirebaseSession() {
   reportedForConnection = false;
   reportedInFlight = false;
   latestInFlight = false;
+  latestInFlightStartedAt = 0;
+  reportedInFlightStartedAt = 0;
   latestDeliveryHealthy = false;
   controlRequestInFlight = false;
   controlStatusInFlight = false;
@@ -58,6 +67,7 @@ void initNetworkConfig() {
 
   WiFi.setAutoReconnect(false);
   WiFi.persistent(false);
+  WiFi.setSleep(false);
   if (portalRequested || !hasStationConfig()) {
     startConfigPortal();
   } else {
@@ -76,6 +86,8 @@ static void serviceWiFi() {
   if (connected) {
     if (!wifiWasConnected) {
       Serial.printf("WiFi connected: %s\n", WiFi.localIP().toString().c_str());
+      lastDeliveryActivityAt = now;
+      consecutiveStallRecoveries = 0;
       sntp_set_time_sync_notification_cb(timeavailable);
       configTime(0, 0, "pool.ntp.org", "time.nist.gov");
       configureFactoryTimezone();
@@ -146,11 +158,13 @@ static void firebaseResult(AsyncResult &result) {
     if (uid.substring(sessionPrefix.length()).toInt() != static_cast<int>(firebaseSessionGeneration)) return;
     if (result.isError()) {
       reportedInFlight = false;
+      reportedInFlightStartedAt = 0;
       Serial.printf("Firebase reported error: %s\n", result.error().message().c_str());
       return;
     }
     if (!result.available()) return;
     reportedInFlight = false;
+    reportedInFlightStartedAt = 0;
     reportedForConnection = true;
     Serial.println("Firebase reported sent");
     return;
@@ -159,12 +173,16 @@ static void firebaseResult(AsyncResult &result) {
     if (uid.substring(latestPrefix.length()).toInt() != static_cast<int>(firebaseSessionGeneration)) return;
     if (result.isError()) {
       latestInFlight = false;
+      latestInFlightStartedAt = 0;
       latestDeliveryHealthy = false;
       Serial.printf("Firebase latest error: %s\n", result.error().message().c_str());
       return;
     }
     if (!result.available()) return;
     latestInFlight = false;
+    latestInFlightStartedAt = 0;
+    lastDeliveryActivityAt = millis();
+    consecutiveStallRecoveries = 0;
     if (latestRevision == latestInFlightRevision) latestPublishedRevision = latestInFlightRevision;
     if (!latestDeliveryHealthy) {
       Serial.printf("Firebase latest sent: revision=%lu\n", static_cast<unsigned long>(latestInFlightRevision));
@@ -230,6 +248,44 @@ static void initFirebase() {
   Serial.println("Firebase initialized");
 }
 
+static bool serviceFirebaseWatchdog() {
+  if (otaInProgress || portalMode || WiFi.status() != WL_CONNECTED) return false;
+  const unsigned long now = millis();
+
+  if ((latestInFlight && latestInFlightStartedAt != 0 && now - latestInFlightStartedAt >= FIREBASE_INFLIGHT_TIMEOUT_MS)
+      || (reportedInFlight && reportedInFlightStartedAt != 0 && now - reportedInFlightStartedAt >= FIREBASE_INFLIGHT_TIMEOUT_MS)) {
+    Serial.println("Firebase in-flight timeout; resetting session");
+    shutdownFirebaseSession();
+    return true;
+  }
+
+  if (lastDeliveryActivityAt != 0 && now - lastDeliveryActivityAt >= FIREBASE_STALL_RECOVERY_MS) {
+    lastDeliveryActivityAt = now;
+    consecutiveStallRecoveries++;
+    if (consecutiveStallRecoveries >= 5) {
+      Serial.println("Firebase delivery stalled too long; scheduling reboot");
+      diagnosticsNoteRestart("net-watchdog");
+      scheduleRestart(500UL);
+      return true;
+    }
+    if (consecutiveStallRecoveries == 3) {
+      Serial.println("Firebase stalled; forcing WiFi reconnect");
+      shutdownFirebaseSession();
+      WiFi.disconnect(false, false);
+      wifiWasConnected = false;
+      wifiAttemptActive = false;
+      timeReady = false;
+      ntpSynced = false;
+      nextWifiAttemptAt = now + 2000UL;
+      return true;
+    }
+    Serial.printf("Firebase delivery stalled (%u/5); resetting session\n", static_cast<unsigned int>(consecutiveStallRecoveries));
+    shutdownFirebaseSession();
+    return true;
+  }
+  return false;
+}
+
 void handleFirebaseTasks() {
   if (portalMode) return;
 
@@ -237,6 +293,8 @@ void handleFirebaseTasks() {
     if (fbInitialized) firebaseClient.stopAsync(true);
     return;
   }
+
+  if (serviceFirebaseWatchdog()) return;
 
   diagnosticsCheckpoint("firebase-init");
   initFirebase();
@@ -263,12 +321,14 @@ void handleFirebaseTasks() {
 
   if (!reportedForConnection && !reportedInFlight) {
     reportedInFlight = true;
+    reportedInFlightStartedAt = millis();
     Database.set<object_t>(firebaseClient, latestPath("reported"), object_t(buildReportedPayload()), firebaseResult, String("powerReported-") + firebaseSessionGeneration);
   }
   if (latestRevision != latestPublishedRevision && !latestInFlight) {
     const String payload = buildFirebasePayload();
     latestInFlightRevision = latestRevision;
     latestInFlight = true;
+    latestInFlightStartedAt = millis();
     Database.set<object_t>(firebaseClient, latestPath("latest"), object_t(payload), firebaseResult, String("powerLatest-") + firebaseSessionGeneration);
   }
 }

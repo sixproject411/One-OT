@@ -95,8 +95,16 @@ test("builds retry-safe atomic latest and history release updates", () => {
   })
 })
 
-test("normalizes applied and error runtime control acknowledgements", () => {
+test("accepts reboot command only when rebootRequestId matches requestId and not combined with OTA", () => {
+  const valid = { requestId: "reboot-1", requestedAt: 1_700_000_000_000, meterProfile: "PM5500", modbusSlaveId: 1, baudRate: 19200, serialConfig: "8E1", pollIntervalMs: 10000, rebootRequestId: "reboot-1" }
+  assert.deepEqual(normalizePowerDeviceControl(valid), valid)
+  assert.equal(normalizePowerDeviceControl({ ...valid, rebootRequestId: "other-id" }), null)
+  assert.equal(normalizePowerDeviceControl({ ...valid, otaRequestId: "reboot-1", otaVersion: "1.0.3", otaPath: "firmware/power-monitoring/UPAPowerMonitorV1/1.0.3.bin" }), null)
+})
+
+test("normalizes applied, rebooting, and error runtime control acknowledgements", () => {
   assert.deepEqual(normalizePowerDeviceControlStatus({ requestId: "request-1", state: "applied", appliedAt: 1, error: null }), { requestId: "request-1", state: "applied", appliedAt: 1, error: null })
+  assert.deepEqual(normalizePowerDeviceControlStatus({ requestId: "reboot-1", state: "rebooting", appliedAt: 2, error: null }), { requestId: "reboot-1", state: "rebooting", appliedAt: 2, error: null })
   assert.deepEqual(normalizePowerDeviceControlStatus({ requestId: "request-2", state: "error", appliedAt: 2, error: "Invalid baud" }), { requestId: "request-2", state: "error", appliedAt: 2, error: "Invalid baud" })
   assert.equal(normalizePowerDeviceControlStatus({ requestId: "request-3", state: "pending", appliedAt: 3, error: null }), null)
 })

@@ -1,4 +1,4 @@
-const char CONFIG_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Configure WiFi</title><style>body{font-family:system-ui;max-width:28rem;margin:2rem auto;padding:1rem}label,input,button{display:block;width:100%;box-sizing:border-box;margin:.75rem 0}input,button{padding:.7rem}</style><h1>Configure WiFi</h1><form method="post" action="/save"><label>SSID<input name="ssid" required></label><label>Password<input name="password" type="password"></label><button type="submit">Save and reboot</button></form></html>)HTML";
+const char CONFIG_PAGE[] PROGMEM = R"HTML(<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Configure WiFi</title><style>body{font-family:system-ui;max-width:28rem;margin:2rem auto;padding:1rem}label,input,button{display:block;width:100%;box-sizing:border-box;margin:.75rem 0}input,button{padding:.7rem}.danger{background:#b91c1c;color:#fff;border:none;border-radius:6px;cursor:pointer;margin-top:1.5rem}</style><h1>Configure WiFi</h1><form method="post" action="/save"><label>SSID<input name="ssid" required></label><label>Password<input name="password" type="password"></label><button type="submit">Save and reboot</button></form><form method="post" action="/api/reboot" onsubmit="return confirm('Reboot ESP sekarang?')"><button type="submit" class="danger">Reboot ESP</button></form></html>)HTML";
 
 bool isPortalClient(AsyncWebServerRequest *request) {
   if (!portalMode || !request || !request->client()) return false;
@@ -17,6 +17,12 @@ void beginLocalWeb() {
     AsyncResponseStream *response = request->beginResponseStream("application/json");
     serializeJson(doc, *response);
     request->send(response);
+  });
+
+  webServer.on("/api/reboot", HTTP_POST, [](AsyncWebServerRequest *request) {
+    diagnosticsNoteRestart("local web reboot");
+    request->send(200, "text/plain", "Rebooting device...");
+    scheduleRestart(1000UL);
   });
 
   webServer.on("/config", HTTP_GET, [](AsyncWebServerRequest *request) {

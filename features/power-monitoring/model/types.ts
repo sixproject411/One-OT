@@ -43,11 +43,12 @@ export type PowerDeviceControl = {
   otaRequestId?: string
   otaVersion?: string
   otaPath?: string
+  rebootRequestId?: string
 }
 
 export type PowerDeviceControlStatus = {
   requestId: string
-  state: "applied" | "queued" | "downloading" | "success" | "error"
+  state: "applied" | "rebooting" | "queued" | "downloading" | "success" | "error"
   appliedAt: number
   error: string | null
   otaState?: "queued" | "downloading" | "success" | "error"

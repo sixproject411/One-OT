@@ -12,14 +12,14 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 
-type RuntimeValues = Omit<PowerDeviceControl, "requestId" | "requestedAt" | "otaRequestId" | "otaVersion" | "otaPath">
+type RuntimeValues = Omit<PowerDeviceControl, "requestId" | "requestedAt" | "otaRequestId" | "otaVersion" | "otaPath" | "rebootRequestId">
 
 const defaultValues: RuntimeValues = { meterProfile: "PM5500", modbusSlaveId: 1, baudRate: 19200, serialConfig: "8E1", pollIntervalMs: 10000 }
 
 function getDefaults(device: PowerDevice | null): RuntimeValues {
   const control = device?.control
   if (control) {
-    const { requestId: _requestId, requestedAt: _requestedAt, otaRequestId: _otaRequestId, otaVersion: _otaVersion, otaPath: _otaPath, ...values } = control
+    const { requestId: _requestId, requestedAt: _requestedAt, otaRequestId: _otaRequestId, otaVersion: _otaVersion, otaPath: _otaPath, rebootRequestId: _rebootRequestId, ...values } = control
     return values
   }
   return { ...defaultValues, meterProfile: device?.config?.meterModel === "PM5330" ? "PM5330" : "PM5500" }

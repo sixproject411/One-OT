@@ -7,6 +7,7 @@
 #include <time.h>
 #include <sys/time.h>
 #include <esp_sntp.h>
+#include <esp_mac.h>
 #include <LittleFS.h>
 #include <AsyncTCP.h>
 #include <ESPAsyncWebServer.h>
@@ -45,6 +46,7 @@ ModbusMaster modbus;
 HardwareSerial modbusSerial(1);
 AsyncWebServer webServer(80);
 PowerReading lastReading;
+char DEVICE_ID[24] = "UPA-PWR-001";
 uint32_t nextPollAt = 0;
 bool pollRequested = true;
 RuntimePowerConfig runtimePowerConfig;
@@ -136,9 +138,42 @@ void otaOnFirebaseSessionShutdown();
 static bool isSemanticVersion(const String &version);
 static bool hasOtaCapablePartition();
 
+static void initDeviceIdentity() {
+  uint8_t mac[6] = { 0 };
+  esp_efuse_mac_get_default(mac);
+  char macStr[18];
+  snprintf(macStr, sizeof(macStr), "%02x:%02x:%02x:%02x:%02x:%02x",
+           mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+
+  const char *knownId = nullptr;
+  if (strcmp(macStr, "a4:f0:0f:67:a5:f0") == 0) {
+    knownId = "UPA-PWR-001";
+  } else if (strcmp(macStr, "f4:2d:c9:87:80:24") == 0) {
+    knownId = "UPA-PWR-002";
+  }
+
+  String resolved;
+  if (knownId != nullptr) {
+    resolved = knownId;
+  } else {
+    powerPrefs.begin(CONFIG_NAMESPACE, false);
+    const String savedId = powerPrefs.getString("deviceId", "");
+    if (savedId.startsWith("UPA-PWR-") && savedId.length() < sizeof(DEVICE_ID)) {
+      resolved = savedId;
+    } else {
+      resolved = DEFAULT_DEVICE_ID;
+      powerPrefs.putString("deviceId", resolved);
+    }
+    powerPrefs.end();
+  }
+  strlcpy(DEVICE_ID, resolved.c_str(), sizeof(DEVICE_ID));
+  Serial.printf("Device identity: mac=%s deviceId=%s\n", macStr, DEVICE_ID);
+}
+
 void setup() {
   Serial.begin(SERIAL_BAUD);
   delay(100);
+  initDeviceIdentity();
   diagnosticsBegin();
   loadRuntimePowerConfig();
   Serial.printf("UPA Power Monitor V1 | %s | %s\n", runtimePowerConfig.meterProfile.c_str(), DEVICE_ID);
@@ -157,9 +192,15 @@ void setup() {
     digitalWrite(RS485_DE_RE_PIN, LOW);
     modbus.preTransmission([]() {
       digitalWrite(RS485_DE_RE_PIN, HIGH);
+      delayMicroseconds(150);
     });
     modbus.postTransmission([]() {
+      delayMicroseconds(150);
       digitalWrite(RS485_DE_RE_PIN, LOW);
+      delayMicroseconds(100);
+      while (modbusSerial.available()) {
+        modbusSerial.read();
+      }
     });
   }
 #else

@@ -15,7 +15,10 @@
     .label { color: #8fa5bd; font-size: .85rem; }
     .value { display: block; font-size: 1.65rem; font-variant-numeric: tabular-nums; margin-top: 8px; }
     #error { min-height: 1.4em; color: #ff9d9d; margin-top: 20px; }
-    .config-link { display: inline-block; margin-top: 20px; color: #9ecbff; }
+    .actions { display: flex; align-items: center; gap: 12px; margin-top: 20px; flex-wrap: wrap; }
+    .config-link { display: inline-block; color: #9ecbff; }
+    .reboot-btn { background: #7f1d1d; color: #fee2e2; border: 1px solid #ef4444; border-radius: 8px; padding: 8px 14px; font-size: .9rem; cursor: pointer; }
+    .reboot-btn:disabled { opacity: .6; cursor: not-allowed; }
   </style>
 </head>
 <body>
@@ -29,7 +32,10 @@
     <div class="card"><span class="label">Frequency</span><strong class="value" id="frequency">N/A</strong></div>
   </main>
   <p id="error"></p>
-  <a class="config-link" href="/config">Configure WiFi</a>
+  <div class="actions">
+    <a class="config-link" href="/config">Configure WiFi</a>
+    <button type="button" class="reboot-btn" id="rebootBtn">Reboot ESP</button>
+  </div>
   <script>
     const fields = { voltage: 'V', current: 'A', power: 'kW', energy: 'kWh', powerFactor: '', frequency: 'Hz' };
     function render(data) {
@@ -50,6 +56,20 @@
         document.getElementById('error').textContent = error.message;
       }
     }
+    document.getElementById('rebootBtn').addEventListener('click', async () => {
+      if (!confirm('Reboot ESP32 sekarang?')) return;
+      const btn = document.getElementById('rebootBtn');
+      btn.disabled = true;
+      btn.textContent = 'Rebooting...';
+      try {
+        await fetch('/api/reboot', { method: 'POST' });
+        document.getElementById('status').textContent = 'Status: rebooting...';
+      } catch (error) {
+        document.getElementById('error').textContent = error.message;
+        btn.disabled = false;
+        btn.textContent = 'Reboot ESP';
+      }
+    });
     refresh();
     setInterval(refresh, 3000);
   </script>

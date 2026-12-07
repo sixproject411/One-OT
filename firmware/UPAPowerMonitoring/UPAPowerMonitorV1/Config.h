@@ -97,7 +97,7 @@ constexpr uint32_t CONTROL_POLL_INTERVAL_MS = 5000UL;
 #ifndef UPA_PM_FIRMWARE_VERSION
 // Bench default is allowed. Preprocessor cannot validate string contents, so
 // release builds halt during setup when override is not exact X.Y.Z semver.
-#define UPA_PM_FIRMWARE_VERSION "1.0.1"
+#define UPA_PM_FIRMWARE_VERSION "1.0.3"
 #endif
 constexpr char FIRMWARE_VERSION[] = UPA_PM_FIRMWARE_VERSION;
 constexpr char FIRMWARE_SCHEMA_VERSION[] = "1";
@@ -152,24 +152,25 @@ constexpr char DEFAULT_STATION_PASSWORD[] = "teknikshift1";
 #define UPA_PM_UNIT_NUMBER 1
 #endif
 #if UPA_PM_UNIT_NUMBER == 1
-constexpr char DEVICE_ID[] = "UPA-PWR-001";
+constexpr char DEFAULT_DEVICE_ID[] = "UPA-PWR-001";
 #elif UPA_PM_UNIT_NUMBER == 2
-constexpr char DEVICE_ID[] = "UPA-PWR-002";
+constexpr char DEFAULT_DEVICE_ID[] = "UPA-PWR-002";
 #elif UPA_PM_UNIT_NUMBER == 3
-constexpr char DEVICE_ID[] = "UPA-PWR-003";
+constexpr char DEFAULT_DEVICE_ID[] = "UPA-PWR-003";
 #elif UPA_PM_UNIT_NUMBER == 4
-constexpr char DEVICE_ID[] = "UPA-PWR-004";
+constexpr char DEFAULT_DEVICE_ID[] = "UPA-PWR-004";
 #elif UPA_PM_UNIT_NUMBER == 5
-constexpr char DEVICE_ID[] = "UPA-PWR-005";
+constexpr char DEFAULT_DEVICE_ID[] = "UPA-PWR-005";
 #elif UPA_PM_UNIT_NUMBER == 6
-constexpr char DEVICE_ID[] = "UPA-PWR-006";
+constexpr char DEFAULT_DEVICE_ID[] = "UPA-PWR-006";
 #elif UPA_PM_UNIT_NUMBER == 7
-constexpr char DEVICE_ID[] = "UPA-PWR-007";
+constexpr char DEFAULT_DEVICE_ID[] = "UPA-PWR-007";
 #elif UPA_PM_UNIT_NUMBER == 8
-constexpr char DEVICE_ID[] = "UPA-PWR-008";
+constexpr char DEFAULT_DEVICE_ID[] = "UPA-PWR-008";
 #else
 #error "Unsupported UPA_PM_UNIT_NUMBER (supported: 1..8)"
 #endif
+extern char DEVICE_ID[24];
 constexpr char FIREBASE_PROJECT_ID[] = "one-ot";
 // Set pilot credentials at build time or via gitignored LocalPilotSecrets.h. Never commit real credentials.
 #if __has_include("LocalPilotSecrets.h")

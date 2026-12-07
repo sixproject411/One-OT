@@ -41,9 +41,10 @@ export function FirmwareOtaPanel({ device, isAdmin }: { device: PowerDevice | un
     const control = device.control
     if (!control) return toast.error("Kirim konfigurasi runtime terlebih dahulu agar parameter kontrol tersedia.")
     const requestId = crypto.randomUUID()
+    const { rebootRequestId: _rebootRequestId, ...baseControl } = control
     setBusy(true)
     try {
-      await writePowerDeviceControl(device.deviceId, { ...control, requestId, requestedAt: Date.now(), otaRequestId: requestId, otaVersion: release.version, otaPath: release.path })
+      await writePowerDeviceControl(device.deviceId, { ...baseControl, requestId, requestedAt: Date.now(), otaRequestId: requestId, otaVersion: release.version, otaPath: release.path })
       toast.success(`OTA ${release.version} dikirim ke ${device.deviceId}.`)
     } catch (error) {
       console.error("Gagal mengirim perintah OTA daya:", error)

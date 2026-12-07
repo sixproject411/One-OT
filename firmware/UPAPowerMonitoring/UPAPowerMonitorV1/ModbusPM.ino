@@ -66,6 +66,102 @@ static bool readPowerFactor(const MeterRegisterProfile &profile, float &value, u
   return true;
 }
 
+static uint16_t modbusCrc16(const uint8_t *data, size_t len) {
+  uint16_t crc = 0xFFFF;
+  for (size_t i = 0; i < len; i++) {
+    crc ^= data[i];
+    for (uint8_t bit = 0; bit < 8; bit++) {
+      if (crc & 0x0001) {
+        crc = (crc >> 1) ^ 0xA001;
+      } else {
+        crc >>= 1;
+      }
+    }
+  }
+  return crc;
+}
+
+static String probeRawModbusFrame(uint8_t slaveId, uint16_t documentationAddress) {
+  const uint16_t wireAddr = docToWireAddress(documentationAddress);
+  uint8_t req[8];
+  req[0] = slaveId;
+  req[1] = 0x03;
+  req[2] = static_cast<uint8_t>(wireAddr >> 8);
+  req[3] = static_cast<uint8_t>(wireAddr & 0xFF);
+  req[4] = 0x00;
+  req[5] = 0x02;
+  const uint16_t crc = modbusCrc16(req, 6);
+  req[6] = static_cast<uint8_t>(crc & 0xFF);
+  req[7] = static_cast<uint8_t>(crc >> 8);
+
+  while (modbusSerial.available()) modbusSerial.read();
+
+  if (RS485_DE_RE_PIN >= 0) {
+    digitalWrite(RS485_DE_RE_PIN, HIGH);
+    delayMicroseconds(150);
+  }
+  modbusSerial.write(req, sizeof(req));
+  modbusSerial.flush();
+  if (RS485_DE_RE_PIN >= 0) {
+    delayMicroseconds(150);
+    digitalWrite(RS485_DE_RE_PIN, LOW);
+    delayMicroseconds(100);
+  }
+
+  uint8_t preBuf[8];
+  size_t preLen = 0;
+  while (modbusSerial.available()) {
+    const int b = modbusSerial.read();
+    if (b >= 0 && preLen < sizeof(preBuf)) {
+      preBuf[preLen++] = static_cast<uint8_t>(b);
+    }
+  }
+
+  uint8_t rxBuf[16];
+  size_t rxLen = 0;
+  const uint32_t startMs = millis();
+  uint32_t lastByteMs = startMs;
+  while (millis() - startMs < 450) {
+    if (modbusSerial.available()) {
+      const int b = modbusSerial.read();
+      if (b >= 0 && rxLen < sizeof(rxBuf)) {
+        rxBuf[rxLen++] = static_cast<uint8_t>(b);
+      }
+      lastByteMs = millis();
+      if (rxLen >= sizeof(rxBuf)) break;
+    } else if (rxLen > 0 && millis() - lastByteMs >= 40) {
+      break;
+    } else {
+      delay(1);
+    }
+  }
+
+  String out = " [";
+  if (preLen > 0) {
+    out += "pre:";
+    out += String(preLen);
+    out += "(";
+    for (size_t i = 0; i < preLen; i++) {
+      char h[4];
+      snprintf(h, sizeof(h), i == 0 ? "%02x" : " %02x", preBuf[i]);
+      out += h;
+    }
+    out += ") ";
+  }
+  out += "rx:";
+  out += String(rxLen);
+  if (rxLen > 0) {
+    out += " ";
+    for (size_t i = 0; i < rxLen; i++) {
+      char h[4];
+      snprintf(h, sizeof(h), i == 0 ? "%02x" : " %02x", rxBuf[i]);
+      out += h;
+    }
+  }
+  out += "]";
+  return out;
+}
+
 void pollPowerMeter() {
   const MeterRegisterProfile &profile = meterRegisterProfile(runtimePowerConfig.meterProfile);
   PowerReading reading = lastReading;
@@ -81,9 +177,13 @@ void pollPowerMeter() {
   if (!fieldGood) firstInstantaneousError = status;
   allInstantaneousGood &= fieldGood;
   reading.voltage = fieldGood ? value : NAN;
-  if (!fieldGood && status == ModbusMaster::ku8MBResponseTimedOut) {
-    // Meter did not respond on RS485; skip remaining 5 timeouts this cycle
-    // so WiFi/Firebase/OTA tasks stay responsive (~2s instead of ~12s).
+  if (!fieldGood
+      && (status == ModbusMaster::ku8MBResponseTimedOut
+          || status == ModbusMaster::ku8MBInvalidSlaveID
+          || status == ModbusMaster::ku8MBInvalidCRC)) {
+    // Meter link failed on first register; run one short raw RS485 probe for
+    // diagnostics and skip remaining 5 timeouts so WiFi/Firebase/OTA stay responsive.
+    const String rawDiag = probeRawModbusFrame(runtimePowerConfig.modbusSlaveId, profile.voltageDocAddress);
     reading.current = NAN;
     reading.power = NAN;
     reading.powerFactor = NAN;
@@ -92,10 +192,12 @@ void pollPowerMeter() {
     reading.energyAvailable = false;
     reading.hasGoodReading = false;
     reading.quality = "error";
-    reading.error = String("Instantaneous read failed, Modbus status 0x") + String(firstInstantaneousError, HEX);
+    reading.error = String("Instantaneous read failed, Modbus status 0x")
+                    + String(firstInstantaneousError, HEX)
+                    + rawDiag;
     setPollResult(reading);
-    Serial.printf("PM poll: quality=%s V=nan A=nan kW=nan PF=nan Hz=nan energy=N/A (timeout skip)\n",
-                  reading.quality.c_str());
+    Serial.printf("PM poll: quality=%s err=%s\n",
+                  reading.quality.c_str(), reading.error.c_str());
     return;
   }
   fieldGood = readFloat32(profile.currentDocAddress, value, status);

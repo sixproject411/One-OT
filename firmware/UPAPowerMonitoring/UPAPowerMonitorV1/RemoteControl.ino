@@ -46,9 +46,21 @@ static String controlPath(const char *leaf) {
   return String("/projects/power-monitoring/devices/") + DEVICE_ID + "/" + leaf;
 }
 
+static unsigned long controlRequestStartedAt = 0;
+static unsigned long controlStatusStartedAt = 0;
+constexpr unsigned long CONTROL_INFLIGHT_TIMEOUT_MS = 30000UL;
+
 static void writeControlStatus(const String &requestId, const char *state, const String &error) {
   powerPrefs.begin(CONFIG_NAMESPACE, false);
-  const bool saved = powerPrefs.putString("controlAck", requestId) > 0 && powerPrefs.putString("controlAckState", state) > 0 && powerPrefs.putString("controlAckError", error) > 0;
+  bool saved = powerPrefs.putString("controlAck", requestId) > 0
+               && powerPrefs.putString("controlAckState", state) > 0;
+  if (saved) {
+    if (error.isEmpty()) {
+      powerPrefs.remove("controlAckError");
+    } else {
+      saved = powerPrefs.putString("controlAckError", error) > 0;
+    }
+  }
   powerPrefs.end();
   if (!saved) {
     Serial.printf("Could not persist runtime control acknowledgement: %s\n", requestId.c_str());
@@ -90,16 +102,24 @@ static void controlStatusResult(AsyncResult &result) {
     return;
   }
 
-  const bool shouldRestart = pendingControlAckState == "applied";
-  Serial.printf("Runtime control acknowledged: %s\n", pendingControlAckRequestId.c_str());
+  const bool isRemoteReboot = pendingControlAckState == "rebooting";
+  const bool shouldRestart = pendingControlAckState == "applied" || isRemoteReboot;
+  Serial.printf("Runtime control acknowledged: %s (%s)\n", pendingControlAckRequestId.c_str(), pendingControlAckState.c_str());
   lastControlRequestId = pendingControlAckRequestId;
   pendingControlAckRequestId = "";
   pendingControlAckState = "";
   pendingControlAckError = "";
-  if (shouldRestart) scheduleRestart(1000UL);
+  if (shouldRestart) {
+    if (isRemoteReboot) diagnosticsNoteRestart("remote reboot");
+    scheduleRestart(1000UL);
+  }
 }
 
 static void servicePendingControlAck() {
+  if (controlStatusInFlight && millis() - controlStatusStartedAt >= CONTROL_INFLIGHT_TIMEOUT_MS) {
+    Serial.println("Firebase control status write timed out; resetting in-flight guard");
+    controlStatusInFlight = false;
+  }
   if (pendingControlAckRequestId.isEmpty() || controlStatusInFlight || !canEnqueueRtdb()) return;
   JsonDocument status;
   status["requestId"] = pendingControlAckRequestId;
@@ -113,6 +133,7 @@ static void servicePendingControlAck() {
   String payload;
   serializeJson(status, payload);
   controlStatusInFlight = true;
+  controlStatusStartedAt = millis();
   Database.set<object_t>(firebaseClient, controlPath("controlStatus"), object_t(payload), controlStatusResult, String("powerControlStatus-") + firebaseSessionGeneration);
 }
 
@@ -165,6 +186,18 @@ static void processControlResult(AsyncResult &result) {
     return;
   }
 
+  const bool hasReboot = source["rebootRequestId"].is<const char *>();
+  if (hasReboot) {
+    if (String(source["rebootRequestId"] | "") != requestId) {
+      writeControlStatus(requestId, "error", "Invalid reboot control fields");
+      return;
+    }
+    writeControlStatus(requestId, "rebooting", "");
+    Serial.printf("Remote reboot accepted: %s; awaiting status acknowledgement\n", requestId.c_str());
+    servicePendingControlAck();
+    return;
+  }
+
   if (!source["requestedAt"].is<uint64_t>() || !source["meterProfile"].is<const char *>() || !source["modbusSlaveId"].is<uint8_t>() || !source["baudRate"].is<uint32_t>() || !source["serialConfig"].is<const char *>() || !source["pollIntervalMs"].is<uint32_t>()) {
     writeControlStatus(requestId, "error", "Invalid runtime control fields");
     return;
@@ -198,8 +231,13 @@ static void processControlResult(AsyncResult &result) {
 void serviceRemoteControl() {
   servicePendingControlAck();
   if (!pendingControlAckRequestId.isEmpty()) return;
+  if (controlRequestInFlight && millis() - controlRequestStartedAt >= CONTROL_INFLIGHT_TIMEOUT_MS) {
+    Serial.println("Firebase control read timed out; resetting in-flight guard");
+    controlRequestInFlight = false;
+  }
   if (controlRequestInFlight || !canEnqueueRtdb() || static_cast<long>(millis() - nextControlPollAt) < 0) return;
   nextControlPollAt = millis() + CONTROL_POLL_INTERVAL_MS;
   controlRequestInFlight = true;
+  controlRequestStartedAt = millis();
   Database.get(firebaseClient, controlPath("control"), processControlResult, false, String("powerControl-") + firebaseSessionGeneration);
 }

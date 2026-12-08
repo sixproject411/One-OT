@@ -36,8 +36,27 @@ void loadRuntimePowerConfig() {
   runtimePowerConfig = isValidRuntimePowerConfig(saved) ? saved : defaults;
 }
 
+#include <driver/gpio.h>
+#include <driver/rtc_io.h>
+#include <esp_rom_gpio.h>
+
 void configureModbus() {
   modbusSerial.end();
+  // arduino-esp32 3.3.x (ESP-IDF >= 5.4) omits PIN_FUNC_GPIO selection on RX
+  // in _uartInternalSetPin(), leaving classic ESP32 RTC pins (GPIO32 RX / GPIO25 TX)
+  // disconnected from the digital GPIO matrix unless explicitly deinitialized first.
+  if (rtc_gpio_is_valid_gpio(static_cast<gpio_num_t>(RS485_RX_PIN))) {
+    rtc_gpio_deinit(static_cast<gpio_num_t>(RS485_RX_PIN));
+  }
+  if (rtc_gpio_is_valid_gpio(static_cast<gpio_num_t>(RS485_TX_PIN))) {
+    rtc_gpio_deinit(static_cast<gpio_num_t>(RS485_TX_PIN));
+  }
+  gpio_reset_pin(static_cast<gpio_num_t>(RS485_RX_PIN));
+  gpio_reset_pin(static_cast<gpio_num_t>(RS485_TX_PIN));
+  esp_rom_gpio_pad_select_gpio(static_cast<gpio_num_t>(RS485_RX_PIN));
+  esp_rom_gpio_pad_select_gpio(static_cast<gpio_num_t>(RS485_TX_PIN));
+  gpio_set_direction(static_cast<gpio_num_t>(RS485_RX_PIN), GPIO_MODE_INPUT);
+  gpio_set_pull_mode(static_cast<gpio_num_t>(RS485_RX_PIN), GPIO_PULLUP_ONLY);
   modbusSerial.begin(runtimePowerConfig.baudRate, runtimePowerConfig.serialConfig, RS485_RX_PIN, RS485_TX_PIN);
   modbus.begin(runtimePowerConfig.modbusSlaveId, modbusSerial);
 }

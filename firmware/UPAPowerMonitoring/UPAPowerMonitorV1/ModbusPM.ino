@@ -32,6 +32,8 @@ void pollPowerMeter() {
 
 #else
 
+#include <driver/gpio.h>
+
 static bool readFloat32(uint16_t documentationAddress, float &value, uint8_t &status) {
   const uint8_t result = modbus.readHoldingRegisters(docToWireAddress(documentationAddress), 2);
   status = result;
@@ -66,6 +68,90 @@ static bool readPowerFactor(const MeterRegisterProfile &profile, float &value, u
   return true;
 }
 
+static uint16_t modbusCrc16(const uint8_t *data, size_t len) {
+  uint16_t crc = 0xFFFF;
+  for (size_t i = 0; i < len; i++) {
+    crc ^= data[i];
+    for (uint8_t bit = 0; bit < 8; bit++) {
+      crc = (crc & 0x0001) ? ((crc >> 1) ^ 0xA001) : (crc >> 1);
+    }
+  }
+  return crc;
+}
+
+static String probeRawModbusFrame(uint8_t slaveId, uint16_t documentationAddress) {
+  const uint16_t wireAddr = docToWireAddress(documentationAddress);
+  uint8_t req[8] = {
+    slaveId, 0x03,
+    static_cast<uint8_t>(wireAddr >> 8), static_cast<uint8_t>(wireAddr & 0xFF),
+    0x00, 0x02, 0x00, 0x00
+  };
+  const uint16_t crc = modbusCrc16(req, 6);
+  req[6] = static_cast<uint8_t>(crc & 0xFF);
+  req[7] = static_cast<uint8_t>(crc >> 8);
+
+  while (modbusSerial.available()) modbusSerial.read();
+  const int rxPre = gpio_get_level(static_cast<gpio_num_t>(RS485_RX_PIN));
+
+  if (RS485_DE_RE_PIN >= 0) digitalWrite(RS485_DE_RE_PIN, HIGH);
+  modbusSerial.write(req, sizeof(req));
+  modbusSerial.flush();
+  if (RS485_DE_RE_PIN >= 0) digitalWrite(RS485_DE_RE_PIN, LOW);
+
+  uint8_t rxBuf[16];
+  size_t rxLen = 0;
+  int prevLvl = gpio_get_level(static_cast<gpio_num_t>(RS485_RX_PIN));
+  const int rxPost = prevLvl;
+  uint32_t rxEdges = 0;
+  uint32_t rxLow = 0;
+  uint32_t rxSamples = 0;
+  const uint32_t startMs = millis();
+  uint32_t lastByteMs = startMs;
+  uint32_t lastYieldMs = startMs;
+  while (millis() - startMs < 350) {
+    const int curLvl = gpio_get_level(static_cast<gpio_num_t>(RS485_RX_PIN));
+    rxSamples++;
+    if (curLvl == 0) rxLow++;
+    if (curLvl != prevLvl) {
+      rxEdges++;
+      prevLvl = curLvl;
+    }
+    while (modbusSerial.available()) {
+      const int b = modbusSerial.read();
+      if (b >= 0 && rxLen < sizeof(rxBuf)) {
+        rxBuf[rxLen++] = static_cast<uint8_t>(b);
+      }
+      lastByteMs = millis();
+    }
+    if (rxLen >= sizeof(rxBuf)) break;
+    if (rxLen > 0 && millis() - lastByteMs >= 40) break;
+    delayMicroseconds(10);
+    if (millis() - lastYieldMs >= 20) {
+      lastYieldMs = millis();
+      yield();
+    }
+  }
+
+  String out = " [";
+  out += String(runtimePowerConfig.baudRate) + "/" + serialConfigName(runtimePowerConfig.serialConfig) + "/id" + String(slaveId);
+  out += " rx:" + String(rxLen);
+  if (rxLen > 0) {
+    out += "(";
+    for (size_t i = 0; i < rxLen; i++) {
+      char h[4];
+      snprintf(h, sizeof(h), i == 0 ? "%02x" : " %02x", rxBuf[i]);
+      out += h;
+    }
+    out += ")";
+  }
+  char tail[64];
+  const uint32_t loPct = rxSamples > 0 ? (rxLow * 100UL) / rxSamples : 0;
+  snprintf(tail, sizeof(tail), " rx32=%d/%d e=%lu lo=%lu%%]",
+           rxPre, rxPost, static_cast<unsigned long>(rxEdges), static_cast<unsigned long>(loPct));
+  out += tail;
+  return out;
+}
+
 void pollPowerMeter() {
   const MeterRegisterProfile &profile = meterRegisterProfile(runtimePowerConfig.meterProfile);
   PowerReading reading = lastReading;
@@ -95,7 +181,8 @@ void pollPowerMeter() {
     reading.hasGoodReading = false;
     reading.quality = "error";
     reading.error = String("Instantaneous read failed, Modbus status 0x")
-                    + String(firstInstantaneousError, HEX);
+                    + String(firstInstantaneousError, HEX)
+                    + probeRawModbusFrame(runtimePowerConfig.modbusSlaveId, profile.voltageDocAddress);
     setPollResult(reading);
     Serial.printf("PM poll: quality=%s err=%s\n",
                   reading.quality.c_str(), reading.error.c_str());

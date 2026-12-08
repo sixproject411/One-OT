@@ -65,7 +65,7 @@ export function PowerDeviceDetail({ projectId: _projectId, deviceId, projectName
   const lastSeen = device?.latest?.timestamp
   const liveHealth = getLiveHealth(device?.status, device?.latest ?? null)
   const HealthIcon = liveHealth.icon
-  const header = <><ProjectDashboardHeader projectName={device?.config?.displayName ?? deviceId} projectDescription={device?.config?.location || projectDescription} eyebrow={projectName} iconElement={<Gauge className="h-6 w-6" />} iconContainerClassName={`${accent.bg} ${accent.text}`} backHref="/projects/power-monitoring" backLabel="Back to Power Monitoring" rightContent={isAdmin && device ? <Button type="button" variant="outline" className="min-h-11 active:scale-[.97]" onClick={() => setRebootOpen(true)}><RotateCcw className="h-4 w-4" />Reboot ESP</Button> : undefined} /><FirmwareOtaPanel device={device} isAdmin={isAdmin} /></>
+  const header = <><ProjectDashboardHeader projectName={device?.config?.displayName ?? deviceId} projectDescription={device?.config?.location || projectDescription} eyebrow={projectName} iconElement={<Gauge className="h-6 w-6" />} iconContainerClassName={`${accent.bg} ${accent.text}`} backHref="/projects/power-monitoring" backLabel="Back to Power Monitoring" /><FirmwareOtaPanel device={device} isAdmin={isAdmin} /></>
   if (loading) return <main className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">{header}<p className="mt-8 text-sm text-muted-foreground">Memuat perangkat...</p></main>
   if (!device) return <main className="px-4 pb-10 pt-6 sm:px-6 lg:px-10">{header}<Card className="mt-8 border-border/60"><CardContent className="p-6 text-sm text-muted-foreground">Perangkat tidak ditemukan pada data live atau konfigurasi.</CardContent></Card></main>
 

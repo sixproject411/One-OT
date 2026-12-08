@@ -36,9 +36,26 @@ void loadRuntimePowerConfig() {
   runtimePowerConfig = isValidRuntimePowerConfig(saved) ? saved : defaults;
 }
 
+#include <driver/gpio.h>
+#include <driver/rtc_io.h>
+#include <driver/uart.h>
+
 void configureModbus() {
   modbusSerial.end();
+  // Workaround for arduino-esp32 3.3.12 regression (#12386/#12527):
+  // _uartInternalSetPin() omits gpio_func_sel(rx, PIN_FUNC_GPIO) and rtc_gpio_deinit(),
+  // leaving classic ESP32 RTC pins (GPIO32 RX / GPIO25 TX) stuck in analog/RTC mode.
+  if (rtc_gpio_is_valid_gpio(static_cast<gpio_num_t>(RS485_RX_PIN))) {
+    rtc_gpio_deinit(static_cast<gpio_num_t>(RS485_RX_PIN));
+  }
+  if (rtc_gpio_is_valid_gpio(static_cast<gpio_num_t>(RS485_TX_PIN))) {
+    rtc_gpio_deinit(static_cast<gpio_num_t>(RS485_TX_PIN));
+  }
+  gpio_reset_pin(static_cast<gpio_num_t>(RS485_RX_PIN));
+  gpio_reset_pin(static_cast<gpio_num_t>(RS485_TX_PIN));
   modbusSerial.begin(runtimePowerConfig.baudRate, runtimePowerConfig.serialConfig, RS485_RX_PIN, RS485_TX_PIN);
+  // Explicitly route UART1 TX/RX via ESP-IDF uart_set_pin() so IO_MUX + GPIO matrix match core 3.3.4.
+  uart_set_pin(UART_NUM_1, RS485_TX_PIN, RS485_RX_PIN, UART_PIN_NO_CHANGE, UART_PIN_NO_CHANGE);
   modbus.begin(runtimePowerConfig.modbusSlaveId, modbusSerial);
 }
 

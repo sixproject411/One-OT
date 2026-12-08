@@ -97,7 +97,7 @@ constexpr uint32_t CONTROL_POLL_INTERVAL_MS = 5000UL;
 #ifndef UPA_PM_FIRMWARE_VERSION
 // Bench default is allowed. Preprocessor cannot validate string contents, so
 // release builds halt during setup when override is not exact X.Y.Z semver.
-#define UPA_PM_FIRMWARE_VERSION "1.0.6"
+#define UPA_PM_FIRMWARE_VERSION "1.0.7"
 #endif
 constexpr char FIRMWARE_VERSION[] = UPA_PM_FIRMWARE_VERSION;
 constexpr char FIRMWARE_SCHEMA_VERSION[] = "1";

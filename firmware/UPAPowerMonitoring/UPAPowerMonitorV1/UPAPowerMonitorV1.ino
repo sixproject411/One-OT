@@ -192,15 +192,9 @@ void setup() {
     digitalWrite(RS485_DE_RE_PIN, LOW);
     modbus.preTransmission([]() {
       digitalWrite(RS485_DE_RE_PIN, HIGH);
-      delayMicroseconds(150);
     });
     modbus.postTransmission([]() {
-      delayMicroseconds(150);
       digitalWrite(RS485_DE_RE_PIN, LOW);
-      delayMicroseconds(100);
-      while (modbusSerial.available()) {
-        modbusSerial.read();
-      }
     });
   }
 #else

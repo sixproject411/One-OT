@@ -32,7 +32,8 @@ static bool isPowerHistoryReadingValid(const PowerReading &reading) {
 }
 
 static String powerHistoryIntervalKey(uint64_t timestampMs) {
-  const time_t intervalTime = static_cast<time_t>((timestampMs / 1000ULL / 900ULL) * 900ULL);
+  // 60-minute (hourly) snapshot interval: YYYYMMDD-HH00 UTC
+  const time_t intervalTime = static_cast<time_t>((timestampMs / 1000ULL / 3600ULL) * 3600ULL);
   struct tm utc;
   gmtime_r(&intervalTime, &utc);
   char key[32];
@@ -57,9 +58,16 @@ static void addPowerHistoryReadingFields(const PowerReading &reading,
                                          Document<Values::Value> &doc) {
   const RawPowerHistoryPayload payload = makeRawPowerHistoryPayload(
     reading.energy, reading.power, reading.voltage, reading.current,
-    reading.powerFactor, reading.frequency);
+    reading.powerFactor, reading.frequency,
+    reading.energyLwbp, reading.energyWbp);
   doc.add("timestamp", Values::Value(Values::TimestampValue(powerHistoryTimestamp(reading.timestamp))));
   doc.add("energyKwhDelivered", Values::Value(Values::DoubleValue(static_cast<double>(payload.energyKwhDelivered))));
+  if (isUsable(payload.energyLwbpKwh)) {
+    doc.add("energyLwbpKwh", Values::Value(Values::DoubleValue(static_cast<double>(payload.energyLwbpKwh))));
+  }
+  if (isUsable(payload.energyWbpKwh)) {
+    doc.add("energyWbpKwh", Values::Value(Values::DoubleValue(static_cast<double>(payload.energyWbpKwh))));
+  }
   doc.add("activePowerKw", Values::Value(Values::DoubleValue(static_cast<double>(payload.activePowerKw))));
   doc.add("voltageAvg", Values::Value(Values::DoubleValue(static_cast<double>(payload.voltageAvg))));
   doc.add("currentAvg", Values::Value(Values::DoubleValue(static_cast<double>(payload.currentAvg))));

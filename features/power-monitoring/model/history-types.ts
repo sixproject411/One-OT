@@ -4,6 +4,8 @@ export type PowerHistoryReading = {
   id: string
   timestamp: Timestamp
   energyKwhDelivered: number
+  energyLwbpKwh?: number
+  energyWbpKwh?: number
   activePowerKw: number
   voltageAvg: number
   currentAvg: number

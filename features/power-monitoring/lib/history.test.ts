@@ -26,6 +26,8 @@ test("normalizes required history fields and optional quality fields", () => {
     currentAvg: 122.67,
     powerFactor: 0.96,
     frequencyHz: 50.02,
+    energyLwbpKwh: 96000.5,
+    energyWbpKwh: 32453.2,
     voltageThd: 2.1,
   }), {
     timestamp: Timestamp.fromMillis(1789467300000),
@@ -35,6 +37,8 @@ test("normalizes required history fields and optional quality fields", () => {
     currentAvg: 122.67,
     powerFactor: 0.96,
     frequencyHz: 50.02,
+    energyLwbpKwh: 96000.5,
+    energyWbpKwh: 32453.2,
     voltageThd: 2.1,
   })
 })

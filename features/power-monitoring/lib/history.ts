@@ -12,6 +12,8 @@ const REQUIRED_FIELDS = [
 ] as const
 
 const OPTIONAL_FIELDS = [
+  "energyLwbpKwh",
+  "energyWbpKwh",
   "voltageThd",
   "currentThd",
   "voltageUnbalance",

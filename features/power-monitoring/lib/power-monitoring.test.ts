@@ -30,6 +30,48 @@ test("normalizes valid optional telemetry and drops invalid values", () => {
   })
 })
 
+test("normalizes per-phase 3-phase telemetry fields", () => {
+  const reading = normalizePowerReading({
+    voltage: 226.4,
+    voltageRN: 226.1,
+    voltageSN: 226.5,
+    voltageTN: 226.6,
+    voltageRS: 392.1,
+    voltageST: 392.4,
+    voltageTR: 392.0,
+    voltageLLAvg: 392.2,
+    current: 270.0,
+    currentR: 268.5,
+    currentS: 271.2,
+    currentT: 270.3,
+    power: 175.8,
+    powerR: 58.4,
+    powerS: 58.9,
+    powerT: 58.5,
+    powerAvg: 58.6,
+  })
+
+  assert.deepEqual(reading, {
+    voltage: 226.4,
+    voltageRN: 226.1,
+    voltageSN: 226.5,
+    voltageTN: 226.6,
+    voltageRS: 392.1,
+    voltageST: 392.4,
+    voltageTR: 392.0,
+    voltageLLAvg: 392.2,
+    current: 270.0,
+    currentR: 268.5,
+    currentS: 271.2,
+    currentT: 270.3,
+    power: 175.8,
+    powerR: 58.4,
+    powerS: 58.9,
+    powerT: 58.5,
+    powerAvg: 58.6,
+  })
+})
+
 test("normalizes live quality and error strings without requiring them", () => {
   assert.deepEqual(normalizePowerReading({ power: 1.25, quality: "degraded", error: "meter timeout" }), {
     power: 1.25,

@@ -7,38 +7,43 @@ void setPollResult(const PowerReading &reading) {
   latestRevision++;
 }
 
+static void writeOptionalFloat(JsonDocument &doc, const char *key, float value) {
+  if (isUsable(value)) {
+    doc[key] = value;
+  } else {
+    doc[key] = nullptr;
+  }
+}
+
 void buildReadingJson(JsonDocument &doc) {
   doc["timestamp"] = lastReading.timestamp;
-  if (isUsable(lastReading.voltage)) {
-    doc["voltage"] = lastReading.voltage;
+  writeOptionalFloat(doc, "voltage", lastReading.voltage);
+  writeOptionalFloat(doc, "voltageRN", lastReading.voltageRN);
+  writeOptionalFloat(doc, "voltageSN", lastReading.voltageSN);
+  writeOptionalFloat(doc, "voltageTN", lastReading.voltageTN);
+  writeOptionalFloat(doc, "voltageRS", lastReading.voltageRS);
+  writeOptionalFloat(doc, "voltageST", lastReading.voltageST);
+  writeOptionalFloat(doc, "voltageTR", lastReading.voltageTR);
+  writeOptionalFloat(doc, "voltageLLAvg", lastReading.voltageLLAvg);
+  writeOptionalFloat(doc, "current", lastReading.current);
+  writeOptionalFloat(doc, "currentR", lastReading.currentR);
+  writeOptionalFloat(doc, "currentS", lastReading.currentS);
+  writeOptionalFloat(doc, "currentT", lastReading.currentT);
+  writeOptionalFloat(doc, "power", lastReading.power);
+  writeOptionalFloat(doc, "powerR", lastReading.powerR);
+  writeOptionalFloat(doc, "powerS", lastReading.powerS);
+  writeOptionalFloat(doc, "powerT", lastReading.powerT);
+  writeOptionalFloat(doc, "powerAvg", lastReading.powerAvg);
+  writeOptionalFloat(doc, "energy", lastReading.energy);
+  writeOptionalFloat(doc, "energyLwbp", lastReading.energyLwbp);
+  writeOptionalFloat(doc, "energyWbp", lastReading.energyWbp);
+  if (lastReading.activeTariffRate >= 0) {
+    doc["activeTariffRate"] = lastReading.activeTariffRate;
   } else {
-    doc["voltage"] = nullptr;
+    doc["activeTariffRate"] = nullptr;
   }
-  if (isUsable(lastReading.current)) {
-    doc["current"] = lastReading.current;
-  } else {
-    doc["current"] = nullptr;
-  }
-  if (isUsable(lastReading.power)) {
-    doc["power"] = lastReading.power;
-  } else {
-    doc["power"] = nullptr;
-  }
-  if (isUsable(lastReading.energy)) {
-    doc["energy"] = lastReading.energy;
-  } else {
-    doc["energy"] = nullptr;
-  }
-  if (isUsable(lastReading.powerFactor)) {
-    doc["powerFactor"] = lastReading.powerFactor;
-  } else {
-    doc["powerFactor"] = nullptr;
-  }
-  if (isUsable(lastReading.frequency)) {
-    doc["frequency"] = lastReading.frequency;
-  } else {
-    doc["frequency"] = nullptr;
-  }
+  writeOptionalFloat(doc, "powerFactor", lastReading.powerFactor);
+  writeOptionalFloat(doc, "frequency", lastReading.frequency);
   doc["quality"] = lastReading.quality;
   doc["error"] = lastReading.error;
 }

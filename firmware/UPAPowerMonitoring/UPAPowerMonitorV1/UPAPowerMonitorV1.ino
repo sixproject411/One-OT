@@ -30,9 +30,26 @@
 
 struct PowerReading {
   float voltage = NAN;
+  float voltageRN = NAN;
+  float voltageSN = NAN;
+  float voltageTN = NAN;
+  float voltageRS = NAN;
+  float voltageST = NAN;
+  float voltageTR = NAN;
+  float voltageLLAvg = NAN;
   float current = NAN;
+  float currentR = NAN;
+  float currentS = NAN;
+  float currentT = NAN;
   float power = NAN;
+  float powerR = NAN;
+  float powerS = NAN;
+  float powerT = NAN;
+  float powerAvg = NAN;
   float energy = NAN;
+  float energyLwbp = NAN;
+  float energyWbp = NAN;
+  int activeTariffRate = -1;
   float powerFactor = NAN;
   float frequency = NAN;
   bool hasGoodReading = false;
@@ -135,6 +152,10 @@ void serviceRemoteControl();
 void processOtaCommand(const String &requestId, const String &version, const String &path);
 void serviceOtaStatus();
 void otaOnFirebaseSessionShutdown();
+void savePowerConfig(const String &ssid, const String &pass);
+static void serviceOtaRetry();
+static String controlPath(const char *leaf);
+static void writeControlStatus(const String &requestId, const char *state, const String &error);
 static bool isSemanticVersion(const String &version);
 static bool hasOtaCapablePartition();
 

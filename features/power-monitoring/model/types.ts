@@ -8,9 +8,26 @@ export type PowerDeviceStatus = "online" | "offline" | "unknown"
 
 export type PowerReading = Partial<{
   voltage: number
+  voltageRN: number
+  voltageSN: number
+  voltageTN: number
+  voltageRS: number
+  voltageST: number
+  voltageTR: number
+  voltageLLAvg: number
   current: number
+  currentR: number
+  currentS: number
+  currentT: number
   power: number
+  powerR: number
+  powerS: number
+  powerT: number
+  powerAvg: number
   energy: number
+  energyLwbp: number
+  energyWbp: number
+  activeTariffRate: number
   frequency: number
   powerFactor: number
   timestamp: number

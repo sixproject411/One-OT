@@ -24,7 +24,11 @@ export type ConsumptionByDevicePoint = {
   energyKwh: number
 }
 
-export type HistoryChartMetric = "activePowerKw" | "energyKwhDelivered"
+export type HistoryChartMetric =
+  | "activePowerKw"
+  | "energyKwhDelivered"
+  | "energyLwbpKwh"
+  | "energyWbpKwh"
 
 export type HistoryChartPoint = {
   timestamp: number
@@ -94,5 +98,10 @@ export function buildHistoryChartData(
 ): HistoryChartPoint[] {
   return [...readings]
     .sort((left, right) => left.timestamp.toMillis() - right.timestamp.toMillis())
-    .map((reading) => ({ timestamp: reading.timestamp.toMillis(), value: reading[metric] }))
+    .flatMap((reading) => {
+      const value = reading[metric]
+      return typeof value === "number" && Number.isFinite(value)
+        ? [{ timestamp: reading.timestamp.toMillis(), value }]
+        : []
+    })
 }

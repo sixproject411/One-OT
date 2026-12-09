@@ -1,6 +1,7 @@
 #ifndef UPA_POWER_MONITOR_HISTORY_POLICY_H
 #define UPA_POWER_MONITOR_HISTORY_POLICY_H
 
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 
@@ -41,11 +42,14 @@ struct RawPowerHistoryPayload {
   float currentAvg;
   float powerFactor;
   float frequencyHz;
+  float energyLwbpKwh;
+  float energyWbpKwh;
 };
 
 inline RawPowerHistoryPayload makeRawPowerHistoryPayload(
   float energyKwhDelivered, float activePowerKw, float voltageAvg,
-  float currentAvg, float powerFactor, float frequencyHz) {
+  float currentAvg, float powerFactor, float frequencyHz,
+  float energyLwbpKwh = NAN, float energyWbpKwh = NAN) {
   return {
     energyKwhDelivered,
     activePowerKw,
@@ -53,6 +57,8 @@ inline RawPowerHistoryPayload makeRawPowerHistoryPayload(
     currentAvg,
     powerFactor,
     frequencyHz,
+    energyLwbpKwh,
+    energyWbpKwh,
   };
 }
 

@@ -34,15 +34,100 @@ void pollPowerMeter() {
 
 #include <driver/gpio.h>
 
+static uint16_t modbusCrc16(const uint8_t *data, size_t len) {
+  uint16_t crc = 0xFFFF;
+  for (size_t i = 0; i < len; i++) {
+    crc ^= data[i];
+    for (uint8_t bit = 0; bit < 8; bit++) {
+      crc = (crc & 0x0001) ? ((crc >> 1) ^ 0xA001) : (crc >> 1);
+    }
+  }
+  return crc;
+}
+
+// Robust Modbus RTU FC03 reader (2 registers = 4 bytes) that scans past any
+// leading/trailing RS485 bus-turnaround glitch bytes (e.g. 0x00) and requires
+// an exact Slave ID + Function Code + Byte Count + CRC16 match.
+static uint8_t readHolding2RegistersRobust(uint8_t slaveId, uint16_t wireAddr, uint16_t outRegs[2]) {
+  uint8_t req[8] = {
+    slaveId, 0x03,
+    static_cast<uint8_t>(wireAddr >> 8), static_cast<uint8_t>(wireAddr & 0xFF),
+    0x00, 0x02, 0x00, 0x00
+  };
+  const uint16_t reqCrc = modbusCrc16(req, 6);
+  req[6] = static_cast<uint8_t>(reqCrc & 0xFF);
+  req[7] = static_cast<uint8_t>(reqCrc >> 8);
+
+  for (uint8_t attempt = 0; attempt < 2; attempt++) {
+    while (modbusSerial.available()) modbusSerial.read();
+
+    if (RS485_DE_RE_PIN >= 0) {
+      digitalWrite(RS485_DE_RE_PIN, HIGH);
+      delayMicroseconds(300);
+    }
+    modbusSerial.write(req, sizeof(req));
+    modbusSerial.flush();
+    if (RS485_DE_RE_PIN >= 0) {
+      delayMicroseconds(300);
+      digitalWrite(RS485_DE_RE_PIN, LOW);
+    }
+
+    uint8_t rx[32];
+    size_t rxLen = 0;
+    const uint32_t startMs = millis();
+    uint32_t lastByteMs = startMs;
+    while (millis() - startMs < 350) {
+      while (modbusSerial.available()) {
+        const int b = modbusSerial.read();
+        if (b >= 0 && rxLen < sizeof(rx)) {
+          rx[rxLen++] = static_cast<uint8_t>(b);
+        }
+        lastByteMs = millis();
+      }
+      if (rxLen >= sizeof(rx)) break;
+      // Stop early once we have a full frame and 25ms quiet after last byte.
+      if (rxLen >= 9 && millis() - lastByteMs >= 25) break;
+      delay(1);
+    }
+
+    // 1. Scan for valid normal response: [slaveId, 0x03, 0x04, d0, d1, d2, d3, crcL, crcH]
+    for (size_t i = 0; i + 9 <= rxLen; i++) {
+      if (rx[i] == slaveId && rx[i + 1] == 0x03 && rx[i + 2] == 0x04) {
+        const uint16_t calc = modbusCrc16(&rx[i], 7);
+        const uint16_t got = static_cast<uint16_t>(rx[i + 7]) | (static_cast<uint16_t>(rx[i + 8]) << 8);
+        if (calc == got) {
+          outRegs[0] = (static_cast<uint16_t>(rx[i + 3]) << 8) | rx[i + 4];
+          outRegs[1] = (static_cast<uint16_t>(rx[i + 5]) << 8) | rx[i + 6];
+          return ModbusMaster::ku8MBSuccess;
+        }
+      }
+    }
+
+    // 2. Scan for valid Modbus exception frame: [slaveId, 0x83, excCode, crcL, crcH]
+    for (size_t i = 0; i + 5 <= rxLen; i++) {
+      if (rx[i] == slaveId && rx[i + 1] == 0x83) {
+        const uint16_t calc = modbusCrc16(&rx[i], 3);
+        const uint16_t got = static_cast<uint16_t>(rx[i + 3]) | (static_cast<uint16_t>(rx[i + 4]) << 8);
+        if (calc == got) {
+          return rx[i + 2];
+        }
+      }
+    }
+
+    if (attempt == 0) delay(30);
+  }
+  return ModbusMaster::ku8MBResponseTimedOut;
+}
+
 static bool readFloat32(uint16_t documentationAddress, float &value, uint8_t &status) {
-  const uint8_t result = modbus.readHoldingRegisters(docToWireAddress(documentationAddress), 2);
+  uint16_t registers[2] = { 0, 0 };
+  const uint8_t result = readHolding2RegistersRobust(runtimePowerConfig.modbusSlaveId, docToWireAddress(documentationAddress), registers);
   status = result;
   if (result != ModbusMaster::ku8MBSuccess) {
     value = NAN;
     return false;
   }
 
-  uint16_t registers[2] = { modbus.getResponseBuffer(0), modbus.getResponseBuffer(1) };
   value = decodeFloat32Registers(registers);
   if (!isUsable(value)) {
     value = NAN;
@@ -53,30 +138,19 @@ static bool readFloat32(uint16_t documentationAddress, float &value, uint8_t &st
 }
 
 static bool readPowerFactor(const MeterRegisterProfile &profile, float &value, uint8_t &status) {
-  const uint8_t result = modbus.readHoldingRegisters(docToWireAddress(profile.powerFactorDocAddress), 2);
+  uint16_t registers[2] = { 0, 0 };
+  const uint8_t result = readHolding2RegistersRobust(runtimePowerConfig.modbusSlaveId, docToWireAddress(profile.powerFactorDocAddress), registers);
   status = result;
   if (result != ModbusMaster::ku8MBSuccess) {
     value = NAN;
     return false;
   }
 
-  uint16_t registers[2] = { modbus.getResponseBuffer(0), modbus.getResponseBuffer(1) };
   if (!decodeFourQuadrantPowerFactor(registers, value)) {
     status = 0xFE;
     return false;
   }
   return true;
-}
-
-static uint16_t modbusCrc16(const uint8_t *data, size_t len) {
-  uint16_t crc = 0xFFFF;
-  for (size_t i = 0; i < len; i++) {
-    crc ^= data[i];
-    for (uint8_t bit = 0; bit < 8; bit++) {
-      crc = (crc & 0x0001) ? ((crc >> 1) ^ 0xA001) : (crc >> 1);
-    }
-  }
-  return crc;
 }
 
 static String probeRawModbusFrame(uint8_t slaveId, uint16_t documentationAddress) {

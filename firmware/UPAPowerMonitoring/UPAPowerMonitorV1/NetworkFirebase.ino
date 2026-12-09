@@ -1,5 +1,9 @@
 static unsigned long latestInFlightStartedAt = 0;
 static unsigned long reportedInFlightStartedAt = 0;
+static int latestInFlightSlot = -1;
+static int reportedInFlightSlot = -1;
+static uint8_t nextLatestScanSlot = 0;
+static uint8_t nextReportedScanSlot = 0;
 static unsigned long lastDeliveryActivityAt = 0;
 static uint8_t consecutiveStallRecoveries = 0;
 static constexpr unsigned long FIREBASE_INFLIGHT_TIMEOUT_MS = 45000UL;
@@ -25,6 +29,8 @@ static void shutdownFirebaseSession() {
   latestInFlight = false;
   latestInFlightStartedAt = 0;
   reportedInFlightStartedAt = 0;
+  latestInFlightSlot = -1;
+  reportedInFlightSlot = -1;
   latestDeliveryHealthy = false;
   controlRequestInFlight = false;
   controlStatusInFlight = false;
@@ -32,6 +38,10 @@ static void shutdownFirebaseSession() {
   otaStatusInFlight = false;
   latestInFlightRevision = 0;
   latestPublishedRevision = 0;
+  for (uint8_t i = 0; i < MAX_MODBUS_SLAVES; i++) {
+    slaveSlots[i].reportedForConnection = false;
+    slaveSlots[i].latestPublishedRevision = 0;
+  }
   diagnosticsOnFirebaseSessionShutdown();
   powerHistoryOnFirebaseSessionShutdown();
   powerDailyHistoryOnFirebaseSessionShutdown();
@@ -148,44 +158,66 @@ static bool canEnqueueRtdb() {
   return fbInitialized && firebaseApp.ready() && WiFi.status() == WL_CONNECTED && firebaseClient.taskCount() < FIREBASE_RTDB_QUEUE_THRESHOLD;
 }
 
+static bool parseSessionAndSlotUid(const String &uid, const String &prefix, uint8_t &slotOut) {
+  if (!uid.startsWith(prefix)) return false;
+  const String rest = uid.substring(prefix.length());
+  const int sep = rest.indexOf('-');
+  if (sep < 0) return false;
+  if (rest.substring(0, sep).toInt() != static_cast<int>(firebaseSessionGeneration)) return false;
+  const int slotVal = rest.substring(sep + 1).toInt();
+  if (slotVal < 0 || slotVal >= static_cast<int>(MAX_MODBUS_SLAVES)) return false;
+  slotOut = static_cast<uint8_t>(slotVal);
+  return true;
+}
+
 static void firebaseResult(AsyncResult &result) {
   if (!result.isResult()) return;
 
   const String uid = result.uid();
   const String sessionPrefix = String("powerReported-");
   const String latestPrefix = String("powerLatest-");
-  if (uid.startsWith(sessionPrefix)) {
-    if (uid.substring(sessionPrefix.length()).toInt() != static_cast<int>(firebaseSessionGeneration)) return;
+  uint8_t slotIdx = 0;
+  if (parseSessionAndSlotUid(uid, sessionPrefix, slotIdx)) {
     if (result.isError()) {
       reportedInFlight = false;
       reportedInFlightStartedAt = 0;
-      Serial.printf("Firebase reported error: %s\n", result.error().message().c_str());
+      reportedInFlightSlot = -1;
+      Serial.printf("Firebase reported error [%s]: %s\n",
+                    slaveSlots[slotIdx].deviceId, result.error().message().c_str());
       return;
     }
     if (!result.available()) return;
     reportedInFlight = false;
     reportedInFlightStartedAt = 0;
-    reportedForConnection = true;
-    Serial.println("Firebase reported sent");
+    reportedInFlightSlot = -1;
+    slaveSlots[slotIdx].reportedForConnection = true;
+    if (slotIdx == 0) reportedForConnection = true;
+    Serial.printf("Firebase reported sent [%s]\n", slaveSlots[slotIdx].deviceId);
     return;
   }
-  if (uid.startsWith(latestPrefix)) {
-    if (uid.substring(latestPrefix.length()).toInt() != static_cast<int>(firebaseSessionGeneration)) return;
+  if (parseSessionAndSlotUid(uid, latestPrefix, slotIdx)) {
     if (result.isError()) {
       latestInFlight = false;
       latestInFlightStartedAt = 0;
+      latestInFlightSlot = -1;
       latestDeliveryHealthy = false;
-      Serial.printf("Firebase latest error: %s\n", result.error().message().c_str());
+      Serial.printf("Firebase latest error [%s]: %s\n",
+                    slaveSlots[slotIdx].deviceId, result.error().message().c_str());
       return;
     }
     if (!result.available()) return;
     latestInFlight = false;
     latestInFlightStartedAt = 0;
+    latestInFlightSlot = -1;
     lastDeliveryActivityAt = millis();
     consecutiveStallRecoveries = 0;
-    if (latestRevision == latestInFlightRevision) latestPublishedRevision = latestInFlightRevision;
+    if (slaveSlots[slotIdx].latestRevision == latestInFlightRevision) {
+      slaveSlots[slotIdx].latestPublishedRevision = latestInFlightRevision;
+      if (slotIdx == 0) latestPublishedRevision = latestInFlightRevision;
+    }
     if (!latestDeliveryHealthy) {
-      Serial.printf("Firebase latest sent: revision=%lu\n", static_cast<unsigned long>(latestInFlightRevision));
+      Serial.printf("Firebase latest sent [%s]: revision=%lu\n",
+                    slaveSlots[slotIdx].deviceId, static_cast<unsigned long>(latestInFlightRevision));
       latestDeliveryHealthy = true;
     }
     return;
@@ -195,27 +227,27 @@ static void firebaseResult(AsyncResult &result) {
   }
 }
 
-static String latestPath(const char *leaf) {
-  return String("/projects/power-monitoring/devices/") + DEVICE_ID + "/" + leaf;
+static String deviceLeafPath(const char *deviceId, const char *leaf) {
+  return String("/projects/power-monitoring/devices/") + deviceId + "/" + leaf;
 }
 
-static String buildFirebasePayload() {
+static String buildFirebasePayloadFor(const SlaveSlot &slot) {
   JsonDocument doc;
-  doc["deviceId"] = DEVICE_ID;
-  buildReadingJson(doc);
+  doc["deviceId"] = slot.deviceId;
+  buildReadingJsonFor(slot.reading, doc);
   String payload;
   serializeJson(doc, payload);
   return payload;
 }
 
-static String buildReportedPayload() {
+static String buildReportedPayloadFor(const SlaveSlot &slot) {
   JsonDocument doc;
   const MeterRegisterProfile &profile = meterRegisterProfile(runtimePowerConfig.meterProfile);
   doc["meterFamily"] = profile.meterFamily;
   doc["meterModel"] = profile.meterModel;
   doc["firmwareVersion"] = FIRMWARE_VERSION;
   doc["schemaVersion"] = FIRMWARE_SCHEMA_VERSION;
-  doc["deviceId"] = DEVICE_ID;
+  doc["deviceId"] = slot.deviceId;
   doc["firmware"] = "UPAPowerMonitorV1";
   JsonArray capabilities = doc["capabilities"].to<JsonArray>();
   capabilities.add("voltage");
@@ -224,7 +256,7 @@ static String buildReportedPayload() {
   capabilities.add("energy");
   capabilities.add("frequency");
   capabilities.add("powerFactor");
-  const bool otaReady = hasOtaCapablePartition();
+  const bool otaReady = slot.isPrimary && hasOtaCapablePartition();
   doc["otaReady"] = otaReady;
   if (otaReady) capabilities.add("ota");
   String payload;
@@ -317,19 +349,42 @@ void handleFirebaseTasks() {
   serviceRemoteControl();
   diagnosticsCheckpoint("firebase-status");
   serviceOtaStatus();
-  if (lastReading.timestamp == 0 || !canEnqueueRtdb()) return;
+  if (!canEnqueueRtdb()) return;
 
-  if (!reportedForConnection && !reportedInFlight) {
-    reportedInFlight = true;
-    reportedInFlightStartedAt = millis();
-    Database.set<object_t>(firebaseClient, latestPath("reported"), object_t(buildReportedPayload()), firebaseResult, String("powerReported-") + firebaseSessionGeneration);
+  if (!reportedInFlight) {
+    for (uint8_t step = 0; step < MAX_MODBUS_SLAVES; step++) {
+      const uint8_t idx = (nextReportedScanSlot + step) % MAX_MODBUS_SLAVES;
+      const SlaveSlot &slot = slaveSlots[idx];
+      if (slot.discovered && !slot.reportedForConnection && slot.reading.timestamp != 0) {
+        nextReportedScanSlot = (idx + 1) % MAX_MODBUS_SLAVES;
+        reportedInFlight = true;
+        reportedInFlightSlot = idx;
+        reportedInFlightStartedAt = millis();
+        const String uid = String("powerReported-") + firebaseSessionGeneration + "-" + String(idx);
+        Database.set<object_t>(firebaseClient, deviceLeafPath(slot.deviceId, "reported"),
+                               object_t(buildReportedPayloadFor(slot)), firebaseResult, uid);
+        break;
+      }
+    }
   }
-  if (latestRevision != latestPublishedRevision && !latestInFlight) {
-    const String payload = buildFirebasePayload();
-    latestInFlightRevision = latestRevision;
-    latestInFlight = true;
-    latestInFlightStartedAt = millis();
-    Database.set<object_t>(firebaseClient, latestPath("latest"), object_t(payload), firebaseResult, String("powerLatest-") + firebaseSessionGeneration);
+
+  if (!latestInFlight && canEnqueueRtdb()) {
+    for (uint8_t step = 0; step < MAX_MODBUS_SLAVES; step++) {
+      const uint8_t idx = (nextLatestScanSlot + step) % MAX_MODBUS_SLAVES;
+      const SlaveSlot &slot = slaveSlots[idx];
+      if (slot.discovered && slot.reading.timestamp != 0 && slot.latestRevision != slot.latestPublishedRevision) {
+        nextLatestScanSlot = (idx + 1) % MAX_MODBUS_SLAVES;
+        const String payload = buildFirebasePayloadFor(slot);
+        latestInFlightRevision = slot.latestRevision;
+        latestInFlight = true;
+        latestInFlightSlot = idx;
+        latestInFlightStartedAt = millis();
+        const String uid = String("powerLatest-") + firebaseSessionGeneration + "-" + String(idx);
+        Database.set<object_t>(firebaseClient, deviceLeafPath(slot.deviceId, "latest"),
+                               object_t(payload), firebaseResult, uid);
+        break;
+      }
+    }
   }
 }
 

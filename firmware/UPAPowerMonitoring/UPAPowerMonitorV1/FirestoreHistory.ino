@@ -6,8 +6,8 @@ struct PendingPowerHistory {
   PowerReading reading;
 };
 
-static PendingPowerHistory pendingPowerHistory;
-static String completedPowerHistoryInterval;
+static PendingPowerHistory pendingPowerHistory[MAX_MODBUS_SLAVES];
+static String completedPowerHistoryInterval[MAX_MODBUS_SLAVES];
 static constexpr unsigned long POWER_HISTORY_RETRY_BACKOFF_MS = 15000UL;
 
 struct PendingPowerDailyHistory {
@@ -18,13 +18,14 @@ struct PendingPowerDailyHistory {
   PowerReading reading;
 };
 
-static PendingPowerDailyHistory pendingPowerDailyHistory;
-static String completedPowerDailyHistoryDate;
+static PendingPowerDailyHistory pendingPowerDailyHistory[MAX_MODBUS_SLAVES];
+static String completedPowerDailyHistoryDate[MAX_MODBUS_SLAVES];
 static constexpr unsigned long POWER_DAILY_HISTORY_RETRY_BACKOFF_MS = 15000UL;
 
-static void deferPowerHistoryRetry() {
-  pendingPowerHistory.inFlight = false;
-  pendingPowerHistory.retryNotBefore = millis() + POWER_HISTORY_RETRY_BACKOFF_MS;
+static void deferPowerHistoryRetry(uint8_t slot) {
+  if (slot >= MAX_MODBUS_SLAVES) return;
+  pendingPowerHistory[slot].inFlight = false;
+  pendingPowerHistory[slot].retryNotBefore = millis() + POWER_HISTORY_RETRY_BACKOFF_MS;
 }
 
 static bool isPowerHistoryReadingValid(const PowerReading &reading) {
@@ -104,43 +105,61 @@ static bool buildPowerDailyHistoryDocument(const PowerReading &reading,
   return true;
 }
 
+// Parse "<prefix><gen>-<slot>-<key>"
+static bool parseHistoryUid(const String &uid, const String &prefix, uint8_t &slotOut, String &keyOut) {
+  if (!uid.startsWith(prefix)) return false;
+  const String rest = uid.substring(prefix.length());
+  const int sep1 = rest.indexOf('-');
+  if (sep1 < 0) return false;
+  if (rest.substring(0, sep1).toInt() != static_cast<int>(firebaseSessionGeneration)) return false;
+  const String afterGen = rest.substring(sep1 + 1);
+  const int sep2 = afterGen.indexOf('-');
+  if (sep2 < 0) return false;
+  const int slotVal = afterGen.substring(0, sep2).toInt();
+  if (slotVal < 0 || slotVal >= static_cast<int>(MAX_MODBUS_SLAVES)) return false;
+  slotOut = static_cast<uint8_t>(slotVal);
+  keyOut = afterGen.substring(sep2 + 1);
+  return true;
+}
+
 static void powerHistoryResult(AsyncResult &result) {
   if (!result.isResult()) return;
 
   const String prefix = "powerHistory-";
   const String uid = result.uid();
   if (uid.length() == 0) {
-    if (pendingPowerHistory.valid) deferPowerHistoryRetry();
-    return;
-  }
-  if (!uid.startsWith(prefix)) return;
-
-  const String suffix = uid.substring(prefix.length());
-  const int separator = suffix.indexOf('-');
-  if (separator < 0 || suffix.substring(0, separator).toInt() != static_cast<int>(firebaseSessionGeneration)) {
+    for (uint8_t s = 0; s < MAX_MODBUS_SLAVES; s++) {
+      if (pendingPowerHistory[s].valid && pendingPowerHistory[s].inFlight) deferPowerHistoryRetry(s);
+    }
     return;
   }
 
-  const String intervalKey = suffix.substring(separator + 1);
-  if (!pendingPowerHistory.valid || pendingPowerHistory.intervalKey != intervalKey) {
+  uint8_t slot = 0;
+  String intervalKey;
+  if (!parseHistoryUid(uid, prefix, slot, intervalKey)) return;
+
+  if (!pendingPowerHistory[slot].valid || pendingPowerHistory[slot].intervalKey != intervalKey) {
     return;
   }
 
   if (!result.isError() && !result.available()) return;
   if (result.isError() && result.error().code() != 409) {
-    Serial.printf("Firestore history error: %s\n", result.error().message().c_str());
-    deferPowerHistoryRetry();
+    Serial.printf("Firestore history error [%s]: %s\n",
+                  slaveSlots[slot].deviceId, result.error().message().c_str());
+    deferPowerHistoryRetry(slot);
     return;
   }
 
-  completedPowerHistoryInterval = pendingPowerHistory.intervalKey;
-  pendingPowerHistory = PendingPowerHistory();
-  Serial.printf("Firestore history saved: %s\n", intervalKey.c_str());
+  completedPowerHistoryInterval[slot] = pendingPowerHistory[slot].intervalKey;
+  pendingPowerHistory[slot] = PendingPowerHistory();
+  Serial.printf("Firestore history saved [%s]: %s\n",
+                slaveSlots[slot].deviceId, intervalKey.c_str());
 }
 
-static void deferPowerDailyHistoryRetry() {
-  dailyHistoryMarkRetry(pendingPowerDailyHistory.state);
-  pendingPowerDailyHistory.retryNotBefore = millis() + POWER_DAILY_HISTORY_RETRY_BACKOFF_MS;
+static void deferPowerDailyHistoryRetry(uint8_t slot) {
+  if (slot >= MAX_MODBUS_SLAVES) return;
+  dailyHistoryMarkRetry(pendingPowerDailyHistory[slot].state);
+  pendingPowerDailyHistory[slot].retryNotBefore = millis() + POWER_DAILY_HISTORY_RETRY_BACKOFF_MS;
 }
 
 static void powerDailyHistoryResult(AsyncResult &result) {
@@ -149,66 +168,71 @@ static void powerDailyHistoryResult(AsyncResult &result) {
   const String prefix = "powerDailyHistory-";
   const String uid = result.uid();
   if (uid.length() == 0) {
-    if (pendingPowerDailyHistory.state.pending) deferPowerDailyHistoryRetry();
-    return;
-  }
-  if (!uid.startsWith(prefix)) return;
-
-  const String suffix = uid.substring(prefix.length());
-  const int separator = suffix.indexOf('-');
-  if (separator < 0 || suffix.substring(0, separator).toInt() != static_cast<int>(firebaseSessionGeneration)) {
+    for (uint8_t s = 0; s < MAX_MODBUS_SLAVES; s++) {
+      if (pendingPowerDailyHistory[s].state.pending && pendingPowerDailyHistory[s].state.inFlight) {
+        deferPowerDailyHistoryRetry(s);
+      }
+    }
     return;
   }
 
-  const String documentId = suffix.substring(separator + 1);
-  if (!pendingPowerDailyHistory.state.pending || pendingPowerDailyHistory.documentId != documentId) {
+  uint8_t slot = 0;
+  String documentId;
+  if (!parseHistoryUid(uid, prefix, slot, documentId)) return;
+
+  if (!pendingPowerDailyHistory[slot].state.pending || pendingPowerDailyHistory[slot].documentId != documentId) {
     return;
   }
 
   if (!result.isError() && !result.available()) return;
   if (result.isError() && !dailyHistoryResultCompletes(result.error().code())) {
-    Serial.printf("Firestore daily history error: %s\n", result.error().message().c_str());
-    deferPowerDailyHistoryRetry();
+    Serial.printf("Firestore daily history error [%s]: %s\n",
+                  slaveSlots[slot].deviceId, result.error().message().c_str());
+    deferPowerDailyHistoryRetry(slot);
     return;
   }
 
-  completedPowerDailyHistoryDate = pendingPowerDailyHistory.factoryDate;
-  dailyHistoryMarkCompleted(pendingPowerDailyHistory.state);
-  pendingPowerDailyHistory = PendingPowerDailyHistory();
-  Serial.printf("Firestore daily history saved: %s\n", documentId.c_str());
+  completedPowerDailyHistoryDate[slot] = pendingPowerDailyHistory[slot].factoryDate;
+  dailyHistoryMarkCompleted(pendingPowerDailyHistory[slot].state);
+  pendingPowerDailyHistory[slot] = PendingPowerDailyHistory();
+  Serial.printf("Firestore daily history saved [%s]: %s\n",
+                slaveSlots[slot].deviceId, documentId.c_str());
 }
 
 static bool canEnqueuePowerHistory() {
   return fbInitialized && firebaseApp.ready() && WiFi.status() == WL_CONNECTED && firebaseClient.taskCount() < FIREBASE_FIRESTORE_QUEUE_THRESHOLD;
 }
 
-static void setPendingPowerHistory(const String &intervalKey) {
-  pendingPowerHistory.valid = true;
-  pendingPowerHistory.inFlight = false;
-  pendingPowerHistory.retryNotBefore = 0;
-  pendingPowerHistory.intervalKey = intervalKey;
-  pendingPowerHistory.reading = lastReading;
+static void setPendingPowerHistory(uint8_t slot, const String &intervalKey) {
+  pendingPowerHistory[slot].valid = true;
+  pendingPowerHistory[slot].inFlight = false;
+  pendingPowerHistory[slot].retryNotBefore = 0;
+  pendingPowerHistory[slot].intervalKey = intervalKey;
+  pendingPowerHistory[slot].reading = slaveSlots[slot].reading;
 }
 
-static void enqueuePowerHistory() {
-  if (!canEnqueuePowerHistory() || pendingPowerHistory.inFlight || (pendingPowerHistory.retryNotBefore != 0 && static_cast<long>(millis() - pendingPowerHistory.retryNotBefore) < 0)) {
+static void enqueuePowerHistory(uint8_t slot) {
+  if (!canEnqueuePowerHistory()
+      || pendingPowerHistory[slot].inFlight
+      || (pendingPowerHistory[slot].retryNotBefore != 0
+          && static_cast<long>(millis() - pendingPowerHistory[slot].retryNotBefore) < 0)) {
     return;
   }
 
   Document<Values::Value> doc;
-  if (!buildPowerHistoryDocument(pendingPowerHistory.reading, doc)) {
-    pendingPowerHistory = PendingPowerHistory();
+  if (!buildPowerHistoryDocument(pendingPowerHistory[slot].reading, doc)) {
+    pendingPowerHistory[slot] = PendingPowerHistory();
     return;
   }
 
-  const String uid = String("powerHistory-") + firebaseSessionGeneration + "-" + pendingPowerHistory.intervalKey;
-  const String documentPath = String("projects/power-monitoring/devices/") + DEVICE_ID + "/history/" + pendingPowerHistory.intervalKey;
+  const String uid = String("powerHistory-") + firebaseSessionGeneration + "-" + String(slot) + "-" + pendingPowerHistory[slot].intervalKey;
+  const String documentPath = String("projects/power-monitoring/devices/") + slaveSlots[slot].deviceId + "/history/" + pendingPowerHistory[slot].intervalKey;
   const size_t taskCountBefore = firebaseClient.taskCount();
-  pendingPowerHistory.inFlight = true;
+  pendingPowerHistory[slot].inFlight = true;
   FirestoreDocs.createDocument(firebaseClient, Firestore::Parent(FIREBASE_PROJECT_ID),
                                documentPath, DocumentMask(), doc, powerHistoryResult, uid);
-  if (firebaseClient.taskCount() == taskCountBefore && pendingPowerHistory.inFlight) {
-    deferPowerHistoryRetry();
+  if (firebaseClient.taskCount() == taskCountBefore && pendingPowerHistory[slot].inFlight) {
+    deferPowerHistoryRetry(slot);
   }
 }
 
@@ -227,13 +251,13 @@ static bool currentFactoryDate(char *factoryDate, size_t factoryDateSize,
                                   documentId, documentIdSize);
 }
 
-static void setPendingPowerDailyHistory(const String &factoryDate, const String &documentId) {
-  pendingPowerDailyHistory.state.pending = true;
-  pendingPowerDailyHistory.state.inFlight = false;
-  pendingPowerDailyHistory.retryNotBefore = 0;
-  pendingPowerDailyHistory.factoryDate = factoryDate;
-  pendingPowerDailyHistory.documentId = documentId;
-  pendingPowerDailyHistory.reading = lastReading;
+static void setPendingPowerDailyHistory(uint8_t slot, const String &factoryDate, const String &documentId) {
+  pendingPowerDailyHistory[slot].state.pending = true;
+  pendingPowerDailyHistory[slot].state.inFlight = false;
+  pendingPowerDailyHistory[slot].retryNotBefore = 0;
+  pendingPowerDailyHistory[slot].factoryDate = factoryDate;
+  pendingPowerDailyHistory[slot].documentId = documentId;
+  pendingPowerDailyHistory[slot].reading = slaveSlots[slot].reading;
 }
 
 static bool canEnqueuePowerDailyHistory() {
@@ -241,50 +265,57 @@ static bool canEnqueuePowerDailyHistory() {
          && firebaseClient.taskCount() < FIREBASE_FIRESTORE_QUEUE_THRESHOLD;
 }
 
-static void enqueuePowerDailyHistory() {
-  const bool retryBlocked = pendingPowerDailyHistory.retryNotBefore != 0
-                            && static_cast<long>(millis() - pendingPowerDailyHistory.retryNotBefore) < 0;
+static void enqueuePowerDailyHistory(uint8_t slot) {
+  const bool retryBlocked = pendingPowerDailyHistory[slot].retryNotBefore != 0
+                            && static_cast<long>(millis() - pendingPowerDailyHistory[slot].retryNotBefore) < 0;
   if (!canEnqueuePowerDailyHistory()
-      || !dailyHistoryCanEnqueue(pendingPowerDailyHistory.state, retryBlocked)) {
+      || !dailyHistoryCanEnqueue(pendingPowerDailyHistory[slot].state, retryBlocked)) {
     return;
   }
 
   Document<Values::Value> doc;
-  if (!buildPowerDailyHistoryDocument(pendingPowerDailyHistory.reading,
-                                      pendingPowerDailyHistory.factoryDate, doc)) {
-    pendingPowerDailyHistory = PendingPowerDailyHistory();
+  if (!buildPowerDailyHistoryDocument(pendingPowerDailyHistory[slot].reading,
+                                      pendingPowerDailyHistory[slot].factoryDate, doc)) {
+    pendingPowerDailyHistory[slot] = PendingPowerDailyHistory();
     return;
   }
 
-  const String uid = String("powerDailyHistory-") + firebaseSessionGeneration + "-"
-                     + pendingPowerDailyHistory.documentId;
-  const String documentPath = String("projects/power-monitoring/devices/") + DEVICE_ID
-                              + "/dailyHistory/" + pendingPowerDailyHistory.documentId;
+  const String uid = String("powerDailyHistory-") + firebaseSessionGeneration + "-" + String(slot) + "-"
+                     + pendingPowerDailyHistory[slot].documentId;
+  const String documentPath = String("projects/power-monitoring/devices/") + slaveSlots[slot].deviceId
+                              + "/dailyHistory/" + pendingPowerDailyHistory[slot].documentId;
   const size_t taskCountBefore = firebaseClient.taskCount();
-  dailyHistoryMarkEnqueued(pendingPowerDailyHistory.state);
+  dailyHistoryMarkEnqueued(pendingPowerDailyHistory[slot].state);
   FirestoreDocs.createDocument(firebaseClient, Firestore::Parent(FIREBASE_PROJECT_ID),
                                documentPath, DocumentMask(), doc, powerDailyHistoryResult, uid);
-  if (firebaseClient.taskCount() == taskCountBefore && pendingPowerDailyHistory.state.inFlight) {
-    deferPowerDailyHistoryRetry();
+  if (firebaseClient.taskCount() == taskCountBefore && pendingPowerDailyHistory[slot].state.inFlight) {
+    deferPowerDailyHistoryRetry(slot);
   }
 }
 
 void servicePowerHistory() {
-  if (!firebaseApp.ready() || !timeReady || !isPowerHistoryReadingValid(lastReading)) return;
+  if (!firebaseApp.ready() || !timeReady) return;
 
-  const String currentIntervalKey = powerHistoryIntervalKey(lastReading.timestamp);
-  if (!pendingPowerHistory.valid) {
-    if (currentIntervalKey == completedPowerHistoryInterval) return;
-    setPendingPowerHistory(currentIntervalKey);
-  } else if (!pendingPowerHistory.inFlight && pendingPowerHistory.intervalKey != currentIntervalKey) {
-    setPendingPowerHistory(currentIntervalKey);
+  for (uint8_t s = 0; s < MAX_MODBUS_SLAVES; s++) {
+    if (!slaveSlots[s].discovered) continue;
+    if (isPowerHistoryReadingValid(slaveSlots[s].reading)) {
+      const String currentIntervalKey = powerHistoryIntervalKey(slaveSlots[s].reading.timestamp);
+      if (!pendingPowerHistory[s].valid) {
+        if (currentIntervalKey != completedPowerHistoryInterval[s]) {
+          setPendingPowerHistory(s, currentIntervalKey);
+        }
+      } else if (!pendingPowerHistory[s].inFlight && pendingPowerHistory[s].intervalKey != currentIntervalKey) {
+        setPendingPowerHistory(s, currentIntervalKey);
+      }
+    }
+    if (pendingPowerHistory[s].valid) {
+      enqueuePowerHistory(s);
+    }
   }
-
-  enqueuePowerHistory();
 }
 
 void servicePowerDailyHistory() {
-  if (!firebaseApp.ready() || !timeReady || !isPowerHistoryReadingValid(lastReading)) return;
+  if (!firebaseApp.ready() || !timeReady) return;
 
   char factoryDate[16];
   char documentId[12];
@@ -297,24 +328,34 @@ void servicePowerDailyHistory() {
 
   const String currentFactoryDateValue(factoryDate);
   const String currentDocumentId(documentId);
-  if (dailyHistoryCanCaptureNewDate(pendingPowerDailyHistory.state)) {
-    if (currentFactoryDateValue == completedPowerDailyHistoryDate) return;
-    setPendingPowerDailyHistory(currentFactoryDateValue, currentDocumentId);
+  for (uint8_t s = 0; s < MAX_MODBUS_SLAVES; s++) {
+    if (!slaveSlots[s].discovered) continue;
+    if (isPowerHistoryReadingValid(slaveSlots[s].reading)
+        && dailyHistoryCanCaptureNewDate(pendingPowerDailyHistory[s].state)) {
+      if (currentFactoryDateValue != completedPowerDailyHistoryDate[s]) {
+        setPendingPowerDailyHistory(s, currentFactoryDateValue, currentDocumentId);
+      }
+    }
+    if (pendingPowerDailyHistory[s].state.pending) {
+      enqueuePowerDailyHistory(s);
+    }
   }
-
-  enqueuePowerDailyHistory();
 }
 
 void powerHistoryOnFirebaseSessionShutdown() {
-  if (pendingPowerHistory.valid) {
-    pendingPowerHistory.inFlight = false;
-    pendingPowerHistory.retryNotBefore = 0;
+  for (uint8_t s = 0; s < MAX_MODBUS_SLAVES; s++) {
+    if (pendingPowerHistory[s].valid) {
+      pendingPowerHistory[s].inFlight = false;
+      pendingPowerHistory[s].retryNotBefore = 0;
+    }
   }
 }
 
 void powerDailyHistoryOnFirebaseSessionShutdown() {
-  if (pendingPowerDailyHistory.state.pending) {
-    pendingPowerDailyHistory.state.inFlight = false;
-    pendingPowerDailyHistory.retryNotBefore = 0;
+  for (uint8_t s = 0; s < MAX_MODBUS_SLAVES; s++) {
+    if (pendingPowerDailyHistory[s].state.pending) {
+      pendingPowerDailyHistory[s].state.inFlight = false;
+      pendingPowerDailyHistory[s].retryNotBefore = 0;
+    }
   }
 }

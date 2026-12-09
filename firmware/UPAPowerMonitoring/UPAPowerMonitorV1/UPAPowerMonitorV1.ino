@@ -59,13 +59,28 @@ struct PowerReading {
   uint64_t timestamp = 0;
 };
 
+struct SlaveSlot {
+  char deviceId[24] = "";
+  uint8_t slaveId = 1;
+  bool isPrimary = false;
+  bool discovered = false;
+  PowerReading reading;
+  uint32_t latestRevision = 0;
+  uint32_t latestPublishedRevision = 0;
+  bool reportedForConnection = false;
+};
+
 ModbusMaster modbus;
 HardwareSerial modbusSerial(1);
 AsyncWebServer webServer(80);
 PowerReading lastReading;
+SlaveSlot slaveSlots[MAX_MODBUS_SLAVES];
 char DEVICE_ID[24] = "UPA-PWR-001";
 uint32_t nextPollAt = 0;
 bool pollRequested = true;
+bool pollSweepActive = false;
+uint8_t activePollSlot = 0;
+uint32_t nextSlaveStepAt = 0;
 RuntimePowerConfig runtimePowerConfig;
 String lastControlRequestId;
 String pendingControlAckRequestId;
@@ -128,8 +143,13 @@ UserAuth *firebaseAuth = nullptr;
 void beginLocalWeb();
 void serviceSerialCli();
 void pollPowerMeter();
+void pollPowerMeterSlot(uint8_t slotIndex);
+void initSlaveSlots();
+void syncSlaveSlotIds();
 void buildReadingJson(JsonDocument &doc);
+void buildReadingJsonFor(const PowerReading &reading, JsonDocument &doc);
 void setPollResult(const PowerReading &reading);
+void setSlotPollResult(uint8_t slotIndex, const PowerReading &reading);
 bool isUsable(float value);
 void initNetworkConfig();
 void serviceNetwork();
@@ -191,12 +211,58 @@ static void initDeviceIdentity() {
   Serial.printf("Device identity: mac=%s deviceId=%s\n", macStr, DEVICE_ID);
 }
 
+static int parseDeviceUnitNumber(const char *id) {
+  if (id == nullptr) return 1;
+  const char *prefix = "UPA-PWR-";
+  const size_t prefixLen = strlen(prefix);
+  if (strncmp(id, prefix, prefixLen) != 0) return 1;
+  const int parsed = atoi(id + prefixLen);
+  return parsed > 0 ? parsed : 1;
+}
+
+void syncSlaveSlotIds() {
+  const uint8_t baseSlave = runtimePowerConfig.modbusSlaveId >= 1 ? runtimePowerConfig.modbusSlaveId : 1;
+  for (uint8_t i = 0; i < MAX_MODBUS_SLAVES; i++) {
+    const uint16_t candidate = static_cast<uint16_t>(baseSlave) + i;
+    slaveSlots[i].slaveId = candidate <= 247 ? static_cast<uint8_t>(candidate) : 247;
+  }
+}
+
+void initSlaveSlots() {
+  const int unitNumber = parseDeviceUnitNumber(DEVICE_ID);
+  // Gateway 1 (UPA-PWR-001): secondary slaves map to UPA-PWR-002..006.
+  // Gateway 2 (UPA-PWR-002): keeps UPA-PWR-002 as slot 0 and maps secondary slaves to UPA-PWR-007..011
+  // so it never collides with Gateway 1's 6-slave block.
+  const int secondaryStartNumber = (unitNumber == 2) ? 7 : (unitNumber + 1);
+
+  for (uint8_t i = 0; i < MAX_MODBUS_SLAVES; i++) {
+    slaveSlots[i] = SlaveSlot();
+    if (i == 0) {
+      strlcpy(slaveSlots[i].deviceId, DEVICE_ID, sizeof(slaveSlots[i].deviceId));
+      slaveSlots[i].isPrimary = true;
+      slaveSlots[i].discovered = true;
+    } else {
+      snprintf(slaveSlots[i].deviceId, sizeof(slaveSlots[i].deviceId), "UPA-PWR-%03d",
+               secondaryStartNumber + (i - 1));
+      slaveSlots[i].isPrimary = false;
+      slaveSlots[i].discovered = false;
+    }
+  }
+  syncSlaveSlotIds();
+  Serial.printf("Multi-slave slots ready (max %u): %s(id%u)..%s(id%u)\n",
+                static_cast<unsigned int>(MAX_MODBUS_SLAVES),
+                slaveSlots[0].deviceId, static_cast<unsigned int>(slaveSlots[0].slaveId),
+                slaveSlots[MAX_MODBUS_SLAVES - 1].deviceId,
+                static_cast<unsigned int>(slaveSlots[MAX_MODBUS_SLAVES - 1].slaveId));
+}
+
 void setup() {
   Serial.begin(SERIAL_BAUD);
   delay(100);
   initDeviceIdentity();
   diagnosticsBegin();
   loadRuntimePowerConfig();
+  initSlaveSlots();
   Serial.printf("UPA Power Monitor V1 | %s | %s\n", runtimePowerConfig.meterProfile.c_str(), DEVICE_ID);
   if (!isSemanticVersion(String(FIRMWARE_VERSION))) {
     Serial.printf("Invalid firmware version contract: %s\n", FIRMWARE_VERSION);
@@ -255,13 +321,25 @@ void loop() {
   }
 
   const uint32_t now = millis();
-  if (pollRequested || static_cast<int32_t>(now - nextPollAt) >= 0) {
+  if (!pollSweepActive && (pollRequested || static_cast<int32_t>(now - nextPollAt) >= 0)) {
     pollRequested = false;
+    pollSweepActive = true;
+    activePollSlot = 0;
+    nextSlaveStepAt = now;
+  }
+
+  if (pollSweepActive && static_cast<int32_t>(millis() - nextSlaveStepAt) >= 0) {
     diagnosticsCheckpoint("poll");
-    pollPowerMeter();
+    pollPowerMeterSlot(activePollSlot);
     diagnosticsCheckpoint("poll-done");
-    // Schedule next poll AFTER pollPowerMeter() finishes so Modbus timeouts
-    // never starve WiFi, NTP, Firebase RTDB, Remote Config, or OTA tasks.
-    nextPollAt = millis() + runtimePowerConfig.pollIntervalMs;
+    activePollSlot++;
+    if (activePollSlot >= MAX_MODBUS_SLAVES) {
+      pollSweepActive = false;
+      // Schedule next poll AFTER full sweep finishes so Modbus timeouts
+      // never starve WiFi, NTP, Firebase RTDB, Remote Config, or OTA tasks.
+      nextPollAt = millis() + runtimePowerConfig.pollIntervalMs;
+    } else {
+      nextSlaveStepAt = millis() + INTER_SLAVE_GAP_MS;
+    }
   }
 }

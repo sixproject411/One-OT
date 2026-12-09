@@ -59,6 +59,7 @@ void configureModbus() {
   gpio_set_pull_mode(static_cast<gpio_num_t>(RS485_RX_PIN), GPIO_PULLUP_ONLY);
   modbusSerial.begin(runtimePowerConfig.baudRate, runtimePowerConfig.serialConfig, RS485_RX_PIN, RS485_TX_PIN);
   modbus.begin(runtimePowerConfig.modbusSlaveId, modbusSerial);
+  syncSlaveSlotIds();
 }
 
 static String controlPath(const char *leaf) {

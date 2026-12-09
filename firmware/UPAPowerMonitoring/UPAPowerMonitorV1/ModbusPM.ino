@@ -3,7 +3,11 @@
 static uint32_t dummyLastSampleAt = 0;
 static float dummyEnergyKwh = 1234.5f;
 
-void pollPowerMeter() {
+void pollPowerMeterSlot(uint8_t slotIndex) {
+  if (slotIndex >= MAX_MODBUS_SLAVES) return;
+  SlaveSlot &slot = slaveSlots[slotIndex];
+  if (!slot.isPrimary) return;
+
   const uint32_t now = millis();
   const uint32_t elapsedMs = dummyLastSampleAt == 0 ? 0 : now - dummyLastSampleAt;
   dummyLastSampleAt = now;
@@ -32,7 +36,7 @@ void pollPowerMeter() {
   reading.energy = dummyEnergyKwh;
   reading.energyLwbp = dummyEnergyKwh * 0.75f;
   reading.energyWbp = dummyEnergyKwh * 0.25f;
-  reading.activeTariffRate = 1;
+  reading.activeTariffRate = 2;
   reading.powerFactor = 0.98f;
   reading.frequency = 50.0f;
   reading.hasGoodReading = true;
@@ -40,11 +44,15 @@ void pollPowerMeter() {
   reading.quality = "good";
   reading.error = "";
   reading.timestamp = epochMillis();
-  setPollResult(reading);
+  setSlotPollResult(slotIndex, reading);
 
-  Serial.printf("PM poll: source=dummy quality=%s V=%.2f A=%.2f kW=%.2f PF=%.3f Hz=%.2f energy=available\n",
-                reading.quality.c_str(), reading.voltage, reading.current, reading.power,
+  Serial.printf("PM poll [%s]: source=dummy quality=%s V=%.2f A=%.2f kW=%.2f PF=%.3f Hz=%.2f energy=available\n",
+                slot.deviceId, reading.quality.c_str(), reading.voltage, reading.current, reading.power,
                 reading.powerFactor, reading.frequency);
+}
+
+void pollPowerMeter() {
+  pollPowerMeterSlot(0);
 }
 
 #else
@@ -65,8 +73,10 @@ static uint16_t modbusCrc16(const uint8_t *data, size_t len) {
 // Robust Modbus RTU FC03 reader (1..16 registers) that scans past any
 // leading/trailing RS485 bus-turnaround glitch bytes (e.g. 0x00) and requires
 // an exact Slave ID + Function Code + Byte Count + CRC16 match.
-static uint8_t readHoldingRegistersRobust(uint8_t slaveId, uint16_t wireAddr, uint8_t regCount, uint16_t *outRegs) {
+static uint8_t readHoldingRegistersRobust(uint8_t slaveId, uint16_t wireAddr, uint8_t regCount,
+                                          uint16_t *outRegs, uint8_t attempts = 2, uint16_t timeoutMs = 400) {
   if (regCount == 0 || regCount > 16) return ModbusMaster::ku8MBIllegalDataValue;
+  if (attempts == 0) attempts = 1;
   const uint8_t expectedBytes = regCount * 2;
   const size_t expectedFrameLen = static_cast<size_t>(5 + expectedBytes);
 
@@ -79,7 +89,7 @@ static uint8_t readHoldingRegistersRobust(uint8_t slaveId, uint16_t wireAddr, ui
   req[6] = static_cast<uint8_t>(reqCrc & 0xFF);
   req[7] = static_cast<uint8_t>(reqCrc >> 8);
 
-  for (uint8_t attempt = 0; attempt < 2; attempt++) {
+  for (uint8_t attempt = 0; attempt < attempts; attempt++) {
     while (modbusSerial.available()) modbusSerial.read();
 
     if (RS485_DE_RE_PIN >= 0) {
@@ -97,7 +107,7 @@ static uint8_t readHoldingRegistersRobust(uint8_t slaveId, uint16_t wireAddr, ui
     size_t rxLen = 0;
     const uint32_t startMs = millis();
     uint32_t lastByteMs = startMs;
-    while (millis() - startMs < 400) {
+    while (millis() - startMs < timeoutMs) {
       while (modbusSerial.available()) {
         const int b = modbusSerial.read();
         if (b >= 0 && rxLen < sizeof(rx)) {
@@ -137,23 +147,25 @@ static uint8_t readHoldingRegistersRobust(uint8_t slaveId, uint16_t wireAddr, ui
       }
     }
 
-    if (attempt == 0) delay(30);
+    if (attempt + 1 < attempts) delay(30);
   }
   return ModbusMaster::ku8MBResponseTimedOut;
 }
 
-static uint8_t readHolding2RegistersRobust(uint8_t slaveId, uint16_t wireAddr, uint16_t outRegs[2]) {
-  return readHoldingRegistersRobust(slaveId, wireAddr, 2, outRegs);
+static uint8_t readHolding2RegistersRobust(uint8_t slaveId, uint16_t wireAddr, uint16_t outRegs[2],
+                                           uint8_t attempts = 2, uint16_t timeoutMs = 400) {
+  return readHoldingRegistersRobust(slaveId, wireAddr, 2, outRegs, attempts, timeoutMs);
 }
 
-static bool readFloat32Block(uint16_t startDocAddress, uint8_t floatCount, float *valuesOut, uint8_t &status) {
+static bool readFloat32Block(uint8_t slaveId, uint16_t startDocAddress, uint8_t floatCount,
+                             float *valuesOut, uint8_t &status) {
   if (floatCount == 0 || floatCount > 8) {
     status = ModbusMaster::ku8MBIllegalDataValue;
     return false;
   }
   uint16_t registers[16] = { 0 };
   const uint8_t result = readHoldingRegistersRobust(
-    runtimePowerConfig.modbusSlaveId,
+    slaveId,
     docToWireAddress(startDocAddress),
     floatCount * 2,
     registers
@@ -181,10 +193,10 @@ static bool readFloat32Block(uint16_t startDocAddress, uint8_t floatCount, float
   return true;
 }
 
-static bool readInt64EnergyKwh(uint16_t documentationAddress, float &value, uint8_t &status) {
+static bool readInt64EnergyKwh(uint8_t slaveId, uint16_t documentationAddress, float &value, uint8_t &status) {
   uint16_t registers[4] = { 0, 0, 0, 0 };
   const uint8_t result = readHoldingRegistersRobust(
-    runtimePowerConfig.modbusSlaveId,
+    slaveId,
     docToWireAddress(documentationAddress),
     4,
     registers
@@ -203,14 +215,14 @@ static bool readInt64EnergyKwh(uint16_t documentationAddress, float &value, uint
   return true;
 }
 
-static bool readMultiTariffLwbpWbp(float &lwbpKwh, float &wbpKwh, int &activeRate) {
+static bool readMultiTariffLwbpWbp(uint8_t slaveId, float &lwbpKwh, float &wbpKwh, int &activeRate) {
   lwbpKwh = NAN;
   wbpKwh = NAN;
   activeRate = -1;
 
   // Read TOU/MT Active Rate (doc 4191, INT16U: 0 = off, 1 = Rate 1/WBP, 2 = Rate 2/LWBP)
   uint16_t rateReg[1] = { 0 };
-  if (readHoldingRegistersRobust(runtimePowerConfig.modbusSlaveId, docToWireAddress(4191), 1, rateReg)
+  if (readHoldingRegistersRobust(slaveId, docToWireAddress(4191), 1, rateReg)
       == ModbusMaster::ku8MBSuccess) {
     if (rateReg[0] <= 8) {
       activeRate = static_cast<int>(rateReg[0]);
@@ -219,7 +231,7 @@ static bool readMultiTariffLwbpWbp(float &lwbpKwh, float &wbpKwh, int &activeRat
 
   // Primary: universal Schneider INT64 Wh registers 4196 (Rate 1 = WBP) & 4200 (Rate 2 = LWBP)
   uint16_t tariffRegs[8] = { 0 };
-  if (readHoldingRegistersRobust(runtimePowerConfig.modbusSlaveId, docToWireAddress(4196), 8, tariffRegs)
+  if (readHoldingRegistersRobust(slaveId, docToWireAddress(4196), 8, tariffRegs)
       == ModbusMaster::ku8MBSuccess) {
     const bool r1Ok = decodeInt64WhToKwh(&tariffRegs[0], wbpKwh) && isUsable(wbpKwh);
     const bool r2Ok = decodeInt64WhToKwh(&tariffRegs[4], lwbpKwh) && isUsable(lwbpKwh);
@@ -231,7 +243,7 @@ static bool readMultiTariffLwbpWbp(float &lwbpKwh, float &wbpKwh, int &activeRat
   // Fallback: FLOAT32 kWh registers 4800 (Rate 1 = WBP) & 4802 (Rate 2 = LWBP) on newer firmware
   uint8_t fallbackStatus = ModbusMaster::ku8MBSuccess;
   float fallbackVals[2] = { NAN, NAN };
-  if (readFloat32Block(4800, 2, fallbackVals, fallbackStatus)) {
+  if (readFloat32Block(slaveId, 4800, 2, fallbackVals, fallbackStatus)) {
     wbpKwh = fallbackVals[0];
     lwbpKwh = fallbackVals[1];
     return true;
@@ -240,9 +252,11 @@ static bool readMultiTariffLwbpWbp(float &lwbpKwh, float &wbpKwh, int &activeRat
   return false;
 }
 
-static bool readFloat32(uint16_t documentationAddress, float &value, uint8_t &status) {
+static bool readFloat32(uint8_t slaveId, uint16_t documentationAddress, float &value, uint8_t &status,
+                        uint8_t attempts = 2, uint16_t timeoutMs = 400) {
   uint16_t registers[2] = { 0, 0 };
-  const uint8_t result = readHolding2RegistersRobust(runtimePowerConfig.modbusSlaveId, docToWireAddress(documentationAddress), registers);
+  const uint8_t result = readHolding2RegistersRobust(slaveId, docToWireAddress(documentationAddress),
+                                                     registers, attempts, timeoutMs);
   status = result;
   if (result != ModbusMaster::ku8MBSuccess) {
     value = NAN;
@@ -258,9 +272,9 @@ static bool readFloat32(uint16_t documentationAddress, float &value, uint8_t &st
   return true;
 }
 
-static bool readPowerFactor(const MeterRegisterProfile &profile, float &value, uint8_t &status) {
+static bool readPowerFactor(uint8_t slaveId, const MeterRegisterProfile &profile, float &value, uint8_t &status) {
   uint16_t registers[2] = { 0, 0 };
-  const uint8_t result = readHolding2RegistersRobust(runtimePowerConfig.modbusSlaveId, docToWireAddress(profile.powerFactorDocAddress), registers);
+  const uint8_t result = readHolding2RegistersRobust(slaveId, docToWireAddress(profile.powerFactorDocAddress), registers);
   status = result;
   if (result != ModbusMaster::ku8MBSuccess) {
     value = NAN;
@@ -353,9 +367,13 @@ static String probeRawModbusFrame(uint8_t slaveId, uint16_t documentationAddress
   return out;
 }
 
-void pollPowerMeter() {
+void pollPowerMeterSlot(uint8_t slotIndex) {
+  if (slotIndex >= MAX_MODBUS_SLAVES) return;
+  SlaveSlot &slot = slaveSlots[slotIndex];
+  const uint8_t slaveId = slot.slaveId;
   const MeterRegisterProfile &profile = meterRegisterProfile(runtimePowerConfig.meterProfile);
-  PowerReading reading = lastReading;
+
+  PowerReading reading = slot.reading;
   reading.timestamp = epochMillis();
   reading.energyAvailable = false;
   reading.error = "";
@@ -364,7 +382,20 @@ void pollPowerMeter() {
   bool allInstantaneousGood = true;
   float value = NAN;
 
-  bool fieldGood = readFloat32(profile.voltageDocAddress, value, status);
+  // Undiscovered secondary slaves use a fast single-attempt probe (150 ms)
+  // so unconnected slots never block polling and never create ghost RTDB entries.
+  const bool fastProbe = !slot.isPrimary && !slot.discovered;
+  bool fieldGood = readFloat32(slaveId, profile.voltageDocAddress, value, status,
+                               fastProbe ? 1 : 2, fastProbe ? 150 : 400);
+  if (fastProbe) {
+    if (!fieldGood) {
+      return;
+    }
+    slot.discovered = true;
+    Serial.printf("Discovered Modbus slave id=%u -> %s\n",
+                  static_cast<unsigned int>(slaveId), slot.deviceId);
+  }
+
   if (!fieldGood) firstInstantaneousError = status;
   allInstantaneousGood &= fieldGood;
   reading.voltage = fieldGood ? value : NAN;
@@ -400,9 +431,11 @@ void pollPowerMeter() {
     reading.quality = "error";
     reading.error = String("Instantaneous read failed, Modbus status 0x")
                     + String(firstInstantaneousError, HEX)
-                    + probeRawModbusFrame(runtimePowerConfig.modbusSlaveId, profile.voltageDocAddress);
-    setPollResult(reading);
-    Serial.printf("PM poll: quality=%s err=%s\n",
+                    + (slot.isPrimary ? probeRawModbusFrame(slaveId, profile.voltageDocAddress)
+                                      : (String(" [id") + String(slaveId) + "]"));
+    setSlotPollResult(slotIndex, reading);
+    Serial.printf("PM poll [%s/id%u]: quality=%s err=%s\n",
+                  slot.deviceId, static_cast<unsigned int>(slaveId),
                   reading.quality.c_str(), reading.error.c_str());
     return;
   }
@@ -410,7 +443,7 @@ void pollPowerMeter() {
   // Per-phase Voltage L-N (3028: R-N, 3030: S-N, 3032: T-N)
   uint8_t auxStatus = ModbusMaster::ku8MBSuccess;
   float vln[3] = { NAN, NAN, NAN };
-  if (readFloat32Block(3028, 3, vln, auxStatus)) {
+  if (readFloat32Block(slaveId, 3028, 3, vln, auxStatus)) {
     reading.voltageRN = vln[0];
     reading.voltageSN = vln[1];
     reading.voltageTN = vln[2];
@@ -422,7 +455,7 @@ void pollPowerMeter() {
 
   // Per-phase Voltage L-L (3020: R-S, 3022: S-T, 3024: T-R, 3026: L-L Avg)
   float vll[4] = { NAN, NAN, NAN, NAN };
-  if (readFloat32Block(3020, 4, vll, auxStatus)) {
+  if (readFloat32Block(slaveId, 3020, 4, vll, auxStatus)) {
     reading.voltageRS = vll[0];
     reading.voltageST = vll[1];
     reading.voltageTR = vll[2];
@@ -434,14 +467,14 @@ void pollPowerMeter() {
     reading.voltageLLAvg = NAN;
   }
 
-  fieldGood = readFloat32(profile.currentDocAddress, value, status);
+  fieldGood = readFloat32(slaveId, profile.currentDocAddress, value, status);
   if (!fieldGood && allInstantaneousGood) firstInstantaneousError = status;
   allInstantaneousGood &= fieldGood;
   reading.current = fieldGood ? value : NAN;
 
   // Per-phase Current (3000: R, 3002: S, 3004: T)
   float curr[3] = { NAN, NAN, NAN };
-  if (readFloat32Block(3000, 3, curr, auxStatus)) {
+  if (readFloat32Block(slaveId, 3000, 3, curr, auxStatus)) {
     reading.currentR = curr[0];
     reading.currentS = curr[1];
     reading.currentT = curr[2];
@@ -453,7 +486,7 @@ void pollPowerMeter() {
 
   // Active Power per-phase + Total (3054: R, 3056: S, 3058: T, 3060: Total)
   float pwr[4] = { NAN, NAN, NAN, NAN };
-  bool powerBlockGood = readFloat32Block(3054, 4, pwr, status);
+  bool powerBlockGood = readFloat32Block(slaveId, 3054, 4, pwr, status);
   if (powerBlockGood && isUsable(pwr[3])) {
     reading.powerR = pwr[0];
     reading.powerS = pwr[1];
@@ -465,18 +498,18 @@ void pollPowerMeter() {
     reading.powerR = NAN;
     reading.powerS = NAN;
     reading.powerT = NAN;
-    fieldGood = readFloat32(profile.powerDocAddress, value, status);
+    fieldGood = readFloat32(slaveId, profile.powerDocAddress, value, status);
     reading.power = fieldGood ? value : NAN;
     reading.powerAvg = fieldGood ? (value / 3.0f) : NAN;
   }
   if (!fieldGood && allInstantaneousGood) firstInstantaneousError = status;
   allInstantaneousGood &= fieldGood;
 
-  fieldGood = readPowerFactor(profile, value, status);
+  fieldGood = readPowerFactor(slaveId, profile, value, status);
   if (!fieldGood && allInstantaneousGood) firstInstantaneousError = status;
   allInstantaneousGood &= fieldGood;
   reading.powerFactor = fieldGood ? value : NAN;
-  fieldGood = readFloat32(profile.frequencyDocAddress, value, status);
+  fieldGood = readFloat32(slaveId, profile.frequencyDocAddress, value, status);
   if (!fieldGood && allInstantaneousGood) firstInstantaneousError = status;
   allInstantaneousGood &= fieldGood;
   reading.frequency = fieldGood ? value : NAN;
@@ -485,9 +518,9 @@ void pollPowerMeter() {
     uint8_t energyStatus = ModbusMaster::ku8MBSuccess;
     // Prefer universal Schneider INT64 Wh register 3204 (supported by all PM5100/PM5300/PM5500),
     // falling back to profile Float32 kWh register (2700).
-    reading.energyAvailable = readInt64EnergyKwh(3204, reading.energy, energyStatus);
+    reading.energyAvailable = readInt64EnergyKwh(slaveId, 3204, reading.energy, energyStatus);
     if (!reading.energyAvailable) {
-      reading.energyAvailable = readFloat32(profile.energyDocAddress, reading.energy, energyStatus);
+      reading.energyAvailable = readFloat32(slaveId, profile.energyDocAddress, reading.energy, energyStatus);
     }
     if (!reading.energyAvailable) {
       reading.energy = NAN;
@@ -500,10 +533,11 @@ void pollPowerMeter() {
       } else {
         reading.error = String("Energy read failed, Modbus status 0x") + String(energyStatus, HEX);
       }
-      Serial.printf("PM energy unavailable: doc 3204/%u status 0x%02X\n",
+      Serial.printf("PM energy unavailable [%s/id%u]: doc 3204/%u status 0x%02X\n",
+                    slot.deviceId, static_cast<unsigned int>(slaveId),
                     profile.energyDocAddress, energyStatus);
     }
-    readMultiTariffLwbpWbp(reading.energyLwbp, reading.energyWbp, reading.activeTariffRate);
+    readMultiTariffLwbpWbp(slaveId, reading.energyLwbp, reading.energyWbp, reading.activeTariffRate);
   } else {
     reading.energy = NAN;
     reading.energyLwbp = NAN;
@@ -516,11 +550,16 @@ void pollPowerMeter() {
   if (!allInstantaneousGood) {
     reading.error = String("Instantaneous read failed, Modbus status 0x") + String(firstInstantaneousError, HEX);
   }
-  setPollResult(reading);
+  setSlotPollResult(slotIndex, reading);
 
-  Serial.printf("PM poll: quality=%s V=%.2f A=%.2f kW=%.2f PF=%.3f Hz=%.2f energy=%s\n",
+  Serial.printf("PM poll [%s/id%u]: quality=%s V=%.2f A=%.2f kW=%.2f PF=%.3f Hz=%.2f energy=%s\n",
+                slot.deviceId, static_cast<unsigned int>(slaveId),
                 reading.quality.c_str(), reading.voltage, reading.current, reading.power,
                 reading.powerFactor, reading.frequency, reading.energyAvailable ? "available" : "N/A");
+}
+
+void pollPowerMeter() {
+  pollPowerMeterSlot(0);
 }
 
 #endif

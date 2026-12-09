@@ -10,6 +10,14 @@ void serviceSerialCli() {
     buildReadingJson(doc);
     serializeJsonPretty(doc, Serial);
     Serial.println();
+  } else if (commandUpper == "SLAVES") {
+    for (uint8_t i = 0; i < MAX_MODBUS_SLAVES; i++) {
+      const SlaveSlot &s = slaveSlots[i];
+      Serial.printf("Slot %u: %s id=%u primary=%d discovered=%d quality=%s V=%.1f A=%.1f kW=%.2f kWh=%.1f\n",
+                    static_cast<unsigned int>(i), s.deviceId, static_cast<unsigned int>(s.slaveId),
+                    s.isPrimary ? 1 : 0, s.discovered ? 1 : 0, s.reading.quality.c_str(),
+                    s.reading.voltage, s.reading.current, s.reading.power, s.reading.energy);
+    }
   } else if (commandUpper == "POLL") {
     pollRequested = true;
     Serial.println("Poll queued");

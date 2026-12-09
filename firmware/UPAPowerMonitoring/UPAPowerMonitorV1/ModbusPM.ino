@@ -93,10 +93,16 @@ static String probeRawModbusFrame(uint8_t slaveId, uint16_t documentationAddress
   while (modbusSerial.available()) modbusSerial.read();
   const int rxPre = gpio_get_level(static_cast<gpio_num_t>(RS485_RX_PIN));
 
-  if (RS485_DE_RE_PIN >= 0) digitalWrite(RS485_DE_RE_PIN, HIGH);
+  if (RS485_DE_RE_PIN >= 0) {
+    digitalWrite(RS485_DE_RE_PIN, HIGH);
+    delayMicroseconds(500);
+  }
   modbusSerial.write(req, sizeof(req));
   modbusSerial.flush();
-  if (RS485_DE_RE_PIN >= 0) digitalWrite(RS485_DE_RE_PIN, LOW);
+  if (RS485_DE_RE_PIN >= 0) {
+    delayMicroseconds(600);
+    digitalWrite(RS485_DE_RE_PIN, LOW);
+  }
 
   uint8_t rxBuf[16];
   size_t rxLen = 0;

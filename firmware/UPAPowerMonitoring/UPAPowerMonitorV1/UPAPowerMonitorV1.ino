@@ -146,7 +146,7 @@ static void initDeviceIdentity() {
            mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 
   const char *knownId = nullptr;
-  if (strcmp(macStr, "a4:f0:0f:67:a5:f0") == 0) {
+  if (strcmp(macStr, "a4:f0:0f:67:a5:f0") == 0 || strcmp(macStr, "70:4b:ca:46:c6:88") == 0) {
     knownId = "UPA-PWR-001";
   } else if (strcmp(macStr, "f4:2d:c9:87:80:24") == 0) {
     knownId = "UPA-PWR-002";
@@ -192,8 +192,10 @@ void setup() {
     digitalWrite(RS485_DE_RE_PIN, LOW);
     modbus.preTransmission([]() {
       digitalWrite(RS485_DE_RE_PIN, HIGH);
+      delayMicroseconds(500);
     });
     modbus.postTransmission([]() {
+      delayMicroseconds(600);
       digitalWrite(RS485_DE_RE_PIN, LOW);
     });
   }

@@ -50,7 +50,8 @@ service cloud.firestore {
     // ---- APAR: projects/apar-management/* (per-role) ----
 
     match /projects/apar-management/assets/{assetId} {
-      allow read: if isSignedIn();
+      allow get: if true;
+      allow list: if isSignedIn();
       allow create: if isAdmin() && request.resource.data.serialNumber == assetId;
       allow update: if (isAdmin() || (isSignedIn() && onlySummaryChanged()))
         && request.resource.data.serialNumber == resource.data.serialNumber;

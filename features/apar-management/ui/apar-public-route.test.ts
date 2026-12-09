@@ -9,13 +9,14 @@ test("APAR public client refreshes asset after field forms close", async () => {
   assert.match(client, /refresh/, "effect must depend on refresh counter")
 })
 
-test("APAR page delegates asset lookup to protected client subtree", async () => {
+test("APAR page delegates asset lookup to public client subtree with login-gated actions", async () => {
   const page = await readFile("app/apar/[serialNumber]/page.tsx", "utf8")
   const client = await readFile("features/apar-management/ui/apar-public-client.tsx", "utf8")
 
   assert.doesNotMatch(page, /getAparAsset/)
-  assert.match(page, /<ProtectedRoute><AparPublicClient projectId=\{projectId\} serialNumber=\{serialNumber\} \/><\/ProtectedRoute>/)
+  assert.match(page, /<AparPublicClient projectId=\{projectId\} serialNumber=\{serialNumber\} \/>/)
   assert.match(client, /getAparAsset\(projectId, serialNumber\)/)
+  assert.match(client, /Login untuk Inspeksi \/ Lapor/)
 })
 
 test("APAR management protects touch targets, table width, and status writes", async () => {

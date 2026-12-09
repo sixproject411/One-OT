@@ -40,12 +40,12 @@ export const APAR_PAGE_SIZE = 30
 export const APAR_PAGE_STEP = 50
 export const APAR_DUE_SOON_DAYS = 7
 export const APAR_EXPIRY_WARNING_DAYS = 30
-export const APAR_TUTORIAL_VIDEO_ID = "JC5p2rNqx9c"
+export const APAR_TUTORIAL_VIDEO_ID = "RTIkwKBIilg"
 export const APAR_TUTORIAL_VIDEO_TITLE = "Tutorial Penggunaan Alat Pemadam Api Ringan (APAR)"
-export const APAR_TUTORIAL_VIDEO_SOURCE = "Pemadam Jakarta"
+export const APAR_TUTORIAL_VIDEO_SOURCE = "YouTube"
 
 export function getAparTutorialWatchUrl(): string {
-  return `https://www.youtube.com/watch?v=${APAR_TUTORIAL_VIDEO_ID}`
+  return `https://www.youtube.com/shorts/${APAR_TUTORIAL_VIDEO_ID}`
 }
 
 export function getAparTutorialThumbnailUrl(): string {

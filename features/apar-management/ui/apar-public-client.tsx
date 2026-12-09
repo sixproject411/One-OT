@@ -1,7 +1,7 @@
 "use client"
 
 import * as React from "react"
-import { ArrowLeft, CalendarCheck, ExternalLink, MapPin, Play, ScanLine, TriangleAlert } from "lucide-react"
+import { ArrowLeft, CalendarCheck, ExternalLink, LogIn, MapPin, Play, ScanLine, TriangleAlert } from "lucide-react"
 import { notFound, useRouter } from "next/navigation"
 
 import { getAparAsset } from "@/features/apar-management/data/assets-firestore"
@@ -67,7 +67,7 @@ export function AparPublicClient({ projectId, serialNumber }: AparPublicClientPr
   return (
     <main className="mx-auto min-h-screen w-full max-w-xl px-4 py-6 sm:px-6">
       <div className="space-y-4">
-        <Button variant="ghost" size="sm" className="w-fit" onClick={() => router.push("/projects/apar-management")}><ArrowLeft className="mr-2 h-4 w-4" />Kembali ke UPA APAR Management</Button>
+        {user ? <Button variant="ghost" size="sm" className="w-fit" onClick={() => router.push("/projects/apar-management")}><ArrowLeft className="mr-2 h-4 w-4" />Kembali ke UPA APAR Management</Button> : null}
         <p className="text-xs font-semibold uppercase tracking-[0.2em] text-muted-foreground">APAR Management</p>
         <Card className="overflow-hidden">
           <CardHeader className="gap-3 border-b bg-muted/30">
@@ -136,14 +136,26 @@ export function AparPublicClient({ projectId, serialNumber }: AparPublicClientPr
         </Card>
         <div className="grid gap-3">
           <Button className="min-h-11" variant="outline" onClick={() => setScanOpen(true)}><ScanLine className="mr-2 h-4 w-4" />Scan QR</Button>
-          <Button className="min-h-14 w-full" disabled={inactive || !asset.expiryDate} onClick={() => setForm("inspection")}>Inspection Berkala</Button>
-          <Button className="min-h-14 w-full" variant="outline" disabled={inactive || !asset.expiryDate} onClick={() => setForm("report")}>Report Temuan</Button>
-          <Button className="min-h-14 w-full" variant="outline" disabled={inactive} onClick={() => setForm("relocation")}>Update Lokasi</Button>
+          {user ? (
+            <>
+              <Button className="min-h-14 w-full" disabled={inactive || !asset.expiryDate} onClick={() => setForm("inspection")}>Inspection Berkala</Button>
+              <Button className="min-h-14 w-full" variant="outline" disabled={inactive || !asset.expiryDate} onClick={() => setForm("report")}>Report Temuan</Button>
+              <Button className="min-h-14 w-full" variant="outline" disabled={inactive} onClick={() => setForm("relocation")}>Update Lokasi</Button>
+            </>
+          ) : (
+            <Button className="min-h-14 w-full" onClick={() => router.push(`/auth/login?from=${encodeURIComponent(getAparPublicPath(asset.serialNumber))}`)}>
+              <LogIn className="mr-2 h-4 w-4" />Login untuk Inspeksi / Lapor
+            </Button>
+          )}
         </div>
       </div>
-      <InspectionForm projectId={projectId} actor={actor} asset={asset} open={form === "inspection"} onOpenChange={(open) => { if (open) setForm("inspection"); else closeForm() }} />
-      <ReportForm projectId={projectId} actor={actor} asset={asset} open={form === "report"} onOpenChange={(open) => { if (open) setForm("report"); else closeForm() }} />
-      <RelocationForm projectId={projectId} actor={actor} asset={asset} open={form === "relocation"} onOpenChange={(open) => { if (open) setForm("relocation"); else closeForm() }} />
+      {user ? (
+        <>
+          <InspectionForm projectId={projectId} actor={actor} asset={asset} open={form === "inspection"} onOpenChange={(open) => { if (open) setForm("inspection"); else closeForm() }} />
+          <ReportForm projectId={projectId} actor={actor} asset={asset} open={form === "report"} onOpenChange={(open) => { if (open) setForm("report"); else closeForm() }} />
+          <RelocationForm projectId={projectId} actor={actor} asset={asset} open={form === "relocation"} onOpenChange={(open) => { if (open) setForm("relocation"); else closeForm() }} />
+        </>
+      ) : null}
       <AparScannerDialog open={scanOpen} onOpenChange={setScanOpen} onScanned={(id) => { setScanOpen(false); router.push(getAparPublicPath(id)) }} />
     </main>
   )

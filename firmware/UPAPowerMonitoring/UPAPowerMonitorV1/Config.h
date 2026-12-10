@@ -86,7 +86,7 @@ constexpr uint32_t MODBUS_SERIAL_CONFIG = PM5500Profile::SERIAL_CONFIG;
 #else
 #error "Unsupported UPA_PM_PROFILE"
 #endif
-constexpr uint8_t MAX_MODBUS_SLAVES = 6;
+constexpr uint8_t MAX_MODBUS_SLAVES = 3;
 constexpr uint32_t INTER_SLAVE_GAP_MS = 60UL;
 constexpr uint32_t DEFAULT_POLL_INTERVAL_MS = 10000UL;
 constexpr uint32_t CONTROL_POLL_INTERVAL_MS = 5000UL;
@@ -99,7 +99,7 @@ constexpr uint32_t CONTROL_POLL_INTERVAL_MS = 5000UL;
 #ifndef UPA_PM_FIRMWARE_VERSION
 // Bench default is allowed. Preprocessor cannot validate string contents, so
 // release builds halt during setup when override is not exact X.Y.Z semver.
-#define UPA_PM_FIRMWARE_VERSION "1.1.2"
+#define UPA_PM_FIRMWARE_VERSION "1.1.4"
 #endif
 constexpr char FIRMWARE_VERSION[] = UPA_PM_FIRMWARE_VERSION;
 constexpr char FIRMWARE_SCHEMA_VERSION[] = "1";

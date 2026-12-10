@@ -81,6 +81,7 @@ uint32_t nextPollAt = 0;
 bool pollRequested = true;
 bool pollSweepActive = false;
 uint8_t activePollSlot = 0;
+bool primaryRetryPending = false;
 uint32_t nextSlaveStepAt = 0;
 RuntimePowerConfig runtimePowerConfig;
 String lastControlRequestId;
@@ -326,15 +327,23 @@ void loop() {
     pollRequested = false;
     pollSweepActive = true;
     activePollSlot = 0;
+    primaryRetryPending = false;
     nextSlaveStepAt = now;
   }
 
   if (pollSweepActive && static_cast<int32_t>(millis() - nextSlaveStepAt) >= 0) {
+    const uint8_t targetSlot = activePollSlot < MAX_MODBUS_SLAVES ? activePollSlot : 0;
     diagnosticsCheckpoint("poll");
-    pollPowerMeterSlot(activePollSlot);
+    pollPowerMeterSlot(targetSlot);
     diagnosticsCheckpoint("poll-done");
+    if (activePollSlot == 0 && slaveSlots[0].consecutiveFailures > 0 && slaveSlots[0].reading.hasGoodReading) {
+      primaryRetryPending = true;
+    }
     activePollSlot++;
-    if (activePollSlot >= MAX_MODBUS_SLAVES) {
+    if (activePollSlot == MAX_MODBUS_SLAVES && primaryRetryPending) {
+      primaryRetryPending = false;
+      nextSlaveStepAt = millis() + INTER_SLAVE_GAP_MS;
+    } else if (activePollSlot >= MAX_MODBUS_SLAVES) {
       pollSweepActive = false;
       // Schedule next poll AFTER full sweep finishes so Modbus timeouts
       // never starve WiFi, NTP, Firebase RTDB, Remote Config, or OTA tasks.

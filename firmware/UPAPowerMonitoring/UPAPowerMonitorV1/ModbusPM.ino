@@ -557,6 +557,14 @@ void pollPowerMeterSlot(uint8_t slotIndex) {
   reading.hasGoodReading = allInstantaneousGood;
   if (allInstantaneousGood) {
     slot.consecutiveFailures = 0;
+  } else {
+    slot.consecutiveFailures++;
+    if (slot.reading.hasGoodReading && slot.consecutiveFailures < 2) {
+      Serial.printf("PM poll [%s/id%u]: transient mid-poll 0x%02X absorbed (%u/2)\n",
+                    slot.deviceId, static_cast<unsigned int>(slaveId),
+                    firstInstantaneousError, static_cast<unsigned int>(slot.consecutiveFailures));
+      return;
+    }
   }
   reading.quality = allInstantaneousGood ? (reading.error.isEmpty() ? "good" : "degraded") : "error";
   if (!allInstantaneousGood) {

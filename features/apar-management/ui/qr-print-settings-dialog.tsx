@@ -16,8 +16,8 @@ type QrPrintSettingsDialogProps = {
 
 const controls: Array<{ key: keyof QrPrintSettings; label: string; minimum: number; maximum: number; unit: string }> = [
   { key: "qrSizeMm", label: "Ukuran QR", minimum: 25, maximum: 34, unit: "mm" },
-  { key: "aparIdSizePt", label: "Ukuran no. seri", minimum: 12, maximum: 16, unit: "pt" },
-  { key: "serialSizePt", label: "Ukuran nomor seri", minimum: 7, maximum: 9, unit: "pt" },
+  { key: "aparIdSizePt", label: "Ukuran ID Lokasi", minimum: 12, maximum: 16, unit: "pt" },
+  { key: "serialSizePt", label: "Ukuran Lokasi APAR", minimum: 7, maximum: 9, unit: "pt" },
   { key: "hintSizePt", label: "Ukuran instruksi scan", minimum: 6, maximum: 8, unit: "pt" },
 ]
 
@@ -62,9 +62,9 @@ export function QrPrintSettingsDialog({ open, onOpenChange, settings, onSettings
             <div className="grid place-items-center border bg-white" style={{ width: `${Math.min(settings.qrSizeMm, 130) * 0.8}px`, height: `${Math.min(settings.qrSizeMm, 130) * 0.8}px` }}>
               <span className="text-xs text-muted-foreground">QR</span>
             </div>
-            <p className="mt-3 font-mono font-bold" style={{ fontSize: `${Math.min(settings.aparIdSizePt, 28)}px` }}>WFPDN-CO-001</p>
-            <p className="mt-1 text-muted-foreground" style={{ fontSize: `${Math.min(settings.serialSizePt, 18)}px` }}>ID Lokasi: 01.01.01</p>
-            <p className="mt-1 text-muted-foreground" style={{ fontSize: `${Math.min(settings.hintSizePt, 14)}px` }}>Scan untuk inspeksi / report APAR</p>
+            <p className="mt-3 font-mono font-bold" style={{ fontSize: `${Math.min(settings.aparIdSizePt, 28)}px` }}>01.01.01</p>
+            <p className="mt-0.5 font-medium" style={{ fontSize: `${Math.min(settings.serialSizePt, 18)}px` }}>packing sekunder line 09</p>
+            <p className="mt-1 text-muted-foreground" style={{ fontSize: `${Math.min(settings.hintSizePt, 14)}px` }}>Scan untuk inspeksi / cara pakai APAR</p>
           </div>
         </div>
         <DialogFooter>

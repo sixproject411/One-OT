@@ -64,6 +64,7 @@ struct SlaveSlot {
   uint8_t slaveId = 1;
   bool isPrimary = false;
   bool discovered = false;
+  uint8_t consecutiveFailures = 0;
   PowerReading reading;
   uint32_t latestRevision = 0;
   uint32_t latestPublishedRevision = 0;

@@ -74,7 +74,7 @@ static uint16_t modbusCrc16(const uint8_t *data, size_t len) {
 // leading/trailing RS485 bus-turnaround glitch bytes (e.g. 0x00) and requires
 // an exact Slave ID + Function Code + Byte Count + CRC16 match.
 static uint8_t readHoldingRegistersRobust(uint8_t slaveId, uint16_t wireAddr, uint8_t regCount,
-                                          uint16_t *outRegs, uint8_t attempts = 2, uint16_t timeoutMs = 400) {
+                                          uint16_t *outRegs, uint8_t attempts = 3, uint16_t timeoutMs = 400) {
   if (regCount == 0 || regCount > 16) return ModbusMaster::ku8MBIllegalDataValue;
   if (attempts == 0) attempts = 1;
   const uint8_t expectedBytes = regCount * 2;
@@ -147,13 +147,13 @@ static uint8_t readHoldingRegistersRobust(uint8_t slaveId, uint16_t wireAddr, ui
       }
     }
 
-    if (attempt + 1 < attempts) delay(30);
+    if (attempt + 1 < attempts) delay(60);
   }
   return ModbusMaster::ku8MBResponseTimedOut;
 }
 
 static uint8_t readHolding2RegistersRobust(uint8_t slaveId, uint16_t wireAddr, uint16_t outRegs[2],
-                                           uint8_t attempts = 2, uint16_t timeoutMs = 400) {
+                                           uint8_t attempts = 3, uint16_t timeoutMs = 400) {
   return readHoldingRegistersRobust(slaveId, wireAddr, 2, outRegs, attempts, timeoutMs);
 }
 
@@ -253,7 +253,7 @@ static bool readMultiTariffLwbpWbp(uint8_t slaveId, float &lwbpKwh, float &wbpKw
 }
 
 static bool readFloat32(uint8_t slaveId, uint16_t documentationAddress, float &value, uint8_t &status,
-                        uint8_t attempts = 2, uint16_t timeoutMs = 400) {
+                        uint8_t attempts = 3, uint16_t timeoutMs = 400) {
   uint16_t registers[2] = { 0, 0 };
   const uint8_t result = readHolding2RegistersRobust(slaveId, docToWireAddress(documentationAddress),
                                                      registers, attempts, timeoutMs);
@@ -386,7 +386,7 @@ void pollPowerMeterSlot(uint8_t slotIndex) {
   // so unconnected slots never block polling and never create ghost RTDB entries.
   const bool fastProbe = !slot.isPrimary && !slot.discovered;
   bool fieldGood = readFloat32(slaveId, profile.voltageDocAddress, value, status,
-                               fastProbe ? 1 : 2, fastProbe ? 150 : 400);
+                               fastProbe ? 1 : 3, fastProbe ? 150 : 400);
   if (fastProbe) {
     if (!fieldGood) {
       return;
@@ -403,6 +403,15 @@ void pollPowerMeterSlot(uint8_t slotIndex) {
       && (status == ModbusMaster::ku8MBResponseTimedOut
           || status == ModbusMaster::ku8MBInvalidSlaveID
           || status == ModbusMaster::ku8MBInvalidCRC)) {
+    slot.consecutiveFailures++;
+    // Absorb a single transient multi-drop RS485 glitch if previous reading was good,
+    // so brief EMI spikes don't flash false error banners in the dashboard.
+    if (slot.reading.hasGoodReading && slot.consecutiveFailures < 2) {
+      Serial.printf("PM poll [%s/id%u]: transient 0x%02X absorbed (%u/2)\n",
+                    slot.deviceId, static_cast<unsigned int>(slaveId),
+                    firstInstantaneousError, static_cast<unsigned int>(slot.consecutiveFailures));
+      return;
+    }
     // Meter link failed on first register; skip remaining timeouts so WiFi/Firebase/OTA stay responsive.
     reading.voltageRN = NAN;
     reading.voltageSN = NAN;
@@ -546,6 +555,9 @@ void pollPowerMeterSlot(uint8_t slotIndex) {
   }
 
   reading.hasGoodReading = allInstantaneousGood;
+  if (allInstantaneousGood) {
+    slot.consecutiveFailures = 0;
+  }
   reading.quality = allInstantaneousGood ? (reading.error.isEmpty() ? "good" : "degraded") : "error";
   if (!allInstantaneousGood) {
     reading.error = String("Instantaneous read failed, Modbus status 0x") + String(firstInstantaneousError, HEX);

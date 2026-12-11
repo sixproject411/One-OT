@@ -4,6 +4,7 @@ import { notFound } from "next/navigation"
 import {
   AparManagementDashboard,
   CoolerMonitorDashboard,
+  DaftarKerusakanMesinDashboard,
   DashboardPlaceholder,
   EnergyMonitoringDashboard,
   InputLaporanTeknikDashboard,
@@ -100,6 +101,16 @@ export default async function ProjectDetailPage({
   } else if (project.id === "input-laporan-teknik") {
     dashboard = (
       <InputLaporanTeknikDashboard
+        projectId={project.id}
+        projectName={project.name}
+        projectDescription={project.description}
+        iconName={project.iconName}
+        accentColor={project.accentColor}
+      />
+    )
+  } else if (project.id === "daftar-kerusakan-mesin") {
+    dashboard = (
+      <DaftarKerusakanMesinDashboard
         projectId={project.id}
         projectName={project.name}
         projectDescription={project.description}

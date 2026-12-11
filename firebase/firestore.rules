@@ -47,6 +47,43 @@ service cloud.firestore {
         || (from == 'resolved' && (to == 'closed' || to == 'in_progress'));
     }
 
+    // ---- Daftar Kerusakan Mesin (DKM): akses proyek, verifikator, dan transisi stage ----
+
+    function daftarKerusakanMesinProjectPath() {
+      return /databases/$(database)/documents/projects/daftar-kerusakan-mesin;
+    }
+
+    function canAccessDaftarKerusakanMesin() {
+      return isAdmin()
+        || (isSignedIn()
+          && exists(daftarKerusakanMesinProjectPath())
+          && get(daftarKerusakanMesinProjectPath()).data.get('status', 'active') != 'archived'
+          && (
+            !('allowedUserIds' in get(daftarKerusakanMesinProjectPath()).data)
+            || get(daftarKerusakanMesinProjectPath()).data.allowedUserIds.size() == 0
+            || request.auth.uid in get(daftarKerusakanMesinProjectPath()).data.allowedUserIds
+          ));
+    }
+
+    function isDkmVerifier() {
+      return isAdmin()
+        || (isSignedIn()
+          && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('position', '') is string
+          && (
+            get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('position', '').upper().matches('^SM\\s+.*')
+            || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('position', '').upper() in ['POM', 'SM TEKNIK', 'SM PRODUKSI', 'SM QC']
+          ));
+    }
+
+    function isValidDkmStageTransition(from, to) {
+      return from == to
+        || (from == 'input_laporan' && to == 'pengecekan_teknik')
+        || (from == 'pengecekan_teknik' && to in ['persiapan_alat_bahan', 'selesai_pengerjaan'])
+        || (from == 'persiapan_alat_bahan' && to == 'selesai_pengerjaan')
+        || (from == 'selesai_pengerjaan' && to in ['verifikasi_sm_admin', 'pengecekan_teknik', 'persiapan_alat_bahan']);
+    }
+
     // ---- APAR: projects/apar-management/* (per-role) ----
 
     match /projects/apar-management/assets/{assetId} {
@@ -167,10 +204,65 @@ service cloud.firestore {
     }
 
     match /projects/input-laporan-teknik/machines/{machineId} {
-      allow read: if canAccessLaporanTeknik();
+      allow read: if canAccessLaporanTeknik() || canAccessDaftarKerusakanMesin();
       allow create, update: if isAdmin()
         && request.resource.data.keys().hasAll(['code', 'name', 'line', 'area', 'active']);
       allow delete: if isAdmin();
+    }
+
+    // ---- Daftar Kerusakan Mesin: proyek daftar-kerusakan-mesin ----
+
+    match /projects/daftar-kerusakan-mesin/reports/{reportId} {
+      allow read: if canAccessDaftarKerusakanMesin();
+
+      allow create: if canAccessDaftarKerusakanMesin()
+        && request.resource.data.createdBy == request.auth.uid
+        && request.resource.data.updatedBy == request.auth.uid
+        && request.resource.data.stage == 'input_laporan'
+        && request.resource.data.stageNumber == 1
+        && request.resource.data.syncStatus == 'not_synced'
+        && request.resource.data.syncedAt == null
+        && request.resource.data.sheetRowNumber == null
+        && request.resource.data.nomorDkm is string
+        && request.resource.data.kodeDkm is string
+        && request.resource.data.numberingVersion == 2;
+
+      allow update: if canAccessDaftarKerusakanMesin()
+        && request.resource.data.createdBy == resource.data.createdBy
+        && request.resource.data.nomorDkm == resource.data.nomorDkm
+        && request.resource.data.get('nomorLaporan', null) == resource.data.get('nomorLaporan', null)
+        && request.resource.data.updatedBy == request.auth.uid
+        && isValidDkmStageTransition(resource.data.stage, request.resource.data.stage)
+        && (request.resource.data.stage != 'verifikasi_sm_admin' || isDkmVerifier())
+        && (isAdmin()
+          || (request.resource.data.syncStatus in ['not_synced', 'failed']
+            && request.resource.data.syncedAt == null));
+
+      allow delete: if isAdmin();
+    }
+
+    match /projects/daftar-kerusakan-mesin/reports/{reportId}/logs/{logId} {
+      allow read: if canAccessDaftarKerusakanMesin();
+      allow create: if canAccessDaftarKerusakanMesin()
+        && request.resource.data.byUid == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /projects/daftar-kerusakan-mesin/counters/{counterId} {
+      allow read: if canAccessDaftarKerusakanMesin();
+      allow create: if canAccessDaftarKerusakanMesin()
+        && request.resource.data.keys().hasOnly(['value', 'prefix', 'numberingVersion', 'updatedAt'])
+        && request.resource.data.value is int
+        && request.resource.data.value == 2
+        && request.resource.data.prefix == counterId
+        && request.resource.data.numberingVersion == 2;
+      allow update: if canAccessDaftarKerusakanMesin()
+        && request.resource.data.keys().hasOnly(['value', 'prefix', 'numberingVersion', 'updatedAt'])
+        && request.resource.data.value is int
+        && request.resource.data.value == resource.data.value + 1
+        && request.resource.data.prefix == counterId
+        && request.resource.data.numberingVersion == 2;
+      allow delete: if false;
     }
 
     // ---- Users: profil sendiri, role hanya admin ----
@@ -214,9 +306,10 @@ service cloud.firestore {
 
     match /projects/{projectId} {
       allow read: if true;
-      // Dokumen proyek input-laporan-teknik mengontrol allowedUserIds/status;
+      // Dokumen proyek input-laporan-teknik & daftar-kerusakan-mesin mengontrol allowedUserIds/status;
       // tidak boleh ditulis user biasa lewat catch-all.
-      allow write: if projectId != 'input-laporan-teknik';
+      allow write: if projectId != 'input-laporan-teknik'
+        && projectId != 'daftar-kerusakan-mesin';
     }
 
     match /projects/input-laporan-teknik {
@@ -224,9 +317,15 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    match /projects/daftar-kerusakan-mesin {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
     match /projects/{projectId}/{document=**} {
       allow read, write: if projectId != 'apar-management'
-        && projectId != 'input-laporan-teknik';
+        && projectId != 'input-laporan-teknik'
+        && projectId != 'daftar-kerusakan-mesin';
     }
   }
 }

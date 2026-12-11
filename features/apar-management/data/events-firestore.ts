@@ -193,10 +193,10 @@ export async function submitAparInspection(input: {
     const nextDueAt = getNextDueAt(now, config.intervalDays)
 
     const emptyWeightKg = (asset.emptyWeightKg as number | null | undefined) ?? null
-    const grossWeightKg = values.grossWeightKg
-    if (emptyWeightKg != null && grossWeightKg <= emptyWeightKg)
+    const grossWeightKg = values.grossWeightKg ?? null
+    if (grossWeightKg != null && emptyWeightKg != null && grossWeightKg <= emptyWeightKg)
       throw new Error(`Brutto (${grossWeightKg.toFixed(2)} kg) harus lebih besar dari kosong (${emptyWeightKg.toFixed(2)} kg)`)
-    const netWeightKg = emptyWeightKg != null ? Math.round((grossWeightKg - emptyWeightKg) * 100) / 100 : null
+    const netWeightKg = grossWeightKg != null && emptyWeightKg != null ? Math.round((grossWeightKg - emptyWeightKg) * 100) / 100 : null
     if (netWeightKg != null && netWeightKg < 0.01) throw new Error("Netto minimal 0.01 kg")
     const pressurePsi = values.pressurePsi ?? null
     transaction.set(event, {
@@ -389,9 +389,10 @@ export async function updateAparEvent(input: {
       const values = inspectionFormSchema.parse(input.values)
       assertActiveConfig(await transaction.get(areaConfigRef(input.projectId, values.area)))
       const emptyWeightKg = (asset.emptyWeightKg as number | null | undefined) ?? null
-      if (emptyWeightKg != null && values.grossWeightKg <= emptyWeightKg)
-        throw new Error(`Brutto (${values.grossWeightKg.toFixed(2)} kg) harus lebih besar dari kosong (${emptyWeightKg.toFixed(2)} kg)`)
-      const netWeightKg = emptyWeightKg != null ? Math.round((values.grossWeightKg - emptyWeightKg) * 100) / 100 : null
+      const grossWeightKg = values.grossWeightKg ?? null
+      if (grossWeightKg != null && emptyWeightKg != null && grossWeightKg <= emptyWeightKg)
+        throw new Error(`Brutto (${grossWeightKg.toFixed(2)} kg) harus lebih besar dari kosong (${emptyWeightKg.toFixed(2)} kg)`)
+      const netWeightKg = grossWeightKg != null && emptyWeightKg != null ? Math.round((grossWeightKg - emptyWeightKg) * 100) / 100 : null
       if (netWeightKg != null && netWeightKg < 0.01) throw new Error("Netto minimal 0.01 kg")
       const inspection = getInspectionResult(values.checklist)
       const nextFindingRef = inspection.result === "N.OK" && !linkedFinding ? doc(findingsRef(input.projectId)) : null
@@ -407,7 +408,7 @@ export async function updateAparEvent(input: {
         description: values.description ?? "",
         temporaryAction: values.temporaryAction,
         netWeightKg,
-        grossWeightKg: values.grossWeightKg,
+        grossWeightKg,
         emptyWeightKg,
         pressurePsi: values.pressurePsi ?? null,
         findingId,
@@ -429,7 +430,7 @@ export async function updateAparEvent(input: {
         description: values.description ?? "",
         temporaryAction: values.temporaryAction,
         netWeightKg,
-        grossWeightKg: values.grossWeightKg,
+        grossWeightKg,
         emptyWeightKg,
         pressurePsi: values.pressurePsi ?? null,
         findingId: findingId ?? null,

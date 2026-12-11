@@ -56,7 +56,7 @@ export const inspectionFormSchema = z
     checklist: checklistSchema,
     description: z.string().trim().max(1000).optional(),
     temporaryAction: z.string().trim().max(1000),
-    grossWeightKg: weightKg(150),
+    grossWeightKg: weightKg(150).optional(),
     pressurePsi,
   })
   .superRefine(({ checklist, description }, context) => {

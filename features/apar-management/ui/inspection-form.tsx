@@ -39,7 +39,7 @@ export function InspectionForm({ projectId, actor, asset, open, onOpenChange }: 
   const { activeAreas } = useAparAreaConfigs(projectId)
   const form = useForm<AparInspectionFormValues>({
     resolver: zodResolver(inspectionFormSchema),
-    defaultValues: { area: asset.currentArea, location: asset.currentLocation, checklist: allOkChecklist, description: "", temporaryAction: "", grossWeightKg: "" as unknown as number, pressurePsi: undefined },
+    defaultValues: { area: asset.currentArea, location: asset.currentLocation, checklist: allOkChecklist, description: "", temporaryAction: "", grossWeightKg: undefined, pressurePsi: undefined },
   })
   const checklist = useWatch({ control: form.control, name: "checklist" })
   const grossWeightKgInput = useWatch({ control: form.control, name: "grossWeightKg" }) as unknown as number | string | undefined
@@ -52,7 +52,7 @@ export function InspectionForm({ projectId, actor, asset, open, onOpenChange }: 
   const previousOpen = React.useRef(false)
   const areaOptions = activeAreas.includes(asset.currentArea) ? activeAreas : [asset.currentArea, ...activeAreas]
   React.useEffect(() => {
-    if (open && !previousOpen.current) form.reset({ area: asset.currentArea, location: asset.currentLocation, checklist: allOkChecklist, description: "", temporaryAction: "", grossWeightKg: "" as unknown as number, pressurePsi: undefined })
+    if (open && !previousOpen.current) form.reset({ area: asset.currentArea, location: asset.currentLocation, checklist: allOkChecklist, description: "", temporaryAction: "", grossWeightKg: undefined, pressurePsi: undefined })
     previousOpen.current = open
   }, [asset.currentArea, asset.currentLocation, form, open])
 
@@ -99,9 +99,9 @@ export function InspectionForm({ projectId, actor, asset, open, onOpenChange }: 
                 name="grossWeightKg"
                 render={({ field }) => (
                   <FormItem>
-                    <FormLabel>Berat Brutto (kg) — timbangan</FormLabel>
+                    <FormLabel>Berat Brutto (kg, opsional) — timbangan</FormLabel>
                     <FormControl>
-                      <Input type="number" inputMode="decimal" step="0.01" placeholder="15.77" {...field} onChange={(e) => field.onChange(e.target.value)} />
+                      <Input type="number" inputMode="decimal" step="0.01" placeholder="15.77 (opsional)" {...field} value={field.value ?? ""} onChange={(e) => field.onChange(e.target.value === "" ? undefined : e.target.value)} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>

@@ -1,5 +1,9 @@
 import { getDatabase } from "firebase/database"
 
-import { app } from "@/lib/firebase/config"
+import { app, DEFAULT_FIREBASE_DATABASE_URL } from "@/lib/firebase/config"
 
-export const rtdb = getDatabase(app)
+const databaseUrl =
+  process.env.NEXT_PUBLIC_FIREBASE_DATABASE_URL?.trim() ||
+  DEFAULT_FIREBASE_DATABASE_URL
+
+export const rtdb = getDatabase(app, databaseUrl)
